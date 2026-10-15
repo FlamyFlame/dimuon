@@ -254,3 +254,5 @@ pairs fakes/hadronic; the test needs a NEW **reco-seeded** fill.
   background MC enables the Δp/p template fit (reco quantities, before unfolding, in the nominal pipeline). Priority:
   finish the current combinatoric+truth-bkg template fit FIRST; defer the dp/p-vs-RAA ordering decision until after
   this investigation. Data evidence still ready (D_OS 1.71e4 / D_SS 935; ρ/ω+φ peaks; T_mix SS/OS=0.999).
+
+- **2026-10-15 plot cleanup (user rule: MC always weighted; THStack linear unless x=pair pT):** in `bkg_mc_provenance_20260624` deleted raw-count PNGs `provenance_stack`, `mirror_vs_opening_angle`, `survives_quality_cuts` (plots + plots_tight; blocks removed from `make_plots.C`); replotted remaining 9 PNGs per WP linear. Audit of the other 8 template_fitting dirs: no raw-count MC plots; open non-conforming stacks: `extended_mass_control_region_20260701/thstack/*` (x=m_mumu, log y) — awaiting user decision. Rules added to `.claude/commands/review-plot.md` (R6, R7) and `.claude/conventions/atlas-plotting.md`.

@@ -188,6 +188,17 @@ R4. **Y/Z-scale default is LINEAR for non-momentum variables (user, 2026-09-07).
     `feedback_log_scale_plots` (this is the y/z-axis half; R2 above is the x-axis half) and
     `feedback_thstack_linear_and_ordering` (THStack case, same underlying principle).
 
+R6. **MC is always weighted — never raw counts (user, 2026-10-15).** For every MC histogram on
+    the plot (incl. numerators/denominators of ratios and unit-area overlays) grep the producing
+    code for the Fill: it must carry the per-event weight (`Fill(x,w)`, `Sumw2` + weight column,
+    AMI-weighted input file). Unweighted MC fill / raw event counts → **CRITICAL FAIL**; the plot
+    is to be deleted, not patched with a caption. See `conventions/atlas-plotting.md` §MC per-event weights.
+
+R7. **THStack y-scale (user, 2026-10-15).** THStack → LINEAR y. Log y is allowed ONLY when the
+    x axis is pair p_T. A stack with any other x variable drawn log → **CRITICAL FAIL** unless
+    the log record shows the USER explicitly approved it; if log seems needed for another
+    physics reason, do not decide — STOP and ask the user (AskUserQuestion).
+
 R5. **A log axis MUST be made with `SetLogx`/`SetLogy`/`SetLogz` (user, 2026-10-02).** Every
     logarithmic x/y/z axis must come from the pad's own log switch — `gPad->SetLogx()` /
     `SetLogy()` / `SetLogz()` (or the same call on the canvas/pad object). **FAIL** (WARNING;
@@ -253,6 +264,7 @@ For any numbers reported by the executor:
 - Saving PDF when only PNG was requested
 - Default ROOT color palette instead of distinct readable colors
 - Raw branch names as axis titles instead of physics labels
+- Raw (unweighted) MC counts on any plot (R6); non-pair-pT THStack on log y (R7)
 - Log y/z scale on a non-power-law, non-log-binned variable with no stated physics reason (R4) — dynamic range >10x alone does NOT justify it
 - Missing log scale for a genuinely power-law/log-binned variable (e.g. pT) when it spans wide dynamic range and is left on linear
 - Ratio panels with Y-axis range hiding data points

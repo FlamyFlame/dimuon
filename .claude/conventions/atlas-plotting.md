@@ -132,6 +132,11 @@ what each parameter means.
 
 ## MC per-event weights (MANDATORY)
 
+**Raw MC event counts are NEVER plotted (user rule 2026-10-15).** A plot of any MC sample
+(truth / fullsim / HIJING overlay / POWHEG) whose entries are unweighted event counts — including
+ratios of raw counts (e.g. SS/OS from unweighted fills) — is a **CRITICAL FAIL**, and the PNG must
+be deleted, not kept "for reference". Every MC event is weighted, always.
+
 Every MC-derived histogram (truth / fullsim / HIJING overlay / POWHEG) MUST be filled with the
 per-event MC weight (generator `weight` / AMI xs·genFiltEff·beam_ratio/N / pT-hat-slice / dσ
 weight), **regardless of normalization — including unit-area / shape-only / "normalized to unity"
@@ -190,6 +195,16 @@ of its band and the reader adds bands to the total. Two hard rules preserve that
   peak on top (rides a nearly-flat base, undistorted; nothing above it to distort). Implement by
   sorting the `Add()` order by histogram **integral ascending** (smallest first = bottom); build
   the legend to match the visual top→bottom.
+
+### Who may take the log-y exception (user rule 2026-10-15 — supersedes the ≳3-decade rule below)
+
+- **x axis = pair p_T → log y is the allowed default for a THStack** (steeply falling spectrum;
+  document it in a code comment, see below).
+- **x axis = ANYTHING ELSE (m_inv, Δp/p, d0, η, centrality, …) → the stack is LINEAR, full stop.**
+  If you believe a non-pair-pT stack needs log y for a physics reason, **PAUSE and ASK THE USER**
+  (AskUserQuestion) before drawing it log — do NOT decide alone, and do NOT use the dynamic-range
+  rule of thumb below as your own license. A non-pair-pT THStack with `SetLogy` and no recorded
+  user approval is a **CRITICAL FAIL**.
 
 ### The wide-dynamic-range EXCEPTION (log y is allowed, and sometimes required)
 
