@@ -41,6 +41,11 @@
 // the same guard PairRecoEffEvaluator applies, so a stale efficiency file cannot be plotted as if
 // it were the applied one. Axis edges are never retyped here.
 //
+// Sample: PlotPairRecoEffTruthBinned(const PairRecoEffSample&, bool tight_WP) is the shared core
+// (pair_reco_eff_sample_cfg.h); the pp24 entry point runs it on "pp_full" / "pp" with the unchanged
+// paths and texts. HIJING overlay per FCal centrality bin: plot_overlay_fullsim_pair_reco_eff.cxx
+// (figures under <overlay sample>/plots/reco_eff_pair/<wp>/ctr<lo>_<hi>/truth_binned/).
+//
 // Usage (from Analysis/plotting_codes/reco_effcy/):
 //   root -l -b -q 'plot_pp24_fullsim_pair_reco_eff.cxx+()'                 // FULL sample, Tight
 //   root -l -b -q 'plot_pp24_fullsim_pair_reco_eff.cxx+(true, false)'      // FULL sample, Medium
@@ -73,6 +78,7 @@
 #include "../trig_effcy/mc_based/dr_correction_sample_cfg.h"          // DrCorrPairRecoEffFile: the ONE name
 #include "../../RDFBasedHistFilling/CommonEffcyConfig.h"
 #include "../../Utilities/PairRecoEffDefinition.h"   // the product's pair-category marker
+#include "pair_reco_eff_sample_cfg.h"                 // sample selector + the chain's file names
 
 namespace {
 
@@ -268,15 +274,13 @@ void DrawDefinition(double y, const std::string& wp_text = "", double size = 0.0
 }  // namespace
 
 // =================================================================================================
-void plot_pp24_fullsim_pair_reco_eff(bool use_full_sample = true, bool tight_WP = true)
+void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
     gStyle->SetPaintTextFormat("4.2f");
 
-    const DrCorrSample id     = GetDrCorrSample(use_full_sample ? "pp_full" : "pp", tight_WP);
-    const std::string dir     = id.sample_dir;
-    const std::string in_path = DrCorrPairRecoEffFile(id);
+    const std::string in_path = S.TruthBinnedFile();
     const std::string wp      = tight_WP ? "tight" : "medium";
     const std::string wp_text = tight_WP ? "Tight muons" : "Medium muons";
     std::unique_ptr<TFile> fin(TFile::Open(in_path.c_str(), "READ"));
@@ -293,10 +297,14 @@ void plot_pp24_fullsim_pair_reco_eff(bool use_full_sample = true, bool tight_WP 
                                  "rebuild it with build_pp24_fullsim_pair_reco_eff.C");
     const std::string category_text = (std::string(PairRecoEffDefinition::CategoryRdfTag()) == "_op")
                                     ? "opposite-sign pairs" : cat->GetTitle();
-    const std::string sample_text = std::string("Pythia8 full simulation, ")
-                                  + (use_full_sample ? "pp 2024 conditions"
-                                                     : "pp 2024 conditions (test sample)")
-                                  + ", " + category_text;
+    const std::string sample_text = S.text_truth_binned + ", " + category_text;
+    if (S.is_overlay) {   // the product must be the SAME centrality bin
+        auto* tc = dynamic_cast<TNamed*>(fin->Get("centrality"));
+        const std::string want = Form("FCal centrality %d-%d %%", S.ctr_lo, S.ctr_hi);
+        if (!tc || std::string(tc->GetTitle()).rfind(want, 0) != 0)
+            throw std::runtime_error("plot_pp24_fullsim_pair_reco_eff: " + in_path
+                                     + " centrality TNamed missing/different, expected '" + want + "'");
+    }
 
     TH3D* num = Get<TH3D>(fin.get(), "h_pair_reco_eff_num_" + wp);
     TH3D* den = Get<TH3D>(fin.get(), "h_pair_reco_eff_denom");
@@ -308,7 +316,7 @@ void plot_pp24_fullsim_pair_reco_eff(bool use_full_sample = true, bool tight_WP 
     const TAxis* adr  = num->GetZaxis();
     const int npt = apt->GetNbins(), neta = aeta->GetNbins(), ndr = adr->GetNbins();
 
-    const std::string outdir = dir + "plots/pp24_reco_effcy_plots/" + wp + "/applied/";
+    const std::string outdir = S.PlotDir(wp, "truth_binned");
     gSystem->mkdir(outdir.c_str(), kTRUE);
     std::ofstream tab(outdir + "pair_reco_eff_values.txt");
     tab << "# Applied pair reconstruction efficiency (" << cat->GetTitle() << "), " << wp << " WP\n"
@@ -623,4 +631,9 @@ void plot_pp24_fullsim_pair_reco_eff(bool use_full_sample = true, bool tight_WP 
     tab.close();
     std::cout << "plot_pp24_fullsim_pair_reco_eff: wrote 5 PNGs + pair_reco_eff_values.txt to\n  "
               << outdir << std::endl;
+}
+
+void plot_pp24_fullsim_pair_reco_eff(bool use_full_sample = true, bool tight_WP = true)
+{
+    PlotPairRecoEffTruthBinned(GetPairRecoEffSample(use_full_sample ? "pp_full" : "pp"), tight_WP);
 }

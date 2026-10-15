@@ -30,6 +30,12 @@
 //   (ValueSF); rebuilding it with the D7 numerator is the crossx propagation step (user: not before the pbpb26
 //   ntuple rerun), which must update ValueSF together with it. with_sf = true THROWS until then.
 //
+// Sample: BuildPairRecoEffRecoBinned(const PairRecoEffSample&, bool with_sf) is the shared core
+// (../pair_reco_eff_sample_cfg.h); the pp24 entry point below runs it on "pp_full" with the unchanged
+// paths. HIJING overlay, per FCal centrality bin: build_overlay_fullsim_pair_reco_eff_reco_binned.C
+// (input pair_bin_migration_hijing_overlay_pbpb<yy>_ctr<lo>_<hi>.root, closure against the `_ctr<lo>_<hi>`
+// RDF legs, output pair_reco_eff_reco_binned_hijing_overlay_pbpb<yy>_ctr<lo>_<hi>.root; no SF mode).
+//
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
 //   root -l -b -q 'build_pp24_fullsim_pair_reco_eff_reco_binned.C+'            (MC only)
 //   root -l -b -q 'build_pp24_fullsim_pair_reco_eff_reco_binned.C+(true)'      (SF-corrected)
@@ -53,6 +59,7 @@
 #include "../../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 #include "../../../Utilities/PairRecoEffRecoBinnedEvaluator.h"
 #include "reco_binned_cells.h"
+#include "../pair_reco_eff_sample_cfg.h"
 
 namespace {
 
@@ -77,8 +84,10 @@ void CompareCells(TFile* fh, const TH1D* mine, const std::string& name3d)
 
 }  // namespace
 
-void build_pp24_fullsim_pair_reco_eff_reco_binned(bool with_sf = false)
+void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
 {
+    if (with_sf && S.is_overlay)
+        throw std::runtime_error("BuildPairRecoEffRecoBinned: no muon SF exists for the HIJING overlay -- with_sf = false only");
     if (with_sf)
         throw std::runtime_error("build_pp24_fullsim_pair_reco_eff_reco_binned: the SF product (crossx input) is NOT rebuilt "
                                  "under the D7 numerator before the crossx propagation (user 2026-10-13); update "
@@ -88,15 +97,14 @@ void build_pp24_fullsim_pair_reco_eff_reco_binned(bool with_sf = false)
     const std::vector<double> ept = EV::PtEdges(), eeta = EV::EtaEdges(), em = EV::MinvEdges();
     const int npt = ept.size() - 1, neta = eeta.size() - 1, nm = em.size() - 1;
 
-    const std::string sample_dir = FullSimSampleInputDir(FullSimSampleType::pp, /*is_test_sample=*/false);
-    const std::string reco_dir   = FullSimRecoEffDir(sample_dir);
-    const std::string in_path    = reco_dir + (with_sf ? "pair_reco_sf_cells_pp24_full.root"
-                                                           : "pair_bin_migration_pp24_full.root");
-    const std::string hist_path  = sample_dir + "histograms_pythia_fullsim_pp24_no_data_resonance_cuts_full.root";
-    const std::string ntup_path  = sample_dir + (with_sf ? "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_mc_trig_full.root"
-                                                         : "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_full.root");
-    const std::string out_path   = reco_dir + (with_sf ? "pair_reco_eff_reco_binned_sf_pp24_full.root"
-                                                       : "pair_reco_eff_reco_binned_pp24_full.root");
+    const std::string reco_dir   = S.reco_dir;
+    const std::string in_path    = with_sf ? reco_dir + "pair_reco_sf_cells_" + S.product_label + ".root"
+                                           : S.MigrationFile();
+    const std::string hist_path  = S.hist_path;
+    const std::string ntup_path  = with_sf ? S.ntup_mc_trig_path : S.ntup_path;
+    const std::string out_path   = with_sf ? reco_dir + "pair_reco_eff_reco_binned_sf_" + S.product_label + ".root"
+                                           : S.RecoBinnedFile();
+    std::cout << "[io] input " << in_path << "\n[io] closure hists " << hist_path << "\n[io] output " << out_path << "\n";
     const std::string set_prefix = with_sf ? "sf_" : "";   // cell set read by LoadMigrationCells
 
     std::unique_ptr<TFile> fin(TFile::Open(in_path.c_str(), "READ"));
@@ -113,6 +121,12 @@ void build_pp24_fullsim_pair_reco_eff_reco_binned(bool with_sf = false)
         throw std::runtime_error("migration file definition TNamed missing/unexpected");
     if (with_sf && (!tdef || std::string(tdef->GetTitle()).find("_sf_<wp> = weight*SF_1*SF_2") == std::string::npos))
         throw std::runtime_error("SF cells file definition TNamed missing/unexpected");
+    if (S.is_overlay) {   // the migration file must be the SAME centrality bin
+        auto* tc = dynamic_cast<TNamed*>(fin->Get("centrality"));
+        const std::string want = Form("FCal centrality %d-%d %%", S.ctr_lo, S.ctr_hi);
+        if (!tc || std::string(tc->GetTitle()).rfind(want, 0) != 0)
+            throw std::runtime_error("migration file centrality TNamed missing/different, expected '" + want + "'");
+    }
     {
         FileStat_t s_in, s_nt;
         gSystem->GetPathInfo(in_path.c_str(), s_in);
@@ -133,7 +147,7 @@ void build_pp24_fullsim_pair_reco_eff_reco_binned(bool with_sf = false)
     {   // re-close against the CURRENT RDF-class hist file
         std::unique_ptr<TFile> fh(TFile::Open(hist_path.c_str(), "READ"));
         if (!fh || fh->IsZombie()) throw std::runtime_error("cannot open " + hist_path);
-        const std::string b3 = "h_truth_minv_effcy_vs_truth_pair_eta_coarse_vs_truth_pair_pt_coarse_op";
+        const std::string b3 = "h_truth_minv_effcy_vs_truth_pair_eta_coarse_vs_truth_pair_pt_coarse_op" + S.ctr_tag;
         CompareCells(fh.get(), (TH1D*)fin->Get("h_cell_minv_T"), b3 + "_pass_signal_truth");
         for (const std::string wp : {"tight", "medium"})   // unweighted TR (present in both input files)
             CompareCells(fh.get(), (TH1D*)fin->Get(("h_cell_minv_TR_" + wp).c_str()),
@@ -226,10 +240,18 @@ void build_pp24_fullsim_pair_reco_eff_reco_binned(bool with_sf = false)
     TNamed(PairRecoEffRecoBinnedDefinition::Key(),
            with_sf ? PairRecoEffRecoBinnedDefinition::ValueSF() : PairRecoEffRecoBinnedDefinition::Value()).Write();
     TNamed("input", in_path.c_str()).Write();
+    if (S.is_overlay)
+        TNamed("centrality", Form("FCal centrality %d-%d %%: avg_centrality in [%d, %d)",
+                                  S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
     fout.Close();
 
     // Read-back through the evaluator: marker + canonical axes + a lookup.
     PairRecoEffRecoBinnedEvaluator ev;
     ev.Load(out_path, true, with_sf);
     std::cout << "[readback] eps(20 GeV, 0.0, 1.5 GeV) = " << ev.Eval(20.0, 0.0, 1.5) << "\n[done] " << out_path << "\n";
+}
+
+void build_pp24_fullsim_pair_reco_eff_reco_binned(bool with_sf = false)
+{
+    BuildPairRecoEffRecoBinned(GetPairRecoEffSample("pp_full"), with_sf);
 }

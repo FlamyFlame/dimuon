@@ -16,6 +16,11 @@
 //   vs_minv/minv_in_pair_pt_bins_<wp>WP.png           (eta^pair-integrated)
 //   reco_binned_values_<wp>WP.txt
 //
+// Sample: PlotPairRecoEffRecoBinned(const PairRecoEffSample&, bool tight_WP) is the shared core
+// (../pair_reco_eff_sample_cfg.h); the pp24 entry point runs it on "pp_full" with the unchanged paths
+// and texts. HIJING overlay per FCal centrality bin: plot_overlay_fullsim_pair_reco_eff_reco_binned.cxx
+// (figures under <overlay sample>/plots/reco_eff_pair/<wp>/ctr<lo>_<hi>/reco_binned/).
+//
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
 //   root -l -b -q 'plot_pp24_fullsim_pair_reco_eff_reco_binned.cxx+(true)'    // Tight (nominal)
 //   root -l -b -q 'plot_pp24_fullsim_pair_reco_eff_reco_binned.cxx+(false)'   // Medium (WP systematic)
@@ -37,6 +42,7 @@
 #include <TLatex.h>
 #include <TLegend.h>
 #include <TLine.h>
+#include <TNamed.h>
 #include <TPad.h>
 #include <TROOT.h>
 #include <TStyle.h>
@@ -46,6 +52,7 @@
 #include "../../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 #include "../../../Utilities/PairRecoEffRecoBinnedEvaluator.h"
 #include "reco_binned_cells.h"
+#include "../pair_reco_eff_sample_cfg.h"
 
 namespace {
 
@@ -178,7 +185,7 @@ void Table(std::ofstream& tab, const Fig& F)
 
 }  // namespace
 
-void plot_pp24_fullsim_pair_reco_eff_reco_binned(bool tight_WP = true)
+void PlotPairRecoEffRecoBinned(const PairRecoEffSample& S, bool tight_WP)
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
@@ -187,13 +194,11 @@ void plot_pp24_fullsim_pair_reco_eff_reco_binned(bool tight_WP = true)
     const int npt = ept.size() - 1, neta = eeta.size() - 1, nm = em.size() - 1;
     const std::string wp = tight_WP ? "tight" : "medium";
     const std::string wp_text = tight_WP ? "Tight muons" : "Medium muons";
-    const std::string header = "Pythia8 full simulation, pp 2024 conditions";
+    const std::string header = S.text_reco_binned;
 
-    const std::string sample_dir = FullSimSampleInputDir(FullSimSampleType::pp, false);
-    const std::string mig_path = FullSimRecoEffDir(sample_dir) + "pair_bin_migration_pp24_full.root";
-    const std::string prod_path = FullSimRecoEffDir(sample_dir) + "pair_reco_eff_reco_binned_pp24_full.root";
-    const std::string outdir = FullSimPlotsDir(sample_dir) + "pp24_reco_effcy_plots/" + wp
-                             + "/signal_region/all_os/reco_binned/";
+    const std::string mig_path = S.MigrationFile();
+    const std::string prod_path = S.RecoBinnedFile();
+    const std::string outdir = S.PlotDir(wp, "reco_binned");
 
     std::unique_ptr<TFile> fm(TFile::Open(mig_path.c_str(), "READ"));
     if (!fm || fm->IsZombie()) throw std::runtime_error("cannot open " + mig_path);
@@ -202,6 +207,16 @@ void plot_pp24_fullsim_pair_reco_eff_reco_binned(bool tight_WP = true)
     // Cross-check against the applied product (marker, axes, every cell).
     PairRecoEffRecoBinnedEvaluator ev;
     ev.Load(prod_path, tight_WP);
+    if (S.is_overlay) {   // migration file and product must both be the SAME centrality bin
+        const std::string want = Form("FCal centrality %d-%d %%", S.ctr_lo, S.ctr_hi);
+        std::unique_ptr<TFile> fp(TFile::Open(prod_path.c_str(), "READ"));
+        for (TFile* f : {fm.get(), fp.get()}) {
+            auto* tc = dynamic_cast<TNamed*>(f->Get("centrality"));
+            if (!tc || std::string(tc->GetTitle()).rfind(want, 0) != 0)
+                throw std::runtime_error(std::string(f->GetName()) + ": centrality TNamed missing/different, expected '"
+                                         + want + "'");
+        }
+    }
     double maxdiff = 0;
     for (int i = 0; i < npt; ++i) for (int j = 0; j < neta; ++j) {
         for (int k = 0; k < nm; ++k) {
@@ -256,7 +271,7 @@ void plot_pp24_fullsim_pair_reco_eff_reco_binned(bool tight_WP = true)
     const CellRatio ri = RatioOverCells(C, all);
     int n_gt1 = 0;
     for (int c : all) { const CellRatio r = RatioOverCells(C, {c}); if (r.measured && r.eps > 1) ++n_gt1; }
-    tab << "Reco-binned pair reco efficiency eps^reco_S = N[R_S](reco; truth in T, D7) / N[T_S](truth) (pp24 fullsim FULL, " << wp_text
+    tab << "Reco-binned pair reco efficiency eps^reco_S = N[R_S](reco; truth in T, D7) / N[T_S](truth) (" << S.text_table << ", " << wp_text
         << ", all truth OS pairs), ratio of summed counts over each cell set S; truth-binned eps = N[T_S and R](truth)/N[T_S].\n"
         << "Input " << mig_path << "\nProduct " << prod_path << "\n"
         << Form("Inclusive: reco-binned %.5f+-%.5f, truth-binned %.5f+-%.5f (N[R]=%.5g, N[T]=%.5g, A=%.5g)\n",
@@ -265,4 +280,9 @@ void plot_pp24_fullsim_pair_reco_eff_reco_binned(bool tight_WP = true)
     for (const auto& F : figs) { Draw(F, header, wp_text); Table(tab, F); }
     tab.close();
     std::cout << "[done] " << figs.size() << " figures -> " << outdir << std::endl;
+}
+
+void plot_pp24_fullsim_pair_reco_eff_reco_binned(bool tight_WP = true)
+{
+    PlotPairRecoEffRecoBinned(GetPairRecoEffSample("pp_full"), tight_WP);
 }
