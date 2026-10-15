@@ -53,7 +53,9 @@
 
 namespace {
 
-const char* kSeriesKey = "cascade";   // the DELIVERED eps_dR correction (fill-stage key)
+// fill-stage series keys
+const char* kCascadeKey      = "cascade";        // eps_MC1 eps_MC2 x the closure's eps_dR cascade, every pT
+const char* kCrossxHybridKey = "crossx_hybrid";  // the pp24 CROSS-SECTION's hybrid weight (eps_MC inputs)
 
 TH2D* Get2(TFile* f, const std::string& n)
 {
@@ -102,12 +104,13 @@ TH1D* ProjY(TH2D* h, int b1, int b2, const std::string& nm)
 
 void DrawView(TFile* fin, const DrCorrSample& cfg, const std::string& wp_text,
               const std::string& prefix, bool is_eta, const std::string& headline,
-              const std::string& png)
+              const std::string& png, const std::string& series)
 {
+    const bool hybrid = (series == kCrossxHybridKey);
     TH2D* h_den = Get2(fin, prefix + "den");
-    TH2D* h_num = Get2(fin, prefix + "num_epsmc_" + kSeriesKey);
-    TH2D* h_A   = Get2(fin, prefix + "numA_epsmc_" + kSeriesKey);
-    TH2D* h_B   = Get2(fin, prefix + "numB_epsmc_" + kSeriesKey);
+    TH2D* h_num = Get2(fin, prefix + "num_epsmc_" + series);
+    TH2D* h_A   = Get2(fin, prefix + "numA_epsmc_" + series);
+    TH2D* h_B   = Get2(fin, prefix + "numB_epsmc_" + series);
 
     // the x axis (TH2 y axis) must be the canonical binning, read live
     if (is_eta) {
@@ -222,17 +225,28 @@ void DrawView(TFile* fin, const DrCorrSample& cfg, const std::string& wp_text,
     hd.SetTextSize(0.0175);
     hd.DrawLatex(0.03, 0.975, (cfg.sample_text + ",  " + wp_text + ",  " + headline).c_str());
     hd.SetTextSize(0.0145);
+    if (!hybrid) {
     hd.DrawLatex(0.03, 0.918, "w = 1 / [#varepsilon(p_{T,1},q#eta_{1}) #varepsilon(p_{T,2},q#eta_{2}) "
                               "#varepsilon_{#DeltaR}(#DeltaR)],   #varepsilon = single-muon mu4 efficiency "
                               "from the MC turn-on");
     hd.DrawLatex(0.03, 0.897, Form("#varepsilon_{#DeltaR} = f(#DeltaR)/C for #DeltaR < %g, 1 above; f = exponential "
                                    "fit, else polynomial fit, else interpolation, else measured values",
                                    DrCorrectionEvaluator::kDrMax));
+    } else {
+    ParamsSet pms;
+    const double psplit = pms.pair_pt_coarse_bins.at(pms.pair_pt_coarse_bins.size() - 3);
+    hd.DrawLatex(0.03, 0.918, Form("p_{T}^{pair} < %.4g GeV:  w = 1 / [#varepsilon(p_{T,1},q#eta_{1}) #varepsilon(p_{T,2},q#eta_{2}) "
+                                   "#varepsilon_{#DeltaR}(#DeltaR)],  #varepsilon = MC single-muon mu4 efficiency, "
+                                   "#varepsilon_{#DeltaR} = f(#DeltaR)/C for #DeltaR < %g", psplit, DrCorrectionEvaluator::kDrMax));
+    hd.DrawLatex(0.03, 0.897, Form("f = exponential fit (polynomial in 3 forward cells), else interpolation;  "
+                                   "p_{T}^{pair} > %.4g GeV:  w = 1 / #varepsilon^{pair}(p_{T}^{pair}, |#eta^{pair}|), "
+                                   "MC pair efficiency (signal mass window)", psplit));
+    }
     auto* leg = new TLegend(0.03, 0.935, 0.80, 0.965);
     leg->SetNColumns(2); leg->SetBorderSize(0); leg->SetFillStyle(0);
     leg->SetTextFont(42); leg->SetTextSize(0.0150);
     leg->AddEntry(sden[0], "no trigger requirement", "PE");
-    leg->AddEntry(snum[0], "2mu4, corrected (#varepsilon_{#DeltaR})", "PE");
+    leg->AddEntry(snum[0], hybrid ? "2mu4, corrected (cross-section weight)" : "2mu4, corrected (#varepsilon_{#DeltaR})", "PE");
     leg->Draw();
 
     const std::string out = png;
@@ -247,9 +261,14 @@ void DrawView(TFile* fin, const DrCorrSample& cfg, const std::string& wp_text,
 
 }  // namespace
 
+// series = "cascade" (default) or "crossx_hybrid" (the cross-section's own hybrid weight; exists only in the
+// file of the crossx plateau mode, signal version) -> subdir eta_mass_views_crossx_hybrid/
 void plot_mc_trig_eff_closure_eta_mass(const std::string& sample = "pp_full", bool use_tight_wp = true,
-                                       const std::string& plateau_mode = "nocorr")
+                                       const std::string& plateau_mode = "nocorr",
+                                       const std::string& series = "cascade")
 {
+    if (series != kCascadeKey && series != kCrossxHybridKey)
+        throw std::runtime_error("plot_mc_trig_eff_closure_eta_mass: unknown series '" + series + "'");
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
     const std::string mode_dir = DrCorrPlateauModeDir(plateau_mode);
@@ -263,13 +282,16 @@ void plot_mc_trig_eff_closure_eta_mass(const std::string& sample = "pp_full", bo
     if (!fin || fin->IsZombie())
         throw std::runtime_error("plot_mc_trig_eff_closure_eta_mass: cannot open " + in_path);
 
-    const std::string outdir = cfg.out_base + "closure/" + mode_dir + "eta_mass_views/";
+    const bool hybrid = (series == kCrossxHybridKey);
+    const std::string outdir = cfg.out_base + "closure/" + mode_dir
+                             + (hybrid ? "eta_mass_views_crossx_hybrid/" : "eta_mass_views/");
     gSystem->mkdir(outdir.c_str(), kTRUE);
-    DrawView(fin, cfg, wp_text, "h_closure_all_os_", true, "all opposite-sign muon pairs",
-             outdir + "closure_pair_eta_all_opposite_sign.png");
+    if (!hybrid)   // the hybrid's region B is a signal-window quantity: signal version only
+        DrawView(fin, cfg, wp_text, "h_closure_all_os_", true, "all opposite-sign muon pairs",
+                 outdir + "closure_pair_eta_all_opposite_sign.png", series);
     DrawView(fin, cfg, wp_text, "h_closure_signal_", true, "opposite-sign pairs in the single-b signal region",
-             outdir + "closure_pair_eta_single_b_signal_cuts.png");
+             outdir + "closure_pair_eta_single_b_signal_cuts.png", series);
     DrawView(fin, cfg, wp_text, "h_closure_signal_minv_", false, "opposite-sign pairs in the single-b signal region",
-             outdir + "closure_minv_single_b_signal_cuts.png");
+             outdir + "closure_minv_single_b_signal_cuts.png", series);
     fin->Close();
 }

@@ -45,7 +45,8 @@
 #             <mode dir>/separate_fit_forms/)
 #   Stage 3b plot_mc_trig_eff_closure_eta_mass -> <plot base>/closure/<mode dir>/eta_mass_views/*.png
 #            closure vs eta^pair (both versions) and vs m_mumu (signal version), each pT-integrated
-#            and in the 8 coarse pair-pT bins (3 PNGs)
+#            and in the 8 coarse pair-pT bins (3 PNGs); in mode nocorr also the cross-section's hybrid
+#            weight (single-value pair eff above 74 GeV) -> eta_mass_views_crossx_hybrid/ (2 PNGs)
 #   Stage 4  plot_mc_trig_eff_closure_compare -> <plot base>/closure/approach_comparison/*.png
 #            the 2 approaches overlaid with the no-trigger series (3 lines), PLUS the single-panel
 #            pair-eta-summed chi^2/ndof non-closure chi^2/ndof(pT) = [sum_eta (C-1)^2/sigma_C^2] /
@@ -173,6 +174,8 @@ val_compiled "${RDF_DIR}/FillMCTrigEffClosure.cxx" "${RDF_DIR}/FillMCTrigEffClos
              "${ANALYSIS_DIR}/Utilities/MCTrigEffPairSelection.h" \
              "${ANALYSIS_DIR}/Utilities/SingleMuEffEvaluator.h" \
              "${ANALYSIS_DIR}/Utilities/DrCorrectionCascadeEvaluator.h" \
+             "${ANALYSIS_DIR}/Utilities/DrCorrectionCrossxEvaluator.h" \
+             "${ANALYSIS_DIR}/Utilities/PairTrigEffCrossxEvaluator.h" \
              "${PLOT_DIR}/dr_correction_cell_groups.h" \
              "${ANALYSIS_DIR}/Utilities/MCTrigEffPairPtBinning.h" \
              "${ANALYSIS_DIR}/RDFBasedHistFilling/CommonEffcyConfig.h" \
@@ -321,6 +324,18 @@ for pb in ${PTBINS}; do
         >"${LOG_DIR}/plot_eta_mass_${pb}bin_${wp}_${mode}.log" 2>&1
       for f in "${EPNGS[@]}"; do val "${EDIR}/${f}"; val_fresh "${EDIR}/${f}" "${OUT}"; done
       log "  ${#EPNGS[@]} PNGs in ${EDIR}"
+      # The pp24 CROSS-SECTION's own hybrid trigger weight (eps_MC inputs), booked only in the crossx
+      # mode file (DrCorrCrossxMode() = nocorr), signal version only.
+      if [[ "$mode" == "nocorr" ]]; then
+        HDIR="${PDIR}/eta_mass_views_crossx_hybrid"
+        HPNGS=(closure_pair_eta_single_b_signal_cuts.png closure_minv_single_b_signal_cuts.png)
+        for f in "${HPNGS[@]}"; do rm -f "${HDIR}/${f}"; done
+        ( cd "${PLOT_DIR}" && root -l -b -q \
+            "plot_mc_trig_eff_closure_eta_mass.cxx+(\"${SAMPLE}\", ${WPF}, \"${mode}\", \"crossx_hybrid\")" ) \
+          >"${LOG_DIR}/plot_eta_mass_hybrid_${pb}bin_${wp}_${mode}.log" 2>&1
+        for f in "${HPNGS[@]}"; do val "${HDIR}/${f}"; val_fresh "${HDIR}/${f}" "${OUT}"; done
+        log "  ${#HPNGS[@]} PNGs in ${HDIR}"
+      fi
       grep -h "inclusive closure" "${LOG_DIR}/fill_${pb}bin_${wp}_${mode}.log" 2>/dev/null | sed 's/^/  /'
     done
   done

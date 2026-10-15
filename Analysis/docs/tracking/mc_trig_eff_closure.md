@@ -826,6 +826,9 @@ books `h_closure_signal_minv_{den,numraw,num_epsmc_<k>,numA_epsmc_<k>,numB_epsmc
 SignalMinvRecoEffcyBins), signal version only; `plot_mc_trig_eff_closure_eta_mass.cxx` draws C vs η^pair (both versions) and
 vs m (signal), pT-integrated + 8 coarse pT bins, into `<mode dir>/eta_mass_views/`. Weights/selection unchanged. Results:
 `pair_eta_w_shape_reco_eff_closure.md` F6.
+Also (same day) series `crossx_hybrid` = `PairTrigEffCrossxEvaluator` (the pp24 crossx weight: ε1ε2ε_ΔR^crossx below 74.24 GeV,
+single-value ε^pair above) fed ε_MC, booked only in the `nocorr` (crossx-mode) file, signal version, η and m views →
+`eta_mass_views_crossx_hybrid/` (F7 there).
 
 **2026-08-24 — ROUND 3 DONE (figures only).** Two user-requested range changes in
 `plot_mc_trig_eff_closure.cxx`, no physics input and no applied number changed:

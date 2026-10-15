@@ -86,6 +86,16 @@ in pair pT | η^pair, η^pair | pT, m | pT; Task 2 (only if W in the closure): f
   Medium WP NOT produced: its Step-3 fit files predate the 9 GeV pair-pT edge (cascade evaluator throws "pair-pT edge 0 is
   8 ... stale fit file") — needs the Medium Step-3 refit upstream.
 
+- **F7 (closure with the cross-section's hybrid trigger weight, 2026-10-15).** Series `crossx_hybrid` (plan 2026-10-15 (b)),
+  Tight, signal version → `.../closure/no_plateau_correction/eta_mass_views_crossx_hybrid/closure_{pair_eta,minv}_single_b_signal_cuts.png`.
+  Evaluator census: region A 332 540 pairs, region B 782 (1 on the D1 ptmerge fallback cell), 0 outside, 0 capped; polyu primary in
+  the 3 forward OS cells (pT bins 2–4 × |η| [2.0,2.2)); region-B ε^pair 0.22/0.55/0.44 ([74,106) × |η| groups), 0.23/0.43/0.44 (D1).
+  pT-integrated C per coarse η^pair cell: 0.995/1.001/0.974/0.979/1.014/0.991/0.973/0.999/1.042 (±0.002–0.008) — vs the cascade
+  series only the two |η^pair| > 2 cells move (0.963→0.995, 1.008→1.042: the forward polynomial cells), the rest identical to 1e-3.
+  vs m: 0.990/0.995/0.995/0.998. Region-B panels: per signed η cell 0.8–1.15 (74–106) and 0.4–2.3 (106–150, ≤ 100 raw pairs per
+  cell), stat-dominated; ε^pair is measured on this same MC per |η| group, so only the within-group η/m shape is tested there.
+  ⇒ same conclusion as F6: the trigger weight is not the W source.
+
 ## Ruled Out
 - Coarse η^pair averaging of ε^reco as the W source (F4): no W in the split closure with either prior; prior effect ≤ 5 %, confined
   to the gap cells.
@@ -104,6 +114,13 @@ in pair pT | η^pair, η^pair | pT, m | pT; Task 2 (only if W in the closure): f
   6 centrality series each (user 2026-10-15 layout). Diagnosis plots → /review-plot exempt; code is a plotting-only change.
   DONE 2026-10-15 (F5, F6): R_AA W is pT-independent up to ~37 GeV; trigger closure ≤ 3 % in η^pair, flat in m → trigger
   correction is not the W source. Open: Medium-WP closure (stale Medium Step-3 fits).
+- **2026-10-15 (b) — PLAN: closure with the CROSS-SECTION's hybrid weight (user request).** New series `crossx_hybrid` in
+  `FillMCTrigEffClosure.cxx` = `PairTrigEffCrossxEvaluator::Eval` (the crossx object itself) with the single-muon inputs
+  = ε_MC (closure D4: self-contained) → region A [9,74.24) = ε_MC1 ε_MC2 ε_ΔR^crossx (expo; polyu primary in the 3 forward OS
+  cells; interp fallback), region B [74.24,150) = ε^pair_MC (sig window, nomerge; D1 ptmerge fallback for the refused cell) ×
+  SF1SF2 ≡ 1 (ε_MC/ε_MC), cap 1. Booked only in the crossx mode file (`nocorr`), signal version (pair eff is a signal-window
+  quantity, kPairEffVersion), on (pT, η^pair) and (pT, m). Plots → `.../closure/no_plateau_correction/eta_mass_views_crossx_hybrid/`.
+  DONE (F7).
 2026-10-14: S1/S2 done (both YES → the W's are real). Task 1 as specified (same MC sample, coarse cell-aligned bins) closes
 EXACTLY by construction (algebraic identity) → asked the user how to make the closure non-trivial before running.
  - 2026-10-14: user approved running BOTH split+nominal and split+reweighted (separate subdirs). DONE (F4): no W → Task 2 not

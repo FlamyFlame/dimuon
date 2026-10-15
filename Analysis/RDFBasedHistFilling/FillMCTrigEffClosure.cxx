@@ -131,6 +131,7 @@ using namespace std;
 #include "../plotting_codes/trig_effcy/mc_based/dr_correction_apply.h"
 #include "../Utilities/DrCorrectionCascadeEvaluator.h"
 #include "../Utilities/PairTrigEffEvaluator.h"
+#include "../Utilities/PairTrigEffCrossxEvaluator.h"
 #include "CommonEffcyConfig.h"
 
 namespace MCTrigEffClosure {
@@ -140,6 +141,13 @@ namespace MCTrigEffClosure {
 // docs/tracking/mc_trigeff_dr_binning_approaches.md PP-3). It is NOT a fit form -- naming it after
 // one would misdescribe the cells routed to another -- so it is named for what it is.
 const char* kCascadeKey = "cascade";
+// THE pp24 CROSS-SECTION's OWN per-pair trigger weight (PairTrigEffCrossxEvaluator, the hybrid of
+// pp24_trig_eff_hybrid_application.md), fed eps_MC for the single-muon inputs (closure D4: the test
+// is self-contained) -> region A eps_MC1 eps_MC2 eps_dR^crossx, region B eps^pair_MC x (eps_MC/eps_MC)^2
+// = eps^pair_MC. Booked only in the crossx plateau mode (the hybrid ignores the closure's mode) and
+// on the signal version (eps^pair is a signal-window quantity, kPairEffVersion).
+// pair_eta_w_shape_reco_eff_closure.md, user 2026-10-15.
+const char* kCrossxHybridKey = "crossx_hybrid";
 
 // The two PARAMETRIC forms, booked as SEPARATE series in the 9-eta `nocorr_9eta` approach ONLY
 // (user, 2026-08-24). They answer a different question from the cascade: how much the two forms
@@ -578,6 +586,23 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                // eps^pair <= 1 by construction, but K can exceed 1 as a fluctuation.
                .Define("pgt1_" + k, "p_" + k + " > 1.0 ? 1.0 : 0.0");
     }
+    const bool book_hybrid = (plateau_mode == DrCorrCrossxMode());
+    PairTrigEffCrossxEvaluator* hybrid = nullptr;
+    if (book_hybrid) {
+        hybrid = new PairTrigEffCrossxEvaluator();
+        hybrid->Load(cfg, use_tight_wp);
+        const std::string k = kCrossxHybridKey;
+        dn = dn.Define("p_" + k,
+                       [ev = hybrid](float dr, float ppt, float peta, double e1, double e2,
+                                     float pt1, float eta1, int q1, float pt2, float eta2, int q2) {
+                           return ev->Eval(dr, ppt, peta, e1, e2, pt1, eta1, q1, pt2, eta2, q2);
+                       },
+                       {"dr", "pair_pt", "pair_eta", "epsmc1", "epsmc2",
+                        "m1_pt", "m1_eta", "m1_charge", "m2_pt", "m2_eta", "m2_charge"})
+               .Define("w_" + k,  "weight / p_" + k)
+               .Define("wA_" + k, "w_" + k + " * w_" + k)
+               .Define("wB_" + k, "w_" + k + " * w_" + k + " * p_" + k);
+    }
     // COVERAGE, on the DENOMINATOR node: the sum of w over the pairs a given window's cells
     // actually reach. A presentation bin where this differs from the full denominator is only
     // PARTLY covered, and drawing the single-value ratio there would show a coverage artefact as
@@ -667,6 +692,15 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
             }
         }
     }
+    if (book_hybrid) {
+        const std::string pre = "h_closure_" + std::string(kPairEffVersion) + "_";
+        const std::string k = kCrossxHybridKey;
+        for (const std::string& c : {std::string("num_epsmc_"), std::string("numA_epsmc_"), std::string("numB_epsmc_")}) {
+            const std::string col = (c == "num_epsmc_") ? "w_" + k : (c == "numA_epsmc_") ? "wA_" + k : "wB_" + k;
+            books.emplace(pre + c + k,
+                          trig_versions.at(kPairEffVersion).Histo2D(model(pre + c + k), "pair_pt", "pair_eta", col));
+        }
+    }
     // MASS VIEW (pair_eta_w_shape_reco_eff_closure.md, user 2026-10-15): the same closure on
     // (pT_bins_150 x m_mumu), SIGNAL version only -- the all-OS version has no mass window. The mass
     // axis is ParamsSet::SignalMinvRecoEffcyBins(), the canonical signal-window binning (= the
@@ -680,12 +714,14 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                                         npt, pt_edges.data(), nm, m_edges.data());
         };
         const std::string pre = "h_closure_" + vm + "_minv_";
+        std::vector<std::string> mkeys;
+        for (const auto& S : series) mkeys.push_back(S.key);
+        if (book_hybrid) mkeys.push_back(kCrossxHybridKey);
         books.emplace(pre + "den",
                       versions.at(vm).Histo2D(model_m(pre + "den"), "pair_pt", "minv", "weight"));
         books.emplace(pre + "numraw",
                       trig_versions.at(vm).Histo2D(model_m(pre + "numraw"), "pair_pt", "minv", "weight"));
-        for (const auto& S : series) {
-            const std::string k = S.key;
+        for (const auto& k : mkeys) {
             books.emplace(pre + "num_epsmc_" + k,
                           trig_versions.at(vm).Histo2D(model_m(pre + "num_epsmc_" + k), "pair_pt", "minv", "w_" + k));
             books.emplace(pre + "numA_epsmc_" + k,
@@ -774,6 +810,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                   << (long long)*n_pgt1.at(P.key) << " triggered pairs (" << P.key << ")"
                   << std::endl;
     for (const auto& S : series) S.print_stats();
+    if (hybrid) hybrid->PrintStats();
     std::cout << "  selected pairs: " << *n_sel << " ; inside the correction cells (pair pT ["
               << pt_lo << ", " << pt_hi << "), pair eta [" << eta_filt_lo << ", "
               << eta_filt_hi << ")): " << *n_in_cells << " ("
