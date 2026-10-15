@@ -32,7 +32,7 @@ in pair pT | η^pair, η^pair | pT, m | pT; Task 2 (only if W in the closure): f
    - Views: pair pT (ParamsSet::pT_bins_150) | coarse η^pair; coarse η^pair | coarse pT; m (SignalMinvRecoEffcyBins) | coarse pT.
    - Errors: 50 Poisson(1) bootstrap replicas (event-seeded; ε_A rebuilt per replica) → RMS of each ratio and of reweighted/nominal.
    - Outputs: ROOT `pythia_fullsim_full_sample/reco_eff/closure/pair_reco_eff_split_closure_pp24_full_tightWP.root`; plots
-     `plots/pp24_reco_effcy_plots/tight/signal_region/all_os/reco_binned/closure/{split_nominal,split_reweighted,comparison}/`.
+     `pythia_fullsim_full_sample/plots/pp24_reco_effcy_plots/tight/signal_region/all_os/reco_binned/closure/{split_nominal,split_reweighted,comparison}/`.
      Diagnosis plots (investigation) → /review-plot exempt; code → /review-analysis-code (provenance).
 
 ## Accumulated Findings
@@ -52,7 +52,7 @@ in pair pT | η^pair, η^pair | pT, m | pT; Task 2 (only if W in the closure): f
 
 - **F4 (Task 1, split closure, Tight, no trigger, no SF).** `fill_pp24_fullsim_reco_eff_split_closure.C` +
   `plot_pp24_fullsim_reco_eff_split_closure.cxx` → `reco_eff/closure/pair_reco_eff_split_closure_pp24_full_tightWP.root`, plots
-  `plots/pp24_reco_effcy_plots/tight/signal_region/all_os/reco_binned/closure/{split_nominal,split_reweighted,comparison}/`.
+  `pythia_fullsim_full_sample/plots/pp24_reco_effcy_plots/tight/signal_region/all_os/reco_binned/closure/{split_nominal,split_reweighted,comparison}/` (plot dir from `PairRecoEffSample::PlotDir`; first run wrote to a stray `dimuon_data/plots/` tree, fixed + removed 2026-10-15).
   Split by hash(m1.ev_num, weight) (pair-level pTHat/QHard/mHat are 0 in this ntuple): 2 024 047 / 2 026 101 pairs; ε_A inclusive
   0.584089 (full 0.58410); 8/288 3D cells fall back; 5/220 fine reweight bins at w = 1.
   - η^pair | pT, MC prior: flat within bootstrap stat in every pT bin (≤ 37 GeV: |r−1| ≲ 1–2 % at 0.7–2 % stat; > 52 GeV stat-dominated). **NO W.**

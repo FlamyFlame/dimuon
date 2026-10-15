@@ -31,6 +31,7 @@
 #include <TVectorD.h>
 
 #include "../../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
+#include "../pair_reco_eff_sample_cfg.h"
 
 namespace {
 struct Series { std::vector<double> v, e; };
@@ -94,8 +95,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
     const std::string in = FullSimRecoEffDir(sample_dir) + "closure/pair_reco_eff_split_closure_pp24_full_" + wp + "WP.root";
     std::unique_ptr<TFile> f(TFile::Open(in.c_str(), "READ"));
     if (!f || f->IsZombie()) throw std::runtime_error("cannot open " + in);
-    const std::string pdir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp24_reco_effcy_plots/" + wp
-                           + "/signal_region/all_os/reco_binned/closure/";
+    const std::string pdir = GetPairRecoEffSample("pp_full").PlotDir(wp, "reco_binned") + "closure/";
     for (const char* sd : {"split_nominal", "split_reweighted", "comparison"}) gSystem->mkdir((pdir + sd).c_str(), true);
 
     const auto ept = Vec(f.get(), "edges_pt"), eeta = Vec(f.get(), "edges_eta"), em = Vec(f.get(), "edges_m"),
