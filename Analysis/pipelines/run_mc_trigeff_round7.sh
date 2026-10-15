@@ -21,11 +21,21 @@
 # Usage:  ./run_mc_trigeff_round7.sh            (everything)
 #         SAMPLES="overlay noovl" ./run_mc_trigeff_round7.sh
 #         WPS="tight" ./run_mc_trigeff_round7.sh
+#         SAMPLES=overlay WPS=tight OVERLAY_YEAR=24 CTR_BIN=1 ./run_mc_trigeff_round7.sh
+#
+# CTR_BIN (default 0 = 0-5 %, the nominal): HIJING-overlay centrality bin, an index into the
+# "default" Pb+Pb binning of PbPbBaseClass.h (edges + "_ctr<lo>_<hi>" tag resolved by
+# GetDrCorrCtrBin in dr_correction_sample_cfg.h -- NOT retyped here). Passed as the LAST argument
+# to FillMCTrigEffHists / FitMCSinglesEffcy / plot_mc_trig_eff. CTR_BIN=0 keeps every product
+# name, plot directory and log name unchanged; a non-zero bin suffixes them with _ctr<lo>_<hi>.
+# Only valid with SAMPLES=overlay (the pp-collision samples have no centrality). The 2D-singles
+# and statistics-table macros are not centrality-aware, so they are SKIPPED for CTR_BIN != 0.
 # =============================================================================
 set -Euo pipefail
 
 SAMPLES="${SAMPLES:-pp_full overlay noovl}"
 WPS="${WPS:-tight medium}"
+CTR_BIN="${CTR_BIN:-0}"
 
 ANALYSIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RDF_DIR="${ANALYSIS_DIR}/RDFBasedHistFilling"
@@ -48,7 +58,24 @@ set -eu
 # OVERLAY_YEAR (default 24; 23 = the _pbpb23 overlay) is honoured here and passed to every macro.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fullsim_sample_layout.sh"
 outdir_of(){ fullsim_sample_dir "$1" || fail "unknown sample $1"; }
-label_of(){ fullsim_sample_label "$1" || fail "unknown sample $1"; }
+
+# Centrality-bin product token: "" for the nominal bin 0; otherwise resolved by the C++ table
+# (GetDrCorrCtrBin) so the shell never re-derives the bin edges.
+[[ "$CTR_BIN" =~ ^[0-9]+$ ]] || fail "CTR_BIN must be a non-negative integer, got '$CTR_BIN'"
+CTR_SUF=""
+if [[ "$CTR_BIN" != 0 ]]; then
+    for s in $SAMPLES; do
+        [[ $s == overlay ]] || fail "CTR_BIN=$CTR_BIN is valid for SAMPLES=overlay only (got '$s')"
+    done
+    CTR_SUF="$(cd "$PLOT_DIR" && root -l -b -q -e '#include "dr_correction_sample_cfg.h"' \
+                 -e "std::cout << \"CTRTAG=\" << GetDrCorrCtrBin(${CTR_BIN}, ${OVERLAY_YEAR}).tag << std::endl;" \
+                 2>&1 | sed -n 's/^CTRTAG=//p')"
+    [[ "$CTR_SUF" =~ ^_ctr[0-9]+_[0-9]+$ ]] \
+        || fail "could not resolve CTR_BIN=$CTR_BIN to a _ctr<lo>_<hi> tag (got '$CTR_SUF')"
+    log "CTR_BIN=$CTR_BIN -> centrality token $CTR_SUF"
+fi
+# Product label = sample label + centrality token (DrCorrHistFile / DrCorrSinglesFitFile order).
+label_of(){ local l; l="$(fullsim_sample_label "$1")" || fail "unknown sample $1"; echo "${l}${CTR_SUF}"; }
 
 # A ROOT macro that throws still exits 0 -- never trust the exit code, check the artefact.
 # But "the artefact exists and is non-empty" is satisfied by EVERY stale file from the previous
@@ -96,29 +123,29 @@ chain(){   # $1=sample $2=wp
     cpp=$([[ $wp == tight ]] && echo true || echo false)
     suf=$([[ $wp == tight ]] && echo ""   || echo "_medium_wp")
     out="$(outdir_of "$s")"; lbl="$(label_of "$s")"
-    lg="$LOG_DIR/${s}_${wp}.log"
+    lg="$LOG_DIR/${s}${CTR_SUF}_${wp}.log"
     # Per-chain marker: every artefact this chain validates must be newer than it.
     CHAIN_MARKER="$(mktemp)"
     trap 'rm -f "${CHAIN_MARKER:-}"' RETURN
     {
         echo "=== $s / $wp : step1+2 ==="
-        # FillMCTrigEffHists(sample, do_step3, tight, do_step4, do_sanity, corrected, sf_closure, kn_stats, overlay_year)
-        run_root "step1+2 ($s/$wp)" bash -c 'cd "$1" && root -l -b -q "FillMCTrigEffHists.cxx+(\"$2\", false, $3, false, false, false, false, false, $4)"' _ "$RDF_DIR" "$s" "$cpp" "$OVERLAY_YEAR"
+        # FillMCTrigEffHists(sample, do_step3, tight, do_step4, do_sanity, corrected, sf_closure, kn_stats, overlay_year, ctr_bin)
+        run_root "step1+2 ($s/$wp)" bash -c 'cd "$1" && root -l -b -q "FillMCTrigEffHists.cxx+(\"$2\", false, $3, false, false, false, false, false, $4, $5)"' _ "$RDF_DIR" "$s" "$cpp" "$OVERLAY_YEAR" "$CTR_BIN"
         val_file "$(fullsim_hists_file "$out" "$lbl" "$suf")"
         echo "=== $s / $wp : fit ==="
-        run_root "fit ($s/$wp)" bash -c 'cd "$1" && root -l -b -q "FitMCSinglesEffcy.cxx+(\"$2\", $3, false, false, $4)"' _ "$RDF_DIR" "$s" "$cpp" "$OVERLAY_YEAR"
+        run_root "fit ($s/$wp)" bash -c 'cd "$1" && root -l -b -q "FitMCSinglesEffcy.cxx+(\"$2\", $3, false, false, $4, $5)"' _ "$RDF_DIR" "$s" "$cpp" "$OVERLAY_YEAR" "$CTR_BIN"
         val_file "$(fullsim_singles_fit_file "$out" "$lbl" "" "$suf")"
         echo "=== $s / $wp : step3 ==="
-        run_root "step3 ($s/$wp)" bash -c 'cd "$1" && root -l -b -q "FillMCTrigEffHists.cxx+(\"$2\", true, $3, false, false, false, false, false, $4)"' _ "$RDF_DIR" "$s" "$cpp" "$OVERLAY_YEAR"
+        run_root "step3 ($s/$wp)" bash -c 'cd "$1" && root -l -b -q "FillMCTrigEffHists.cxx+(\"$2\", true, $3, false, false, false, false, false, $4, $5)"' _ "$RDF_DIR" "$s" "$cpp" "$OVERLAY_YEAR" "$CTR_BIN"
         val_file "$(fullsim_hists_file "$out" "$lbl" "$suf" "_step3")"
         echo "=== $s / $wp : step4 ==="
-        run_root "step4 ($s/$wp)" bash -c 'cd "$1" && root -l -b -q "FillMCTrigEffHists.cxx+(\"$2\", false, $3, true, false, false, false, false, $4)"' _ "$RDF_DIR" "$s" "$cpp" "$OVERLAY_YEAR"
+        run_root "step4 ($s/$wp)" bash -c 'cd "$1" && root -l -b -q "FillMCTrigEffHists.cxx+(\"$2\", false, $3, true, false, false, false, false, $4, $5)"' _ "$RDF_DIR" "$s" "$cpp" "$OVERLAY_YEAR" "$CTR_BIN"
         val_file "$(fullsim_hists_file "$out" "$lbl" "$suf" "_step4")"
         # Step-1 SANITY CHECK (Physics Procedure 3.5). Without this stage a clean regeneration
         # would silently produce no sanity plots at all: the plot macro skips the block with a
         # note when the _sanity.root is absent, so its absence is NOT an error anywhere else.
         echo "=== $s / $wp : sanity ==="
-        run_root "sanity ($s/$wp)" bash -c 'cd "$1" && root -l -b -q "FillMCTrigEffHists.cxx+(\"$2\", false, $3, false, true, false, false, false, $4)"' _ "$RDF_DIR" "$s" "$cpp" "$OVERLAY_YEAR"
+        run_root "sanity ($s/$wp)" bash -c 'cd "$1" && root -l -b -q "FillMCTrigEffHists.cxx+(\"$2\", false, $3, false, true, false, false, false, $4, $5)"' _ "$RDF_DIR" "$s" "$cpp" "$OVERLAY_YEAR" "$CTR_BIN"
         val_file "$(fullsim_hists_file "$out" "$lbl" "$suf" "_sanity")"
         echo "=== $s / $wp : CHAIN OK ==="
     } >"$lg" 2>&1
@@ -126,7 +153,7 @@ chain(){   # $1=sample $2=wp
 
 pids=(); names=()
 for s in $SAMPLES; do for wp in $WPS; do
-    log "launching chain: $s / $wp  -> $LOG_DIR/${s}_${wp}.log"
+    log "launching chain: $s / $wp  -> $LOG_DIR/${s}${CTR_SUF}_${wp}.log"
     chain "$s" "$wp" & pids+=($!); names+=("$s/$wp")
 done; done
 
@@ -142,11 +169,19 @@ for wp in $WPS; do
     cpp=$([[ $wp == tight ]] && echo true || echo false)
     for s in $SAMPLES; do
         log "plotting $s / $wp"
-        ( cd "$PLOT_DIR" && root -l -b -q "plot_mc_trig_eff.cxx+(\"$s\", $cpp, $OVERLAY_YEAR)" ) \
-            >"$LOG_DIR/plot_${s}_${wp}.log" 2>&1 || fail "plot $s/$wp failed"
-        grep -q "done\." "$LOG_DIR/plot_${s}_${wp}.log" || fail "plot $s/$wp did not reach the end"
-        grep -q "SANITY CHECK" "$LOG_DIR/plot_${s}_${wp}.log" \
+        plog="$LOG_DIR/plot_${s}${CTR_SUF}_${wp}.log"
+        ( cd "$PLOT_DIR" && root -l -b -q "plot_mc_trig_eff.cxx+(\"$s\", $cpp, $OVERLAY_YEAR, $CTR_BIN)" ) \
+            >"$plog" 2>&1 || fail "plot $s/$wp failed"
+        grep -q "done\." "$plog" || fail "plot $s/$wp did not reach the end"
+        grep -q "SANITY CHECK" "$plog" \
             || fail "plot $s/$wp produced no Step-1 sanity block (missing _sanity.root?)"
+
+        # The 2D-singles and statistics-table macros below take no centrality bin: for
+        # CTR_BIN != 0 they would silently redo the 0-5 % products, so they are skipped.
+        if [[ "$CTR_BIN" != 0 ]]; then
+            log "  note: CTR_BIN=$CTR_BIN -- 2D singles maps + statistics tables skipped (not centrality-aware)"
+            continue
+        fi
 
         # Step-1 2D efficiency maps (round 9). r17663 is a one-time Step-1 cross-check and
         # deliberately gets no analysis-level plot set, so it is skipped here.
