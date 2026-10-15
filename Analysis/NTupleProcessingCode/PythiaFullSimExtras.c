@@ -23,6 +23,11 @@ void PythiaFullSimExtras<PairT, MuonT, Derived>::InitInputExtra(){
         enable_and_bind(ch, "truth_muon_eta"    , &truth_muon_eta);
         enable_and_bind(ch, "truth_muon_phi"    , &truth_muon_phi);
         enable_and_bind(ch, "truth_muon_ch"     , &truth_muon_ch);
+        if (self().store_reco_seeded_pairs) {
+            enable_and_bind(ch, "muon_truth_id"       , &muon_truth_id);
+            enable_and_bind(ch, "muon_truth_IsPrimary", &muon_truth_IsPrimary);
+            enable_and_bind(ch, "muon_truth_index"    , &muon_truth_index);
+        }
 
         // ALL-VERTEX impact-parameter selection (pp-conditions fullsim only). enable_and_bind
         // enables the branch BEFORE setting its address, which is the order that matters on a
@@ -177,6 +182,20 @@ void PythiaFullSimExtras<PairT, MuonT, Derived>::FinalizeExtra(){
                   << " (" << pct(n_allvtx_pairs_added, n_allvtx_pairs_pass) << "%)" << std::endl;
     }
 
+    if (self().store_reco_seeded_pairs) {
+        const long long ntot = n_rs_muons[0] + n_rs_muons[1] + n_rs_muons[2] + n_rs_muons[3];
+        std::cout << "Reco-seeded provenance report (Medium-selected reco muons, unweighted): " << ntot << "\n"
+                  << "  real_pythia " << n_rs_muons[RecoMuonProv::real_pythia] << " (" << pct(n_rs_muons[RecoMuonProv::real_pythia], ntot) << "%)\n"
+                  << "  real_hijing " << n_rs_muons[RecoMuonProv::real_hijing] << " (" << pct(n_rs_muons[RecoMuonProv::real_hijing], ntot) << "%)\n"
+                  << "  hadronic    " << n_rs_muons[RecoMuonProv::hadronic]    << " (" << pct(n_rs_muons[RecoMuonProv::hadronic], ntot) << "%)\n"
+                  << "  fake        " << n_rs_muons[RecoMuonProv::fake]        << " (" << pct(n_rs_muons[RecoMuonProv::fake], ntot) << "%)\n"
+                  << "  cross-check vs the nominal barcode matching (all reco muons):\n"
+                  << "    claimed by a Pythia truth muon but NOT real_pythia: " << n_rs_pythia_claimed_not_realpythia << "\n"
+                  << "    real_pythia but NOT claimed:                        " << n_rs_realpythia_not_claimed << "\n"
+                  << "    real_pythia, claimed by a DIFFERENT truth muon:     " << n_rs_realpythia_claimed_other << "\n"
+                  << "  real but muon_truth_index < 0 (-> real_hijing):       " << n_rs_real_no_index << std::endl;
+    }
+
     if (!self().store_mc_trigger || n_sf_recomatched == 0) return;
 
     std::cout << "SF fill report (store_mc_trigger): " << n_sf_recomatched << " reco-matched muons\n"
@@ -282,8 +301,14 @@ void PythiaFullSimExtras<PairT, MuonT, Derived>::CheckBranchPtrsExtra(){
     require(truth_muon_ch,      "truth_muon_ch");
     require(self().truth_muon_barcode, "truth_muon_barcode (core)");
 
+    if (self().store_reco_seeded_pairs){
+        require(muon_truth_id,        "muon_truth_id (store_reco_seeded_pairs)");
+        require(muon_truth_IsPrimary, "muon_truth_IsPrimary (store_reco_seeded_pairs)");
+        require(muon_truth_index,     "muon_truth_index (store_reco_seeded_pairs)");
+    }
+
     if (self().store_mc_trigger){
-        require(muon_b_HLT_mu4,        "muon_b_HLT_mu4_L1MU3V (store_mc_trigger)");
+        require(muon_b_HLT_mu4,       "muon_b_HLT_mu4_L1MU3V (store_mc_trigger)");
         require(dimuon_b_2mu4_mindR,   "dimuon_b_HLT_2mu4_L12MU3V_0_02 (store_mc_trigger)");
         require(muon_pair_muon1_index, "muon_pair_muon1_index (store_mc_trigger)");
         require(muon_pair_muon2_index, "muon_pair_muon2_index (store_mc_trigger)");
@@ -364,6 +389,8 @@ void PythiaFullSimExtras<PairT, MuonT, Derived>::FillRecoQuantities(muon_t& m, i
 
 template <class PairT, class MuonT, class Derived>
 void PythiaFullSimExtras<PairT, MuonT, Derived>::ProcessEventFullsim(int ev_num){
+
+    if (self().store_reco_seeded_pairs) { ProcessEventRecoSeeded(ev_num); return; }
 
     // TRUTH-SEEDED, Pythia-ONLY, for BOTH nominal and store_mc_trigger (round-5 change #1;
     // reverts the 2026-07-14 reco-seeded ProcessEventFullsimMCTrig). store_mc_trigger differs
@@ -601,4 +628,173 @@ void PythiaFullSimExtras<PairT, MuonT, Derived>::ProcessEventFullsim(int ev_num)
 
         self().FillMuonPairTree();
     }
+}
+
+// ---------------------------------------------------------------------------
+// ProcessEventRecoSeeded -- store_reco_seeded_pairs (HIJING overlay only; see PythiaAlgCoreT.h).
+// User decision 2026-10-15 (D1): background-provenance stack. Every pair of RECONSTRUCTED muons
+// passing the nominal Medium selection (FillRecoQuantities -- the ONE definition, unchanged)
+// enters, OS and SS, each muon classified per the repo's real/hadronic/fake criterion
+// (prob / |id| / IsPrimary ONLY -- HIJING muons ARE real) and split real_pythia / real_hijing by
+// whether the matched truth particle is one of the NOMINAL Pythia truth muons (the first
+// GetNPythiaTruthMuons() entries of truth_muon_*, i.e. the Pythia generator block). That split
+// uses the truth-container INDEX (muon_truth_index vs PythiaTruthMuonContainerIndex), so it is immune to the
+// overlay's Pythia/HIJING barcode duplication; the nominal barcode matching is re-run only as a
+// counted cross-check. Everything else is nominal: per-event AMI weight, pair_pass_{medium,tight},
+// resonance tagging as FLAGS only (no veto, exactly like ProcessEventFullsim), truth ancestry
+// (flavor/origin/from_same_b) via PerformTruthPairAnalysisHook for real_pythia--real_pythia pairs.
+// Differences forced by reco seeding: no truth-fiducial pair cut (the selection is the reco one),
+// m1 = leading RECO muon (no truth-pT Sort -- most muons have no Pythia truth), trees split by
+// RECO sign, and non-real_pythia muons carry default truth fields (pairs: sentinel -10).
+// ---------------------------------------------------------------------------
+template <class PairT, class MuonT, class Derived>
+void PythiaFullSimExtras<PairT, MuonT, Derived>::ProcessEventRecoSeeded(int ev_num){
+  if constexpr (!requires(muon_t& m){ m.reco_prov; m.truth_match_prob; m.truth_match_id; }) {
+    throw std::runtime_error("ProcessEventRecoSeeded: muon type has no provenance fields (overlay only)");
+  } else {
+    const size_t n_reco = muon_pt->size();
+    if (muon_truth_prob->size() != n_reco || muon_truth_barcode->size() != n_reco ||
+        muon_truth_id->size() != n_reco || muon_truth_IsPrimary->size() != n_reco ||
+        muon_truth_index->size() != n_reco)
+        throw std::runtime_error("ProcessEventRecoSeeded: reco-muon / muon_truth_* size mismatch");
+    const float event_weight = static_cast<float>(self().fullsim_weight_factor);
+
+    // ---- the NOMINAL Pythia truth-muon set, keyed by truth-container index ----
+    const int n_pythia_truth_muons = self().GetNPythiaTruthMuons(truth_muon_pt->size());
+    const std::unordered_map<int, int> pythia_truth_of_index = // container index -> truth_muon_* index
+        self().PythiaTruthMuonContainerIndex(n_pythia_truth_muons);
+
+    // ---- nominal barcode matching (identical to ProcessEventFullsim), CROSS-CHECK ONLY ----
+    std::vector<int> reco_to_truth_bc(n_reco, -1);
+    {
+        std::vector<bool> claimed(n_reco, false);
+        for (int t = 0; t < n_pythia_truth_muons; t++) {
+            const int bar = self().truth_muon_barcode->at(t);
+            for (size_t r = 0; r < n_reco; r++) {
+                if (muon_truth_prob->at(r) <= truth_match_prob_thrsh) continue;
+                if (muon_truth_barcode->at(r) != bar || claimed[r]) continue;
+                reco_to_truth_bc[r] = t; claimed[r] = true; break;
+            }
+        }
+    }
+
+    // ---- selected reco muons with provenance ----
+    std::vector<muon_t> sel;
+    for (size_t r = 0; r < n_reco; r++) {
+        const float prob = muon_truth_prob->at(r);
+        const int   id   = muon_truth_id->at(r);
+        const bool  prim = muon_truth_IsPrimary->at(r);
+        int prov = RecoMuonProv::unset;
+        int jtruth = -1;
+        if (prob <= truth_match_prob_thrsh)        prov = RecoMuonProv::fake;
+        else if (std::abs(id) != 13 || !prim)      prov = RecoMuonProv::hadronic;
+        else {
+            auto it = pythia_truth_of_index.find(muon_truth_index->at(r));
+            if (it != pythia_truth_of_index.end()) { prov = RecoMuonProv::real_pythia; jtruth = it->second; }
+            else {
+                prov = RecoMuonProv::real_hijing;
+                if (muon_truth_index->at(r) < 0) ++n_rs_real_no_index; // counted, reported
+            }
+        }
+
+        // cross-check against the nominal barcode matching (all reco muons, before selection)
+        if (reco_to_truth_bc[r] >= 0 && prov != RecoMuonProv::real_pythia) ++n_rs_pythia_claimed_not_realpythia;
+        if (prov == RecoMuonProv::real_pythia) {
+            if (reco_to_truth_bc[r] < 0)            ++n_rs_realpythia_not_claimed;
+            else if (reco_to_truth_bc[r] != jtruth) ++n_rs_realpythia_claimed_other;
+        }
+
+        muon_t m;
+        m.ind       = static_cast<int>(r);   // RECO index (resonance tagging is per reco muon)
+        m.ev_num    = ev_num;
+        m.ev_weight = event_weight;
+        FillRecoQuantities(m, static_cast<int>(r));
+        if (!m.pass_medium) continue;        // nominal selection (Tight subset flagged below)
+
+        m.reco_prov        = prov;
+        m.truth_match_prob = prob;
+        m.truth_match_id   = id;
+        if (prov == RecoMuonProv::real_pythia) {
+            // truth fields exactly as the nominal truth-seeded muon
+            m.truth_pt     = fabs(truth_muon_pt->at(jtruth)) / 1000.0f;
+            m.truth_eta    = truth_muon_eta->at(jtruth);
+            m.truth_phi    = truth_muon_phi->at(jtruth);
+            m.truth_charge = truth_muon_ch->at(jtruth);
+            m.truth_bar    = self().truth_muon_barcode->at(jtruth);
+        }
+        if constexpr (requires { self().FillMuonOverlay(m); }) self().FillMuonOverlay(m);
+        ++n_rs_muons[prov];
+        sel.push_back(std::move(m));
+    }
+
+    // ---- pairs ----
+    self().muon_pair_list_cur_event_pre_resonance_cut.clear();
+    resonance_tagged_muon_index_list_reco.clear();
+    resonance_tagged_muon_index_list_truth.clear();
+
+    auto both_pythia = [](const pair_t& p){
+        return p.m1.reco_prov == RecoMuonProv::real_pythia && p.m2.reco_prov == RecoMuonProv::real_pythia;
+    };
+
+    for (int i = 0; i < (int)sel.size() - 1; i++) {
+        for (int j = i + 1; j < (int)sel.size(); j++) {
+            if (self().mpairRef()) self().mpairRef()->Clear();
+            else self().mpairRef() = std::make_shared<pair_t>();
+            auto& pair = *self().mpairRef();
+
+            pair.weight = event_weight;
+            pair.crossx = event_weight;
+            pair.m1 = sel.at(i);
+            pair.m2 = sel.at(j);
+            if (pair.m2.pt > pair.m1.pt) std::swap(pair.m1, pair.m2); // m1 = leading RECO muon
+            pair.PairValueCalc(); // reco (+ truth) kinematics, avg_centrality; no truth-pT Sort
+
+            if constexpr (requires { self().FillPairOverlay(); }) self().FillPairOverlay();
+
+            ResonanceTaggingReco();
+            if (both_pythia(pair)) ResonanceTaggingTruth();
+
+            // same-vertex IP requirement: identical to the nominal path (no-op for the overlay)
+            bool ip_pass_primary = false;
+            const int ip_vtx = UseAllVertexIP() ? PairAllVertexIndex(pair.m1, pair.m2, &ip_pass_primary) : -1;
+            const bool ip_pair_ok = !UseAllVertexIP() || self().disable_ip_cut || ip_vtx >= 0;
+            pair.pair_pass_medium = (pair.m1.pass_medium && pair.m2.pass_medium && ip_pair_ok);
+            pair.pair_pass_tight  = (pair.m1.pass_tight  && pair.m2.pass_tight  && ip_pair_ok);
+
+            self().muon_pair_list_cur_event_pre_resonance_cut.push_back(std::move(self().mpairRef()));
+        }
+    }
+
+    // ---- resonance FLAGS (no veto), truth ancestry, fill ----
+    auto tagged = [](const std::vector<int>& v, int ind){ return std::find(v.begin(), v.end(), ind) != v.end(); };
+    for (auto& pp : self().muon_pair_list_cur_event_pre_resonance_cut) {
+        self().mpairRef() = std::move(pp);
+        if (!self().mpairRef()) continue;
+        auto& pair = *self().mpairRef();
+
+        const bool pythia_pair = both_pythia(pair);
+        pair.pair_pass_resonance_reco  = !tagged(resonance_tagged_muon_index_list_reco, pair.m1.ind)
+                                      && !tagged(resonance_tagged_muon_index_list_reco, pair.m2.ind);
+        pair.pair_pass_resonance_truth = pythia_pair
+                                      && !tagged(resonance_tagged_muon_index_list_truth, pair.m1.ind)
+                                      && !tagged(resonance_tagged_muon_index_list_truth, pair.m2.ind);
+        pair.pair_pass_medium_and_resonance = pair.pair_pass_resonance_reco && pair.pair_pass_medium;
+        pair.pair_pass_tight_and_resonance  = pair.pair_pass_resonance_reco && pair.pair_pass_tight;
+
+        if (pythia_pair && self().getPerformTruth()) {
+            self().PerformTruthPairAnalysisHook(); // nominal flavor/origin/from_same_b tracing
+        } else {
+            // sentinel: no Pythia truth pair -> no flavor/origin information
+            pair.m1_parent_group = -10;            pair.m2_parent_group = -10;
+            pair.m1_hard_scatt_category = -10;     pair.m2_hard_scatt_category = -10;
+            pair.muon_pair_flavor_category = -10;  pair.muon_pair_origin_category = -10;
+            pair.from_same_b = false;              pair.from_same_ancestors = false;
+            pair.from_same_resonance = false;      pair.resonance_contaminated = false;
+            pair.pair_origin_analysis_skipped = true;
+            pair.Qsplit = -10.;                    pair.mHard_relevant = -10.;
+        }
+
+        self().FillMuonPairTreeRecoSignPythia(self().current_ikin);
+    }
+  }
 }
