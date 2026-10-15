@@ -45,13 +45,16 @@
 // hists (mc_trig_eff_hists_<label><wp>_corrected.root) -> single_mu_effcy_pT_fit_mc_<label>_corrected<wp>.root.
 // Object names inside the file are unchanged, so MCEffEvaluator loads ε_corr unmodified.
 //
-// overlay_year (LAST argument, default 24): which HIJING-overlay TEST production "overlay" means
+// overlay_year (default 24): which HIJING-overlay TEST production "overlay" means
 // (24 = Pb+Pb 2024 conditions, 23 = ..._pbpb23/); see dr_correction_sample_cfg.h.
+// ctr_bin (LAST argument, default 0 = 0-5 %): overlay centrality bin (GetDrCorrCtrBin); non-zero
+// bins read/write the "_ctr<lo>_<hi>"-suffixed hist/fit files. Throws for pp samples if non-zero.
 //
 // Usage (from Analysis/RDFBasedHistFilling/):
 //   root -b -l -q 'FitMCSinglesEffcy.cxx+("pp")'
 //   root -b -l -q 'FitMCSinglesEffcy.cxx+("overlay")'
 //   root -b -l -q 'FitMCSinglesEffcy.cxx+("overlay", true, false, false, 23)'   // pbpb23 overlay
+//   root -b -l -q 'FitMCSinglesEffcy.cxx+("overlay", true, false, false, 24, 1)' // 5-10 %
 //   root -b -l -q 'FitMCSinglesEffcy.cxx+("pp_full", true, true)'   // corrected MC
 // =============================================================================
 
@@ -190,7 +193,7 @@ TGraphAsymmErrors* CorrectedEffGraph(const TH1* num, const TH1* den,
 // =============================================================================
 void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = true,
                        bool corrected_mc = false, bool sf_closure = false,
-                       int overlay_year = 24) {
+                       int overlay_year = 24, int ctr_bin = 0) {
     using namespace MCSinglesFit;
     if (sf_closure && !corrected_mc) {
         std::cerr << "FitMCSinglesEffcy: sf_closure is a mode OF the corrected-MC path; "
@@ -200,7 +203,7 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
 
     // Sample identity (directory, label) from the one table the whole chain shares. Throws on an
     // unknown key.
-    const DrCorrSample cfg = GetDrCorrSample(sample, use_tight_wp, overlay_year);
+    const DrCorrSample cfg = GetDrCorrSample(sample, use_tight_wp, overlay_year, ctr_bin);
     const std::string label = cfg.mc_label;
     // Fit form = the data-side nominal of the collision system the sample simulates:
     //   pp collisions (pp, pp_full, and the r17663 no-overlay diagnostic -- pp COLLISIONS

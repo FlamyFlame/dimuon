@@ -21,6 +21,10 @@
 //                                 overlay_year (3rd argument, default 24) selects the overlay
 //                                 production: 24 = Pb+Pb 2024 conditions vs pbpb24 data,
 //                                 23 = Pb+Pb 2023 conditions (_pbpb23/) vs pbpb23 data.
+//                                 ctr_bin (4th argument, default 0 = 0-5 %) selects the
+//                                 centrality bin (GetDrCorrCtrBin, PbPbBaseClass.h edges): MC
+//                                 inputs, data "_ctr<lo>_<hi>" objects, texts and the plot leaf
+//                                 (pbpb<yy>_ctr<lo>_<hi>/ for non-zero bins) all follow it.
 //
 // Inputs live in the sample's mc_trig_eff/ subtrees (FullSimSampleType.h "PER-SAMPLE DIRECTORY
 // LAYOUT"); every name is composed by dr_correction_sample_cfg.h helpers, never retyped.
@@ -303,7 +307,7 @@ struct SampleCfg {
                                // product file this macro opens is composed from it
     std::string mc_label;      // file label
     std::string data_file;
-    std::string ctr;           // data ctr token ("" or "_ctr0_5")
+    std::string ctr;           // data ctr token ("" or "_ctr<lo>_<hi>")
     std::string out_base;      // plots root for this sample
     std::string sample_text;   // canvas headline (without WP)
     std::string data_text;     // data legend entry
@@ -332,7 +336,7 @@ struct SampleCfg {
 // tag-and-probe hist file carries the WP in its name (`_medium_wp` when the data RDF ran
 // with isTight=false; unsuffixed = Tight nominal). Comparing Medium MC against the Tight
 // data file -- which is what a hardcoded path would silently do -- is meaningless.
-SampleCfg MakeCfg(const std::string& sample, bool use_tight_wp, int overlay_year)
+SampleCfg MakeCfg(const std::string& sample, bool use_tight_wp, int overlay_year, int ctr_bin)
 {
     const std::string data_wp = use_tight_wp ? "" : "_medium_wp";
 
@@ -340,7 +344,7 @@ SampleCfg MakeCfg(const std::string& sample, bool use_tight_wp, int overlay_year
     // the shared table in dr_correction_sample_cfg.h -- the same table the fit stage reads, so a
     // path or label can never drift between the step that MEASURES the plateau and the step
     // that CONSUMES it. Everything below is plot-macro-specific and stays here.
-    const DrCorrSample id = GetDrCorrSample(sample, use_tight_wp, overlay_year);
+    const DrCorrSample id = GetDrCorrSample(sample, use_tight_wp, overlay_year, ctr_bin);
 
     SampleCfg c;
     c.id          = id;
@@ -370,11 +374,12 @@ SampleCfg MakeCfg(const std::string& sample, bool use_tight_wp, int overlay_year
         c.data_text   = "pp 2024 data";
         c.step2_coarse = false;  // the full sample has far MORE pair statistics than the test
     } else if (sample == "overlay") {
-        // Data reference = Pb+Pb data of the overlay's CONDITIONS YEAR, 0-5% (D2 for pbpb23;
-        // like-for-like for pbpb24) -- DrCorrDataRefDir, never a retyped year.
+        // Data reference = Pb+Pb data of the overlay's CONDITIONS YEAR, in the SAME centrality
+        // bin as the MC selection (0-5% nominal: D2 for pbpb23; like-for-like for pbpb24) --
+        // DrCorrDataRefDir / id.ctr_tag, never a retyped year or bin.
         c.data_file   = DrCorrDataRefDir(id) + "histograms_real_pairs_" + DrCorrDataRefTag(id)
                       + "_single_mu4_coarse_q_eta_bin_qeta_fid" + data_wp + ".root";
-        c.ctr         = "_ctr0_5";   // D2: the overlay compares ONLY to 0-5% data
+        c.ctr         = id.ctr_tag;  // D2: the overlay compares ONLY to its own centrality bin
         c.data_text   = DrCorrDataRefText(id);
         // The overlay pair sample (0-5% only) is ~4x thinner than pp; on the native
         // 41-bin pT / 184-bin q.eta axes the three DeltaR series are an unreadable
@@ -689,14 +694,14 @@ void WritePlateauRootFile(const std::string& path, bool recreate, int step, cons
 // ================================================================= main
 
 void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true,
-                      int overlay_year = 24)
+                      int overlay_year = 24, int ctr_bin = 0)
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
     gStyle->SetOptTitle(0);
     gErrorIgnoreLevel = kWarning;
 
-    const SampleCfg cfg = MakeCfg(sample, use_tight_wp, overlay_year);
+    const SampleCfg cfg = MakeCfg(sample, use_tight_wp, overlay_year, ctr_bin);
     // Shared sample identity -- names every product file, incl. the plateau ROOT file that the
     // fit stage reads back (dr_correction_sample_cfg.h).
     const DrCorrSample& id = cfg.id;
