@@ -821,6 +821,12 @@ cell its own thread flagged (`pp24_crossx_rerun_2026_08.md`: "one forward ε_ΔR
 
 ## Latest Stage
 
+**2026-10-15 — Stage 3b added (η^pair / m views; session "Pair eta W shape debug plots").** `FillMCTrigEffClosure.cxx`
+books `h_closure_signal_minv_{den,numraw,num_epsmc_<k>,numA_epsmc_<k>,numB_epsmc_<k>}` on (pT_bins_150 × ParamsSet::
+SignalMinvRecoEffcyBins), signal version only; `plot_mc_trig_eff_closure_eta_mass.cxx` draws C vs η^pair (both versions) and
+vs m (signal), pT-integrated + 8 coarse pT bins, into `<mode dir>/eta_mass_views/`. Weights/selection unchanged. Results:
+`pair_eta_w_shape_reco_eff_closure.md` F6.
+
 **2026-08-24 — ROUND 3 DONE (figures only).** Two user-requested range changes in
 `plot_mc_trig_eff_closure.cxx`, no physics input and no applied number changed:
 1. **The ratio pad's y-range is now SHARED between the `all_os` and `signal` PNGs of a variant**

@@ -667,6 +667,33 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
             }
         }
     }
+    // MASS VIEW (pair_eta_w_shape_reco_eff_closure.md, user 2026-10-15): the same closure on
+    // (pT_bins_150 x m_mumu), SIGNAL version only -- the all-OS version has no mass window. The mass
+    // axis is ParamsSet::SignalMinvRecoEffcyBins(), the canonical signal-window binning (= the
+    // reco-eff cells). Same weights, same nodes as the (pT, eta) books; eps_MC numerators only.
+    {
+        const std::string vm = "signal";
+        const std::vector<double> m_edges = ParamsSet::SignalMinvRecoEffcyBins();
+        const int nm = static_cast<int>(m_edges.size()) - 1;
+        auto model_m = [&](const std::string& n) {
+            return ROOT::RDF::TH2DModel(n.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV];#Sigma w",
+                                        npt, pt_edges.data(), nm, m_edges.data());
+        };
+        const std::string pre = "h_closure_" + vm + "_minv_";
+        books.emplace(pre + "den",
+                      versions.at(vm).Histo2D(model_m(pre + "den"), "pair_pt", "minv", "weight"));
+        books.emplace(pre + "numraw",
+                      trig_versions.at(vm).Histo2D(model_m(pre + "numraw"), "pair_pt", "minv", "weight"));
+        for (const auto& S : series) {
+            const std::string k = S.key;
+            books.emplace(pre + "num_epsmc_" + k,
+                          trig_versions.at(vm).Histo2D(model_m(pre + "num_epsmc_" + k), "pair_pt", "minv", "w_" + k));
+            books.emplace(pre + "numA_epsmc_" + k,
+                          trig_versions.at(vm).Histo2D(model_m(pre + "numA_epsmc_" + k), "pair_pt", "minv", "wA_" + k));
+            books.emplace(pre + "numB_epsmc_" + k,
+                          trig_versions.at(vm).Histo2D(model_m(pre + "numB_epsmc_" + k), "pair_pt", "minv", "wB_" + k));
+        }
+    }
     auto n_sel     = d_all_pt.Count();
     auto n_in_cells = d.Count();
     std::map<std::string, ROOT::RDF::RResultPtr<double>> n_pgt1;

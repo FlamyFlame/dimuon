@@ -43,6 +43,9 @@
 #   Stage 3  plot_mc_trig_eff_closure -> <plot base>/closure/<mode dir>/*.png
 #            (2 PNGs per WP x binning x mode; the nocorr_9eta mode adds 2 more in
 #             <mode dir>/separate_fit_forms/)
+#   Stage 3b plot_mc_trig_eff_closure_eta_mass -> <plot base>/closure/<mode dir>/eta_mass_views/*.png
+#            closure vs eta^pair (both versions) and vs m_mumu (signal version), each pT-integrated
+#            and in the 8 coarse pair-pT bins (3 PNGs)
 #   Stage 4  plot_mc_trig_eff_closure_compare -> <plot base>/closure/approach_comparison/*.png
 #            the 2 approaches overlaid with the no-trigger series (3 lines), PLUS the single-panel
 #            pair-eta-summed chi^2/ndof non-closure chi^2/ndof(pT) = [sum_eta (C-1)^2/sigma_C^2] /
@@ -184,6 +187,16 @@ val_compiled "${PLOT_DIR}/plot_mc_trig_eff_closure.cxx" "${PLOT_DIR}/plot_mc_tri
              "${ANALYSIS_DIR}/Utilities/MCTrigEffPairPtBinning.h" \
              "${ANALYSIS_DIR}/Utilities/CommonLogYRange.h" \
              "${ANALYSIS_DIR}/RDFBasedHistFilling/CommonEffcyConfig.h"
+( cd "${PLOT_DIR}" && root -l -b -q -e '.L plot_mc_trig_eff_closure_eta_mass.cxx+' ) \
+  >"${LOG_DIR}/compile_eta_mass.log" 2>&1
+val_compiled "${PLOT_DIR}/plot_mc_trig_eff_closure_eta_mass.cxx" \
+             "${PLOT_DIR}/plot_mc_trig_eff_closure_eta_mass_cxx.so" \
+             "${LOG_DIR}/compile_eta_mass.log" \
+             "${PLOT_DIR}/dr_correction_apply.h" "${PLOT_DIR}/dr_correction_ratio.h" \
+             "${PLOT_DIR}/dr_correction_sample_cfg.h" \
+             "${ANALYSIS_DIR}/Utilities/MCTrigEffPairPtBinning.h" \
+             "${ANALYSIS_DIR}/MuonObjectsParamsAndHelpers/ParamsSet.h" \
+             "${ANALYSIS_DIR}/RDFBasedHistFilling/CommonEffcyConfig.h"
 ( cd "${PLOT_DIR}" && root -l -b -q -e '.L plot_mc_trig_eff_closure_compare.cxx+' ) \
   >"${LOG_DIR}/compile_compare.log" 2>&1
 val_compiled "${PLOT_DIR}/plot_mc_trig_eff_closure_compare.cxx" \
@@ -296,6 +309,18 @@ for pb in ${PTBINS}; do
         val_fresh "${d}/${f}" "${OUT}"
       done; done
       log "  $(( 2 * ${#PDIRS[@]} )) PNGs in ${PDIR}"
+
+      # Stage 3b: eta^pair and m_mumu views (pT-integrated + the 8 coarse pair-pT bins; the mass
+      # view on the signal version only). pair_eta_w_shape_reco_eff_closure.md, user 2026-10-15.
+      EDIR="${PDIR}/eta_mass_views"
+      EPNGS=(closure_pair_eta_all_opposite_sign.png closure_pair_eta_single_b_signal_cuts.png
+             closure_minv_single_b_signal_cuts.png)
+      for f in "${EPNGS[@]}"; do rm -f "${EDIR}/${f}"; done
+      ( cd "${PLOT_DIR}" && root -l -b -q \
+          "plot_mc_trig_eff_closure_eta_mass.cxx+(\"${SAMPLE}\", ${WPF}, \"${mode}\")" ) \
+        >"${LOG_DIR}/plot_eta_mass_${pb}bin_${wp}_${mode}.log" 2>&1
+      for f in "${EPNGS[@]}"; do val "${EDIR}/${f}"; val_fresh "${EDIR}/${f}" "${OUT}"; done
+      log "  ${#EPNGS[@]} PNGs in ${EDIR}"
       grep -h "inclusive closure" "${LOG_DIR}/fill_${pb}bin_${wp}_${mode}.log" 2>/dev/null | sed 's/^/  /'
     done
   done

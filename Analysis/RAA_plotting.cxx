@@ -142,6 +142,8 @@ private:
 	TH1D* ToCoarseEtaPanels(const TH1D* h_fine, const std::string& name) const;
 	// mode 4: R_AA vs pair pT in the coarse eta^pair panels, one PNG per centrality bin
 	void PlotPairPtInEtaPanels();
+	// mode 5: R_AA vs coarse eta^pair in each coarse pair-pT cell, centrality series, one PNG
+	void PlotPairEtaInPtPanels();
 public:
 	double pt_mode_ymax_fixed = -1.; // >0: fixed y max for the mode-1 (R_AA vs pair pT) plot; markers above it may fall off-range
 	bool use_same_y_axis_range_23_24 = false;
@@ -255,7 +257,7 @@ void RAAPlotting::InputOutputPrepare(){
 
 
 void RAAPlotting::ModePrepare(){
-	if (mode == 1 || mode == 2 || mode == 4){ // var1 (rebinned) = centrality
+	if (mode == 1 || mode == 2 || mode == 4 || mode == 5){ // var1 (rebinned) = centrality
 		line_var_rebins = ctr_rebins;
 		line_var_colors = ctr_colors;
 		line_var_labels = ctr_labels;
@@ -282,8 +284,12 @@ void RAAPlotting::ModePrepare(){
 		obs_suffix = "pair_pt_in_eta_subplots";
 		ytitle = "RAA";
 		break;
+	case 5:
+		obs_suffix = "pair_eta_in_pair_pt_subplots";
+		ytitle = "RAA";
+		break;
 	default:
-		throw std::runtime_error("INVALID MODE: mode must be 1, 2, 3 or 4!");
+		throw std::runtime_error("INVALID MODE: mode must be 1, 2, 3, 4 or 5!");
 	}
 }
 
@@ -381,7 +387,7 @@ void RAAPlotting::CheckPairPtAxisEdges(const TAxis* ax, const char* what) const 
 }
 
 void RAAPlotting::HistProject(){
-    if (mode == 4) return;   // projected per eta panel inside PlotPairPtInEtaPanels()
+    if (mode == 4 || mode == 5) return;   // projected per panel inside PlotPairPtInEtaPanels() / PlotPairEtaInPtPanels()
     if (mode == 1 || mode == 3){
 		hcrossx_pp_proj = h2d_crossx_pp->ProjectionX("h_pp_crossx_pair_pt");
     }else{ // mode == 2: RAA vs pair eta
@@ -600,6 +606,124 @@ void RAAPlotting::PlotPairPtInEtaPanels(){
 	}
 }
 
+// R_AA vs eta^pair on the coarse crossx panels (CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap) in
+// each coarse pair-pT cell (ParamsSet::pair_pt_coarse_bins = 2:1 groups of pT_bins_150, see MakePairPtGroups)
+// -- i.e. the mode-2 plot restricted to one pair-pT cell per subplot, the 6 centrality series overlaid. Built to
+// see whether the eta^pair W-shape of R_AA depends on pair pT (pair_eta_w_shape_reco_eff_closure.md, 2026-10-15).
+// pp and Pb+Pb are projected over the IDENTICAL fine pT bins and the IDENTICAL eta bin range of each panel.
+void RAAPlotting::PlotPairEtaInPtPanels(){
+	CheckPairPtAxisEdges(h2d_crossx_pp->GetXaxis(), "pp crossx TH2 x-axis");
+	CheckPairPtAxisEdges(h3d_crossx_pbpb_op->GetXaxis(), "Pb+Pb crossx TH3 (OS-SS) x-axis");
+	const int npan = (int)pair_pt_rebins.size();   // one subplot per coarse pair-pT cell
+	int ncol = (int)std::floor(std::sqrt((double)npan));   // grid: nrow >= ncol, nrow ~ sqrt(N)
+	if (ncol < 1) ncol = 1;
+	const int nrow = (npan + ncol - 1) / ncol;
+	const int nctr = (int)line_var_rebins.size();
+
+	std::vector<std::vector<TGraphErrors*>> gr(npan, std::vector<TGraphErrors*>(nctr, nullptr));
+	TH1D* frame = nullptr;
+	// per-panel y range: the low-pT panels hold the precise points (and the W), the high-pT ones the large errors
+	std::vector<double> ymax_prec(npan, 0.), ymin_draw(npan, 0.);
+	for (int ip = 0; ip < npan; ++ip){
+		const int x1 = pair_pt_rebins[ip].front(), x2 = pair_pt_rebins[ip].back();
+		TH1D* hpp_f = h2d_crossx_pp->ProjectionY(Form("hppf_p%d", ip), x1, x2, "e");
+		TH1D* hpp = ToCoarseEtaPanels(hpp_f, Form("hpp_p%d", ip));
+		delete hpp_f;
+		if (!frame) { frame = (TH1D*)hpp->Clone("hframe_eta_in_pt"); frame->SetDirectory(nullptr); frame->Reset(); }
+		for (int ic = 0; ic < nctr; ++ic){
+			const int z1 = line_var_rebins[ic].front(), z2 = line_var_rebins[ic].back();
+			TH1D* hpb_f = h3d_crossx_pbpb_op->ProjectionY(Form("hpbf_p%d_c%d", ip, ic), x1, x2, z1, z2, "e");
+			TH1D* hpb = ToCoarseEtaPanels(hpb_f, Form("hpb_p%d_c%d", ip, ic));
+			delete hpb_f;
+			TGraphErrors* g = new TGraphErrors();
+			for (int ib = 1; ib <= hpb->GetNbinsX(); ++ib){
+				const double a = hpb->GetBinContent(ib), ea = hpb->GetBinError(ib);
+				const double b = hpp->GetBinContent(ib), eb = hpp->GetBinError(ib);
+				if (!(b > 0.)) continue;              // pp OS-SS <= 0: R_AA undefined in this cell
+				if (a == 0. && ea == 0.) continue;    // no Pb+Pb pair at all: no information
+				const double r = a / b;               // same bins on both sides -> bin widths cancel
+				const double er = std::sqrt(ea * ea / (b * b) + (r * r) * (eb * eb) / (b * b));
+				const double w = hpb->GetXaxis()->GetBinWidth(ib);
+				const double dx = (ic - 0.5 * (nctr - 1)) * 0.10 * w;   // small horizontal offset per centrality
+				const int n = g->GetN();
+				g->SetPoint(n, hpb->GetXaxis()->GetBinCenter(ib) + dx, r);
+				g->SetPointError(n, 0., er);
+				if (er < 0.5 * std::fabs(r)) ymax_prec[ip] = std::max(ymax_prec[ip], r + er);
+				ymin_draw[ip] = std::min(ymin_draw[ip], r);
+			}
+			delete hpb;
+			gr[ip][ic] = g;
+		}
+		delete hpp;
+	}
+	const double kHeadFrac = 0.10;
+	TCanvas* c = new TCanvas("c_raa_eta_in_pt", "", 520 * ncol, (int)(330 * nrow / (1. - kHeadFrac)));
+	c->cd();
+	TPad* head = new TPad("head_eta_in_pt", "", 0., 1. - kHeadFrac, 1., 1.);
+	TPad* grid = new TPad("grid_eta_in_pt", "", 0., 0., 1., 1. - kHeadFrac);
+	head->Draw(); grid->Draw();
+	head->cd();
+	{
+		TLatex a; a.SetNDC();
+		a.SetTextFont(72); a.SetTextSize(0.17); a.DrawLatex(0.02, 0.70, "ATLAS");
+		a.SetTextFont(42); a.DrawLatex(0.135, 0.70, "Internal");
+		TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.13);
+		t.DrawLatex(0.30, 0.74, Form("%s;   %s", legend_pbpb_label.c_str(), legend_pp_label.c_str()));
+		t.DrawLatex(0.30, 0.50, Form("m_{#mu#mu} #in (1.08, 2.9) GeV,  p_{T}^{pair} > %g GeV,  opposite sign #minus same sign,  tight WP",
+		                             ParamsSet::signal_pair_pt_min));
+		t.DrawLatex(0.30, 0.26, "reco-eff + T_{AA}: PLACEHOLDERS");
+		// centrality legend, one entry per series
+		TLegend* l = new TLegend(0.02, 0.0, 0.98, 0.22);
+		l->SetNColumns(nctr); l->SetBorderSize(0); l->SetFillStyle(0); l->SetTextFont(42); l->SetTextSize(0.12);
+		for (int ic = 0; ic < nctr; ++ic){
+			gr[0][ic]->SetLineColor(line_var_colors.at(ic)); gr[0][ic]->SetMarkerColor(line_var_colors.at(ic));
+			gr[0][ic]->SetMarkerStyle(20);
+			l->AddEntry(gr[0][ic], line_var_labels.at(ic).c_str(), "lp");
+		}
+		l->Draw();
+	}
+	grid->Divide(ncol, nrow);
+	for (int ip = 0; ip < npan; ++ip){
+		grid->cd(ip + 1);
+		gPad->SetLeftMargin(0.14); gPad->SetBottomMargin(0.17); gPad->SetRightMargin(0.03); gPad->SetTopMargin(0.06);
+		const double yhi = std::max(1.2, 1.35 * ymax_prec[ip]);   // >= 1.2: the R_AA = 1 line always inside the frame
+		const double ylo = (ymin_draw[ip] < 0.) ? -0.3 * yhi : 0.;
+		TH1D* h = (TH1D*)frame->Clone(Form("hframe_p%d", ip));
+		h->SetDirectory(nullptr); h->SetStats(0); h->SetTitle("");
+		h->GetYaxis()->SetRangeUser(ylo, yhi);
+		h->GetXaxis()->SetTitle("#eta^{pair}");
+		h->GetYaxis()->SetTitle("R_{AA}");
+		h->GetXaxis()->SetTitleSize(0.065); h->GetYaxis()->SetTitleSize(0.065);
+		h->GetXaxis()->SetLabelSize(0.055); h->GetYaxis()->SetLabelSize(0.055);
+		h->GetYaxis()->SetTitleOffset(0.95);
+		h->Draw("AXIS");
+		TLine* one = new TLine(h->GetXaxis()->GetXmin(), 1., h->GetXaxis()->GetXmax(), 1.);
+		one->SetLineStyle(2); one->SetLineColor(kGray + 2); one->Draw();
+		if (ylo < 0.) { TLine* zero = new TLine(h->GetXaxis()->GetXmin(), 0., h->GetXaxis()->GetXmax(), 0.); zero->SetLineColor(kGray); zero->Draw(); }
+		for (int ic = 0; ic < nctr; ++ic){
+			TGraphErrors* g = gr[ip][ic];
+			g->SetLineColor(line_var_colors.at(ic)); g->SetMarkerColor(line_var_colors.at(ic));
+			g->SetMarkerStyle(20); g->SetMarkerSize(0.8); g->SetLineWidth(2);
+			g->Draw("P same");
+			for (int k = 0; k < g->GetN(); ++k){   // off-scale points: arrow at the frame edge
+				const double x = g->GetX()[k], y = g->GetY()[k];
+				if (y <= yhi && y >= ylo) continue;
+				const bool up = y > yhi;
+				const double y0 = up ? yhi - 0.12 * (yhi - ylo) : ylo + 0.12 * (yhi - ylo);
+				const double y1 = up ? yhi - 0.01 * (yhi - ylo) : ylo + 0.01 * (yhi - ylo);
+				TArrow* ar = new TArrow(x, y0, x, y1, 0.010, "|>");
+				ar->SetLineColor(line_var_colors.at(ic)); ar->SetFillColor(line_var_colors.at(ic)); ar->SetLineWidth(2);
+				ar->Draw();
+			}
+		}
+		TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.065);
+		t.DrawLatex(0.18, 0.86, Form("p_{T}^{pair}: %s", pair_pt_labels.at(ip).c_str()));
+	}
+	const std::string out = out_dir + "raa_" + obs_suffix + run_year_trigger_suffix + ".png";
+	c->SaveAs(out.c_str());
+	delete c;
+}
+
 void RAAPlotting::PrintInstructions(){
 	std::cout << "Class RAAPlotting: runs RAA plotting with one of the 3 modes" << std::endl; 
 	std::cout << "Mode 1: plots RAA vs pair pT in given centrality bins (integrate over pair eta)" << std::endl;
@@ -618,6 +742,7 @@ void RAAPlotting::RunPlotting(){
 	HistRetrieve();
 	HistProject();
 	if (mode == 4) { PlotPairPtInEtaPanels(); return; }
+	if (mode == 5) { PlotPairEtaInPtPanels(); return; }
 
 	Int_t canvas_width = (line_var_rebins.size() > nBinsThresh)? 1200 : 700;
     TCanvas* c_raa = new TCanvas(Form("c_raa_%s", obs_suffix.c_str()), Form("c_raa_%s", obs_suffix.c_str()), canvas_width, 500);
@@ -835,6 +960,10 @@ void RAA_plotting(){
 	{   // R_AA vs pair pT in the coarse eta^pair panels (crossx binning), one PNG per centrality
 		auto raa_pt_eta = RAAPlotting(4, 6);
 		raa_pt_eta.RunPlotting();
+	}
+	{   // R_AA vs coarse eta^pair in the 8 coarse pair-pT cells, centrality series (eta^pair W-shape vs pT)
+		auto raa_eta_pt = RAAPlotting(5, 6);
+		raa_eta_pt.RunPlotting();
 	}
 
 	// -------------------- legacy cases (SingleBAnalysis-era inputs; not maintained) --------------------
