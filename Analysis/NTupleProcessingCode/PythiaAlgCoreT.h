@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <functional>
 #include <map>
+#include <unordered_map>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include "../MuonObjectsParamsAndHelpers/Muon.h"
@@ -162,6 +164,32 @@ protected:
 
     std::vector<int>*& TruthMuonBarcodeRef() { return truth_muon_barcode; }
 
+    // Reco-seeded mode: truth-CONTAINER index -> truth_muon_* index for the NOMINAL Pythia truth
+    // muons (the first n_pythia = GetNPythiaTruthMuons() entries of truth_muon_*). truth_muon_* is
+    // the container-ordered list of status-1 muons -- the same premise GetNPythiaTruthMuons rests
+    // on -- and that premise is VERIFIED here entry by entry (barcode equality), throwing if broken.
+    // (The NTUP's truth_muon_index branch is NOT this map: it is sized like the full container.)
+    std::unordered_map<int, int> PythiaTruthMuonContainerIndex(int n_pythia) const {
+        const auto* bc = self().truth_barcode;
+        const auto* id = self().truth_id;
+        const auto* st = self().truth_status;
+        if (!bc || !id || !st || !truth_muon_barcode)
+            throw std::runtime_error("PythiaTruthMuonContainerIndex: truth branches not bound");
+        std::unordered_map<int, int> out;
+        int j = 0;
+        for (size_t k = 0; k < bc->size() && j < n_pythia; ++k) {
+            if (st->at(k) != 1 || std::abs(id->at(k)) != 13) continue;
+            if (truth_muon_barcode->at(j) != bc->at(k))
+                throw std::runtime_error("PythiaTruthMuonContainerIndex: truth_muon_* is not the "
+                                         "container-ordered status-1 muon list (barcode mismatch)");
+            out.emplace(static_cast<int>(k), j++);
+        }
+        if (j != n_pythia)
+            throw std::runtime_error("PythiaTruthMuonContainerIndex: found " + std::to_string(j)
+                                     + " Pythia truth muons, expected " + std::to_string(n_pythia));
+        return out;
+    }
+
     TChain* GetChainForBranchSetup() const {
         if (getIsPrivate() && evChain) return evChain;
         if (!getIsPrivate() && !evChains_kn_beam.empty() && !evChains_kn_beam[0].empty())
@@ -190,6 +218,7 @@ protected:
     bool PassCuts_PythiaCore();
     void FillMuonPairTreePythia(int nkin);        // global pair tree + kn tree
     void FillMuonPairTreeKinRangePythia(int nkin); // kn tree only
+    void FillMuonPairTreeRecoSignPythia(int nkin); // global + kn tree, split by RECO sign (reco-seeded mode)
     void HistAdjust_PythiaCore() {}
     void Finalize_PythiaCore();
 
@@ -342,6 +371,22 @@ public:
     // would bias any efficiency built from the output. See
     // docs/tracking/mc_trigger_efficiency.md (Physics Procedure + R1/R2).
     bool store_mc_trigger = false;
+
+    // ---- RECO-SEEDED muon pairs (HIJING overlay ONLY; opt-in; default false = nominal) ----
+    // User decision 2026-10-15 (D1, background-provenance stack). Instead of the nominal
+    // truth-seeded Pythia-only pairs, EVERY pair (OS and SS) of reconstructed muons passing the
+    // nominal Medium selection (FillRecoQuantities / PassMuonMediumCuts -- unchanged) is written,
+    // each muon carrying its provenance class (Muon.h RecoMuonProv):
+    //   fake        : muon_truth_prob <= 0.5
+    //   hadronic    : prob > 0.5 && (|muon_truth_id| != 13 || !muon_truth_IsPrimary)
+    //   real_pythia : prob > 0.5 && |id| == 13 && IsPrimary && the matched truth particle is one
+    //                 of the nominal Pythia truth muons (first GetNPythiaTruthMuons() entries)
+    //   real_hijing : prob > 0.5 && |id| == 13 && IsPrimary, otherwise (HIJING muons ARE real)
+    // Same per-event AMI weight, same pair_pass_{medium,tight}, same resonance FLAGS (no veto
+    // applied, as nominal). Truth fields + flavor/origin/from_same_b are filled ONLY for
+    // real_pythia--real_pythia pairs (nominal tracing); every other pair gets the sentinel -10.
+    // Trees are split by RECO charge sign. Adds "_reco_seeded" to the output file names.
+    bool store_reco_seeded_pairs = false;
 
     // ---- EXTERNAL truth-only input (TRUTH path only; opt-in; all defaults = nominal) ----
     // Runs the SAME truth processing (pair building, PassCuts fiducial pT>4.5 GeV |eta|<2.4,

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include <unordered_map>
 #include "../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 
 template <class PairT, class MuonT, class Derived>
@@ -31,6 +32,17 @@ protected:
     // reco-truth matching
     std::vector<float>*  muon_truth_prob    = nullptr;
     std::vector<int>*    muon_truth_barcode = nullptr;
+    // reco-muon provenance (bound ONLY in store_reco_seeded_pairs mode)
+    std::vector<int>*    muon_truth_id        = nullptr; // pdgId of the matched truth particle
+    std::vector<bool>*   muon_truth_IsPrimary = nullptr; // matched truth particle is a generator primary
+    std::vector<int>*    muon_truth_index     = nullptr; // index of the matched truth particle (truth container)
+    // reco-seeded bookkeeping: muons (Medium-selected) per RecoMuonProv class, and the
+    // index-vs-barcode cross-check of the real_pythia assignment against the nominal matching
+    long long n_rs_muons[4] = {0, 0, 0, 0};
+    long long n_rs_pythia_claimed_not_realpythia = 0; // nominal barcode match claims it, provenance says not real_pythia
+    long long n_rs_realpythia_not_claimed = 0;        // real_pythia by index, nominal barcode match does not claim it
+    long long n_rs_realpythia_claimed_other = 0;      // claimed by a DIFFERENT truth muon than the index says
+    long long n_rs_real_no_index = 0;                 // real (prob/id/IsPrimary) but muon_truth_index < 0 -> real_hijing
 
     // trigger branches (bound only when store_mc_trigger; Run-3 chain names — the
     // trigger-enabled MC skims are Run-3 only). Mirrors DimuonDataAlgCoreT: per-muon
@@ -115,6 +127,9 @@ protected:
     // on the singles turn-on. (mc_trigger_efficiency.md round-5 change #1: this REVERTS the
     // 2026-07-14 reco-seeded ProcessEventFullsimMCTrig / IsRealRecoMuon, now deleted.)
     void ProcessEventFullsim(int ev_num);
+    // RECO-seeded overlay pairs with per-muon provenance (store_reco_seeded_pairs; see
+    // PythiaAlgCoreT.h). Called from ProcessEventFullsim; the nominal path is untouched.
+    void ProcessEventRecoSeeded(int ev_num);
 
     // The ONE definition of a reco muon's offline quantities + WP flags.
     void FillRecoQuantities(muon_t& m, int reco_ind);

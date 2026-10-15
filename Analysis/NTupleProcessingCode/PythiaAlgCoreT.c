@@ -52,6 +52,16 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitParams_PythiaCore() {
     }
 
     isRun3 = (run_year > 18);
+    if (store_reco_seeded_pairs) {
+        // Reco-seeded provenance pairs are defined for the HIJING overlay only (the Pythia vs
+        // HIJING split needs the overlay truth record), and are a PAIR product.
+        if (!is_fullsim_overlay || fullsim_sample_type != FullSimSampleType::hijing)
+            throw std::runtime_error("PythiaAlgCoreT: store_reco_seeded_pairs requires the HIJING overlay "
+                                     "(PythiaFullSimOverlayAnalysis, FullSimSampleType::hijing)");
+        if (store_mc_trigger || this->output_single_muon_tree)
+            throw std::runtime_error("PythiaAlgCoreT: store_reco_seeded_pairs is incompatible with "
+                                     "store_mc_trigger / output_single_muon_tree");
+    }
     if (is_fullsim || is_fullsim_overlay) {
         nKinRanges = 6;
         kinRanges  = {8.f, 14.f, 24.f, 40.f, 70.f, 125.f, 300.f};
@@ -800,6 +810,7 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::OutputTreePathHook() {
     std::string apply_suffix = turn_data_resonance_cuts_on ? "_with_data_resonance_cuts" : "_no_data_resonance_cuts";
     std::string local_suffix = getUseLocal() ? "_local_batch" : "";
     std::string trig_suffix  = store_mc_trigger ? "_mc_trig" : ""; // never clobber nominal outputs
+    if (store_reco_seeded_pairs) trig_suffix += "_reco_seeded";    // never clobber nominal outputs
 
     std::string output_dir;
     if (is_fullsim || is_fullsim_overlay) {
@@ -821,6 +832,7 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::OutputHistPathHook() {
     std::string apply_suffix = turn_data_resonance_cuts_on ? "_with_data_resonance_cuts" : "_no_data_resonance_cuts";
     std::string local_suffix = getUseLocal() ? "_local_batch" : "";
     std::string trig_suffix  = store_mc_trigger ? "_mc_trig" : ""; // never clobber nominal outputs
+    if (store_reco_seeded_pairs) trig_suffix += "_reco_seeded";    // never clobber nominal outputs
 
     std::string output_dir;
     if (is_fullsim || is_fullsim_overlay) {
@@ -996,6 +1008,25 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::FillMuonPairTreeKinRangeP
     int nsign = p->truth_same_sign ? 0 : 1;
 
     // Fill kinematic-range-binned tree
+    if (nkin >= 0 && nkin < (int)muonPairOutTreeKinRange.size() &&
+        nsign < (int)muonPairOutTreeKinRange.at(nkin).size() &&
+        muonPairOutTreeKinRange.at(nkin).at(nsign))
+        muonPairOutTreeKinRange.at(nkin).at(nsign)->Fill();
+}
+
+// Reco-seeded mode (store_reco_seeded_pairs): the pair's charge sign is the RECO one
+// (same_sign), not truth_same_sign -- most reco-seeded pairs have no Pythia truth.
+template <class PairT, class MuonT, class Derived, class... Extras>
+void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::FillMuonPairTreeRecoSignPythia(int nkin) {
+    auto* p = mpairRef().get();
+    if (!p) return;
+    this->mpair_raw_ptr = p;
+
+    int nsign = 1;
+    if constexpr (requires { p->same_sign; }) nsign = p->same_sign ? 0 : 1;
+    else throw std::runtime_error("FillMuonPairTreeRecoSignPythia: PairT has no reco same_sign");
+
+    if (this->muonPairOutTree[nsign]) this->muonPairOutTree[nsign]->Fill();
     if (nkin >= 0 && nkin < (int)muonPairOutTreeKinRange.size() &&
         nsign < (int)muonPairOutTreeKinRange.at(nkin).size() &&
         muonPairOutTreeKinRange.at(nkin).at(nsign))

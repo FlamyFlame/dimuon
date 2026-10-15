@@ -64,6 +64,23 @@ struct MuonFullsimExtra {
     int n_vtx{-1};
 };
 
+// Reco-muon provenance class, filled ONLY in the reco-seeded overlay mode
+// (PythiaAlgCoreT::store_reco_seeded_pairs); -1 (unset) in every other mode.
+// Criterion (the repo's ONE real/hadronic/fake definition; HIJING muons ARE real):
+//   fake        : muon_truth_prob <= 0.5
+//   hadronic    : prob > 0.5 && (|muon_truth_id| != 13 || !muon_truth_IsPrimary)
+//   real_pythia : prob > 0.5 && |id| == 13 && IsPrimary && matched truth particle is a
+//                 nominal Pythia truth muon (Pythia generator block)
+//   real_hijing : prob > 0.5 && |id| == 13 && IsPrimary && NOT in the Pythia block
+namespace RecoMuonProv {
+    constexpr int unset = -1, real_pythia = 0, real_hijing = 1, hadronic = 2, fake = 3;
+}
+struct MuonRecoProvExtra {
+    int   reco_prov{-1};          // RecoMuonProv code
+    float truth_match_prob{-1.f}; // muon_truth_prob of the reco muon
+    int   truth_match_id{0};      // muon_truth_id (pdgId of the matched truth particle; 0 if none)
+};
+
 struct MuonPythiaExtra {
     // pythia-only fields (placeholder)
 };
@@ -84,6 +101,6 @@ struct MuonPowhegFullSimWTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, Muon
 struct MuonPythiaFullSimOverlayNoTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPythiaExtra, MuonPbPbExtra {};
 struct MuonPowhegFullSimOverlayNoTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPowhegExtra, MuonPbPbExtra {};
 
-struct MuonPythiaFullSimOverlayWTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPythiaExtra, MuonPbPbExtra {};
+struct MuonPythiaFullSimOverlayWTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPythiaExtra, MuonPbPbExtra, MuonRecoProvExtra {};
 struct MuonPowhegFullSimOverlayWTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPowhegExtra, MuonPbPbExtra {};
 
