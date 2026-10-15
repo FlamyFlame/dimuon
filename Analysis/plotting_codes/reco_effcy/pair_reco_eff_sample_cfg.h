@@ -35,20 +35,9 @@
 #include <TString.h>
 
 #include "../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
-#include "../../MuonObjectsParamsAndHelpers/PbPbBaseClass.h"
-#include "../trig_effcy/mc_based/dr_correction_sample_cfg.h"   // DrCorrPairRecoEffFile: the ONE truth-binned name
-
-// The FCal centrality bins of the RDF overlay hist filling, read from PbPbBaseClass (never retyped).
-// RunYear() mirrors RDFBasedHistFillingPythiaFullsimOverlay (24); it only selects the crossx factors,
-// which are irrelevant here -- the edges depend on ctr_binning_version ("default") alone.
-struct PairRecoEffCtrBins : public PbPbBaseClass<PairRecoEffCtrBins> {
-    int RunYear() const { return 24; }
-    PairRecoEffCtrBins() { InitializePbPb(); }
-    int N() const { return nCtrBins; }
-    int Lo(int i) const { return ctr_bin_edges.at(i); }
-    int Hi(int i) const { return ctr_bin_edges.at(i + 1); }
-    std::string Tag(int i) const { return ctr_bins.at(i); }   // "_ctr0_5"
-};
+// DrCorrPairRecoEffFile: the ONE truth-binned name; GetDrCorrCtrBin: the FCal centrality bins of
+// PbPbBaseClass's "default" binning (the RDF overlay hist filling's), shared with the MC trig-eff chain.
+#include "../trig_effcy/mc_based/dr_correction_sample_cfg.h"
 
 struct PairRecoEffSample {
     std::string key;            // "pp" | "pp_full" | "overlay"
@@ -108,16 +97,14 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
         s.text_table = full ? "pp24 fullsim FULL" : "pp24 fullsim TEST";
     } else if (key == "overlay") {
         FullSimCheckPbPbYear(overlay_year);
-        const PairRecoEffCtrBins cb;
-        if (ctr_bin < 0 || ctr_bin >= cb.N())
-            throw std::runtime_error("GetPairRecoEffSample: centrality bin index " + std::to_string(ctr_bin)
-                                     + " outside [0, " + std::to_string(cb.N()) + ")");
+        const DrCorrCtrBin cb = GetDrCorrCtrBin(ctr_bin, overlay_year);   // throws outside the binning
         s.is_overlay = true;
         s.overlay_year = overlay_year;
         s.ctr_bin = ctr_bin;
-        s.ctr_lo = cb.Lo(ctr_bin);
-        s.ctr_hi = cb.Hi(ctr_bin);
-        s.ctr_tag = cb.Tag(ctr_bin);
+        s.ctr_lo = cb.lo;
+        s.ctr_hi = cb.hi;
+        s.ctr_tag = cb.tag;   // "_ctr0_5": ALWAYS in the reco-eff product names (also for 0-5 %), unlike the
+                              // trig-eff chain's ctr_file_suffix, which is empty for ctr_bin 0
         const DrCorrSample id = GetDrCorrSample("overlay", true, overlay_year);   // TEST sample (the only one)
         s.sample_dir = id.sample_dir;
         const std::string label = FullSimSampleLabel(FullSimSampleType::hijing, overlay_year);
@@ -129,7 +116,7 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
         const std::string ctr_text = Form("%d-%d%%", s.ctr_lo, s.ctr_hi);
         const std::string cond = "Pb+Pb 20" + std::to_string(overlay_year) + " conditions";
         s.text_reco_binned = "Pythia8+HIJING full simulation, " + cond + ", " + ctr_text;
-        s.text_bin_migration = "Pythia 8+HIJING, " + cond + ", " + ctr_text + ", opposite-sign pairs";
+        s.text_bin_migration = "Pythia 8+HIJING Pb+Pb 20" + std::to_string(overlay_year) + ", " + ctr_text + ", opposite-sign pairs";   // 1D canvas is narrow
         s.text_truth_binned = "Pythia8+HIJING, " + cond + ", " + ctr_text;
         s.text_table = label + " fullsim TEST, FCal centrality " + ctr_text;
     } else {
