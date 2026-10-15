@@ -29,6 +29,12 @@
 // `h_truth_{dr,minv}_effcy_vs_truth_pair_eta_coarse_vs_truth_pair_pt_coarse_op{_pass_signal_truth,
 // _pass_<wp>_and_signal_truth_and_reco}` cell by cell; the macro THROWS on a mismatch.
 //
+// Sample: FillPairBinMigration(const PairRecoEffSample&) is the shared core (../pair_reco_eff_sample_cfg.h).
+// The pp24 entry point below runs it on "pp_full" with the unchanged paths; the HIJING-overlay entry
+// point (fill_overlay_fullsim_pair_bin_migration.C) runs it per FCal centrality bin: the SAME cuts and
+// axes, plus the RDF overlay class's centrality selection avg_centrality in [lo, hi) on every leg, and
+// the closure against its `_ctr<lo>_<hi>` 3D legs.
+//
 // Usage (from Analysis/plotting_codes/reco_effcy/bin_migration/):
 //   root -l -b -q 'fill_pp24_fullsim_pair_bin_migration.C+'
 // =================================================================================================
@@ -54,6 +60,7 @@
 #include "../../../MuonObjectsParamsAndHelpers/ParamsSet.h"
 #include "../../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 #include "../../../RDFBasedHistFilling/RDFBasedHistFillingPythia.h"
+#include "../pair_reco_eff_sample_cfg.h"
 
 namespace {
 
@@ -107,22 +114,28 @@ void CompareCells(TFile* fh, const TH1D* mine, const std::string& name3d, const 
 
 } // namespace
 
-void fill_pp24_fullsim_pair_bin_migration()
+void FillPairBinMigration(const PairRecoEffSample& S)
 {
     const Axes A = CanonicalAxes();
     const int npt = A.pt.size() - 1, neta = A.eta.size() - 1, nm = A.minv.size() - 1,
               ndr = A.dr.size() - 1;
     const int ncell_m = npt * neta * nm, ncell_dr = npt * neta * ndr;
 
-    const std::string sample_dir = FullSimSampleInputDir(FullSimSampleType::pp, /*is_test_sample=*/false);
-    const std::string in_file  = sample_dir + "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_full.root";
-    const std::string hist_file = sample_dir + "histograms_pythia_fullsim_pp24_no_data_resonance_cuts_full.root";
-    const std::string out_dir  = FullSimRecoEffDir(sample_dir);
-    const std::string out_file = out_dir + "pair_bin_migration_pp24_full.root";
+    const std::string in_file  = S.ntup_path;
+    const std::string hist_file = S.hist_path;
+    const std::string out_dir  = S.reco_dir;
+    const std::string out_file = S.MigrationFile();
+    std::cout << "[io] input " << in_file << "\n[io] closure hists " << hist_file << "\n[io] output " << out_file << "\n";
     gSystem->mkdir(out_dir.c_str(), true);
 
     ROOT::EnableImplicitMT();
-    ROOT::RDataFrame df0("muon_pair_tree_sign2", in_file);
+    ROOT::RDataFrame df_all("muon_pair_tree_sign2", in_file);
+    // Overlay: one FCal centrality bin, the RDF overlay class's own filter (int avg_centrality in [lo, hi)).
+    ROOT::RDF::RNode df0 = df_all;
+    if (S.is_overlay) {
+        const int lo = S.ctr_lo, hi = S.ctr_hi;
+        df0 = df_all.Filter([lo, hi](int ctr) { return ctr >= lo && ctr < hi; }, {"avg_centrality"});
+    }
 
     const BinIdx bpt(A.pt), beta(A.eta), bm(A.minv), bdr(A.dr);
     // Signal definitions: the RDF class's own strings (RDFBasedHistFillingPythiaFullsim.cxx).
@@ -213,6 +226,9 @@ void fill_pp24_fullsim_pair_bin_migration()
            "(only reco pT > top edge occurs) is in the overflow (underflow for the cell-index histograms) = migrated out; category = all truth OS "
            "pairs (_op); docs/tracking/pair_bin_migration_bin_by_bin_feasibility.md").Write();
     TNamed("input", in_file.c_str()).Write();
+    if (S.is_overlay)
+        TNamed("centrality", Form("FCal centrality %d-%d %%: avg_centrality in [%d, %d) on every leg (T, R, M)",
+                                  S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
     fout.Close();
 
     std::cout << "[info] T pairs outside the dR axis (weight): " << *n_T_dr_out << "\n"
@@ -228,7 +244,7 @@ void fill_pp24_fullsim_pair_bin_migration()
         if (!h) throw std::runtime_error("missing " + n);
         return h;
     };
-    const std::string b3 = "_vs_truth_pair_eta_coarse_vs_truth_pair_pt_coarse_op";
+    const std::string b3 = "_vs_truth_pair_eta_coarse_vs_truth_pair_pt_coarse_op" + S.ctr_tag;
     CompareCells(&fh, get("h_cell_dr_T"),   "h_truth_dr_effcy" + b3 + "_pass_signal_truth",   "cell_dr T");
     CompareCells(&fh, get("h_cell_minv_T"), "h_truth_minv_effcy" + b3 + "_pass_signal_truth", "cell_minv T");
     for (const std::string wp : {"tight", "medium"}) {
@@ -236,4 +252,9 @@ void fill_pp24_fullsim_pair_bin_migration()
         CompareCells(&fh, get("h_cell_minv_TR_" + wp), "h_truth_minv_effcy" + b3 + "_pass_" + wp + "_and_signal_truth_and_reco", "cell_minv TR " + wp);
     }
     std::cout << "[done] " << out_file << "\n";
+}
+
+void fill_pp24_fullsim_pair_bin_migration()
+{
+    FillPairBinMigration(GetPairRecoEffSample("pp_full"));
 }

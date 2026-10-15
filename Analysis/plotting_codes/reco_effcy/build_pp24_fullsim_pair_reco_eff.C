@@ -48,6 +48,12 @@
 //     3D cell  ->  the dR-INTEGRATED efficiency of the same (pair pT, pair eta) cell
 //              ->  the INCLUSIVE efficiency of the whole signal region.
 //
+// Sample: BuildPairRecoEffTruthBinned(const PairRecoEffSample&) is the shared core
+// (pair_reco_eff_sample_cfg.h); the pp24 entry point below runs it on "pp_full" / "pp" with the
+// unchanged paths. HIJING overlay, per FCal centrality bin: build_overlay_fullsim_pair_reco_eff.C
+// (legs `..._op_ctr<lo>_<hi>_*` of the overlay RDF file, output
+// reco_eff/pair_reco_eff_hijing_overlay_pbpb<yy>_ctr<lo>_<hi>.root).
+//
 // Usage:  root -l -b -q 'build_pp24_fullsim_pair_reco_eff.C+()'
 //         root -l -b -q 'build_pp24_fullsim_pair_reco_eff.C+(false)'   // TEST sample instead
 // =================================================================================================
@@ -70,6 +76,7 @@
 #include "../trig_effcy/mc_based/dr_correction_sample_cfg.h"          // DrCorrPairRecoEffFile: the ONE name
 #include "../../Utilities/PairEtaPanelBins.h"
 #include "../../Utilities/PairRecoEffDefinition.h"   // the definition marker: refused if absent
+#include "pair_reco_eff_sample_cfg.h"                 // sample selector + the chain's file names
 
 namespace {
 
@@ -102,19 +109,14 @@ TH3D* Get3D(TFile* f, const std::string& name)
 
 }  // namespace
 
-int build_pp24_fullsim_pair_reco_eff(bool use_full_sample = true)
+int BuildPairRecoEffTruthBinned(const PairRecoEffSample& S)
 {
-    // Sample identity from the shared table (pp24 TEST = "pp", FULL = "pp_full"); the WP flag is
-    // irrelevant to the paths used here.
-    const DrCorrSample id  = GetDrCorrSample(use_full_sample ? "pp_full" : "pp", true);
-    const std::string  dir = id.sample_dir;
-    const std::string  sfx = use_full_sample ? "_full" : "";
     // Input: the RDF hist-filling output, flat at the sample root. Output: the reco_eff/ subtree
-    // (FullSimSampleType.h "PER-SAMPLE DIRECTORY LAYOUT"), named by the SAME helper the crossx
-    // stage reads it back with (DrCorrPairRecoEffFile) -- one name, two sides.
-    const std::string in_path  = dir + "histograms_pythia_fullsim_pp24_no_data_resonance_cuts"
-                               + sfx + ".root";
-    const std::string out_path = DrCorrPairRecoEffFile(id);
+    // (FullSimSampleType.h "PER-SAMPLE DIRECTORY LAYOUT"); for pp named by the SAME helper the crossx
+    // stage reads it back with (DrCorrPairRecoEffFile -- asserted in GetPairRecoEffSample).
+    const std::string in_path  = S.hist_path;
+    const std::string out_path = S.TruthBinnedFile();
+    std::cout << "[io] input " << in_path << "\n[io] output " << out_path << std::endl;
     gSystem->mkdir(gSystem->DirName(out_path.c_str()), kTRUE);
 
     std::unique_ptr<TFile> fin(TFile::Open(in_path.c_str(), "READ"));
@@ -139,7 +141,7 @@ int build_pp24_fullsim_pair_reco_eff(bool use_full_sample = true)
         }
     }
 
-    TH3D* h_den = Get3D(fin.get(), std::string(kBase) + "_pass_signal_truth");
+    TH3D* h_den = Get3D(fin.get(), std::string(kBase) + S.ctr_tag + "_pass_signal_truth");
     if (!h_den) return 2;
 
     // The provenance written at the end CLAIMS this file is celled on
@@ -164,7 +166,7 @@ int build_pp24_fullsim_pair_reco_eff(bool use_full_sample = true)
 
     for (const std::string wp : {std::string("tight"), std::string("medium")}) {
         TH3D* h_num = Get3D(fin.get(),
-                            std::string(kBase) + "_pass_" + wp + "_and_signal_truth_and_reco");
+                            std::string(kBase) + S.ctr_tag + "_pass_" + wp + "_and_signal_truth_and_reco");
         if (!h_num) { fout->Close(); return 3; }
 
         // ---- 3D map ----------------------------------------------------------------------
@@ -254,8 +256,17 @@ int build_pp24_fullsim_pair_reco_eff(bool use_full_sample = true)
            PairRecoEffDefinition::Value()).Write();
     TNamed(PairRecoEffDefinition::CategoryKey(),
            PairRecoEffDefinition::CategoryValue()).Write();
+    if (S.is_overlay)
+        TNamed("centrality", Form("FCal centrality %d-%d %%: avg_centrality in [%d, %d) (RDF legs %s)",
+                                  S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi, S.ctr_tag.c_str())).Write();
     fout->Close();
 
     std::cout << "\nWrote " << out_path << std::endl;
     return 0;
+}
+
+int build_pp24_fullsim_pair_reco_eff(bool use_full_sample = true)
+{
+    // pp24 TEST = "pp", FULL = "pp_full".
+    return BuildPairRecoEffTruthBinned(GetPairRecoEffSample(use_full_sample ? "pp_full" : "pp"));
 }

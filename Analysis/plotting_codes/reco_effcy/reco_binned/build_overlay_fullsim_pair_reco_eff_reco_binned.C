@@ -1,0 +1,24 @@
+// =================================================================================================
+// build_overlay_fullsim_pair_reco_eff_reco_binned.C
+//
+// HIJING-overlay entry point of build_pp24_fullsim_pair_reco_eff_reco_binned.C: the SAME core
+// (BuildPairRecoEffRecoBinned; eps^reco_j = sum_i M_ij / T_j, out-of-T feed-in excluded, D7) for ONE
+// FCal centrality bin (ctr_bin 0 = 0-5 %, 1 = 5-10 %) of the Pb+Pb <overlay_year> overlay TEST sample.
+// MC only: the overlay has no muon SF. See ../pair_reco_eff_sample_cfg.h.
+//
+//   input   <overlay sample>/reco_eff/pair_bin_migration_hijing_overlay_pbpb<yy>_ctr<lo>_<hi>.root
+//           (fill_overlay_fullsim_pair_bin_migration.C), re-closed against the RDF `_ctr<lo>_<hi>` minv legs
+//   output  <overlay sample>/reco_eff/pair_reco_eff_reco_binned_hijing_overlay_pbpb<yy>_ctr<lo>_<hi>.root
+//
+// Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
+//   root -l -b -q 'build_overlay_fullsim_pair_reco_eff_reco_binned.C+(24, 0)'   // pbpb24, 0-5 %
+//   root -l -b -q 'build_overlay_fullsim_pair_reco_eff_reco_binned.C+(24, 1)'   // pbpb24, 5-10 %
+//   test: (23, 0, "<scratch out_dir>", "<scratch RDF hist file>")
+// =================================================================================================
+#include "build_pp24_fullsim_pair_reco_eff_reco_binned.C"
+
+void build_overlay_fullsim_pair_reco_eff_reco_binned(int overlay_year = 24, int ctr_bin = 0,
+                                                     std::string out_dir = "", std::string hist_file = "")
+{
+    BuildPairRecoEffRecoBinned(GetPairRecoEffSample("overlay", overlay_year, ctr_bin, out_dir, hist_file), false);
+}

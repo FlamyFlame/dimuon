@@ -22,6 +22,11 @@
 //   cells_compare/cell_purity_bin_by_bin_eff_<wp>WP.png     cumulative N[T] fraction vs cell p / eps^bin, m vs dR
 //   bin_migration_values_<wp>WP.txt                         every plotted number (+ o_j)
 //
+// Sample: PlotPairBinMigration(const PairRecoEffSample&, bool tight_WP) is the shared core
+// (../pair_reco_eff_sample_cfg.h); the pp24 entry point runs it on "pp_full" with the unchanged paths
+// and texts. HIJING overlay per FCal centrality bin: plot_overlay_fullsim_pair_bin_migration.cxx
+// (figures under <overlay sample>/plots/reco_eff_pair/<wp>/ctr<lo>_<hi>/bin_migration/).
+//
 // Usage (from Analysis/plotting_codes/reco_effcy/bin_migration/):
 //   root -l -b -q 'plot_pp24_fullsim_pair_bin_migration.cxx+(true)'    // Tight (nominal)
 //   root -l -b -q 'plot_pp24_fullsim_pair_bin_migration.cxx+(false)'   // Medium (WP systematic)
@@ -44,6 +49,7 @@
 #include <TLatex.h>
 #include <TLegend.h>
 #include <TLine.h>
+#include <TNamed.h>
 #include <TPad.h>
 #include <TROOT.h>
 #include <TStyle.h>
@@ -52,6 +58,7 @@
 #include "../../../MuonObjectsParamsAndHelpers/ParamsSet.h"
 #include "../../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 #include "../../../RDFBasedHistFilling/CommonEffcyConfig.h"
+#include "../pair_reco_eff_sample_cfg.h"
 
 namespace {
 
@@ -59,6 +66,8 @@ const double kNeffMin = 100.0;   // cells used in the summary min / fraction sta
 const double kNeffDraw = 10.0;   // 3D-cell panels: cells whose ratio DENOMINATOR has N_eff below this are not drawn
 const std::vector<Color_t> kCols = {kBlack, kRed + 1, kBlue + 1, kGreen + 2};
 const std::vector<Style_t> kMrks = {20, 21, 22, 24};
+// Sample headline of every canvas; set from PairRecoEffSample::text_bin_migration by the core.
+std::string g_sample_text = "Pythia 8 full simulation, #it{pp} 5.36 TeV, truth opposite-sign pairs";
 
 struct VarInfo {
     std::string key, title, unit, title_truth, title_reco;
@@ -211,7 +220,7 @@ void Header(double x0, double y, double sz, const std::string& wp_text)
     t.SetNDC();
     t.SetTextFont(42);
     t.SetTextSize(sz);
-    t.DrawLatex(x0, y, "Pythia 8 full simulation, #it{pp} 5.36 TeV, truth opposite-sign pairs");
+    t.DrawLatex(x0, y, g_sample_text.c_str());
     t.SetTextAlign(31);
     t.DrawLatex(0.97, y, wp_text.c_str());
 }
@@ -496,7 +505,7 @@ void WriteCellSummary(std::ofstream& o, const std::string& name, const Bins& B)
 
 } // namespace
 
-void plot_pp24_fullsim_pair_bin_migration(bool tight_WP = true)
+void PlotPairBinMigration(const PairRecoEffSample& S, bool tight_WP)
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
@@ -504,12 +513,17 @@ void plot_pp24_fullsim_pair_bin_migration(bool tight_WP = true)
     const std::string wp = tight_WP ? "tight" : "medium";
     const std::string wp_text = tight_WP ? "Tight WP" : "Medium WP";
 
-    const std::string sample_dir = FullSimSampleInputDir(FullSimSampleType::pp, /*is_test_sample=*/false);
-    const std::string in_file = FullSimRecoEffDir(sample_dir) + "pair_bin_migration_pp24_full.root";
-    const std::string out = FullSimPlotsDir(sample_dir) + "pp24_reco_effcy_plots/" + wp
-                          + "/signal_region/all_os/bin_migration/";
+    g_sample_text = S.text_bin_migration;
+    const std::string in_file = S.MigrationFile();
+    const std::string out = S.PlotDir(wp, "bin_migration");
     TFile f(in_file.c_str(), "READ");
     if (f.IsZombie()) throw std::runtime_error("cannot open " + in_file);
+    if (S.is_overlay) {   // the migration file must be the SAME centrality bin
+        auto* tc = dynamic_cast<TNamed*>(f.Get("centrality"));
+        const std::string want = Form("FCal centrality %d-%d %%", S.ctr_lo, S.ctr_hi);
+        if (!tc || std::string(tc->GetTitle()).rfind(want, 0) != 0)
+            throw std::runtime_error(in_file + ": centrality TNamed missing/different, expected '" + want + "'");
+    }
 
     const Axes A = CanonicalAxes();
     const VarInfo vpt  {"pair_pt",  "p_{T}^{pair}", " [GeV]", "p_{T}^{pair,truth}", "p_{T}^{pair,reco}", A.pt,   true};
@@ -522,7 +536,7 @@ void plot_pp24_fullsim_pair_bin_migration(bool tight_WP = true)
     std::ofstream tab;
     gSystem->mkdir(out.c_str(), kTRUE);
     tab.open(out + "bin_migration_values_" + wp + "WP.txt");
-    tab << "# pp24 fullsim, all truth OS pairs, " << wp_text << "; input " << in_file << "\n"
+    tab << "# " << (S.is_overlay ? S.text_table : std::string("pp24 fullsim")) << ", all truth OS pairs, " << wp_text << "; input " << in_file << "\n"
         << "# reco eff=N[T_i&R]/N[T_i]  bin-by-bin eff=N[T_i&R_i]/N[T_i&R]  purity=N[T_j&R_j]/N[T&R_j]  "
            "outside=N[R_j&!T]/N[R_j] (not plotted)  C=N[T_j]/N[R_j] (C error: T,R treated as independent)\n";
 
@@ -559,4 +573,9 @@ void plot_pp24_fullsim_pair_bin_migration(bool tight_WP = true)
     DrawCellCompare(Bm, Bd, wp_text, out + "cells_compare/cell_purity_bin_by_bin_eff_" + wp + "WP.png");
     tab.close();
     std::cout << "[done] " << out << "\n";
+}
+
+void plot_pp24_fullsim_pair_bin_migration(bool tight_WP = true)
+{
+    PlotPairBinMigration(GetPairRecoEffSample("pp_full"), tight_WP);
 }
