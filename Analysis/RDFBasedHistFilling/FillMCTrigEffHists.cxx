@@ -25,7 +25,10 @@
 // On a PAIR the flag is taken at PAIR level (pair_pass_tight / pair_pass_medium, aliased to
 // `pair_wp`), which additionally carries the pp SAME-VERTEX requirement -- see the (wp) bullet
 // of Utilities/MCTrigEffPairSelection.h. Step 1 is the single-muon exception (no pair).
-// Overlay restricted to 0–5% centrality (doc D2).
+// Overlay restricted to ONE FCal centrality bin: 0-5 % nominal (doc D2); `ctr_bin` (LAST argument,
+// default 0) selects another bin of PbPbBaseClass.h's "default" binning -- edges and the data
+// "_ctr<lo>_<hi>" tag come from GetDrCorrCtrBin (dr_correction_sample_cfg.h). Non-zero bins write
+// "_ctr<lo>_<hi>"-suffixed products; the pp-collision samples reject a non-zero ctr_bin.
 //
 // MUON pT THRESHOLD 4.0 -> 4.5 GeV (user decision D4, 2026-09-08;
 // docs/tracking/mu_pt45_gap125_pairpt9_adoption.md §3(a),(d)): the reco threshold AND the truth
@@ -78,10 +81,13 @@
 //   root -b -l -q 'FillMCTrigEffHists.cxx+("pp_full", false, true, false, false, true)' // corrected Step 1
 //   root -b -l -q 'FillMCTrigEffHists.cxx+("overlay", true, true, false, false, false, false, false, 23)'
 //                                                                        // Step 3, pbpb23 overlay
+//   root -b -l -q 'FillMCTrigEffHists.cxx+("overlay", false, true, false, false, false, false, false, 24, 1)'
+//                                                                        // Step 1/2, 5-10 %
 //
-// overlay_year (LAST argument, default 24): which HIJING-overlay TEST production "overlay" reads --
+// overlay_year (default 24): which HIJING-overlay TEST production "overlay" reads --
 // 24 = Pb+Pb 2024 conditions (pythia_fullsim_hijing_overlay_test_sample/), 23 = Pb+Pb 2023
 // conditions (..._pbpb23/). Directory and label derive from it (FullSimSampleType.h).
+// ctr_bin (LAST argument, default 0 = 0-5 %): overlay centrality bin -- see the header note above.
 //
 // Output: <sample dir>/mc_trig_eff/hists/mc_trig_eff_hists_<pp24_full|hijing_overlay_pbpb<yy>|...>.root
 //         (layout: FullSimSampleType.h "PER-SAMPLE DIRECTORY LAYOUT"; name: DrCorrHistFile)
@@ -134,7 +140,7 @@ struct SampleConfig {
                               // every product this macro reads or writes is named through it
     std::string pair_file;
     std::string singles_file;
-    bool is_overlay = false;  // overlay => 0-5% centrality restriction (doc D2) + mu4-cross-term numerator
+    bool is_overlay = false;  // overlay => one-centrality-bin restriction (0-5% nominal, doc D2) + mu4-cross-term numerator
 
     // ---- DATA tag-and-probe reference, for the CORRECTED-MC study only (corrected_mc=true) ----
     // Paths mirror the analysis's own data-side loader EXACTLY:
@@ -144,7 +150,11 @@ struct SampleConfig {
     // MUST be at the SAME working point as the MC (§3.0(d)).
     std::string data_fit_file_tmpl;   // TF1s  f_pt2nd_vs_q_eta2nd<ctr>_<sign>_2mu4_sepr_py_<qeta>_divided
     std::string data_hist_file_tmpl;  // TH2Ds h_pt2nd_vs_q_eta2nd<ctr>_<sign>_2mu4_sepr_divided (gap fallback)
-    std::string data_ctr;             // "" (pp) or "_ctr0_5" (overlay, doc D2)
+    std::string data_ctr;             // "" (pp) or "_ctr<lo>_<hi>" (overlay; "_ctr0_5" nominal, doc D2)
+    std::string ctr_cut(const std::string& col) const {   // overlay centrality selection on `col`
+        return col + " >= " + std::to_string(products.ctr_lo) + " && " + col + " < "
+             + std::to_string(products.ctr_hi);
+    }
 };
 
 // Data tag-and-probe reference paths (corrected-MC study). pp24 data is the reference for every
@@ -174,11 +184,13 @@ std::string SubstWP(std::string s, const std::string& wp_suf) {
 }
 } // anonymous namespace
 
-SampleConfig GetSampleConfig(const std::string& sample, bool use_tight_wp, int overlay_year) {
+SampleConfig GetSampleConfig(const std::string& sample, bool use_tight_wp, int overlay_year,
+                             int ctr_bin) {
     SampleConfig cfg;
     // Directory + label come from the one table the whole chain shares; the ntuple-processing
     // input names below are composed from them (they stay flat at the sample root).
-    cfg.products = GetDrCorrSample(sample, use_tight_wp, overlay_year);
+    // ctr_bin != 0 throws there for every non-overlay sample.
+    cfg.products = GetDrCorrSample(sample, use_tight_wp, overlay_year, ctr_bin);
     cfg.dir   = cfg.products.sample_dir;
     cfg.label = cfg.products.mc_label;
     if (sample == "pp") {
@@ -214,7 +226,7 @@ SampleConfig GetSampleConfig(const std::string& sample, bool use_tight_wp, int o
     // simulates pp collisions). Paths: DrCorrDataRefDir (dr_correction_sample_cfg.h).
     cfg.data_fit_file_tmpl  = DataFitTmpl(cfg.products);
     cfg.data_hist_file_tmpl = DataHistTmpl(cfg.products);
-    cfg.data_ctr            = cfg.is_overlay ? "_ctr0_5" : "";
+    cfg.data_ctr            = cfg.is_overlay ? cfg.products.ctr_tag : "";
     return cfg;
 }
 
@@ -417,7 +429,7 @@ struct MCEffEvaluator {
 struct DataEffEvaluator {
     std::map<std::string, TF1*> tf1_map;
     std::map<std::string, TH2D*> ratio_map;
-    std::string ctr;                   // "" or "_ctr0_5"
+    std::string ctr;                   // "" or "_ctr<lo>_<hi>"
     CommonEffcyConfig cfg{};
     long long n_floor = 0, n_fallback = 0, n_eval = 0;
 
@@ -576,7 +588,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                         bool use_tight_wp = true, bool do_step4 = false,
                         bool do_sanity = false, bool corrected_mc = false,
                         bool sf_closure = false, bool book_kn_stats = false,
-                        int overlay_year = 24) {
+                        int overlay_year = 24, int ctr_bin = 0) {
     using namespace MCTrigEff;
 
     if ((int)do_step3 + (int)do_step4 + (int)do_sanity > 1)
@@ -592,7 +604,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         throw std::invalid_argument("FillMCTrigEffHists: book_kn_stats (per-pTHat-slice "
                                     "statistics) is a Step-3 addition; it needs do_step3 = true");
 
-    const SampleConfig cfg = GetSampleConfig(sample, use_tight_wp, overlay_year);
+    const SampleConfig cfg = GetSampleConfig(sample, use_tight_wp, overlay_year, ctr_bin);
     const Binnings bins = MakeBinnings();
     // WP config (registry: Analysis/docs/muon_wp_registry.md): TIGHT nominal, Medium
     // reachable for the WP systematic. Medium outputs carry the _medium_wp suffix.
@@ -627,6 +639,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
               << ", do_step3=" << do_step3 << ", do_step4=" << do_step4
               << ", WP=" << (use_tight_wp ? "tight" : "medium")
               << ", corrected_mc=" << corrected_mc
+              << (cfg.is_overlay ? ", centrality " + cfg.ctr_cut("ctr") : std::string())
               << std::endl;
     std::cout << "  pair file:    " << cfg.pair_file << std::endl;
     std::cout << "  singles file: " << cfg.singles_file << std::endl;
@@ -720,9 +733,9 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     // (PythiaFullSimExtras.c PassMuonMediumCuts). Do NOT put pair_wp here.
     const std::string sel_single = wp_col + " && pt > 4.5 && fabs(eta) < 2.4 && " + kTruthFidSingle
                                  + (kApplyGapCut ? " && " + kGapSingle : std::string());
-    // overlay: 0-5% centrality only (doc D2; test sample is b=0-5 fm)
+    // overlay: one centrality bin only (0-5% nominal, doc D2; test sample is b=0-5 fm)
     const std::string sel_single_full = cfg.is_overlay
-        ? sel_single + " && ev_centrality >= 0 && ev_centrality < 5"
+        ? sel_single + " && " + cfg.ctr_cut("ev_centrality")
         : sel_single;
 
     // Steps 2 and 4 (both legs must pass the analysis muon definition + the forward low-pT veto).
@@ -735,7 +748,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         (kVetoFwdLowPt ? " && " + kFwdVetoLeg : std::string()) +
         (kApplyGapCut  ? " && " + kGapLeg    : std::string());
     const std::string sel_pair_full = cfg.is_overlay
-        ? sel_pair_legs + " && avg_centrality >= 0 && avg_centrality < 5"
+        ? sel_pair_legs + " && " + cfg.ctr_cut("avg_centrality")
         : sel_pair_legs;
 
     const std::vector<std::pair<std::string, std::string>> charges = {
@@ -1180,7 +1193,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
             // Step 3 builds its OWN selection string and does NOT go through sel_pair_full, so the
             // gap cut has to be repeated here -- the one place it is easy to leave out.
             if (kApplyGapCut)  sel += " && " + kGapPair;
-            if (cfg.is_overlay) sel += " && avg_centrality >= 0 && avg_centrality < 5";
+            if (cfg.is_overlay) sel += " && " + cfg.ctr_cut("avg_centrality");
             dp = dp.Filter(sel, tree + " step3 selection");
 
             const std::string sp = sign_prefix(tree);
@@ -1352,7 +1365,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                                        "m2_pt > 4.5 && fabs(m2_eta) < 2.4 && " + kTruthFidPair;
                     if (kVetoFwdLowPt) ksel += " && " + kFwdVetoPair;
                     if (kApplyGapCut)  ksel += " && " + kGapPair;
-                    if (cfg.is_overlay) ksel += " && avg_centrality >= 0 && avg_centrality < 5";
+                    if (cfg.is_overlay) ksel += " && " + cfg.ctr_cut("avg_centrality");
                     dk = dk.Filter(ksel, ktree + " step3 selection (kn-split statistics)")
                            .Define("w2_pair_kn", "weight * weight");
                     const std::string ktag = std::string(ksign == 1 ? "ss" : "os")

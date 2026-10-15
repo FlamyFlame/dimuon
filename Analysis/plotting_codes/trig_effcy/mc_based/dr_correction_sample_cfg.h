@@ -25,6 +25,7 @@
 #include <vector>
 #include "../../../Utilities/MCTrigEffPairPtBinning.h"
 #include "../../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
+#include "../../../MuonObjectsParamsAndHelpers/PbPbBaseClass.h"   // centrality bin edges (ctr_bin)
 
 struct DrCorrSample {
     std::string key;             // sample token used on the command line
@@ -39,6 +40,13 @@ struct DrCorrSample {
     std::string sample_text;     // canvas headline (without the working point)
     std::string eps_dr_text;     // Step-3 symbol (2mu4 product vs mu4 cross term)
     bool        is_full_sample;  // true = FULL production -> plateau guard is ENFORCED
+    // CENTRALITY BIN (HIJING overlay only; GetDrCorrCtrBin below). ctr_bin indexes the "default"
+    // Pb+Pb centrality binning of PbPbBaseClass.h; 0 = 0-5 %, the nominal (doc D2).
+    int         ctr_bin = 0;
+    int         ctr_lo  = -1, ctr_hi = -1;  // edges [%]; -1 for the pp-collision samples
+    std::string ctr_tag;         // DATA object token "_ctr<lo>_<hi>" (overlay) or "" (pp)
+    std::string ctr_file_suffix; // PRODUCT-name / plot-leaf token: "" for ctr_bin 0 (keeps the
+                                 // nominal 0-5 % names byte-identical), else == ctr_tag
 };
 
 // UNMEASURABLE-CELL SCREEN -- shared by the fit stage (which refuses to fit such a cell) and the
@@ -91,11 +99,46 @@ inline std::string DrCorrOutTag(bool use_tight_wp) {
 // two productions can never share a file or a figure. Ignored for the pp / noovl keys.
 inline std::string DrCorrSiblingTree(const DrCorrSample& s, const std::string& name);
 
-inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, int overlay_year = 24)
+// `ctr_bin` (2026-10-15): index into the "default" Pb+Pb centrality binning of PbPbBaseClass.h
+// (edges and the "_ctr<lo>_<hi>" tags are read from there, never retyped here). The HIJING
+// overlay's MC selection (ev_centrality / avg_centrality in [lo, hi)) and its DATA reference
+// (objects tagged "_ctr<lo>_<hi>") both follow it. 0 = 0-5 %, the nominal: its product names,
+// plot leaf and texts are UNCHANGED. Any other bin suffixes every product name (right after the
+// label) and the plot leaf with "_ctr<lo>_<hi>". The pp-collision samples have no centrality ->
+// a non-zero ctr_bin THROWS.
+struct DrCorrCtrBin { int lo, hi; std::string tag; };
+inline DrCorrCtrBin GetDrCorrCtrBin(int ctr_bin, int overlay_year)
+{
+    struct Helper : public PbPbBaseClass<Helper> {
+        friend class PbPbBaseClass<Helper>;
+        int yr = 24;
+        int RunYear() const { return yr; }
+        using PbPbBaseClass<Helper>::InitializePbPb;
+        using PbPbBaseClass<Helper>::nCtrBins;
+        using PbPbBaseClass<Helper>::ctr_bin_edges;
+        using PbPbBaseClass<Helper>::ctr_bins;
+    };
+    Helper h;
+    h.yr = overlay_year;
+    h.ctr_binning_version = "default";
+    h.InitializePbPb();
+    if (ctr_bin < 0 || ctr_bin >= h.nCtrBins)
+        throw std::runtime_error("GetDrCorrCtrBin: ctr_bin " + std::to_string(ctr_bin)
+                                 + " outside [0, " + std::to_string(h.nCtrBins) + ")");
+    return {h.ctr_bin_edges.at(ctr_bin), h.ctr_bin_edges.at(ctr_bin + 1), h.ctr_bins.at(ctr_bin)};
+}
+
+inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, int overlay_year = 24,
+                                    int ctr_bin = 0)
 {
     DrCorrSample s;
     s.key = key;
     s.overlay_year = overlay_year;
+    s.ctr_bin = ctr_bin;
+    if (key != "overlay" && ctr_bin != 0)
+        throw std::runtime_error("GetDrCorrSample: ctr_bin applies to the HIJING overlay only; "
+                                 "sample '" + key + "' has no centrality, got ctr_bin "
+                                 + std::to_string(ctr_bin));
     if (key == "pp") {
         // pp24 fullsim TEST sample (24 x 10k). Superseded by "pp_full"; kept so the older
         // outputs remain reproducible.
@@ -120,6 +163,11 @@ inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, i
         s.is_full_sample = true;    // the only FULL production so far
     } else if (key == "overlay") {
         FullSimCheckPbPbYear(overlay_year);
+        const DrCorrCtrBin cb = GetDrCorrCtrBin(ctr_bin, overlay_year);
+        s.ctr_lo          = cb.lo;
+        s.ctr_hi          = cb.hi;
+        s.ctr_tag         = cb.tag;
+        s.ctr_file_suffix = (ctr_bin == 0) ? "" : cb.tag;
         s.sample_dir     = FullSimSampleInputDir(FullSimSampleType::hijing, /*is_test_sample=*/true,
                                                  overlay_year);
         s.mc_label       = FullSimSampleLabel(FullSimSampleType::hijing, overlay_year);
@@ -127,9 +175,10 @@ inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, i
         // (pbpb_trigger_efficiency/mu4/no_corr/pbpb<yy>), so the two overlay productions' plot
         // sets sit side by side under one variant tree and never interleave.
         s.plot_root      = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/";
-        s.plot_leaf      = "pbpb" + std::to_string(overlay_year) + "/";
+        s.plot_leaf      = "pbpb" + std::to_string(overlay_year) + s.ctr_file_suffix + "/";
         s.sample_text    = "Pythia8 + HIJING overlay, Pb+Pb #sqrt{s_{NN}} = 5.36 TeV, "
-                           "0-5% (20" + std::to_string(overlay_year) + " conditions)";
+                         + std::to_string(s.ctr_lo) + "-" + std::to_string(s.ctr_hi)
+                         + "% (20" + std::to_string(overlay_year) + " conditions)";
         s.eps_dr_text    = "#varepsilon_{#DeltaR}^{cross}";
         s.is_full_sample = false;   // 10 000-event TEST sample
     } else if (key == "noovl") {
@@ -178,7 +227,7 @@ inline std::string DrCorrHistFile(const DrCorrSample& s, bool use_tight_wp,
                                   const std::string& variant = "")
 {
     return FullSimMCTrigEffHistsDir(s.sample_dir) + "mc_trig_eff_hists_" + s.mc_label
-         + DrCorrWpSuffix(use_tight_wp) + variant + ".root";
+         + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + variant + ".root";
 }
 
 // The MC single-muon turn-on fit file (FitMCSinglesEffcy), `corr_suffix` = "" | "_corrected" |
@@ -186,7 +235,7 @@ inline std::string DrCorrHistFile(const DrCorrSample& s, bool use_tight_wp,
 inline std::string DrCorrSinglesFitFile(const DrCorrSample& s, bool use_tight_wp,
                                         const std::string& corr_suffix = "")
 {
-    return FullSimMCSinglesFitFile(s.sample_dir, s.mc_label, corr_suffix, DrCorrWpSuffix(use_tight_wp));
+    return FullSimMCSinglesFitFile(s.sample_dir, s.mc_label + s.ctr_file_suffix, corr_suffix, DrCorrWpSuffix(use_tight_wp));
 }
 
 // The MC closure output (FillMCTrigEffClosure); `variant` = the plateau-mode / binning tokens
@@ -195,7 +244,7 @@ inline std::string DrCorrClosureFile(const DrCorrSample& s, bool use_tight_wp,
                                      const std::string& variant = "")
 {
     return FullSimMCTrigEffClosureDir(s.sample_dir) + "mc_trig_eff_closure_" + s.mc_label
-         + DrCorrWpSuffix(use_tight_wp) + variant + ".root";
+         + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + variant + ".root";
 }
 
 // The single-value pair trigger efficiency map (FillMCTrigEffPairEff) is named by
@@ -220,7 +269,8 @@ inline std::string DrCorrDataRefTag(const DrCorrSample& s)     // file-name stem
 }
 inline std::string DrCorrDataRefText(const DrCorrSample& s)    // legend / headline
 {
-    if (s.key == "overlay") return "Pb+Pb 20" + std::to_string(s.overlay_year) + " data, 0-5%";
+    if (s.key == "overlay") return "Pb+Pb 20" + std::to_string(s.overlay_year) + " data, "
+                                 + std::to_string(s.ctr_lo) + "-" + std::to_string(s.ctr_hi) + "%";
     return "pp 2024 data";
 }
 
@@ -252,7 +302,7 @@ inline std::string DrCorrPlateauFile(const DrCorrSample& s, bool use_tight_wp)
     // plateau map -- and, more importantly, keeps the fit stage's cell-count consistency guard
     // from silently pairing an 8-bin plateau file with 4-bin histograms.
     return FullSimMCTrigEffDrCorrDir(s.sample_dir) + "dr_correction_plateaus_" + s.mc_label
-         + DrCorrWpSuffix(use_tight_wp) + MCTrigEffPairPt::FileSuffix() + ".root";
+         + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffPairPt::FileSuffix() + ".root";
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -362,7 +412,7 @@ inline std::string DrCorrFitFile(const DrCorrSample& s, bool use_tight_wp, int s
 {
     DrCorrSignText(sign);                             // validates the token
     return FullSimMCTrigEffDrCorrDir(s.sample_dir) + "dr_correction_fits_" + s.mc_label
-         + DrCorrWpSuffix(use_tight_wp) + MCTrigEffPairPt::FileSuffix()
+         + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffPairPt::FileSuffix()
          + "_step" + std::to_string(step) + "_" + method
          + "_" + sign + DrCorrPlateauModeTag(plateau_mode) + ".root";
 }
