@@ -1,0 +1,236 @@
+// HIJING-overlay TEST-sample validation: pair-level kinematics per pT-hat slice and muon-track
+// distributions vs Pb+Pb data (hijing_overlay_pbpb24_test_6slices.md, Done (4)).
+//
+// Inputs are ntuple-processing OUTPUTS only (provenance rule):
+//   MC   : muon_pairs_pythia_fullsim_<label>_no_data_resonance_cuts.root, per-slice trees
+//          muon_pair_tree_kin<k>_sign{1,2} (they partition the inclusive trees), weight `weight`
+//          = AMI sigma*eps_filt/N of the slice's Pythia evgen [nb] (pbpb24 TEST: e8613).
+//   DATA : dimuon_data/pbpb_20<yy>/muon_pairs_pbpb_20<yy>_single_mu4_mindR_0_02.root (nominal).
+// Selection ("signal reco") = the reco leg of the nominal signal region, composed from the same
+// helpers as RDFBasedHistFillingPythiaFullsim::pass_signal_reco: minv window && pair pT > 9 &&
+// fiducial gap cuts on both muons && |eta^pair| cut, plus the WP pair flag (Tight default) and
+// FCal centrality [0,5) on MC and data alike (D4). MC additionally requires both muons reco-matched
+// (unmatched muons carry 1e6 sentinels). Data carries its trigger requirement (mu4); the MC does not,
+// so MC-vs-data panels are unit-normalised SHAPE comparisons.
+//
+// Usage: root -b -q 'plot_overlay_validation_kinematics.cxx+(24, true)'
+
+#include <ROOT/RDataFrame.hxx>
+#include <TCanvas.h>
+#include <TH1D.h>
+#include <THStack.h>
+#include <TLegend.h>
+#include <TLatex.h>
+#include <TLine.h>
+#include <TPad.h>
+#include <TStyle.h>
+#include <TSystem.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <fstream>
+#include <iostream>
+#include <string>
+#include <vector>
+#include "../../MuonObjectsParamsAndHelpers/ParamsSet.h"
+#include "../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
+
+// m1.x -> m2.x for the second muon of the pair
+std::string ReplaceM1(std::string s) {
+    for (size_t p = s.find("m1."); p != std::string::npos; p = s.find("m1.", p)) s.replace(p, 3, "m2.");
+    return s;
+}
+
+namespace {
+
+const int kNkn = 6;
+const std::array<std::string, kNkn> kKnLabel = {"#hat{p}_{T} 8-14 GeV", "#hat{p}_{T} 14-24 GeV", "#hat{p}_{T} 24-40 GeV",
+                                                "#hat{p}_{T} 40-70 GeV", "#hat{p}_{T} 70-125 GeV", "#hat{p}_{T} 125-300 GeV"};
+const std::array<int, kNkn> kKnColor = {kRed + 1, kOrange + 1, kGreen + 2, kCyan + 2, kBlue + 1, kViolet + 1};
+
+std::string g_mc_file, g_data_file, g_out, g_tag, g_tag2, g_wp_flag, g_year;
+const int kCtrLo = 0, kCtrHi = 5;   // D4: MC and data both in FCal 0-5 %
+
+std::string CtrCut() {
+    return "avg_centrality >= " + std::to_string(kCtrLo) + " && avg_centrality < " + std::to_string(kCtrHi);
+}
+// Reco leg of the signal region -- same composition as RDFBasedHistFillingPythia::RecoGapCutExpr +
+// RDFBasedHistFillingPythiaFullsim pass_signal_reco (never retyped values).
+std::string SignalRecoCut() {
+    return ParamsSet::SignalMinvCutExpr("minv") + " && " + ParamsSet::SignalPairPtCutExpr("pair_pt")
+         + " && " + ParamsSet::FiducialGapCutExpr("m1.charge * m1.eta")
+         + " && " + ParamsSet::FiducialGapCutExpr("m2.charge * m2.eta")
+         + " && " + ParamsSet::PairFiducialEtaCutExpr("pair_eta");
+}
+std::string McSel()   { return "m1.reco_match && m2.reco_match && " + g_wp_flag + " && " + SignalRecoCut() + " && " + CtrCut(); }
+std::string DataSel() { return "pair_pass_tight && " + SignalRecoCut() + " && " + CtrCut(); }   // data has the Tight flag only
+std::string TruthSel(){ return "from_same_b && " + ParamsSet::SignalMinvCutExpr("truth_minv") + " && "
+                             + ParamsSet::SignalPairPtCutExpr("truth_pair_pt") + " && " + CtrCut(); }
+
+void Header(double x, double y, const std::string& extra, bool sim = true) {
+    TLatex l; l.SetNDC(); l.SetTextSize(0.040);
+    l.DrawLatex(x, y, sim ? "#bf{#it{ATLAS}} Simulation Internal" : "#bf{#it{ATLAS}} Internal");
+    l.SetTextSize(0.032);
+    l.DrawLatex(x, y - 0.050, g_tag.c_str());
+    l.DrawLatex(x, y - 0.090, g_tag2.c_str());
+    if (!extra.empty()) l.DrawLatex(x, y - 0.130, extra.c_str());
+}
+
+// ---- pair pT per pT-hat slice: overlaid (left) + THStack (right) -----------------------------
+void PlotSlices(const std::string& sign, const std::string& var, const std::string& sel,
+                const std::vector<double>& edges, const std::string& xtitle, const std::string& name,
+                const std::string& seltext, std::ofstream& tab) {
+    std::vector<TH1D*> h(kNkn);
+    for (int k = 0; k < kNkn; ++k) {
+        ROOT::RDataFrame df("muon_pair_tree_kin" + std::to_string(k) + "_" + sign, g_mc_file);
+        auto r = df.Filter(sel).Histo1D(ROOT::RDF::TH1DModel(Form("h_%s_kn%d", name.c_str(), k), "", (int)edges.size() - 1, edges.data()), var, "weight");
+        auto n = df.Filter(sel).Count();
+        h[k] = (TH1D*)r->Clone(); h[k]->SetDirectory(nullptr);
+        tab << name << "  slice " << k << "  N_pairs " << *n << "  sigma[nb] " << h[k]->Integral() << "\n";
+        h[k]->Scale(1., "width");
+        h[k]->SetLineColor(kKnColor[k]); h[k]->SetMarkerColor(kKnColor[k]); h[k]->SetFillColor(kKnColor[k]);
+        h[k]->SetMarkerStyle(20); h[k]->SetMarkerSize(0.8);
+    }
+    TH1D* hsum = (TH1D*)h[0]->Clone(("hsum_" + name).c_str()); hsum->Reset();
+    for (auto* x : h) hsum->Add(x);
+    hsum->SetLineColor(kBlack); hsum->SetMarkerColor(kBlack); hsum->SetMarkerStyle(21); hsum->SetFillStyle(0);
+    tab << name << "  SUM  sigma[nb] " << hsum->Integral("width") << "\n";
+
+    double ymax = hsum->GetBinContent(hsum->GetMaximumBin()), ymin = 1e30;
+    for (auto* x : h) for (int b = 1; b <= x->GetNbinsX(); ++b) if (x->GetBinContent(b) > 0) ymin = std::min(ymin, x->GetBinContent(b));
+    if (ymin > 1e29) ymin = ymax * 1e-6;
+
+    TCanvas c(("c_" + name).c_str(), "", 1500, 650); c.Divide(2, 1);
+    c.cd(1); gPad->SetLogx(); gPad->SetLogy(); gPad->SetLeftMargin(0.15); gPad->SetRightMargin(0.04); gPad->SetBottomMargin(0.13);
+    hsum->GetXaxis()->SetTitle(xtitle.c_str()); hsum->GetYaxis()->SetTitle("d#sigma/dp_{T} [nb/GeV]");
+    hsum->GetXaxis()->SetMoreLogLabels(); hsum->GetYaxis()->SetRangeUser(ymin * 0.3, ymax * 30.);
+    hsum->Draw("E");
+    for (auto* x : h) x->Draw("E same");
+    hsum->Draw("E same");
+    TLegend l1(0.66, 0.40, 0.95, 0.72); l1.SetBorderSize(0); l1.SetFillStyle(0); l1.SetTextSize(0.031);
+    l1.AddEntry(hsum, "sum of slices", "lep");
+    for (int k = 0; k < kNkn; ++k) l1.AddEntry(h[k], kKnLabel[k].c_str(), "lep");
+    l1.Draw(); Header(0.19, 0.86, seltext);
+
+    // THStack with x = pair pT: log y is the documented wide-dynamic-range exception (the per-slice
+    // dsigma/dpT spans several decades; linear y would flatten every slice but the lowest). Band
+    // thickness is therefore not proportional to the contribution -- read values off the left panel.
+    // Order: smallest integral at the bottom.
+    c.cd(2); gPad->SetLogx(); gPad->SetLogy(); gPad->SetLeftMargin(0.15); gPad->SetRightMargin(0.04); gPad->SetBottomMargin(0.13);
+    std::vector<int> ord(kNkn); for (int k = 0; k < kNkn; ++k) ord[k] = k;
+    std::sort(ord.begin(), ord.end(), [&](int a, int b) { return h[a]->Integral() < h[b]->Integral(); });
+    THStack hs(("hs_" + name).c_str(), "");
+    for (int k : ord) hs.Add(h[k], "hist");
+    hs.SetMinimum(ymin * 0.3); hs.SetMaximum(ymax * 30.);
+    hs.Draw();
+    hs.GetXaxis()->SetTitle(xtitle.c_str()); hs.GetYaxis()->SetTitle("d#sigma/dp_{T} [nb/GeV]"); hs.GetXaxis()->SetMoreLogLabels();
+    hsum->Draw("E same");
+    TLegend l2(0.66, 0.40, 0.95, 0.72); l2.SetBorderSize(0); l2.SetFillStyle(0); l2.SetTextSize(0.031);
+    l2.AddEntry(hsum, "sum of slices", "lep");
+    for (int i = kNkn - 1; i >= 0; --i) l2.AddEntry(h[ord[i]], kKnLabel[ord[i]].c_str(), "f");
+    l2.Draw(); Header(0.19, 0.86, seltext);
+    c.SaveAs((g_out + "kinematics/" + name + ".png").c_str());
+    for (auto* x : h) delete x; delete hsum;
+}
+
+// ---- MC (weighted, all slices) vs data, unit-normalised, with data/MC ratio ----------------
+struct Var { std::string mc_expr, data_expr, name, title; int nb; double lo, hi; bool logy; };
+
+void PlotMcVsData(const std::vector<Var>& vars, const std::string& outname, const std::string& sign) {
+    const int n = vars.size();
+    TCanvas c(("c_" + outname).c_str(), "", 520 * n, 620);
+    c.Divide(n, 1);
+    std::vector<TObject*> keep;
+    for (int i = 0; i < n; ++i) {
+        const Var& v = vars[i];
+        ROOT::RDataFrame dmc("muon_pair_tree_" + sign, g_mc_file);
+        ROOT::RDataFrame ddt("muon_pair_tree_" + sign, g_data_file);
+        TH1D* hm = new TH1D(Form("hm_%s_%s", outname.c_str(), v.name.c_str()), "", v.nb, v.lo, v.hi);
+        TH1D* hd = new TH1D(Form("hd_%s_%s", outname.c_str(), v.name.c_str()), "", v.nb, v.lo, v.hi);
+        hm->Sumw2(); hd->Sumw2();
+        // both muons of each pair (m1 and m2)
+        auto am = dmc.Filter(McSel()).Define("xa", v.mc_expr).Define("xb", ReplaceM1(v.mc_expr));
+        auto ad = ddt.Filter(DataSel()).Define("xa", v.data_expr).Define("xb", ReplaceM1(v.data_expr));
+        auto hma = am.Histo1D(ROOT::RDF::TH1DModel("a", "", v.nb, v.lo, v.hi), "xa", "weight");
+        auto hmb = am.Histo1D(ROOT::RDF::TH1DModel("b", "", v.nb, v.lo, v.hi), "xb", "weight");
+        auto hda = ad.Histo1D(ROOT::RDF::TH1DModel("c", "", v.nb, v.lo, v.hi), "xa");
+        auto hdb = ad.Histo1D(ROOT::RDF::TH1DModel("d", "", v.nb, v.lo, v.hi), "xb");
+        const bool per_muon = v.mc_expr.find("m1.") != std::string::npos;   // pair-level variables are filled once
+        hm->Add(hma.GetPtr()); hd->Add(hda.GetPtr());
+        if (per_muon) { hm->Add(hmb.GetPtr()); hd->Add(hdb.GetPtr()); }
+        hm->Scale(1. / hm->Integral()); hd->Scale(1. / hd->Integral());
+        hm->SetLineColor(kRed + 1); hm->SetMarkerColor(kRed + 1); hm->SetMarkerStyle(24); hm->SetLineWidth(2);
+        hd->SetLineColor(kBlack); hd->SetMarkerColor(kBlack); hd->SetMarkerStyle(20);
+        c.cd(i + 1);
+        TPad* up = new TPad(Form("up%d", i), "", 0, 0.30, 1, 1); up->SetBottomMargin(0.02); up->SetLeftMargin(0.16); up->SetRightMargin(0.04);
+        TPad* dn = new TPad(Form("dn%d", i), "", 0, 0, 1, 0.30); dn->SetTopMargin(0.03); dn->SetBottomMargin(0.32); dn->SetLeftMargin(0.16); dn->SetRightMargin(0.04);
+        up->Draw(); dn->Draw(); keep.push_back(up); keep.push_back(dn);
+        up->cd(); if (v.logy) up->SetLogy();
+        const double ymx = std::max(hm->GetBinContent(hm->GetMaximumBin()), hd->GetBinContent(hd->GetMaximumBin()));
+        hd->GetYaxis()->SetRangeUser(v.logy ? 1e-5 : 0., v.logy ? ymx * 300. : ymx * 1.8);
+        hd->GetYaxis()->SetTitle("normalized to unit area"); hd->GetXaxis()->SetLabelSize(0);
+        hd->Draw("E"); hm->Draw("E same"); hd->Draw("E same");
+        TLegend lg(0.55, 0.52, 0.95, 0.66); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextSize(0.040);
+        lg.AddEntry(hd, ("Pb+Pb 20" + g_year + " data").c_str(), "lep");
+        lg.AddEntry(hm, "Pythia+HIJING overlay", "lep");
+        lg.DrawClone(); Header(0.20, 0.88, "opposite sign, signal selection", false);
+        dn->cd();
+        TH1D* r = (TH1D*)hd->Clone(Form("r_%s_%s", outname.c_str(), v.name.c_str())); r->Divide(hm); keep.push_back(r);
+        r->GetYaxis()->SetRangeUser(0.0, 2.0); r->GetYaxis()->SetTitle("data / MC"); r->GetYaxis()->SetNdivisions(505);
+        r->GetYaxis()->SetTitleSize(0.10); r->GetYaxis()->SetLabelSize(0.09); r->GetYaxis()->SetTitleOffset(0.6);
+        r->GetXaxis()->SetTitle(v.title.c_str()); r->GetXaxis()->SetTitleSize(0.11); r->GetXaxis()->SetLabelSize(0.10);
+        r->Draw("E");
+        TLine* one = new TLine(v.lo, 1, v.hi, 1); one->SetLineStyle(2); one->Draw(); keep.push_back(one);
+        keep.push_back(hm); keep.push_back(hd);
+    }
+    c.SaveAs((g_out + "muon_tracks/" + outname + ".png").c_str());
+    for (auto* o : keep) delete o;
+}
+
+} // namespace
+
+void plot_overlay_validation_kinematics(int overlay_year = 24, bool use_tight = true) {
+    gStyle->SetOptStat(0);
+    const std::string dir = FullSimSampleInputDir(FullSimSampleType::hijing, /*is_test_sample=*/true, overlay_year);
+    const std::string label = FullSimSampleLabel(FullSimSampleType::hijing, overlay_year);
+    g_mc_file   = dir + "muon_pairs_pythia_fullsim_" + label + "_no_data_resonance_cuts.root";
+    g_data_file = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pbpb_20" + std::to_string(overlay_year)
+                + "/muon_pairs_pbpb_20" + std::to_string(overlay_year) + "_single_mu4_mindR_0_02.root";
+    g_year      = std::to_string(overlay_year);
+    g_wp_flag   = use_tight ? "pair_pass_tight" : "pair_pass_medium";
+    const std::string wp = use_tight ? "tight" : "medium";
+    g_out = FullSimPlotsDir(dir) + "validation/" + wp + "/";
+    g_tag  = "Pb+Pb 20" + std::to_string(overlay_year) + " conditions, FCal 0-5%";
+    g_tag2 = std::string(use_tight ? "Tight" : "Medium") + " muons";
+    for (const char* s : {"kinematics/", "muon_tracks/", "tables/"}) gSystem->mkdir((g_out + s).c_str(), kTRUE);
+    if (!use_tight) std::cout << "NOTE: Pb+Pb data trees carry pair_pass_tight only -> data side stays Tight." << std::endl;
+
+    ParamsSet pms;
+    std::ofstream tab(g_out + "tables/pair_yields_per_pthat_slice.txt");
+    tab << "# " << g_mc_file << "\n# weight = AMI sigma*eps_filt/N of the Pythia evgen [nb]\n";
+    tab << "# reco OS/SS: " << McSel() << "\n# truth single-b: " << TruthSel() << "\n";
+    PlotSlices("sign2", "pair_pt", McSel(), pms.pT_bins_150, "p_{T}^{pair} [GeV]", "pair_pt_pthat_slices_os_signal_reco", "opposite sign, signal selection", tab);
+    PlotSlices("sign1", "pair_pt", McSel(), pms.pT_bins_150, "p_{T}^{pair} [GeV]", "pair_pt_pthat_slices_ss_signal_reco", "same sign, signal selection", tab);
+    PlotSlices("sign2", "truth_pair_pt", TruthSel(), pms.pT_bins_150, "p_{T}^{pair, truth} [GeV]", "truth_pair_pt_pthat_slices_single_b", "truth single-b, signal selection", tab);
+    tab.close();
+
+    // d0 and z0 sin(theta) carry the nominal |.| < 2 mm muon cuts; z0 (stored w.r.t. the PV) is shown too.
+    const std::string z0s1 = "m1.z0 * sin(2. * atan(exp(-m1.eta)))";
+    std::vector<Var> trk = {
+        {"m1.d0", "m1.d0", "d0", "d_{0} [mm]", 100, -1.0, 1.0, true},
+        {z0s1, z0s1, "z0sintheta", "z_{0} sin#theta [mm]", 80, -1.0, 1.0, true},
+        {"m1.z0", "m1.z0", "z0", "z_{0} [mm]", 80, -2.0, 2.0, true}};
+    PlotMcVsData(trk, "muon_d0_z0_os_signal_mc_vs_data", "sign2");
+    std::vector<Var> kin = {
+        {"m1.pt", "m1.pt", "pt", "p_{T}^{#mu} [GeV]", 40, 4.0, 44.0, true},
+        {"m1.eta", "m1.eta", "eta", "#eta^{#mu}", 48, -2.4, 2.4, false},
+        {"m1.phi", "m1.phi", "phi", "#phi^{#mu}", 32, -M_PI, M_PI, false},
+        {"m1.dP_overP", "m1.dP_overP", "dpop", "#Deltap/p", 60, -0.3, 0.15, true}};
+    PlotMcVsData(kin, "muon_kinematics_os_signal_mc_vs_data", "sign2");
+    std::vector<Var> pair = {
+        {"pair_pt", "pair_pt", "pair_pt", "p_{T}^{pair} [GeV]", 40, 9.0, 69.0, true},
+        {"pair_eta", "pair_eta", "pair_eta", "#eta^{pair}", 44, -2.2, 2.2, false},
+        {"minv", "minv", "minv", "m_{#mu#mu} [GeV]", 36, 1.0, 3.0, false},
+        {"dr", "dr", "dr", "#DeltaR_{#mu#mu}", 40, 0.0, 0.8, false}};
+    PlotMcVsData(pair, "pair_kinematics_os_signal_mc_vs_data", "sign2");
+}

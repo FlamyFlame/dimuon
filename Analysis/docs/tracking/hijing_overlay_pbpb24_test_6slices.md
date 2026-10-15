@@ -44,6 +44,22 @@ b = 0–5 fm, pp beam only) now has all six pT-hat slices. pTH125_300 was skimme
 4. **Negative constraints.** Never e8599 weights for the TEST sample; never e8613 for the FULL
    one. No HIJING truth muons in efficiencies. Binnings from ParamsSet / CommonEffcyConfig only.
 
+## Design Decisions (user, 2026-10-15)
+
+- **D1 reco-seeded pairs for the provenance stack = NEW NTP flag** (not a raw-NTUP standalone fill): the
+  nominal overlay pair trees are truth-seeded (Pythia truth pairs → matched reco), so hadronic / fake
+  reco pairs never enter them. New overlay NTP mode builds pairs from all selected reco muons (nominal
+  muon cuts) and classifies each muon (real-Pythia / real-HIJING / hadronic / fake from prob, |id|,
+  IsPrimary), keeping the flavour category for Pythia real-real pairs; distinct output suffix.
+- **D2 category stack vs data: ABSOLUTE**, MC × f_c·σ_inel·⟨T_AA⟩(0–5 %) (PbPbBaseClass), ∫data/∫MC
+  printed. MC is pp-beam only (no pn/nn), a few-% isospin mismatch is expected.
+- **D3 selection: BOTH** (a) a Pb+Pb `_nosel` analog — gap cuts kept (prerequisite of the trigger
+  weight: the mu4 turn-on exists only in the fiducial q·η region), NO pair-pT cut, NO |η^pair| cut, NO
+  mass window, m < 4 GeV — new histograms in `RDFBasedHistFillingPbPb`; and (b) the nominal reco signal
+  selection (the fiducial of the template fit). Pb+Pb 2024 template-fit fill rerun (it predates the
+  2026-09-08 cut adoption).
+- **D4 MC centrality for Pb+Pb comparisons: avg_centrality ∈ [0,5)**, same as data.
+
 ## Context
 
 New AOD datasets (all `e8613_e8586_s4684_r17913_r17855`):
@@ -97,9 +113,50 @@ e8613 EVNT AMI (fetched 2026-10-15, `pythia_truth_full_sample/pythia_5p36TeV/ami
   scripts + Condor worker.
 - Docs: `ami_weights.md` (rule paragraph + table A2 + table C full-sample note), `pythia_fullsim_overlay.md`, memory.
 
+### 2026-10-15 step 4/5 preparation (while the grid runs)
+- Surveys (read-only subagents, scratch `_sub_survey_{A,B}.md` merged here): MC trig-eff Step 1 overlay chain exists
+  (`run_mc_trigeff_round7.sh`, `plot_mc_trig_eff.cxx` Step 1 = MC vs data T&P, AMI-weighted) but 0–5 % is hard-coded
+  (FillMCTrigEffHists.cxx:724-738, plot_mc_trig_eff.cxx:377); pbpb24 data T&P has all ctr bins. Reco-binned pair eff +
+  purity/bin-by-bin eff exist for pp24 FULL only (`reco_effcy/bin_migration/`, `reco_binned/`); no single-muon
+  reco-binned code anywhere. NTP pair trees are TRUTH-seeded (hadronic/fake absent) → D1. d0/z0 in NTP trees (z0 w.r.t.
+  PV, not ×sinθ); vtx_z only in raw NTUP. Per-slice trees `muon_pair_tree_kin<k>_sign{1,2}` partition the inclusive ones.
+  Old provenance macro `fill_weighted_fullsim.C` points at the deleted `ami_info/` (silent w=0) and put 4/25 on the single
+  pp beam (overlay 6.25× low) — not reused.
+- Delegated (git worktrees, scratch docs `_sub_trigeff_ctr.md`, `_sub_binmig_overlay.md`, `_sub_reco_seeded_ntp.md`):
+  (a) centrality-bin knob for the MC trig-eff chain; (b) overlay port of the pair bin-migration / reco-binned eff /
+  purity chain (ctr 0–5, 5–10); (c) reco-seeded NTP mode (D1).
+- Pb+Pb `_nosel` (D3a): `RDFBasedHistFillingPbPb.cxx` low_mass_template_calc block now books
+  `h1d_crossx_minv_0_4_{op,ss}_dsigma_nosel_ctr<lo>_<hi>` (gap cuts only). Pb+Pb 2024 `_no_res_cut` NTP (Jun 23, predates
+  the 2026-07-16 one-sided dp/p fix AND the 4.5 GeV adoption) is being regenerated: Condor cluster 33
+  (`run_pbpb_24_no_res_cut.sub`, 2 jobs); the Jun-23 files + the Jul-7 template-fit hist file backed up in
+  `dimuon_data/pbpb_2024/backup/no_res_cut_20260623/`.
+- New macros `plotting_codes/overlay_validation/plot_overlay_validation_{kinematics,event_level}.cxx` (outputs
+  `<sample>/plots/validation/{<wp>/{kinematics,muon_tracks,tables},event_level}/`); tested on pbpb23 (OS signal-reco
+  Tight 0–5 %: 2390 pairs, 2.16 nb; truth single-b 5.15 nb).
+
+- (a) MERGED 6365493 (branch 3146bd8): `ctr_bin` knob (index into PbPbBaseClass "default" bins, via
+  `GetDrCorrCtrBin`/`GetDrCorrSample(key, wp, year, ctr_bin)` in dr_correction_sample_cfg.h) in FillMCTrigEffHists,
+  FitMCSinglesEffcy, plot_mc_trig_eff; `CTR_BIN` env in run_mc_trigeff_round7.sh. ctr_bin=0 → all names byte-identical
+  (130 composed paths diffed vs master); non-zero → `_ctr<lo>_<hi>` products + `pbpb<yy>_ctr<lo>_<hi>/` plot leaf;
+  pp/noovl throw. dR-fit stages untouched (0–5 % only). CAVEAT: b = 0–5 fm sample → its 5–10 % is the low-b tail of the
+  class (pbpb23 single muons: 0–5 % 50 445, 5–10 % 11 465, 10–20 % 454) — not strictly like-for-like with 5–10 % data.
+  NOTE: worktrees are created from the stale `origin/master` (b3052ca); the agents were told to rebase onto local master.
+
+- Pb+Pb 2024 `_no_res_cut` NTP regenerated (Condor 33, exit 0 both, 44.9 M + 47.7 M events) and hadd-ed →
+  `muon_pairs_pbpb_2024_single_mu4_no_res_cut.root`: OS 418 808 / SS 259 263, min muon pT 4.502, dp/p ∈ [−2479, 0.12]
+  (one-sided). The Jun-23 file had OS 706 810, min pT 4.003, dp/p ≥ −0.120 (two-sided) — confirmed stale. Template-fit
+  fill (`run_template_fit_pbpb24.sh`, with the new `_nosel`) running.
+
+- Template-fit fill done (exit 0). ctr0_5 OS, 0–4 GeV in-range Σw: selected 18 350 vs `_nosel` 18 656 (+1.7 %); SS
+  similar (+4.5 % in integral). `_nosel` has 2× the ENTRIES but they are m > 4 GeV overflow (Σw 27 664 → 67 526): two muons
+  with pT > 4.5 GeV and pair pT < 9 GeV need a wide opening angle → high mass. Physics reading: inside m < 4 GeV the pair-pT
+  and |η^pair| cuts are nearly inert (kinematically implied).
+- Event-level macro tested on pbpb23: per-slice σ = N·w reproduces table A exactly (23.7847 … 0.209729 nb); reco vertex
+  −3.3003 mm vs truth −3.3 mm.
+
 ## Results & Observations
 
 ## Remaining Work
 
 ## Latest Stage
-2026-10-15: step 1 — submitting the grid skim of the 5 new slices.
+2026-10-15: grid skim running (5 tasks); 3 subagents in worktrees; Pb+Pb 2024 no_res_cut NTP on Condor (cluster 33). Next: on download → NTP (all modes) + RDF for pbpb24, then plots.

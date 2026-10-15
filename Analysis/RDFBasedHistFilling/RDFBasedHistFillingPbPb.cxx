@@ -1144,6 +1144,16 @@ void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
         };
         ROOT::RDF::RNode df_op_t = attach_dsigma_weight(map_at_checked(df_map, "df_op", "FillHistogramsCrossx PbPb: df_op (template)").Filter(signal_cuts_no_minv));
         ROOT::RDF::RNode df_ss_t = attach_dsigma_weight(map_at_checked(df_map, "df_ss", "FillHistogramsCrossx PbPb: df_ss (template)").Filter(signal_cuts_no_minv));
+        // "_nosel" (hijing_overlay_pbpb24_test_6slices.md D3, user 2026-10-15): NO pair-pT cut, NO
+        // |eta^pair| cut, NO minv window -- the sanity view of what the signal-region pair cuts do
+        // (the PP analog keeps |eta^pair|; this one does not, per the user's choice). The single-muon
+        // fiducial gap cuts are KEPT: they are a prerequisite of the trigger weight (the mu4 turn-on
+        // exists only inside the fiducial q*eta region), not a selection being switched off.
+        const std::string fiducial_gap_cut_nosel =
+            ParamsSet::FiducialGapCutExpr("m1.charge * m1.eta") + " && "
+            + ParamsSet::FiducialGapCutExpr("m2.charge * m2.eta");
+        ROOT::RDF::RNode df_op_nosel = attach_dsigma_weight(map_at_checked(df_map, "df_op", "FillHistogramsCrossx PbPb: df_op (template nosel)").Filter(fiducial_gap_cut_nosel));
+        ROOT::RDF::RNode df_ss_nosel = attach_dsigma_weight(map_at_checked(df_map, "df_ss", "FillHistogramsCrossx PbPb: df_ss (template nosel)").Filter(fiducial_gap_cut_nosel));
         const int npt150 = (int)(pms.pT_bins_150.size() - 1);
         const double* ptb150 = pms.pT_bins_150.data();
         for (int ictr = 0; ictr < nCtrBins; ++ictr){
@@ -1157,6 +1167,10 @@ void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
             hist1d_rresultptr_map[h_op] = df_op_c.Histo1D(ROOT::RDF::TH1DModel(h_op.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 50, 0.0, 4.0), "minv", "weight_for_dsigma_trig_only");
             const std::string h_ss = "h1d_crossx_minv_0_4_ss_dsigma_" + ctr;
             hist1d_rresultptr_map[h_ss] = df_ss_c.Histo1D(ROOT::RDF::TH1DModel(h_ss.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 50, 0.0, 4.0), "minv", "weight_for_dsigma_trig_only");
+            const std::string hn_op = "h1d_crossx_minv_0_4_op_dsigma_nosel_" + ctr;
+            hist1d_rresultptr_map[hn_op] = df_op_nosel.Filter(ctr_filter).Histo1D(ROOT::RDF::TH1DModel(hn_op.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 50, 0.0, 4.0), "minv", "weight_for_dsigma_trig_only");
+            const std::string hn_ss = "h1d_crossx_minv_0_4_ss_dsigma_nosel_" + ctr;
+            hist1d_rresultptr_map[hn_ss] = df_ss_nosel.Filter(ctr_filter).Histo1D(ROOT::RDF::TH1DModel(hn_ss.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 50, 0.0, 4.0), "minv", "weight_for_dsigma_trig_only");
             const std::string h2pt_op = "h2d_crossx_minv_0_4_vs_pair_pt_log_150_op_dsigma_" + ctr;
             hist2d_rresultptr_map[h2pt_op] = df_op_c.Histo2D(ROOT::RDF::TH2DModel(h2pt_op.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", npt150, ptb150, 50, 0.0, 4.0), "pair_pt", "minv", "weight_for_dsigma_trig_only");
             const std::string h2pt_ss = "h2d_crossx_minv_0_4_vs_pair_pt_log_150_ss_dsigma_" + ctr;
