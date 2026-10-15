@@ -22,16 +22,15 @@
 #            simulated, 2024 HI menu).  Same vertex + same b interval => the configuration tag,
 #            and therefore the NTUP file name, is UNCHANGED between r17864 and r17913; the
 #            productions are kept apart by VER_TAG / outDS and by the broken_calo_*/ archives.
-# TEST production: ONE DSID only (pTH125_300), 10 files / 10k events / 50.6 GB (r17864: 54.9 GB).
+# TEST production: 6 pT-hat slices, pp beam only (first: pTH125_300), 10 files / 10k events / 50.6 GB (r17864: 54.9 GB).
 # The previous test sample (Pb+Pb 2023 conditions, r17618, 6 slices) is
 # grid_sub_pbpb23_test_sample.sh; its NTUPs now live in
 # ~/usatlasdata/pythia_fullsim_hijing_overlay_test_sample_pbpb23/.
 #
-# AMI weights are the PYTHIA EVGEN's (docs/ami_weights.md, user ruling 2026-09-17): this
-# sample is 802776 e8599 (nPDF evgen, registry table A); e8613 in its tag chain is the HIJING
-# evgen, not a Pythia one. The AOD-level AMI record fetched 2026-09-15 (sigma 89.541 nb,
-# genFiltEff 2.342314e-3) is kept as ~/usatlasdata/pythia_fullsim_hijing_overlay_test_sample/
-# ami_info_AOD_record_20260915/ and is read by nothing.
+# AMI weights are the PYTHIA EVGEN's (docs/ami_weights.md). USER RULING 2026-10-15: the Pythia
+# events of this TEST sample were (re)generated under evgen tag e8613 (802776-802781
+# *.evgen.EVNT.e8613, Pythia8 v312) -> weights from ami_info_e8613/ (registry table A2). The FULL
+# overlay production is simulated from the e8599 nPDF evgen (NOT regenerated) -> table A weights.
 #
 # Output file name is driven by TRIGRATES_OUTPUT_FILE and matches --extOutFile:
 #   Pythia_5p36TeV_<beam>_hQCD_DiMu_pTH<lo>_<hi>.<OUT_TAG>.NTUP.root
@@ -74,7 +73,7 @@ COND_YEAR=24
 # VER_TAG = skim-code / submission version, bumped on EVERY resubmission of the same input (a
 # new OUT_TAG alone would already give a distinct outDS, but the version keeps the history
 # linear: v1 = the legacy-tag task above, v2 = first submission under the new naming).
-VER_TAG=Sep2026.v4
+VER_TAG=Oct2026.v1
 
 _submit() {
   local sample="$1"     # e.g. pp_hQCD_DiMu_pTH125_300
@@ -93,5 +92,13 @@ _submit() {
           --excludeFile="clean.sh,vim_backup,test_r17618,test_r17662,test_r17663,test_r17864,test_r17864_tid52629267,test_r17913,mc23_5p36TeV,\*.root,\*.log"
 }
 
-# r17913: vtx z = -71.2 mm, HITS ip0_5 (same configuration as r17864, new digitisation recipe)
-_submit pp_hQCD_DiMu_pTH125_300 mc23_5p36TeV:mc23_5p36TeV.802776.Py8EG_A14_pp_hQCD_DiMu_pTH125_300.merge.AOD.e8613_e8586_s4684_r17913_r17855_tid52733789_00 -71.2 0_5
+# v1 Oct2026 (2026-10-15): the 5 remaining slices of the r17913 test production.
+_R=e8613_e8586_s4684_r17913_r17855
+_submit pp_hQCD_DiMu_pTH70_125 mc23_5p36TeV:mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.merge.AOD.${_R}_tid52843322_00 -71.2 0_5
+_submit pp_hQCD_DiMu_pTH40_70  mc23_5p36TeV:mc23_5p36TeV.802779.Py8EG_A14_pp_hQCD_DiMu_pTH40_70.merge.AOD.${_R}_tid52843335_00 -71.2 0_5
+_submit pp_hQCD_DiMu_pTH24_40  mc23_5p36TeV:mc23_5p36TeV.802778.Py8EG_A14_pp_hQCD_DiMu_pTH24_40.merge.AOD.${_R}_tid52843354_00 -71.2 0_5
+_submit pp_hQCD_DiMu_pTH14_24  mc23_5p36TeV:mc23_5p36TeV.802777.Py8EG_A14_pp_hQCD_DiMu_pTH14_24.merge.AOD.${_R}_tid52843374_00 -71.2 0_5
+_submit pp_hQCD_DiMu_pTH8_14   mc23_5p36TeV:mc23_5p36TeV.802781.Py8EG_A14_pp_hQCD_DiMu_pTH8_14.merge.AOD.${_R}_tid52843392_00 -71.2 0_5
+
+# r17913 pTH125_300: skimmed with VER_TAG Sep2026.v4 (jediTaskID 52785715) -- do not resubmit.
+# _submit pp_hQCD_DiMu_pTH125_300 mc23_5p36TeV:mc23_5p36TeV.802776.Py8EG_A14_pp_hQCD_DiMu_pTH125_300.merge.AOD.e8613_e8586_s4684_r17913_r17855_tid52733789_00 -71.2 0_5

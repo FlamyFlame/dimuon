@@ -65,12 +65,12 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitParams_PythiaCore() {
         // numbers; reverted 2026-09-17, user ruling). PythiaEvgen is derived from the SAME switch
         // as the input directory and the isospin treatment (FullSimSampleType.h), so the three can
         // never disagree. `ami_info_dir_override` remains a diagnostic escape hatch only.
-        ami_evgen = FullSimSampleEvgen(fullsim_sample_type, isTestSample);
+        ami_evgen = FullSimSampleEvgen(fullsim_sample_type, isTestSample, overlay_pbpb_year);
         if (ami_info_dir_override.empty()) ami_info_dir_override = PythiaEvgenAmiDir(ami_evgen);
         if (expected_ami_dsids.empty())    expected_ami_dsids    = PythiaEvgenDsids(ami_evgen);
         std::cout << "PythiaAlgCoreT: fullsim sample = " << (isTestSample ? "TEST" : "FULL")
                   << ", input_dir=" << fullsim_input_dir
-                  << ", evgen=" << (ami_evgen == PythiaEvgen::PDF ? "PDF (pp only, proton PDF)" : "nPDF (4 isospins, nuclear PDF)")
+                  << ", evgen=" << PythiaEvgenName(ami_evgen)
                   << ", ami_dir=" << ami_info_dir_override << std::endl;
         const std::string label = FullSimSampleLabel(fullsim_sample_type, overlay_pbpb_year);
         outfile_name     = "muon_pairs_pythia_fullsim_" + label;
@@ -685,7 +685,21 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
                         if (c != std::string::npos) { std::istringstream(line.substr(c+1)) >> datasetNumber; break; }
                     }
                 }
+                ami.close(); ami.open(ami_path);
+                std::string ami_etag;
+                while (std::getline(ami, line)) {
+                    if (line.rfind("version", 0) == 0) {
+                        size_t c = line.find(':');
+                        if (c != std::string::npos) { std::istringstream(line.substr(c+1)) >> ami_etag; break; }
+                    }
+                }
                 ami.close();
+                // e-tag guard: nPDF (e8599) and e8613 share DSIDs 802776-802781, so the DSID check
+                // below cannot catch the wrong one of the two (user ruling 2026-10-15).
+                if (ami_info_dir_override == PythiaEvgenAmiDir(ami_evgen) && ami_etag != PythiaEvgenETag(ami_evgen))
+                    throw std::runtime_error("InitInputFullsim: AMI EVGEN-TAG MISMATCH: " + ami_path
+                        + " has version='" + ami_etag + "', expected '" + PythiaEvgenETag(ami_evgen)
+                        + "' for evgen " + PythiaEvgenName(ami_evgen));
 
                 if (!expected_ami_dsids.empty()
                     && std::find(expected_ami_dsids.begin(), expected_ami_dsids.end(), datasetNumber)
@@ -701,7 +715,7 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
                            "cross-section. Set ami_info_dir_override to this sample's AMI directory.";
                     throw std::runtime_error(oss.str());
                 }
-                std::cout << "  AMI DSID=" << datasetNumber << " (" << ami_path << ")" << std::endl;
+                std::cout << "  AMI DSID=" << datasetNumber << " evgen tag=" << ami_etag << " (" << ami_path << ")" << std::endl;
                 // UNITS: ATLAS AMI `crossSection` is in **nb** (NOT pb), e.g. pp pTH8_14
                 // crossSection=4.816e6 = 4.816 mb for HardQCD:All pTHat 8-14 GeV (sensible in nb,
                 // absurd in pb). So ami_weight (and the per-pair `weight` derived from it below) is

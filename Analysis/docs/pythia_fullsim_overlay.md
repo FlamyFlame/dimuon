@@ -8,7 +8,7 @@ Controlled by `FullSimSampleType` enum (`MuonObjectsParamsAndHelpers/FullSimSamp
 
 | Enum value | Label | Overlay | Input directory (test) |
 |-----------|-------|---------|----------------------|
-| `hijing` (`pbpb_year = 24`, DEFAULT) | `hijing_overlay_pbpb24` | HIJING b = 0–5 fm, **Pb+Pb 2024 conditions** (r17864) | `usatlasdata/pythia_fullsim_hijing_overlay_test_sample/` |
+| `hijing` (`pbpb_year = 24`, DEFAULT) | `hijing_overlay_pbpb24` | HIJING b = 0–5 fm, **Pb+Pb 2024 conditions** (r17913; vtx z = −71.2 mm) | `usatlasdata/pythia_fullsim_hijing_overlay_test_sample/` |
 | `hijing` (`pbpb_year = 23`) | `hijing_overlay_pbpb23` | HIJING b = 0–5 fm, Pb+Pb 2023 conditions (r17618 / r17662) | `usatlasdata/pythia_fullsim_hijing_overlay_test_sample_pbpb23/` |
 | `zmumu` | `zmumu_overlay_pp24` | Z->mumu | `usatlasdata/pythia_fullsim_zmumu_overlay_test_sample/` |
 | `data` | `data_overlay_pp24` | Real data | `usatlasdata/pythia_fullsim_data_overlay_test_sample/` |
@@ -25,10 +25,15 @@ and the production configuration (pinned vertex z, HIJING impact-parameter inter
 year — chaining several z / b points is a physics decision (b intervals carry different cross-section fractions) to be taken when they exist, not a glob. Full naming rule + skim side:
 `SkimCode/README.md` "Overlay NTUP naming".
 
-**Current limitation:** All paths point to test samples. The pbpb23 sample has 6 NTUP files (one per pT-hat slice, ~10k events each); the pbpb24 (r17864) test sample has ONE slice
-(pTH125_300), so the `run_pythia_fullsim_overlay*.sh` scripts and the Condor worker set `py.allow_missing_slices = (year == 24)` — TEMPORARY, delete it when the 6-slice pbpb24
-production exists (a missing slice biases the σ-weighted combination, hence the strict default). When full overlay samples become available, update `FullSimSampleType.h` paths and the
-Condor `.sub` file queue count.
+**Current limitation:** All paths point to test samples. Both test samples have 6 NTUP files (one per pT-hat slice, ~10k events each, pp beam only): pbpb23 (r17618) and, since
+2026-10-15, pbpb24 (r17913; the temporary `allow_missing_slices = (year == 24)` of the single-slice period is deleted — a missing slice is fatal again). When full overlay samples become
+available, update `FullSimSampleType.h` paths and the Condor `.sub` file queue count.
+
+**AMI weights (USER RULING 2026-10-15; `docs/ami_weights.md`).** The weight is the Pythia EVGEN's σ·ε_filt. The **pbpb24 TEST** sample's Pythia events were (re)generated under
+evgen tag **e8613** (Pythia8 v312) → `PythiaEvgen::e8613`, `ami_info_e8613/` (table A2), all 6 slices incl. pTH125_300. The **pbpb23 TEST** sample → e8599 nPDF (table A). **The
+FULL-size HIJING-overlay production again uses the existing e8599 nPDF evgen (4 isospins, nuclear PDF) as input — NOT regenerated with e8613 — so the full-sample overlay analysis uses
+the e8599 weights (table A).** Selected by `FullSimSampleEvgen(type, isTestSample, overlay_pbpb_year)`; the AMI `version` (e-tag) is checked in `PythiaAlgCoreT` because e8599 and
+e8613 share DSIDs 802776–802781. Tracking: `docs/tracking/hijing_overlay_pbpb24_test_6slices.md`.
 
 **r-tag sanity comparison (2026-09-16):** `NTupleProcessingCode/run_pythia_fullsim_overlay_pbpb23_pTH125_300_slice.sh {pair,single_muon,mc_trig,mc_trig_single_muon}` reprocesses the
 pbpb23 sample restricted to the pTH125_300 slice (symlink dir `..._pbpb23/r17618_pTH125_300_run/`, outputs suffixed `_r17618pTH125_300`) as the like-for-like reference for the single-slice

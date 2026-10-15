@@ -38,6 +38,16 @@ particles. A HIJING muon counted with the Pythia weight would carry a wrong weig
 | **nPDF** | e8599 | 802758–802781 | pp/pn/np/nn, Pb ratio 4:6:6:9 | `LHAPDF6:nNNPDF30_nlo_as_0118_A208_Z82/0001` (nuclear) | **Pb+Pb** conditions | truth-only analysis; pp24 **TEST** fullsim (produced on it by mistake); every HIJING overlay (pbpb23 r17618/r17662, pbpb24 r17864, the full production); future data overlay |
 | **PDF** | e8599 (`_pdf`) | 803015–803020 | pp only | `NNPDF23_lo_as_0119_qed` (proton) | **pp** conditions | pp24 fullsim **FULL** sample; a truth-only skim of it, should one be made |
 
+**A third evgen, e8613 (USER RULING 2026-10-15), weights ONE sample only:** the Pb+Pb-2024 HIJING-overlay
+**TEST** sample (r17913, 6 slices, pp beam). The production team (re)generated its Pythia events under
+evgen tag `e8613` (Pythia8 v312, `802776–802781 *.evgen.EVNT.e8613`) instead of reading the e8599 EVNT,
+so in that chain `e8613` IS the Pythia evgen (the 2026-09-17 reading "e8613 = the HIJING evgen" was
+wrong for this sample). → table **A2**, `ami_info_e8613/`. **The FULL-size HIJING-overlay production
+again takes the existing e8599 nPDF evgen (4 isospins, nuclear PDF) as input — it is NOT regenerated
+with e8613 — so the full-sample overlay analysis uses the e8599 weights (table A).** e8613 and e8599
+share the DSIDs 802776–802781, so `PythiaAlgCoreT` additionally checks each AMI file's `version`
+against `PythiaEvgenETag(ami_evgen)` and throws on a mismatch.
+
 Their `σ·ε_filt` differ **slice-dependently** (table B, FULL/TEST 0.879–1.545), so choosing the
 wrong evgen cancels in no ratio — the same failure mode as reusing another production's file.
 
@@ -169,6 +179,24 @@ e-tag (e8613) changes it.
 AMI files: `~/usatlasdata/pythia_truth_full_sample/pythia_5p36TeV/ami_info_nPDF/` (this IS the
 Pythia truth-only production's evgen).
 
+#### A2. **e8613 evgen**, DSIDs 802776–802781, pp beam only — Pb+Pb-2024 HIJING-overlay **TEST** sample ONLY (fetched 2026-10-15)
+
+`Pythia8(v.312.atlas2)+EvtGen(v.2.2.1)`, AthGeneration_23.6.58. Files:
+`~/usatlasdata/pythia_truth_full_sample/pythia_5p36TeV/ami_info_e8613/` (`fetch_ami_info_e8613.sh`).
+`PythiaEvgen::e8613` = `FullSimSampleEvgen(hijing, isTestSample=true, overlay_pbpb_year=24)`.
+
+| slice | DSID | EVNT events | σ [nb] | genFiltEff | **σ·ε_filt [nb]** | / table A (pp) |
+|---|---|---|---|---|---|---|
+| pTH8_14 | 802781 | 9 900 | 4.8162e+06 | 4.992413e-06 | **24.0445** | 1.011 |
+| pTH14_24 | 802777 | 10 000 | 726100 | 4.482349e-05 | **32.5463** | 1.021 |
+| pTH24_40 | 802778 | 10 000 | 100200 | 0.00019033 | **19.0711** | 0.986 |
+| pTH40_70 | 802779 | 10 000 | 13862 | 0.0005625407 | **7.7980** | 1.010 |
+| pTH70_125 | 802780 | 10 000 | 1296.5 | 0.001291428 | **1.6743** | 1.009 |
+| pTH125_300 | 802776 | 200 000 | 89.541 | 0.002342314 | **0.20973** | 1.000 |
+
+(pTH125_300: these are exactly the numbers of the 2026-09-15 AOD-chain record, B2 below — which was
+therefore the right evgen after all for the pbpb24 TEST sample.)
+
 #### B. **PDF evgen** `_pdf` (e8599), DSIDs 803015–803020 — pp24 fullsim **FULL** sample
 
 **pp beam ONLY**, proton PDF `NNPDF23_lo_as_0119_qed` (this evgen was re-generated for pp
@@ -204,7 +232,7 @@ e8599 = table A, which is what it is weighted with now. The fetched file was mov
 
 | sample | status |
 |---|---|
-| HIJING-overlay **FULL** sample (PbPb conditions, 4 isospin beams) | **in production** on the nPDF evgen 802758–802781 → table A applies (4 beams × 6 slices). **Verify the EVNT in the production's input chain, do not assume**; a new Pythia evgen would need its own `ami_info_<name>/`. |
+| HIJING-overlay **FULL** sample (PbPb conditions, 4 isospin beams) | **in production** on the nPDF evgen 802758–802781 → table A applies (4 beams × 6 slices). **Confirmed by the user 2026-10-15: e8599 input, NOT regenerated with e8613 (unlike the pbpb24 TEST sample, table A2).** **Verify the EVNT in the production's input chain, do not assume**; a new Pythia evgen would need its own `ami_info_<name>/`. |
 | Truth-only skim of the **PDF** evgen (pp-suitable generator-level sample) | not skimmed; if ever made, table B applies unchanged (same EVNT datasets). |
 | POWHEG (truth, NLO template) | uses its own weights (`weight_norm`); not in this registry yet. |
 
