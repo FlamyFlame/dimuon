@@ -382,6 +382,11 @@ public:
     //   real_pythia : prob > 0.5 && |id| == 13 && IsPrimary && the matched truth particle is one
     //                 of the nominal Pythia truth muons (first GetNPythiaTruthMuons() entries)
     //   real_hijing : prob > 0.5 && |id| == 13 && IsPrimary, otherwise (HIJING muons ARE real)
+    // NORMALISATION CAVEAT (OPEN DECISION, hijing_overlay_pbpb24_test_6slices.md D5): every pair carries
+    // the Pythia slice weight sigma*eps/N -- right for pairs with >= 1 real_pythia muon (one HIJING event
+    // per Pythia event), WRONG for HIJING-only pairs (real_hijing / hadronic / fake of HIJING origin),
+    // which occur once per Pb+Pb collision, not once per filtered hard dimuon (~450x low after x T_AA).
+    // Consumers must exclude or separately normalise HIJING-only pairs (D5: excluded for now).
     // Same per-event AMI weight, same pair_pass_{medium,tight}, same resonance FLAGS (no veto
     // applied, as nominal). Truth fields + flavor/origin/from_same_b are filled ONLY for
     // real_pythia--real_pythia pairs (nominal tracing); every other pair gets the sentinel -10.

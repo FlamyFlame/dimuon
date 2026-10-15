@@ -60,6 +60,17 @@ b = 0–5 fm, pp beam only) now has all six pT-hat slices. pTH125_300 was skimme
   2026-09-08 cut adoption).
 - **D4 MC centrality for Pb+Pb comparisons: avg_centrality ∈ [0,5)**, same as data.
 
+- **D5 HIJING-only reco-seeded pairs: EXCLUDED for now — OPEN DECISION (user, 2026-10-15), to be settled after
+  discussion with collaborators.** Every pair of the reco-seeded mode carries the Pythia slice weight σ·ε/N: right for pairs
+  with ≥1 real-Pythia muon, wrong for pairs made only of HIJING muons (real-HIJING / hadronic / fake of HIJING origin), which
+  occur once per Pb+Pb collision, not once per filtered hard dimuon (after ×T_AA ~450× too low). The stacks use pairs with ≥1
+  Pythia muon and state the exclusion. Considerations for the future decision: (+) central Pb+Pb has a large combinatoric
+  muon-pair background at high occupancy and HIJING models the underlying event, so HIJING–HIJING and HIJING–Pythia pairs
+  could model the combinatorics; (−) HIJING events carry a different weight than Pythia and their own heavy flavour, which
+  must NOT be counted as HF muons / signal / physics background (e.g. g→bb̄); a combinatoric model from HIJING + Pythia needs
+  a careful weighting so the mass / pT / η dependence is not skewed; (∘) the template fit will likely use mixed-event pairs
+  (data-driven), which may make this unnecessary.
+
 ## Context
 
 New AOD datasets (all `e8613_e8586_s4684_r17913_r17855`):
@@ -153,6 +164,15 @@ e8613 EVNT AMI (fetched 2026-10-15, `pythia_truth_full_sample/pythia_5p36TeV/ami
   and |η^pair| cuts are nearly inert (kinematically implied).
 - Event-level macro tested on pbpb23: per-slice σ = N·w reproduces table A exactly (23.7847 … 0.209729 nb); reco vertex
   −3.3003 mm vs truth −3.3 mm.
+
+- (b) MERGED dee7d21 (branch d4f9c53): `plotting_codes/reco_effcy/pair_reco_eff_sample_cfg.h` (samples pp_full/pp/overlay ×
+  ctr_bin, ctr from `GetDrCorrCtrBin`); pp24 macros generalized (pp names/texts verified identical), thin overlay wrappers
+  `{fill,plot}_overlay_fullsim_pair_bin_migration`, `{build,plot}_overlay_fullsim_pair_reco_eff{,_reco_binned}`. Products
+  `<sample>/reco_eff/pair_{bin_migration,reco_eff_reco_binned,reco_eff}_hijing_overlay_pbpb<yy>_ctr<lo>_<hi>.root` (with a
+  centrality marker checked downstream); plots `<sample>/plots/reco_eff_pair/<wp>/ctr<lo>_<hi>/{truth_binned,reco_binned,bin_migration}/`.
+  pbpb23 test (scratch, RDF refilled into scratch because the on-disk pbpb23 RDF file (2026-09-09) lacks the mass 3D +
+  definition marker): 18/18 closures exact; Tight ε 0.374 ± 0.009 (0–5 %), 0.412 ± 0.020 (5–10 %); 0–5 % pair-pT purity
+  0.96/0.95/0.94, bin-by-bin eff 0.98/0.94/0.93; ε alternates bin-to-bin in η^pair (0.29 vs 0.45) = gap acceptance inside ε.
 
 ## Results & Observations
 

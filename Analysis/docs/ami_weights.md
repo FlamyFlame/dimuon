@@ -20,22 +20,23 @@ layout and the "weight = the Pythia evgen's" rule from the user ruling of **2026
 The per-event weight of every Pythia sample — truth-only, pp24 fullsim, HIJING overlay, a future
 data overlay — is `σ · ε_filt` of the **Pythia evgen dataset the event was generated in**. A fullsim
 or overlay production does not re-generate events; it takes the already-generated EVNT as input to
-simulation. That is why the Pythia e-tag does not even appear in an overlay's AMI tag chain: in
-`e8613_e8586_s4684_r17864_r17855` (the pbpb24 overlay test sample) **`e8613` is the HIJING evgen**
-(`860250.Hijing_PbPb_UCC_Flow_JJFV6_ip0_5.e8613_s4684_s4688`), not a Pythia tag. Querying AMI on the
-AOD dataset and calling the result "this sample's own AMI weights" (done 2026-09-16, registry B2,
-reverted 2026-09-17) is therefore wrong in principle, even where the numbers happen to agree.
+simulation. Querying AMI on the AOD dataset and calling the result "this sample's own AMI weights"
+(done 2026-09-16, registry B2) is wrong in principle: the weight must be fetched on the Pythia
+**EVNT** dataset. *(Superseded reading, kept for the record: on 2026-09-17 the `e8613` in the pbpb24
+overlay test sample's chain `e8613_e8586_s4684_r17864_r17855` was taken to be "the HIJING evgen" and
+the sample was weighted with e8599. The user ruling of 2026-10-15 corrected this: that sample's
+Pythia events WERE generated under e8613 — see "A third evgen" below and table A2.)*
 
 The same principle is why only **Pythia** truth muons enter the overlay's reconstruction- and
 trigger-efficiency numerators and denominators, never HIJING truth muons: each event carries the
 Pythia evgen weight, and HIJING is background / environment / underlying event for the Pythia truth
 particles. A HIJING muon counted with the Pythia weight would carry a wrong weight.
 
-**Two Pythia evgen productions exist at 5.36 TeV** (`FullSimSampleType.h`, `enum PythiaEvgen`):
+**Three Pythia evgen productions exist at 5.36 TeV** (`FullSimSampleType.h`, `enum PythiaEvgen`; the third, e8613, is described below the table):
 
 | evgen | e-tag | DSIDs | isospin | PDF | suitable for | used by |
 |---|---|---|---|---|---|---|
-| **nPDF** | e8599 | 802758–802781 | pp/pn/np/nn, Pb ratio 4:6:6:9 | `LHAPDF6:nNNPDF30_nlo_as_0118_A208_Z82/0001` (nuclear) | **Pb+Pb** conditions | truth-only analysis; pp24 **TEST** fullsim (produced on it by mistake); every HIJING overlay (pbpb23 r17618/r17662, pbpb24 r17864, the full production); future data overlay |
+| **nPDF** | e8599 | 802758–802781 | pp/pn/np/nn, Pb ratio 4:6:6:9 | `LHAPDF6:nNNPDF30_nlo_as_0118_A208_Z82/0001` (nuclear) | **Pb+Pb** conditions | truth-only analysis; pp24 **TEST** fullsim (produced on it by mistake); the HIJING overlays pbpb23 r17618/r17662 and the FULL production (NOT the pbpb24 TEST sample — e8613, table A2); future data overlay |
 | **PDF** | e8599 (`_pdf`) | 803015–803020 | pp only | `NNPDF23_lo_as_0119_qed` (proton) | **pp** conditions | pp24 fullsim **FULL** sample; a truth-only skim of it, should one be made |
 
 **A third evgen, e8613 (USER RULING 2026-10-15), weights ONE sample only:** the Pb+Pb-2024 HIJING-overlay
@@ -143,11 +144,12 @@ D2). Comparing an absolute MC dσ to **pp data** (dσ = N/L, L in pb⁻¹) requi
 
 ## Registry (verified against `pyami` 2026-07-14 — both sets: **no drift**)
 
-#### A. **nPDF evgen** `e8599`, DSIDs 802758–802781 — truth-only analysis, pp24 fullsim **TEST** sample, EVERY HIJING overlay (pbpb23 r17618/r17662, pbpb24 r17864, the full production)
+#### A. **nPDF evgen** `e8599`, DSIDs 802758–802781 — truth-only analysis, pp24 fullsim **TEST** sample, HIJING overlays pbpb23 r17618/r17662 and the FULL production (pbpb24 TEST → A2)
 
 The HIJING overlays are built on the **pp-beam** evgen DSIDs (802776–802781) — the AMI weight comes
-from the **evgen** dataset, so neither the overlay's r-tag (r17618 / r17662 / r17864) nor its HIJING
-e-tag (e8613) changes it.
+from the **evgen** dataset, so the overlay's r-tag (r17618 / r17662) does not change it. The pbpb24
+TEST sample (r17864 → r17913) is the exception: its Pythia events were regenerated under e8613
+(table A2, user ruling 2026-10-15).
 
 | slice | beam | DSID | σ [nb] | genFiltEff | **σ·ε_filt [nb]** |
 |---|---|---|---|---|---|
@@ -224,9 +226,11 @@ is not read by anything.
 
 Registered 2026-09-16 from `ami show dataset info` on the **AOD** dataset
 `802776...merge.AOD.e8613_e8586_s4684_r17864_r17855` (σ 89.541 nb, ε_filt 2.342314e-3, 1e-4 from
-table A). Wrong in principle: e8613 is the HIJING evgen tag; the sample's Pythia evgen is 802776
-e8599 = table A, which is what it is weighted with now. The fetched file was moved to
-`pythia_fullsim_hijing_overlay_test_sample/ami_info_AOD_record_20260915/` (record only).
+table A). Retired because an AOD-level record is never the weight source. *(Its 2026-09-17 reason —
+"e8613 is the HIJING evgen tag, the Pythia evgen is e8599" — was superseded 2026-10-15: the sample IS
+on the e8613 Pythia evgen, whose EVNT numbers equal these; it is now weighted from table A2.)* The
+fetched file was moved to `pythia_fullsim_hijing_overlay_test_sample/ami_info_AOD_record_20260915/`
+(record only).
 
 #### C. Not yet fetched — **fetch before use**
 

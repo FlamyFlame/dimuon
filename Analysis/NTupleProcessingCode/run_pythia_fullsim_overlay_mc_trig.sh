@@ -21,7 +21,7 @@ root -b -l << EOF
 	// ONE switch -- it also selects the input dir. See FullSimSampleType.h.
 	py.isTestSample = true;
 	// HIJING-overlay conditions year: 24 (default) = pythia_fullsim_hijing_overlay_test_sample/
-	// (pbpb24, r17864), 23 = ..._pbpb23/ (r17618). Env OVERLAY_YEAR; drives dir AND label.
+	// (pbpb24, r17913, 6 slices), 23 = ..._pbpb23/ (r17618). Env OVERLAY_YEAR; drives dir AND label.
 	py.overlay_pbpb_year = ${OVERLAY_YEAR};
 	// AMI PROVENANCE: the overlay is built on the pp-beam evgen DSIDs. AMI files are keyed by
 	// beam+slice only, so declare them; InitInputFullsim throws if another production is read.

@@ -141,7 +141,7 @@ inline std::string PythiaTruthSampleDir() {
 // Which Pythia evgen a fullsim sample was simulated from. The pp24 FULL sample is the only
 // sample on the proton-PDF evgen; the Pb+Pb-2024 overlay TEST sample is the only one on e8613;
 // everything else (pp24 TEST, pbpb23 overlay TEST, the FULL overlay production) is nPDF.
-inline PythiaEvgen FullSimSampleEvgen(FullSimSampleType t, bool is_test_sample, int pbpb_year = 24) {
+inline PythiaEvgen FullSimSampleEvgen(FullSimSampleType t, bool is_test_sample, int pbpb_year) {   // no default: the year picks the evgen
     if (t == FullSimSampleType::pp && !is_test_sample) return PythiaEvgen::PDF;
     if (t == FullSimSampleType::hijing && is_test_sample && pbpb_year == 24) return PythiaEvgen::e8613;
     return PythiaEvgen::nPDF;

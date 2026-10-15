@@ -210,6 +210,7 @@ void PlotPairRecoEffRecoBinned(const PairRecoEffSample& S, bool tight_WP)
     if (S.is_overlay) {   // migration file and product must both be the SAME centrality bin
         const std::string want = Form("FCal centrality %d-%d %%", S.ctr_lo, S.ctr_hi);
         std::unique_ptr<TFile> fp(TFile::Open(prod_path.c_str(), "READ"));
+        if (!fp || fp->IsZombie()) throw std::runtime_error("cannot open product " + prod_path);
         for (TFile* f : {fm.get(), fp.get()}) {
             auto* tc = dynamic_cast<TNamed*>(f->Get("centrality"));
             if (!tc || std::string(tc->GetTitle()).rfind(want, 0) != 0)
