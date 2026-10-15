@@ -256,142 +256,115 @@ inline std::string DrCorrPlateauFile(const DrCorrSample& s, bool use_tight_wp)
 }
 
 // ---------------------------------------------------------------------------------------------
-// SIGN SERIES of the dR correction (added 2026-08-11).
-//   ""   sign-integrated -- the NOMINAL correction the analysis applies
+// SIGN SERIES of the dR correction (added 2026-08-11; the SIGN-INTEGRATED series was REMOVED
+// 2026-10-15, user).
 //   "ss" same sign        (repo convention: muon_pair_tree_sign1 = same sign)
 //   "os" opposite sign    (muon_pair_tree_sign2 = opposite sign)
 // The token enters (a) the histogram-name prefix, (b) the plateau-file key tag, (c) the fit-FILE
 // name and (d) the report-file names. It deliberately does NOT enter the keys INSIDE a fit file:
-// the sign is already in the file name, so all three series carry identical internal keys and
-// every consumer reads them the same way.
+// the sign is already in the file name, so both series carry identical internal keys and every
+// consumer reads them the same way. There is NO empty/"sign-integrated" token any more: asking for
+// one THROWS, so a stale call site cannot silently look up a file that is no longer produced.
 // Canvas/report wording is always the SPELLED-OUT physics ("same sign" / "opposite sign"); bare
 // SS/OS and sign1/sign2 are forbidden on a figure (.claude/conventions/atlas-plotting.md).
 inline std::string DrCorrSignText(const std::string& sign)
 {
-    if (sign.empty())  return "";
     if (sign == "ss")  return "same sign";
     if (sign == "os")  return "opposite sign";
-    throw std::runtime_error("DrCorrSignText: sign must be \"\" (sign-integrated), \"ss\" or "
-                             "\"os\", got '" + sign + "'");
+    throw std::runtime_error("DrCorrSignText: sign must be \"ss\" or \"os\" (the sign-integrated "
+                             "series was removed 2026-10-15), got '" + sign + "'");
 }
 
 // Report-file token, e.g. fit_report.txt -> fit_report_same_sign.txt. Physically named so a
-// same-sign report can never be mistaken for -- or clobber -- the opposite-sign or the nominal one.
+// same-sign report can never be mistaken for -- or clobber -- the opposite-sign one.
 inline std::string DrCorrSignFileTag(const std::string& sign)
 {
-    if (sign.empty()) return "";
     std::string t = DrCorrSignText(sign);
     for (char& c : t) if (c == ' ') c = '_';
     return "_" + t;
 }
 
 // ---------------------------------------------------------------------------------------------
-// PLATEAU MODE of the dR fit (added 2026-08-11).
-//   "corr"   (or "") -- NOMINAL: each cell's eps_dR is divided by ITS OWN large-dR plateau
-//                       (dR in [2, 3.5], MCTrigEffPlateauWindow.h) and the normalized curve is
-//                       fitted with a shape that tends to 1.
-//   "nocorr"         -- the RAW, un-normalized eps_dR is fitted with a FREE additive baseline C.
-//                       The baseline is then determined by the dR < 1 data itself and the
-//                       [2, 3.5] window NEVER enters the fit. Motivation (user, 2026-08-11): the
-//                       inverse-weighted dR distribution shows structure out to large dR --
-//                       worst in the pair-eta bins that enclose the detector gap -- so a plateau
-//                       measured far away may not be the right baseline for the small-dR region
-//                       the correction is actually about.
-// The mode is the TOP level of the plot tree (step<N>_dr_fit/<mode dir>/<method>/<sign mode>/)
-// and a token in the fit file name; both are built HERE so the fit stage, the plot stage and the
-// driver script cannot disagree about them.
-//   "nocorr_ptmerge" -- the SAME raw fit as "nocorr", with the LAST TWO pair-pT BINS MERGED into
-//                       one cell (added 2026-08-17, user request). It exists because the top two
-//                       cells of the 8-bin log axis, p_T^pair in [72.1,104) and [104,150) GeV, run
-//                       past where pp Pythia has yield: they hold the plateau-guard failures and
-//                       their dR fits are noise-dominated. Merging them buys back statistics in
-//                       exactly one place and leaves every other cell untouched.
-//                       IT IS NOT A NEW BINNING (.claude/CLAUDE.md 'Binnings'): the FILLED
-//                       histograms keep ParamsSet::pair_pt_coarse_bins, the two source bins are
-//                       simply PROJECTED TOGETHER at the fit/plot stage -- numerically identical
-//                       to having filled a 7-bin axis -- and the variant is opt-in and suffixed so
-//                       it can neither overwrite nor be mistaken for the other two modes.
-//                       Defined for the 8-bin nominal axis ONLY; asking for it with
-//                       MCTRIGEFF_PAIRPT_4BIN set THROWS (dr_correction_cell_groups.h).
-//   "nocorr_etamerge" -- the SAME raw fit as "nocorr", with the 9 pair-eta bins MERGED into THREE
-//                       SIGN-INDEPENDENT |eta^pair| BINS: |eta| < 1.0 (barrel), 1.0 <= |eta| < 2.0
-//                       and 2.0 <= |eta| < 2.2 (added 2026-08-24, user request; SUPERSEDED
-//                       2026-09-03 -- the ORIGINAL grouping was signed: negative-eta endcap
-//                       (-2.4,-1.0) / barrel (-1.0,1.0) / positive-eta endcap (1.0,2.4). Replaced
-//                       because the dR correlation was found to barely depend on the SIGN of pair
-//                       eta, while the |eta|>2-vs-<2 split inside the endcap is a much bigger
-//                       effect than any negative/positive asymmetry --
-//                       docs/tracking/mc_trigeff_dr_binning_approaches.md). It is the pair-ETA
-//                       analogue of "nocorr_ptmerge": the 9-bin pair-eta grid is the
-//                       CROSS-SECTION's presentation binning and was never chosen for eps_dR's
-//                       statistics, so grouping it triples the pairs per fit while keeping the one
-//                       distinction that is now physically motivated (forward vs less-forward, not
-//                       positive vs negative). The barrel group is one contiguous source range;
-//                       each forward group FOLDS its negative- and positive-eta source bins
-//                       together (dr_correction_cell_groups.h).
-//   "nocorr_etamerge_ptmerge" -- both merges at once (7 pair-pT x 3 pair-eta = 21 cells).
-// Like the pair-pT merge, NEITHER is a new binning: the filled histograms are untouched and the
-// source bins are PROJECTED TOGETHER at the fit stage (dr_correction_cell_groups.h).
+// PLATEAU MODE of the dR fit (added 2026-08-11; reduced to three tokens 2026-10-15, user).
+//   "nocorr"      -- THE DEFAULT. The RAW, un-normalized eps_dR is fitted with a FREE additive
+//                    baseline C. The baseline is then determined by the dR < 1 data itself and the
+//                    [2, 3.5] window NEVER enters the fit. Motivation (user, 2026-08-11): the
+//                    inverse-weighted dR distribution shows structure out to large dR -- worst in
+//                    the pair-eta bins that enclose the detector gap -- so a plateau measured far
+//                    away may not be the right baseline for the small-dR region the correction is
+//                    about. The 9 filled pair-eta bins are MERGED into THREE SIGN-INDEPENDENT
+//                    |eta^pair| BINS: |eta| < 1.0 (barrel), 1.0 <= |eta| < 2.0 and
+//                    2.0 <= |eta| < 2.2 (the source axis's top edge). History: added 2026-08-24 as
+//                    a signed negative-endcap / barrel / positive-endcap grouping, SUPERSEDED
+//                    2026-09-03 -- the dR correlation barely depends on the SIGN of pair eta, while
+//                    the |eta|>2-vs-<2 split inside the endcap is a much bigger effect
+//                    (docs/tracking/mc_trigeff_dr_binning_approaches.md). The 9-bin pair-eta grid
+//                    is the CROSS-SECTION's presentation binning and was never chosen for eps_dR's
+//                    statistics, so grouping it triples the pairs per fit while keeping the one
+//                    distinction that is physically motivated. The barrel group is one contiguous
+//                    source range; each forward group FOLDS its negative- and positive-eta source
+//                    bins together (dr_correction_cell_groups.h). Until 2026-10-15 this mode was
+//                    called "nocorr_etamerge" (its fit files "_nocorr_etamerge").
+//   "nocorr_9eta" -- the SAME raw fit on the UN-merged 9 pair-eta bins (until 2026-10-15 this mode
+//                    was called "nocorr"; its fit files "_nocorr").
+//   "corr"        -- plateau-NORMALIZED fit: each cell's eps_dR is divided by ITS OWN large-dR
+//                    plateau (dR in [2, 3.5], MCTrigEffPlateauWindow.h) and the normalized curve is
+//                    fitted with a shape that tends to 1. Retained for STEP 4 ONLY (the single-leg
+//                    correction, which is defined as a ratio to the plateau); removed from step 3
+//                    on 2026-10-15 (user).
+// REMOVED 2026-10-15 (user): the modes that merged the LAST TWO pair-pT bins into one cell
+// ("nocorr_ptmerge", "nocorr_etamerge_ptmerge"). Every pair-pT axis is now the filled one.
+// NEITHER MERGE WAS EVER A NEW BINNING: the filled histograms are untouched and the source bins are
+// PROJECTED TOGETHER at the fit stage (dr_correction_cell_groups.h).
+// The mode is the TOP level of the plot tree (step<N>_dr_fit/<mode dir>/<method>/) and a token in
+// the fit file name; both are built HERE so the fit stage, the plot stage and the driver script
+// cannot disagree about them. There is no empty token: the mode is always spelled.
 inline std::string DrCorrPlateauModeDir(const std::string& mode)
 {
-    if (mode.empty() || mode == "corr")  return "plateau_corrected/";
-    if (mode == "nocorr")                return "no_plateau_correction/";
-    if (mode == "nocorr_ptmerge")        return "no_plateau_correction_last2ptbins_merged/";
-    if (mode == "nocorr_etamerge")       return "no_plateau_correction_paireta_merged/";
-    if (mode == "nocorr_etamerge_ptmerge")
-        return "no_plateau_correction_paireta_merged_last2ptbins_merged/";
-    throw std::runtime_error("DrCorrPlateauModeDir: plateau mode must be \"corr\", \"nocorr\", "
-                             "\"nocorr_ptmerge\", \"nocorr_etamerge\" or "
-                             "\"nocorr_etamerge_ptmerge\", got '" + mode + "'");
+    if (mode == "corr")        return "plateau_corrected/";
+    if (mode == "nocorr")      return "no_plateau_correction/";
+    if (mode == "nocorr_9eta") return "no_plateau_correction_9_paireta_bin/";
+    throw std::runtime_error("DrCorrPlateauModeDir: plateau mode must be \"nocorr\", "
+                             "\"nocorr_9eta\" or (step 4 only) \"corr\", got '" + mode + "'");
 }
 
 // THE TWO QUESTIONS every stage actually asks about a plateau mode. Ask these -- never compare the
-// token to a literal: with three modes, `mode == "nocorr"` silently answers NO for the merged mode,
-// which is also a no-plateau-correction one, and the plateau would be applied where it must not be.
+// token to a literal: "nocorr" and "nocorr_9eta" are BOTH no-plateau-correction modes, and a
+// `== "nocorr"` test silently answers NO for the second, applying a plateau where it must not be.
 inline bool DrCorrModeNoPlateau(const std::string& mode)
 {
     DrCorrPlateauModeDir(mode);                       // validates the token
-    return mode.rfind("nocorr", 0) == 0;              // every nocorr* mode
-}
-
-inline bool DrCorrModeMergeLastTwoPt(const std::string& mode)
-{
-    DrCorrPlateauModeDir(mode);                       // validates the token
-    return mode == "nocorr_ptmerge" || mode == "nocorr_etamerge_ptmerge";
+    return mode != "corr";                            // every nocorr* mode
 }
 
 // Does this mode group the 9 filled pair-eta bins into the 3 sign-independent |eta^pair| bins?
 inline bool DrCorrModeMergeEta(const std::string& mode)
 {
     DrCorrPlateauModeDir(mode);                       // validates the token
-    return mode == "nocorr_etamerge" || mode == "nocorr_etamerge_ptmerge";
+    return mode == "nocorr";
 }
 
-// File-name token. EMPTY for the nominal mode, so every pre-existing fit file keeps its current
-// name byte-for-byte and no consumer of the nominal correction has to be touched.
+// File-name token. "corr" (step 4) carries none, exactly as before.
 inline std::string DrCorrPlateauModeTag(const std::string& mode)
 {
-    if (mode.empty() || mode == "corr")       return "";
-    if (mode == "nocorr")                     return "_nocorr";
-    if (mode == "nocorr_ptmerge")             return "_nocorr_ptmerge";
-    if (mode == "nocorr_etamerge")            return "_nocorr_etamerge";
-    if (mode == "nocorr_etamerge_ptmerge")    return "_nocorr_etamerge_ptmerge";
-    throw std::runtime_error("DrCorrPlateauModeTag: plateau mode must be \"corr\", \"nocorr\", "
-                             "\"nocorr_ptmerge\", \"nocorr_etamerge\" or "
-                             "\"nocorr_etamerge_ptmerge\", got '" + mode + "'");
+    DrCorrPlateauModeDir(mode);                       // validates the token
+    if (mode == "corr")        return "";
+    if (mode == "nocorr")      return "_nocorr";
+    return "_nocorr_9eta";
 }
 
 // Fit output, one file per (sample, WP, step, method, sign, plateau mode). `sign` and
-// `plateau_mode` both default to the NOMINAL choice so every pre-existing call site keeps its
-// current file name byte-for-byte.
+// `plateau_mode` are REQUIRED: both used to default to the removed sign-integrated / plateau-
+// corrected nominal, and a defaulted call would now name a file that is no longer produced.
 inline std::string DrCorrFitFile(const DrCorrSample& s, bool use_tight_wp, int step,
-                                 const std::string& method, const std::string& sign = "",
-                                 const std::string& plateau_mode = "")
+                                 const std::string& method, const std::string& sign,
+                                 const std::string& plateau_mode)
 {
+    DrCorrSignText(sign);                             // validates the token
     return FullSimMCTrigEffDrCorrDir(s.sample_dir) + "dr_correction_fits_" + s.mc_label
          + DrCorrWpSuffix(use_tight_wp) + MCTrigEffPairPt::FileSuffix()
          + "_step" + std::to_string(step) + "_" + method
-         + (sign.empty() ? "" : "_" + sign) + DrCorrPlateauModeTag(plateau_mode) + ".root";
+         + "_" + sign + DrCorrPlateauModeTag(plateau_mode) + ".root";
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -408,7 +381,8 @@ inline std::string DrCorrFitFile(const DrCorrSample& s, bool use_tight_wp, int s
 // The weight is a HYBRID over the canonical coarse pair-pT axis (ParamsSet::pair_pt_coarse_bins,
 // N = 8 bins):
 //   REGION A, bins 1..N-2 ([9, 74.24) GeV):  eps^nc_data(1) * eps^nc_data(2) * eps_dR(dR; cell)
-//       eps_dR from the NO-PLATEAU-CORRECTION fit (free baseline C, eps_dR = f/C for dR < 1),
+//       eps_dR from the NO-PLATEAU-CORRECTION fit (free baseline C, eps_dR = f/C for dR < 1;
+//       plateau mode "nocorr" = the 3-group |eta^pair| fold),
 //       OPPOSITE-sign series, on the 3-group |eta^pair| fold (DrCorrCrossxMode below). The
 //       primary fit form per cell is DrCorrCrossxMethod() ("expo"), EXCEPT -- in the
 //       OPPOSITE-SIGN series ONLY -- the cells named by DrCorrCrossxPolyPtBins(sign) x the LAST
@@ -425,14 +399,14 @@ inline std::string DrCorrFitFile(const DrCorrSample& s, bool use_tight_wp, int s
 //       efficiency, NOT a dR correction: it must never be multiplied by the single-muon
 //       efficiencies themselves (docs/tracking/mc_trigeff_single_value_pair_eff.md D4).
 //
-// Previous application (2026-08-17 .. 2026-09-17): `nocorr_ptmerge` in every bin, expo -> polyu
-// -> raw-bin placeholder. Retired because the raw tier delivered eps_dR down to 0.044 and the
+// Previous application (2026-08-17 .. 2026-09-17): the last-two-pair-pT-bins-merged fit (mode
+// removed 2026-10-15) in every bin, expo -> polyu -> raw-bin placeholder. Retired because the raw tier delivered eps_dR down to 0.044 and the
 // polynomial tier was never reached (mc_trigger_efficiency.md R35).
 inline const char* DrCorrCrossxMethod()         { return "expo"; }            // region-A primary
 inline const char* DrCorrCrossxPolyMethod()     { return "polyu_fixedRp"; }   // primary in the poly cells
 inline const char* DrCorrCrossxFallbackMethod() { return "interp"; }          // the ONLY fallback
 inline const char* DrCorrCrossxSign()           { return "os"; }
-inline const char* DrCorrCrossxMode()           { return "nocorr_etamerge"; }
+inline const char* DrCorrCrossxMode()           { return "nocorr"; }
 // The region-A cells whose PRIMARY is the polynomial, PER SIGN SERIES (user, 2026-09-17):
 //   "os"  pair-pT bins 2, 3, 4 (1-based on ParamsSet::pair_pt_coarse_bins -- [12.8,18.2),
 //         [18.2,25.8), [25.8,36.7) GeV on the 9 -> 150 axis) x the LAST |eta^pair| group

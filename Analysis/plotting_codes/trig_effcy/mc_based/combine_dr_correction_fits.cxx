@@ -13,7 +13,7 @@
 //     current (fitted) parameter values, exactly as fit_dr_corrections.cxx wrote it;
 //   * the interpolation knots TGraph for `interp` (no TF1: the method has no closed-form formula);
 //   * the per-method fit_ok map, whose axes ARE the canonical (pair pT, pair eta) cell binning of
-//     this plateau mode (folded |eta| axis for the two eta-merge modes) -- so a consumer can read
+//     this plateau mode (folded |eta| axis for the eta-fold mode `nocorr`) -- so a consumer can read
 //     the cell edges directly off any of the three maps without re-deriving the grouping.
 // A cell absent from a method's file (too few measured points to attempt that method's fit) is
 // simply absent here too -- this macro invents nothing.
@@ -55,7 +55,7 @@ namespace {
 // TF1 object it read from a fit file; it always rebuilds one from scratch, using the SAME
 // formula string and parameter names fit_dr_corrections.cxx used for that method's NOCORR fit
 // (MakeMethodCfg / the per-method SetParNames block there) -- every plateau mode this macro
-// handles is a nocorr* one (checked below), so only the nocorr formulas are needed here.
+// handles is the eta-fold nocorr one (checked below), so only the nocorr formulas are needed here.
 struct NocorrMethodFormula {
     std::string              formula;
     std::vector<std::string> parNames;
@@ -160,7 +160,7 @@ void CheckGraphsMatch(const TGraphErrors* ref, const TGraphErrors* other,
 // `methods` : which per-method fit files to pull from; default is the repo's standard trio.
 void combine_dr_correction_fits(const std::string& sample = "pp_full", bool use_tight_wp = true,
                                 int step = 3, const std::string& sign = "os",
-                                const std::string& plateau_mode = "nocorr_etamerge",
+                                const std::string& plateau_mode = "nocorr",
                                 std::vector<std::string> methods =
                                     {"expo", "polyu_fixedRp", "interp"},
                                 int overlay_year = 24)
@@ -169,7 +169,8 @@ void combine_dr_correction_fits(const std::string& sample = "pp_full", bool use_
 
     if (!DrCorrModeMergeEta(plateau_mode))
         throw std::runtime_error("combine_dr_correction_fits: written for the pair-eta-merged "
-                                 "modes ('nocorr_etamerge' / 'nocorr_etamerge_ptmerge'), got '" +
+                                 "mode ('nocorr' = the 3-group |eta| fold; called 'nocorr_etamerge' until "
+                                 "2026-10-15), got '" +
                                  plateau_mode + "'");
 
     const DrCorrSample cfg = GetDrCorrSample(sample, use_tight_wp, overlay_year);
@@ -211,7 +212,7 @@ void combine_dr_correction_fits(const std::string& sample = "pp_full", bool use_
     gSystem->mkdir(out_dir.c_str(), true);
     const std::string wp_tag = use_tight_wp ? "tight" : "medium";
     const std::string out_path = out_dir + "dr_correction_data_and_fits_" + wp_tag + "_" +
-                                 (sign.empty() ? "signintgr" : sign) + ".root";
+                                 sign + ".root";
     TFile* fout = TFile::Open(out_path.c_str(), "RECREATE");
     fout->cd();
 
@@ -284,7 +285,7 @@ void combine_dr_correction_fits(const std::string& sample = "pp_full", bool use_
           Form("sample=%s (%s); WP=%s; step=%d; sign=%s; plateau_mode=%s; methods=%s; "
                "cells=%dx%d (pair pT x pair eta); cells_written=%d; raw-graph cross-checks=%d",
                sample.c_str(), cfg.mc_label.c_str(), wp_tag.c_str(), step,
-               (sign.empty() ? "sign-integrated" : sign.c_str()), plateau_mode.c_str(),
+               sign.c_str(), plateau_mode.c_str(),
                methods_csv.c_str(), npt, neta, n_cells_written, n_graph_mismatch_checks))
         .Write();
 

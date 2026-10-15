@@ -14,7 +14,7 @@
 //                           file the fit stage reads (the .txt tables beside the plots are for
 //                           humans; no code may parse them).
 //   fit_dr_corrections.cxx  re-measures it on the MERGED cells when the pair-pT grouping merges
-//                           the last two bins (plateau mode "nocorr_ptmerge"), because the plateau
+//                           the last two bins (plateau mode "nocorr_ptmerge", removed 2026-10-15), because the plateau
 //                           file on disk describes the UN-merged grid. Same code, same window,
 //                           same estimator -- only the cell it is measured over differs.
 //

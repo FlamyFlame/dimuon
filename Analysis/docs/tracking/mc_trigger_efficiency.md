@@ -4026,6 +4026,20 @@ criteria **P1** and **P2**):
 
 ## Latest Stage
 
+**2026-10-15 — step3_dr_fit CLEANUP — DONE (user request; Full-rename scope, `corr` path kept for step 4).**
+RESULT: modes now `nocorr` (3 |eta| fold, DEFAULT, dir `no_plateau_correction/`), `nocorr_9eta` (dir `no_plateau_correction_9_paireta_bin/`), `corr` (step 4 only). Removed: step-3 plateau_corrected, both last-2-pT-bin merges (all code incl. closure), sign-integrated fits/plots/guard-fatal tier (`allow_plateau_violation`, STRICT_GUARD gone), sign_intgr/sign_sepr dirs (overlay now flat in `<method>/`), old_4GeV_cut copies in the step3 tree. On disk: fit files renamed (_nocorr_etamerge->_nocorr, _nocorr->_nocorr_9eta; closure files likewise), 172 removed-mode ROOT files moved to `<sample>/backup/removed_dr_modes_20261015/`; old plot trees in `plots/pp_trigger_efficiency/mc_based/_to_delete_20261015_step3_dr_fit/`. VERIFIED: re-fit+replot of pp_full Tight step 3 -> 216/216 PNGs byte-identical to the pre-refactor baseline; DrCorrectionCrossxEvaluator output on a 504-point grid identical; step 4 corr run OK. OPEN for user: `plot_mc_trig_eff_closure_highpt_compare.cxx` disabled (its references were the removed pT-merge modes).
+
+PLAN (written BEFORE work): (1) drop plateau-corrected from step 3 (keep `corr` code path for step 4 only);
+(2) drop `nocorr_ptmerge` / `nocorr_etamerge_ptmerge` (last-2-pT-bins merge) everywhere, incl. closure;
+(3) token rename: `nocorr` := 3 |eta^pair| bins (old `nocorr_etamerge`), old 9-bin `nocorr` := `nocorr_9eta`
+(dirs `no_plateau_correction` / `no_plateau_correction_9_paireta_bin`; fit files `_nocorr` / `_nocorr_9eta`,
+on-disk files renamed, content untouched); (4) delete `old_4GeV_cut/` inside the live step3_dr_fit tree;
+(5) drop sign-integrated; `sign_sepr/` flattened (ss+os overlay is the only view). Files: dr_correction_sample_cfg.h,
+dr_correction_cell_groups.h, dr_correction_apply.h, fit_dr_corrections.cxx, plot_dr_correction_fits.cxx,
+combine_dr_correction_fits.cxx, plot_dr_correction_applied_demo.cxx, plot_mc_trig_eff_closure*.cxx,
+FillMCTrigEffClosure.cxx, run_dr_correction_fits.sh, run_mc_trigeff_closure.sh, evaluators. Verification:
+crossx evaluator values before/after identical; regenerated PNGs compared with the old ones.
+
 **2026-09-17 — HAND-OFF: the pp24 cross-section now APPLIES the Step-3 correction on the
 `nocorr_etamerge` / opposite-sign cells in coarse pair-pT bins 1–6 (expo primary; `polyu_fixedRp`
 primary in bins 2–4 × |η| [2.0,2.2); `interp` the only fallback; NO raw-bin tier), and the

@@ -20,61 +20,52 @@
 // nrows >= ncols ~ sqrt(N)); plus one PNG for the inclusive cell.
 //
 // TWO dR VIEWS of the same cells (user, 2026-08-12), STEP 3 ONLY -- see `dr_view` and kXhiFull:
-//   <sign mode>/          DEFAULT. dR in [0, 1] = the FIT DOMAIN, the window the correction is
-//                         applied in. No point outside it, so no open markers and no
-//                         "outside the fit range" legend entry.
-//   <sign mode>/dR0_2/    REFERENCE. dR in [0, 2]: the fit domain plus the large-dR points that
-//                         DEFINED the plateau (drawn open), kept so that check stays available.
+//   <method>/          DEFAULT. dR in [0, 1] = the FIT DOMAIN, the window the correction is
+//                      applied in. No point outside it, so no open markers and no
+//                      "outside the fit range" legend entry.
+//   <method>/dR0_2/    REFERENCE. dR in [0, 2]: the fit domain plus the large-dR points that
+//                      DEFINED the plateau (drawn open), kept so that check stays available.
 // Step 4 was NOT restructured (user asked for step3_dr_fit only): it keeps one flat directory
 // holding the dR in [0, 2] view, and the pipeline calls it with dr_view = "dr0_2".
-// In sign_sepr, the same-sign/opposite-sign OVERLAY is the main figure and stays at the top of
-// its view directory; the same-sign/opposite-sign RATIO canvases go one level down in ratio/.
 //
-// TWO SERIES MODES (user, 2026-08-11) -- one subdirectory per mode under <method>/:
-//   sign_intgr/  the sign-INTEGRATED correction, i.e. the nominal one the analysis applies:
-//                measured values black with error bars, fitted function red.
-//   sign_sepr/   same cells, but the SAME-SIGN and the OPPOSITE-SIGN series and both of their
-//                fitted curves overlaid on every subplot -- blue for same sign, red for opposite
-//                sign; the fitted curves in kBlue/kRed and the markers + error bars one shade
-//                darker (kBlue+1/kRed+1), with TRIANGLES for same sign against CIRCLES for
-//                opposite sign so the two series stay separable in print and in greyscale.
-//                This is a physics comparison
-//                (do the two charge combinations need the same dR correction?), so both series
-//                must be on the SAME axes, in the same cells, with both sets of fitted parameters
-//                readable on the panel.
-// TWO PLATEAU MODES (user, 2026-08-11) -- the TOP level of the tree, above <method>/:
-//   plateau_corrected/       NOMINAL. Every measured point is divided by its cell's large-dR
-//                            plateau and the fitted shape tends to 1; the y axis is the RATIO
-//                            of the efficiency to that plateau.
-//   no_plateau_correction/   The RAW, un-normalized efficiency, fitted with a FREE baseline C.
-//                            The y axis is the efficiency itself -- deliberately a DIFFERENT
-//                            axis title, because it is a different quantity, and the [2, 3.5]
-//                            plateau is not used anywhere on these canvases. C is drawn per
-//                            panel with the other fitted parameters (for the interpolation,
-//                            which has no fitted parameters, the pinned flat-branch value is
-//                            drawn instead), so the reader can see what the fit decided the
-//                            baseline is in every cell.
-//   no_plateau_correction_last2ptbins_merged/
-//                            The SAME raw fit, with the LAST TWO pair-pT bins merged into ONE
-//                            cell (user, 2026-08-17) -- so this tree has one PNG fewer and its top
-//                            canvas covers p_T^pair in [72.1, 150) GeV. The measured points drawn
-//                            here are re-projected over BOTH filled bins, so they are the points
-//                            the merged fit actually saw. Why the merge exists, and why it is not
-//                            a new binning: dr_correction_cell_groups.h.
-//   no_plateau_correction_paireta_merged/
-//                            The SAME raw fit with the pair-eta bins folded into THREE
+// SERIES (user, 2026-08-11; the sign-INTEGRATED set and the sign_intgr/ + sign_sepr/ subdirectories
+// were REMOVED 2026-10-15 -- the sign_sepr set is now written FLAT, directly in <method>/): the
+// SAME-SIGN and the OPPOSITE-SIGN series and both of their fitted curves are overlaid on every
+// subplot -- blue for same sign, red for opposite sign; the fitted curves in kBlue/kRed and the
+// markers + error bars one shade darker (kBlue+1/kRed+1), with TRIANGLES for same sign against
+// CIRCLES for opposite sign so the two series stay separable in print and in greyscale. This is a
+// physics comparison (do the two charge combinations need the same dR correction?), so both series
+// must be on the SAME axes, in the same cells, with both sets of fitted parameters readable on the
+// panel. The overlay is the main figure and stays at the top of its view directory; the
+// same-sign/opposite-sign RATIO canvases go one level down in ratio/.
+//
+// PLATEAU MODES -- the TOP level of the tree, above <method>/ (the plateau_corrected/ tree and the
+// two trees that merged the last two pair-pT bins were REMOVED from step 3 on 2026-10-15; the
+// plateau-corrected mode survives for STEP 4 only):
+//   no_plateau_correction/   DEFAULT ("nocorr"). The RAW, un-normalized efficiency, fitted with a
+//                            FREE baseline C, on the pair-eta bins folded into THREE
 //                            SIGN-INDEPENDENT |eta^pair| BINS -- |eta| < 1.0 (barrel),
 //                            1.0 <= |eta| < 2.0, 2.0 <= |eta| < 2.2 (user, 2026-08-24; SUPERSEDED
 //                            2026-09-03, see dr_correction_cell_groups.h) -- so every canvas here
-//                            carries 3 panels (1 x 3) instead of 9 (3 x 3), and each panel's
-//                            measured points are re-projected over ALL the filled pair-eta bins
-//                            of its |eta| group (a forward group's points come from BOTH its
-//                            negative- and positive-eta source bins). Same construction and the
-//                            same "not a new binning" argument as the pair-pT merge.
-//   no_plateau_correction_paireta_merged_last2ptbins_merged/
-//                            Both merges at once: 7 canvases of 3 panels each.
+//                            carries 3 panels (1 x 3), and each panel's measured points are
+//                            re-projected over ALL the filled pair-eta bins of its |eta| group (a
+//                            forward group's points come from BOTH its negative- and positive-eta
+//                            source bins). The y axis is the efficiency itself -- deliberately a
+//                            DIFFERENT axis title from the plateau-corrected ratio, because it is a
+//                            different quantity, and the [2, 3.5] plateau is not used anywhere on
+//                            these canvases. C is drawn per panel with the other fitted parameters
+//                            (for the interpolation, which has no fitted parameters, the pinned
+//                            flat-branch value is drawn instead), so the reader can see what the fit
+//                            decided the baseline is in every cell. Until 2026-10-15 this tree was
+//                            called no_plateau_correction_paireta_merged/.
+//   no_plateau_correction_9_paireta_bin/
+//                            The SAME raw fit on the UN-merged 9 pair-eta bins (3 x 3 panels).
+//                            Until 2026-10-15 this tree was called no_plateau_correction/.
+//   plateau_corrected/       STEP 4 ONLY ("corr"). Every measured point is divided by its cell's
+//                            large-dR plateau and the fitted shape tends to 1; the y axis is the
+//                            RATIO of the efficiency to that plateau.
 //
-// Only PNGs live in those two subdirectories; the text artefacts (fit_report*.txt from the fit
+// Only PNGs live in the view directories; the text artefacts (fit_report*.txt from the fit
 // stage, readback_check*.txt from this one) stay directly in <method>/ where they have always been.
 //
 // The measured points are the SAME plateau-normalized values the fit saw: fine zoom bins for
@@ -85,8 +76,7 @@
 // Compile/run (ACLiC, from this directory):
 //   root -l -b -q -e '.L plot_dr_correction_fits.cxx+'                       // compile only
 //   root -l -b -q 'plot_dr_correction_fits.cxx+("pp_full", true, 3, "polyu_fixedRp")'
-//   root -l -b -q 'plot_dr_correction_fits.cxx+("pp_full", true, 3, "expo", "sign_sepr")'
-//   root -l -b -q 'plot_dr_correction_fits.cxx+("pp_full", true, 3, "expo", "sign_sepr", "corr", "dr0_2")'
+//   root -l -b -q 'plot_dr_correction_fits.cxx+("pp_full", true, 3, "expo", "nocorr_9eta", "dr0_2")'
 
 #include <TArrow.h>
 #include <TAxis.h>
@@ -282,29 +272,24 @@ bool ParAtLimit(TF1* f, int ip)
 
 // step   : 3 (cross / 2mu4 term) or 4 (single leg)
 // method : powerlaw_fixedRp | powerlaw_floatRp | expo | polyu_fixedRp | interp
-// mode   : "sign_intgr" (the nominal, sign-integrated correction) | "sign_sepr" (same sign and
-//          opposite sign overlaid). One output subdirectory each, under <method>/.
-// plateau_mode : "corr" (NOMINAL: points divided by the plateau) | "nocorr" (raw efficiency,
-//          free fitted baseline C) | "nocorr_ptmerge" (the same raw fit with the last two pair-pT
-//          bins merged into one cell, so this set has one PNG fewer) | "nocorr_etamerge" (the
-//          pair-eta bins folded into three sign-independent |eta| bins, so each PNG has 3 panels) |
-//          "nocorr_etamerge_ptmerge" (both). One output subdirectory each, ABOVE <method>/.
+// plateau_mode : "nocorr" (DEFAULT: raw efficiency, free fitted baseline C, the pair-eta bins
+//          folded into three sign-independent |eta| bins, so each PNG has 3 panels) |
+//          "nocorr_9eta" (the same raw fit on the 9 pair-eta bins) | "corr" (STEP 4 only: points
+//          divided by the plateau). One output subdirectory each, ABOVE <method>/.
+// The same-sign and the opposite-sign series are always overlaid (the sign-integrated set was
+// removed 2026-10-15).
 // dr_view : "dr0_1" (DEFAULT, the fit domain -- the main figure) | "dr0_2" (the reference view
 //          out to dR = 2, written to dR0_2/). STEP 3 ONLY: step 4 was not restructured (user), so
 //          it keeps its flat layout and must be called with "dr0_2" to reproduce its plots.
 void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tight_wp = true,
                              int step = 3, const std::string& method = "polyu_fixedRp",
-                             const std::string& mode = "sign_intgr",
-                             const std::string& plateau_mode = "corr",
+                             const std::string& plateau_mode = "nocorr",
                              const std::string& dr_view = "dr0_1", int overlay_year = 24)
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
     gStyle->SetOptTitle(0);
 
-    if (mode != "sign_intgr" && mode != "sign_sepr")
-        throw std::runtime_error("plot_dr_correction_fits: mode must be 'sign_intgr' or "
-                                 "'sign_sepr', got '" + mode + "'");
     if (dr_view != "dr0_1" && dr_view != "dr0_2")
         throw std::runtime_error("plot_dr_correction_fits: dr_view must be 'dr0_1' or 'dr0_2', "
                                  "got '" + dr_view + "'");
@@ -313,12 +298,10 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     const double kXhi = (dr_view == "dr0_2") ? kXhiFull : kFitHi;
     // Points beyond the fit domain exist only in the reference view.
     const bool draw_check_region = (kXhi > kFitHi);
-    const bool sepr = (mode == "sign_sepr");
     // THE mode switch. Both predicates validate the token (they throw on anything else). Never
-    // compare `plateau_mode` to a literal: "nocorr_ptmerge" is ALSO a no-plateau-correction mode,
+    // compare `plateau_mode` to a literal: "nocorr_9eta" is ALSO a no-plateau-correction mode,
     // and a `== "nocorr"` test would divide its points by a plateau the fit never used.
     const bool        nocorr   = DrCorrModeNoPlateau(plateau_mode);
-    const bool        ptmerge  = DrCorrModeMergeLastTwoPt(plateau_mode);
     const bool        etamerge = DrCorrModeMergeEta(plateau_mode);
     const std::string mode_dir = DrCorrPlateauModeDir(plateau_mode);
 
@@ -333,17 +316,17 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         : std::string("#varepsilon_{#DeltaR}^{single}");
     const std::string tag = "step" + std::to_string(step);
 
-    // out_base carries the variant tag (mc_based / _medium / _pt4bin / _pt4bin_medium); the mode
-    // subdirectory separates the sign-integrated plots from the sign-separated ones so the two
-    // can never interleave under identical file names. Text reports stay in <method>/ (rdir).
+    // out_base carries the variant tag (mc_based / _medium / _pt4bin / _pt4bin_medium); the plateau-
+    // mode directory keeps the modes from interleaving under identical file names. Text reports
+    // stay in <method>/ (rdir), next to the PNGs.
     const std::string rdir = cfg.out_base + tag + "_dr_fit/" + mode_dir + method + "/" + wp_dir;
-    // VIEW LEVEL. The fit-domain view is the MAIN figure and stays at the top of <sign mode>/;
+    // VIEW LEVEL. The fit-domain view is the MAIN figure and stays at the top of <method>/;
     // the reference view goes one level down. Step 4 was deliberately left on its old flat layout
     // (user restructured step 3 only), so its dR0_2/ level is suppressed.
     const std::string view_dir = (step == 3 && dr_view == "dr0_2") ? "dR0_2/" : "";
-    const std::string odir = rdir + mode + "/" + view_dir;
+    const std::string odir = rdir + view_dir;
     // The same-sign/opposite-sign RATIO canvases get their own subdirectory (user, 2026-08-12):
-    // the overlay of the two charge combinations is the main figure of sign_sepr, and one flat
+    // the overlay of the two charge combinations is the main figure, and one flat
     // directory of 18 files interleaved the two families under near-identical names.
     // GATED ON STEP 3, exactly like view_dir above: the user restructured step3_dr_fit only, and
     // an ungated ratio/ left step 4 with the new subdirectory AND its 9 top-level ratio PNGs from
@@ -360,32 +343,27 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
                                                  MCTrigEffPairPt::FileSuffix() + "_" + tag);
     TFile* fh = OpenRead(hist_path);
 
-    // Series definition. Sign-integrated: the historical black/blue/red scheme, unchanged.
-    // Sign-separated (user, 2026-08-11, marker/colour revision 2026-08-12): opposite sign = kRed
+    // Series definition (user, 2026-08-11, marker/colour revision 2026-08-12): opposite sign = kRed
     // curve with kRed+1 markers AND error bars, same sign = kBlue curve with kBlue+1 markers and
     // error bars, so a curve and its measurement read as one pair. The MARKER SHAPE, not only the
     // hue, carries the sign: same sign gets triangles (22 filled / 26 open), opposite sign keeps
     // circles (20 / 24) -- the earlier kBlue+3 vs kRed+3 pair was too dark to tell apart where the
     // two series overlap at small dR, which is exactly the region the comparison is about.
     std::vector<Series> series;
-    if (!sepr) {
-        series.push_back({"", "measurement", kRed + 1, kBlack, kBlue + 1, 20, 24});
-    } else {
-        series.push_back({"ss", DrCorrSignText("ss"), kBlue, kBlue + 1, kBlue + 1, 22, 26});
-        series.push_back({"os", DrCorrSignText("os"), kRed,  kRed  + 1, kRed  + 1, 20, 24});
-    }
+    series.push_back({"ss", DrCorrSignText("ss"), kBlue, kBlue + 1, kBlue + 1, 22, 26});
+    series.push_back({"os", DrCorrSignText("os"), kRed,  kRed  + 1, kRed  + 1, 20, 24});
 
     for (auto& s : series) {
-        const std::string pref    = h_base + (s.sign.empty() ? "" : s.sign + "_");
+        const std::string pref    = h_base + s.sign + "_";
         const std::string fitpath = DrCorrFitFile(cfg, use_tight_wp, step, method, s.sign,
                                                  plateau_mode);
         // GRACEFUL SKIP (non-fatal, by design): a production filled before the per-sign booking
         // has neither the per-sign histograms nor the per-sign fits. Say so and return, so the
-        // sign-integrated plots of that same sample keep being produced.
+        // other samples of a driver loop keep being produced.
         const bool have_hists = fh->Get((pref + "zoom_vs_pt_eta_num").c_str()) != nullptr;
         const bool have_fit   = (gSystem->AccessPathName(fitpath.c_str()) == false);
         if (!have_hists || !have_fit) {
-            std::cout << "  SKIPPED " << mode << " for sample '" << sample << "': "
+            std::cout << "  SKIPPED " << s.legend << " series for sample '" << sample << "': "
                       << (have_hists ? "" : "no " + pref + "zoom_vs_pt_eta_num in " + hist_path)
                       << (have_fit   ? "" : (have_hists ? "" : "; ") + std::string("no fit file ")
                                             + fitpath)
@@ -428,7 +406,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     }
 
     gSystem->mkdir(odir.c_str(), kTRUE);
-    if (sepr) gSystem->mkdir(rodir.c_str(), kTRUE);
+    gSystem->mkdir(rodir.c_str(), kTRUE);
 
     const int npt  = series[0].hplat->GetNbinsX();
     const int neta = series[0].hplat->GetNbinsY();
@@ -440,10 +418,9 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // The CELL GROUPING of the fit cells -- one group per fitted cell on EACH axis, built from the
     // SAME axes and the SAME mode the fit stage used (dr_correction_cell_groups.h). It is what maps
     // a cell index back to the filled bins whose points have to be re-projected: in
-    // "nocorr_ptmerge" the top pair-pT cell spans TWO filled bins and in "nocorr_etamerge" every
-    // pair-eta cell spans several, so projecting bin `iy`/`iz` alone would draw one slice of the
-    // merged cell under the merged cell's fitted curve.
-    const DrPtGroups   G    = MakeDrPtGroups (series[0].zn->GetYaxis(), ptmerge);
+    // "nocorr" every pair-eta cell spans several filled bins, so projecting bin `iz` alone would
+    // draw one slice of the merged cell under the merged cell's fitted curve.
+    const DrAxisGroups G    = MakeDrIdentityGroups(series[0].zn->GetYaxis());
     const DrAxisGroups Geta = MakeDrEtaGroups(series[0].zn->GetZaxis(), etamerge);
     if (G.n != npt)
         throw std::runtime_error("plot_dr_correction_fits: the fit file has " + std::to_string(npt)
@@ -581,21 +558,19 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // sliced off -- while the shorter 3x3 sub-pads happened to survive. Sized off the tallest
     // glyph, not the baseline.
     constexpr double kStripTop = 0.940;
-    const double kColStep = sepr ? 0.040 : 0.045;
-    // rows per column: series name (sign_sepr only) + the plateau line (nominal mode only) +
+    const double kColStep = 0.040;
+    // rows per column: series name + the plateau line (plateau-corrected mode only) +
     // one per free parameter + chi2/ndf -- or, for the interpolation in the no-correction mode,
     // the single pinned-baseline line that takes the place of both.
-    const int n_ann_rows = std::max((sepr ? 1 : 0) + (nocorr ? 0 : 1) + (int)free_par.size()
+    const int n_ann_rows = std::max(1 + (nocorr ? 0 : 1) + (int)free_par.size()
                                     + (has_tf1 ? 1 : (nocorr ? 1 : 0)),
-                                    (sepr ? 1 : 0) + 2);
+                                    1 + 2);
     const double h_ann   = n_ann_rows * kColStep + 0.02;
     // Pad top margin = label + annotation rows + a little air. The frame starts below it.
     const double kTopMarg = 0.060 + kLabRow + h_ann;   // tracks kStripTop: strip height is unchanged
     const double kAnnTop  = kStripTop - kLabRow;   // first annotation row, under the label
-    // Single-series canvases start their one column further left in the no-correction mode: the
-    // baseline line ("C (fitted plateau) = 0.979 #pm 0.011") is the longest string any panel
-    // carries and at 0.55 its tail was clipped by the frame edge. The nominal mode keeps 0.55.
-    const double xcol[2] = {sepr ? 0.42 : (nocorr ? 0.45 : 0.55), 0.71};
+    // The two series' annotation columns.
+    const double xcol[2] = {0.42, 0.71};
 
     // ---- one subplot ------------------------------------------------------------------------
     // Returns the list of points pushed off the (capped) frame, so the caller can list them on
@@ -623,10 +598,10 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         // reader could not tell WHICH cell it was.
         // WHICH panel a point belongs to must travel WITH the point: the off-scale record is
         // drawn once for the whole nine-panel canvas, so "#DeltaR=0.03: 4.92 #pm 4.92" on its own
-        // does not say which pair-eta cell it came from (nor, in the sign-separated mode, which
+        // does not say which pair-eta cell it came from (nor which
         // charge combination). Empty on the single-panel inclusive canvas, where there is only
         // one cell and the panel already names it.
-        // The pair-eta symbol switches to |#eta^{pair}| in a FOLDED mode (nocorr_etamerge*):
+        // The pair-eta symbol switches to |#eta^{pair}| in a FOLDED mode (nocorr):
         // the panel axis there runs 0 -> eta_max, not -eta_max -> eta_max, so an unsigned label
         // would misdescribe a range that is, in fact, unsigned.
         const char* eta_sym = etamerge ? "|#eta^{pair}|" : "#eta^{pair}";
@@ -690,7 +665,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         for (size_t is = 0; is < series.size(); ++is) {
             if (!usable[is]) continue;
             const Series& s = series[is];
-            const std::string sign_id = sepr ? s.legend + ", " : std::string();
+            const std::string sign_id = s.legend + ", ";
             auto* g = cell_points(s, iy, iz, norm_of(s, iy, iz));
             auto* g_fit = new TGraphErrors();
             auto* g_exc = new TGraphErrors();
@@ -744,12 +719,12 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         // One column per series, inside the reserved band at the top of the frame. A fit the
         // analysis rejects prints "fit rejected" INSTEAD of its parameters and chi2/ndf: quoting
         // a value that will never be applied presents it as a measurement.
-        TLatex q; q.SetNDC(); q.SetTextFont(42); q.SetTextSize(sepr ? 0.023 : 0.030);
+        TLatex q; q.SetNDC(); q.SetTextFont(42); q.SetTextSize(0.023);
         for (size_t is = 0; is < series.size() && is < 2; ++is) {
             double ty = kAnnTop;
             const double xc = xcol[is];
-            q.SetTextColor(sepr ? series[is].c_mark : kBlack);
-            if (sepr) { q.DrawLatex(xc, ty, series[is].legend.c_str()); ty -= kColStep; }
+            q.SetTextColor(series[is].c_mark);
+            q.DrawLatex(xc, ty, series[is].legend.c_str()); ty -= kColStep;
             if (!usable[is]) { q.DrawLatex(xc, ty, "no fit"); q.SetTextColor(kBlack); continue; }
             // The [2, 3.5] plateau is drawn ONLY where it is actually applied. In the
             // no-correction mode it is measured but unused, and a second number called "plateau"
@@ -772,8 +747,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             // for the symbol only, and the header line next to the equation says what it is.
             // ("fitted" only where it really is fitted: the interpolation PINS its baseline to
             // the last measured point rather than fitting it.)
-            const char* c_label = sepr ? "C"
-                                : (method == "interp" ? "C (plateau)" : "C (fitted plateau)");
+            const char* c_label = "C";
             if (F[is].f) {
                 for (int ip : free_par) {
                     // A parameter pinned ON its limit is a constraint, not a measurement, and its
@@ -813,7 +787,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         for (const auto& s : series) {
             auto* gf = new TGraph();
             gf->SetLineColor(s.c_curve); gf->SetLineWidth(2);
-            leg->AddEntry(gf, sepr ? ("fit, " + s.legend).c_str() : "fit", "l");
+            leg->AddEntry(gf, ("fit, " + s.legend).c_str(), "l");
         }
         // The open markers were drawn but never identified. They are the bins BEYOND the fit
         // domain -- the large-dR check region the fit was not constrained by. In the fit-domain
@@ -821,8 +795,8 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         if (!draw_check_region) return;
         auto* ge = new TGraphErrors();
         ge->SetMarkerStyle(24);
-        ge->SetMarkerColor(sepr ? kGray + 2 : series[0].c_exc);
-        ge->SetLineColor  (sepr ? kGray + 2 : series[0].c_exc);
+        ge->SetMarkerColor(kGray + 2);
+        ge->SetLineColor  (kGray + 2);
         leg->AddEntry(ge, "outside the fit range", "lp");
     };
 
@@ -1035,10 +1009,10 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     for (int iy = 1; iy <= npt; ++iy) {
         const int    canv_h = 470 * nrow + kHeaderPx;
         const double hfrac  = double(kHeaderPx) / canv_h;
-        TCanvas c(Form("c_%s_%s_%s_pt%d", tag.c_str(), method.c_str(), mode.c_str(), iy), "",
+        TCanvas c(Form("c_%s_%s_%s_pt%d", tag.c_str(), method.c_str(), plateau_mode.c_str(), iy), "",
                   520 * ncol, canv_h);
         auto* grid = new TPad(Form("grid_%s_%s_%s_pt%d", tag.c_str(), method.c_str(),
-                                   mode.c_str(), iy), "", 0., 0., 1., 1. - hfrac);
+                                   plateau_mode.c_str(), iy), "", 0., 0., 1., 1. - hfrac);
         grid->Draw();
         grid->Divide(ncol, nrow);
         std::vector<std::string> offscale;
@@ -1058,7 +1032,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         const int    kInclHeaderPx = header_px(3);
         const int    incl_h = 700 + kInclHeaderPx;
         const double ihfrac = double(kInclHeaderPx) / incl_h;
-        TCanvas c(Form("c_%s_%s_%s_incl", tag.c_str(), method.c_str(), mode.c_str()), "",
+        TCanvas c(Form("c_%s_%s_%s_incl", tag.c_str(), method.c_str(), plateau_mode.c_str()), "",
                   900, incl_h);
         auto* ipad = new TPad("ipad", "", 0., 0., 1., 1. - ihfrac);
         ipad->SetBottomMargin(0.13); ipad->Draw(); ipad->cd();
@@ -1075,7 +1049,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         std::cout << "  wrote " << png << "  (" << offscale.size() << " points off scale)\n";
     }
 
-    // ---- SAME SIGN / OPPOSITE SIGN RATIO (sign_sepr only) -------------------------------------
+    // ---- SAME SIGN / OPPOSITE SIGN RATIO --------------------------------------------------
     // The sign split exists to answer ONE question -- does the dR correction depend on the charge
     // combination? -- so the two series are expected to agree and the figure owes the reader their
     // ratio (R3). It gets its OWN canvas rather than a sub-pad under each of the nine panels: at
@@ -1084,7 +1058,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // The ratio is formed from the MEASURED, plateau-normalized points of the two signs. Same-sign
     // and opposite-sign pairs are DISJOINT samples, so the two errors are independent and add in
     // quadrature.
-    if (sepr) {
+    {
         auto cell_ratio = [&](int iy, int iz) -> TGraphErrors* {
             auto* gr = new TGraphErrors();
             if (!cell_drawable(series[0], iy, iz) || !cell_drawable(series[1], iy, iz))
@@ -1304,13 +1278,12 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         }
         const std::string rpath = rdir + "readback_check" + DrCorrSignFileTag(s.sign) + ".txt";
         std::ofstream os(rpath);
-        // THE PLATEAU MODE MUST BE PASSED. Omitting it defaults to "corr", so every non-nominal
-        // mode's report named the plateau-corrected file while having verified its own -- a
-        // persistence audit that cannot be traced to the artefact it audited (2026-08-17 review).
+        // THE PLATEAU MODE MUST BE PASSED (DrCorrFitFile now requires it): a persistence audit
+        // that names the wrong artefact cannot be traced to what it audited (2026-08-17 review).
         os << "# Read-back verification of "
            << DrCorrFitFile(cfg, use_tight_wp, step, method, s.sign, plateau_mode)
            << "\n# performed in a SEPARATE ROOT process from the fit (that is the point).\n"
-           << "# series: " << (s.sign.empty() ? "sign-integrated" : s.legend) << "\n"
+           << "# series: " << s.legend << "\n"
            << "# shape has compact support (exactly 1 for dR >= Rp by construction): "
            << (compact ? "YES" : "NO") << "\n"
            << "# PERSISTENCE: every value finite"
@@ -1383,7 +1356,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
            << "\nflatness beyond Rp: " << nfail_flat << " function(s) exceed " << kFlatTol
            << ", worst " << dev_sym << " = " << Form("%.2e", worst_flat) << "\n";
         std::cout << "  read-back check ["
-                  << (s.sign.empty() ? "sign-integrated" : s.legend) << "]: " << nchecked
+                  << s.legend << "]: " << nchecked
                   << " functions, " << nfail_persist << " FAILED persistence; " << nfail_flat
                   << " not flat beyond Rp (worst " << dev_sym << " = "
                   << Form("%.2e", worst_flat) << ")\n"
@@ -1395,12 +1368,12 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     fh->Close();
 }
 
-// Convenience: every method for one (sample, WP, step, mode).
+// Convenience: every method for one (sample, WP, step, plateau mode).
 void plot_dr_correction_fits_all(const std::string& sample = "pp_full", bool use_tight_wp = true,
-                                 int step = 3, const std::string& mode = "sign_intgr",
-                                 const std::string& plateau_mode = "corr", int overlay_year = 24)
+                                 int step = 3, const std::string& plateau_mode = "nocorr",
+                                 int overlay_year = 24)
 {
     for (const std::string& m : {"powerlaw_fixedRp", "powerlaw_floatRp", "expo",
                                  "polyu_fixedRp", "interp"})
-        plot_dr_correction_fits(sample, use_tight_wp, step, m, mode, plateau_mode, "dr0_1", overlay_year);
+        plot_dr_correction_fits(sample, use_tight_wp, step, m, plateau_mode, "dr0_1", overlay_year);
 }

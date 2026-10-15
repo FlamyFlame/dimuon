@@ -13,14 +13,16 @@
 //   lower pad   the closure ratio of each corrected series over the no-trigger one; it must be 1
 //               everywhere.
 //
-// THE FOUR CELL-GROUPING APPROACHES (`plateau_mode`; user 2026-08-24). `nocorr` (8 pair-pT x 9
-// pair-eta), `nocorr_ptmerge` (7x9), `nocorr_etamerge` (8x3) and `nocorr_etamerge_ptmerge` (7x3)
-// each go to their OWN subdirectory, named by the repo's own mode helper (DrCorrPlateauModeDir).
-// The DELIVERED series is the same cross-method cascade in all four -- expo fit -> polyu fit where
+// THE TWO CELL-GROUPING APPROACHES (`plateau_mode`; user 2026-08-24, reduced to two 2026-10-15):
+// `nocorr` (filled pair-pT axis x 3 sign-independent |eta^pair| bins; the default; called
+// `nocorr_etamerge` until 2026-10-15) and `nocorr_9eta` (filled pair-pT axis x 9 pair-eta; called
+// `nocorr` until 2026-10-15). The pair-pT-merge approaches were removed 2026-10-15 (user). Each
+// goes to its OWN subdirectory, named by the repo's own mode helper (DrCorrPlateauModeDir).
+// The DELIVERED series is the same cross-method cascade in both -- expo fit -> polyu fit where
 // the exponential is rejected -> the interpolation where both are -> the measured values where
 // every tier is -- so what differs between the figures is the CELL GROUPING and not the cascade.
 //
-// THE UN-MERGED REFERENCE PRODUCES A SECOND FIGURE SET, in a `separate_fit_forms/` subdirectory of
+// THE 9-ETA REFERENCE (`nocorr_9eta`) PRODUCES A SECOND FIGURE SET, in a `separate_fit_forms/` subdirectory of
 // its own (user, 2026-08-24): the `expo` and `polyu_fixedRp` corrections drawn as two SEPARATE
 // series. That is a different question from the delivered correction -- how far apart the two
 // parametric forms are, cell by cell (mc_trigger_efficiency.md R26, OPEN) -- and mixing it into the
@@ -54,8 +56,7 @@
 //
 // Usage (from Analysis/plotting_codes/trig_effcy/mc_based/):
 //   root -l -b -q 'plot_mc_trig_eff_closure.cxx+("pp_full", true)'
-//   root -l -b -q 'plot_mc_trig_eff_closure.cxx+("pp_full", true, "nocorr_ptmerge")'
-//   root -l -b -q 'plot_mc_trig_eff_closure.cxx+("pp_full", true, "nocorr_etamerge")'
+//   root -l -b -q 'plot_mc_trig_eff_closure.cxx+("pp_full", true, "nocorr_9eta")'
 //   MCTRIGEFF_PAIRPT_4BIN=1 root -l -b -q 'plot_mc_trig_eff_closure.cxx+("pp_full", true)'
 // =============================================================================
 
@@ -500,7 +501,7 @@ void plot_mc_trig_eff_closure(const std::string& sample = "pp_full", bool use_ti
     DrawClosureSet(fin, cfg, wp_text, plateau_mode, kCorrectedCascade, outdir,
                    /*per_form_set=*/false, cell_text, "casc_");
 
-    // The un-merged reference's second figure set. Its series exist in the file only for that
+    // The 9-eta reference's second figure set. Its series exist in the file only for that
     // approach (FillMCTrigEffClosure.cxx::WantsSeparateFormSeries), so the presence of the
     // histograms is what decides -- not a mode literal repeated here.
     const bool have_per_form =

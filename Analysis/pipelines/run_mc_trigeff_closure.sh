@@ -11,23 +11,22 @@
 # The applied single-muon efficiency is the MC one (user, 2026-08-18; closure doc D4), so the test
 # is SELF-CONTAINED and its residual is the dR correction alone.
 #
-# FOUR CELL-GROUPING APPROACHES (user, 2026-08-24;
-# docs/tracking/mc_trigeff_dr_binning_approaches.md), each into its own output file and its own
-# plot subdirectory. They differ ONLY in how the (pair pT, pair eta) plane is partitioned before
-# the Step-3 fit:
-#   nocorr                    8 pair-pT x 9 pair-eta = 72 cells   -- the un-merged reference
-#   nocorr_ptmerge            7 x 9 = 63   -- last two pair-pT bins combined. 8-BIN AXIS ONLY.
-#   nocorr_etamerge           8 x 3 = 24   -- pair eta combined into the 3 detector regions
-#                                            (negative endcap / barrel / positive endcap)
-#   nocorr_etamerge_ptmerge   7 x 3 = 21   -- both. 8-BIN AXIS ONLY.
-# The DELIVERED correction is the SAME cascade in all four -- expo fit -> polyu fit -> `interp`
+# TWO CELL-GROUPING APPROACHES (user, 2026-08-24, reduced from four 2026-10-15 when the approaches
+# merging the last two pair-pT bins were removed; docs/tracking/mc_trigeff_dr_binning_approaches.md),
+# each into its own output file and its own plot subdirectory. They differ ONLY in how the pair-eta
+# axis is partitioned before the Step-3 fit:
+#   nocorr        filled pair-pT axis x 3 sign-independent |eta^pair| bins -- the default
+#                 (called nocorr_etamerge until 2026-10-15)
+#   nocorr_9eta   filled pair-pT axis x 9 pair-eta bins -- the un-folded reference
+#                 (called nocorr until 2026-10-15)
+# The DELIVERED correction is the SAME cascade in both -- expo fit -> polyu fit -> `interp`
 # interpolation -> the raw measured bins -- so what differs between the closures is the grouping.
-# All three fit methods are therefore needed in EVERY mode. The un-merged reference additionally
+# All three fit methods are therefore needed in EVERY mode. The 9-eta reference additionally
 # draws the two parametric forms as separate series, into a `separate_fit_forms/` subdirectory.
 #
 # EVERY closure is binned on the pp24 CROSS-SECTION's binning (ParamsSet::pT_bins_150, 16 log bins
 # 9-150 GeV, x the 9 pair-eta panels), whatever its correction cells are -- doc D8. That is what
-# makes the four comparable, and it is why Stage 4 can overlay them in one figure.
+# makes the two comparable, and it is why Stage 4 can overlay them in one figure.
 #
 # STAGES
 #   Stage 0  compile the two macros ONCE (a race on a shared _cxx.so is the real hazard)
@@ -36,20 +35,20 @@
 #            run_dr_correction_fits.sh) and are NOT rebuilt here. The 4-bin variant is:
 #              (a) FillMCTrigEffHists Step 3   -> ..._pt4bin_step3.root
 #              (b) plot_mc_trig_eff            -> dr_correction_plateaus_..._pt4bin.root
-#              (c) fit_dr_corrections, OPPOSITE SIGN, plateau mode `nocorr`, per method
+#              (c) fit_dr_corrections, OPPOSITE SIGN, plateau mode `nocorr` (3-|eta| fold) and `nocorr_9eta`, per method
 #            It has to be regenerated rather than reused: the `_pt4bin` outputs on disk predate
 #            both the per-sign booking and the no-plateau-correction fit variant
 #            (mc_trigger_efficiency.md R24b), so neither input this closure needs exists in them.
 #   Stage 2  FillMCTrigEffClosure   -> mc_trig_eff_closure_<label><wp><ptbin><mode>.root
 #   Stage 3  plot_mc_trig_eff_closure -> <plot base>/closure/<mode dir>/*.png
-#            (2 PNGs per WP x binning x mode; the un-merged mode adds 2 more in
+#            (2 PNGs per WP x binning x mode; the nocorr_9eta mode adds 2 more in
 #             <mode dir>/separate_fit_forms/)
 #   Stage 4  plot_mc_trig_eff_closure_compare -> <plot base>/closure/approach_comparison/*.png
-#            the 4 approaches overlaid with the no-trigger series (5 lines), PLUS the single-panel
+#            the 2 approaches overlaid with the no-trigger series (3 lines), PLUS the single-panel
 #            pair-eta-summed chi^2/ndof non-closure chi^2/ndof(pT) = [sum_eta (C-1)^2/sigma_C^2] /
 #            n_dof built from the same ratios (user, 2026-09-03 -- each term is normalized by its
 #            statistical variance, replacing the un-normalized D^2 = sum_eta (C-1)^2 of
-#            2026-08-25). 4 PNGs. Needs ALL FOUR approaches, so it runs for the 8-bin binning only.
+#            2026-08-25). 4 PNGs. Needs BOTH approaches, and runs for the 8-bin binning only.
 #
 # WHY ARTEFACT VALIDATION AND NOT EXIT CODES: a ROOT macro that throws still exits 0 (the
 # exception aborts the interpreter after ROOT has decided the batch job "ran"). Every stage is
@@ -63,10 +62,9 @@
 # Env vars:
 #   WPS="tight medium"    working points (registry: Analysis/docs/muon_wp_registry.md)
 #   PTBINS="8 4"          pair-pT binnings; 4 sets MCTRIGEFF_PAIRPT_4BIN
-#   MODES="nocorr nocorr_ptmerge nocorr_etamerge nocorr_etamerge_ptmerge"
-#                         cell-grouping approaches. The two pair-pT-merging ones are skipped for
-#                         PTBINS=4 (the merge is undefined there and THROWS).
-#   SKIP_COMPARE=1        skip Stage 4 (the 4-approach overlay)
+#   MODES="nocorr nocorr_9eta"
+#                         cell-grouping approaches (valid tokens only; both run on either pair-pT axis)
+#   SKIP_COMPARE=1        skip Stage 4 (the 2-approach overlay)
 #   REGEN_4BIN=0|1        rebuild the 4-bin upstream (Stage 1). Costs ~4 min.
 #   SKIP_FILL=1           reuse the closure ROOT files, re-make the plots only
 # =============================================================================================
@@ -88,7 +86,7 @@ SKIP_FILL="${SKIP_FILL:-0}"
 # cascade loads ALL THREE in EVERY mode (expo -> polyu_fixedRp -> interp), so all three fit files
 # have to exist before any fill.
 METHODS="expo polyu_fixedRp interp"
-MODES="${MODES:-nocorr nocorr_ptmerge nocorr_etamerge nocorr_etamerge_ptmerge}"
+MODES="${MODES:-nocorr nocorr_9eta}"
 SKIP_COMPARE="${SKIP_COMPARE:-0}"
 
 # Sample directory + product layout from the shell twin of FullSimSampleType.h; the C++ builds
@@ -154,19 +152,13 @@ ptbin_suf() { [[ "$1" == "4" ]] && echo "_pt4bin" || echo ""; }
 # only validates them, and every time the two constructions drifted the driver reported real files
 # as missing.
 mode_tag() { case "$1" in
-    nocorr)                  echo "_nocorr";;
-    nocorr_ptmerge)          echo "_nocorr_ptmerge";;
-    nocorr_etamerge)         echo "_nocorr_etamerge";;
-    nocorr_etamerge_ptmerge) echo "_nocorr_etamerge_ptmerge";;
+    nocorr)       echo "_nocorr";;
+    nocorr_9eta)  echo "_nocorr_9eta";;
     *) fail "unknown eps_dR mode '$1'";; esac; }
 mode_dir() { case "$1" in
-    nocorr)                  echo "no_plateau_correction";;
-    nocorr_ptmerge)          echo "no_plateau_correction_last2ptbins_merged";;
-    nocorr_etamerge)         echo "no_plateau_correction_paireta_merged";;
-    nocorr_etamerge_ptmerge) echo "no_plateau_correction_paireta_merged_last2ptbins_merged";;
+    nocorr)       echo "no_plateau_correction";;
+    nocorr_9eta)  echo "no_plateau_correction_9_paireta_bin";;
     *) fail "unknown eps_dR mode '$1'";; esac; }
-# Does this mode combine the last two pair-pT bins? Those are the 8-bin-axis-only ones.
-mode_merges_pt() { case "$1" in nocorr_ptmerge|nocorr_etamerge_ptmerge) return 0;; *) return 1;; esac; }
 
 # ---- Stage 0: compile ONCE ------------------------------------------------------------------
 # `root -q 'X.cxx+'` with no argument compiles AND RUNS X() with its defaults; `-e '.L X.cxx+'`
@@ -222,9 +214,6 @@ if [[ "${REGEN_4BIN}" == "1" && " ${PTBINS} " == *" 4 "* ]]; then
       >"${LOG_DIR}/regen4_plateau_${wp}.log" 2>&1
     val "$(fullsim_plateau_file "${MC_DIR}" "${LABEL}" "${WPS_SUF}" "_pt4bin")"
     for mode in ${MODES}; do
-      # The pair-pT merge is defined on the canonical 8-bin axis only -- the 4-bin variant already
-      # combines the top cells by construction and the C++ THROWS if asked.
-      if mode_merges_pt "$mode"; then continue; fi
       MTAG="$(mode_tag "$mode")"
       for m in ${METHODS}; do
         log "Stage 1c [4-bin/${wp}/${mode}/${m}]: opposite-sign fit, no plateau correction"
@@ -245,14 +234,6 @@ for pb in ${PTBINS}; do
   for wp in ${WPS}; do
     WPF="$(wp_flag "$wp")"; WPS_SUF="$(wp_suffix "$wp")"
     for mode in ${MODES}; do
-      # The pair-pT merge is defined on the canonical 8-bin axis only
-      # (dr_correction_cell_groups.h throws otherwise), so skip it loudly rather than letting the
-      # macro die inside ROOT. The pair-eta merge is orthogonal and runs on either axis.
-      if [[ "$pb" == "4" ]] && mode_merges_pt "$mode"; then
-        log "Stage 2/3 [4-bin/${wp}/${mode}]: SKIPPED -- combining the last two pair-pT bins is "\
-"defined for the canonical 8-bin pair-pT axis only"
-        continue
-      fi
       MTAG="$(mode_tag "$mode")"; MDIR="$(mode_dir "$mode")"
       OUT="$(fullsim_closure_file "${MC_DIR}" "${LABEL}" "${WPS_SUF}" "${PBSUF}${MTAG}")"
 
@@ -299,11 +280,11 @@ for pb in ${PTBINS}; do
       log "Stage 3 [${pb}-bin/${wp}/${mode}]: closure plots"
       PDIR="${PLOT_BASE}/mc_based$(plot_tag "$pb" "$wp")/closure/${MDIR}"
       PNGS=(closure_pair_pt_all_opposite_sign.png closure_pair_pt_single_b_signal_cuts.png)
-      # The un-merged reference produces a SECOND figure set -- the two parametric forms as
+      # The 9-eta reference produces a SECOND figure set -- the two parametric forms as
       # separate series -- in its own subdirectory (user, 2026-08-24). Mirrors kPerFormSubdir in
       # plot_mc_trig_eff_closure.cxx; the C++ builds the real path, this only validates it.
       PDIRS=("${PDIR}")
-      [[ "$mode" == "nocorr" ]] && PDIRS+=("${PDIR}/separate_fit_forms")
+      [[ "$mode" == "nocorr_9eta" ]] && PDIRS+=("${PDIR}/separate_fit_forms")
       # Removed BEFORE the macro runs, for the same reason ${OUT} is: otherwise a plot pass that
       # dies inside ROOT (which still exits 0) validates on the previous run's PNGs.
       for d in "${PDIRS[@]}"; do for f in "${PNGS[@]}"; do rm -f "${d}/${f}"; done; done
@@ -321,13 +302,13 @@ for pb in ${PTBINS}; do
 done
 unset MCTRIGEFF_PAIRPT_4BIN
 
-# ---- Stage 4: the 4-approach overlay ---------------------------------------------------------
-# Needs ALL FOUR approaches, two of which are defined for the canonical 8-bin pair-pT axis only,
-# so it runs for the 8-bin binning alone. Its per-approach points must EQUAL the ones in each
+# ---- Stage 4: the 2-approach overlay ---------------------------------------------------------
+# Needs BOTH approaches and runs for the 8-bin binning alone (the _pt4bin comparison variant is not
+# overlaid). Its per-approach points must EQUAL the ones in each
 # approach's own subdirectory -- same fills, same cascade, only overlaid -- and the macro itself
-# enforces the precondition that makes the overlay legitimate: the four no-trigger denominators
+# enforces the precondition that makes the overlay legitimate: the two no-trigger denominators
 # are compared bin by bin and it THROWS if they differ.
-NEEDED_MODES="nocorr nocorr_ptmerge nocorr_etamerge nocorr_etamerge_ptmerge"
+NEEDED_MODES="nocorr nocorr_9eta"
 HAVE_ALL=1
 for need in ${NEEDED_MODES}; do
   [[ " ${MODES} " == *" ${need} "* ]] || HAVE_ALL=0
@@ -335,7 +316,7 @@ done
 if [[ "${SKIP_COMPARE}" == "1" ]]; then
   log "Stage 4: SKIPPED (SKIP_COMPARE=1)"
 elif [[ "${HAVE_ALL}" != "1" || " ${PTBINS} " != *" 8 "* ]]; then
-  log "Stage 4: SKIPPED -- the overlay needs all four approaches on the 8-bin axis (MODES='${MODES}', PTBINS='${PTBINS}')"
+  log "Stage 4: SKIPPED -- the overlay needs both approaches on the 8-bin axis (MODES='${MODES}', PTBINS='${PTBINS}')"
 else
   # Two figures per sample version: the 9-panel overlay, and the single-panel pair-eta-summed
   # chi^2/ndof non-closure built from the SAME ratios (each term normalized by sigma_C^2).
@@ -346,7 +327,7 @@ else
   for wp in ${WPS}; do
     WPF="$(wp_flag "$wp")"; WPS_SUF="$(wp_suffix "$wp")"
     CDIR="${PLOT_BASE}/mc_based$(plot_tag "8" "$wp")/closure/approach_comparison"
-    log "Stage 4 [${wp}]: the 4-approach overlay"
+    log "Stage 4 [${wp}]: the 2-approach overlay"
     for f in "${CMP_PNGS[@]}"; do rm -f "${CDIR}/${f}"; done
     ( cd "${PLOT_DIR}" && root -l -b -q \
         "plot_mc_trig_eff_closure_compare.cxx+(\"${SAMPLE}\", ${WPF})" ) \

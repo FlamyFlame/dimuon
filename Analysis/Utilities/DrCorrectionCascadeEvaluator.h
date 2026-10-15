@@ -143,7 +143,7 @@ struct DrCorrectionCascadeEvaluator {
         n_tier.swap(fresh);
 
         std::cout << "DrCorrectionCascadeEvaluator [" << label << " / "
-                  << (sign.empty() ? "sign-integrated" : DrCorrSignText(sign)) << " / " << mode
+                  << DrCorrSignText(sign) << " / " << mode
                   << "]: " << npt << "x" << neta << " cells routed --";
         for (size_t t = 0; t < tiers.size(); ++t)
             std::cout << (t ? "," : "") << " " << n_cells_tier[t] << " on " << methods[t];
@@ -168,7 +168,7 @@ struct DrCorrectionCascadeEvaluator {
         // FOLD-AWARE (fixed 2026-09-08). A folded |eta| mode's Y axis runs 0 -> eta_max, so the
         // signed lookup this line used to do put EVERY negative-eta pair in the underflow bin,
         // where it was counted "outside the cell grid" and returned eps_dR = 1: half the sample
-        // silently uncorrected in every `*_etamerge*` closure (50.67 % outside, against 0 % for an
+        // silently uncorrected in every folded-eta (`nocorr`) closure (50.67 % outside, against 0 % for an
         // un-folded mode). Same bug as mc_trigeff_dr_binning_approaches.md D11, in a class that had
         // reimplemented the lookup; the value now comes from the one shared helper.
         const int iz = g->GetYaxis()->FindBin(
@@ -291,17 +291,10 @@ private:
         static const ParamsSet pms{};
         static const CommonEffcyConfig ecfg{};
 
-        // ParamsSet::pair_pt_coarse_bins DIRECTLY when the merge is on, because the merge is
-        // DEFINED on the 8-bin nominal axis; otherwise MCTrigEffPairPt::Edges, so the `_pt4bin`
-        // comparison variant validates against its own axis rather than against the nominal one.
-        std::vector<double> pt = DrCorrModeMergeLastTwoPt(mode) ? pms.pair_pt_coarse_bins
-                                                                : MCTrigEffPairPt::Edges(pms);
-        if (DrCorrModeMergeLastTwoPt(mode)) {
-            if (pt.size() < 3)
-                throw std::runtime_error("DrCorrectionCascadeEvaluator: cannot merge the last two "
-                                         "pair-pT bins of a binning with fewer than 2 bins");
-            pt.erase(pt.end() - 2);          // drop the edge BETWEEN the last two bins
-        }
+        // MCTrigEffPairPt::Edges, so the `_pt4bin` comparison variant validates against its own
+        // axis rather than against the nominal one. (The pair-pT-merge dR modes that used to
+        // validate against a merged axis here were removed 2026-10-15.)
+        std::vector<double> pt = MCTrigEffPairPt::Edges(pms);
         std::vector<double> eta;
         eta.push_back(ecfg.pair_eta_proj_ranges_coarse_incl_gap.front().first);
         for (const auto& r : ecfg.pair_eta_proj_ranges_coarse_incl_gap) eta.push_back(r.second);

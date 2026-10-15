@@ -1,6 +1,8 @@
 // =================================================================================================
 // plot_mc_trig_eff_closure_highpt_compare.cxx
 //
+// *** DISABLED 2026-10-15 (throws on entry): its dR reference modes were removed; see the macro body. ***
+//
 // THE dR-CORRECTION PROCEDURE vs THE SINGLE-VALUE PAIR EFFICIENCY, ABOVE 52.2 GeV
 // (docs/tracking/mc_trigeff_single_value_pair_eff.md PP-4 and R8; inputs from FillMCTrigEffClosure)
 //
@@ -115,6 +117,7 @@ struct Series {
 enum class Comparison { kMassWindow, kPtMerge };
 
 const char* kCascadeKey = "cascade";
+// STALE (removed dR modes, see the throw in the macro body); kept only so the file compiles.
 const std::vector<std::string> kModes = {"nocorr_ptmerge", "nocorr_etamerge_ptmerge"};
 
 // The single-value numerators live in BOTH files (they do not depend on the dR cell grouping);
@@ -186,6 +189,16 @@ TH1D* Row(TH2D* h, int iz, const std::string& nm)
 void plot_mc_trig_eff_closure_highpt_compare(const std::string& sample = "pp_full",
                                              bool use_tight_wp = true)
 {
+    // DISABLED 2026-10-15: the two dR-procedure reference series of this macro are the
+    // pair-pT-merge dR modes `nocorr_ptmerge` / `nocorr_etamerge_ptmerge` (kModes), which were
+    // REMOVED from the dR chain (user). No closure file with those tokens is produced any more.
+    // Which dR modes should now serve as the reference (`nocorr`, `nocorr_9eta`?) -- and whether the
+    // "pt_merge_compr" panel set still has a point -- is a USER decision; nothing is guessed here.
+    throw std::runtime_error("plot_mc_trig_eff_closure_highpt_compare: DISABLED -- its dR reference "
+                             "modes 'nocorr_ptmerge' / 'nocorr_etamerge_ptmerge' no longer exist "
+                             "(pair-pT-merge dR modes removed 2026-10-15). The user must choose the "
+                             "replacement reference mode(s) before this comparison can be rerun.");
+
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
 

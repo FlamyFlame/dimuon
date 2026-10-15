@@ -22,7 +22,7 @@
 // BINNING: pair-pT keeps the filled 8-bin axis (ParamsSet::pair_pt_coarse_bins) untouched. Pair-eta
 // is MERGED into the 3 sign-independent |eta^pair| bins 0-1, 1-2, 2 - the axis top edge (2.2 since 2026-09-07) via MakeDrEtaGroups
 // (dr_correction_cell_groups.h) -- the SAME utility just added for the dR-correction fit cells
-// (mode "nocorr_etamerge"); never re-invented here, per .claude/CLAUDE.md 'Binnings'.
+// (mode "nocorr"; called "nocorr_etamerge" until 2026-10-15); never re-invented here, per .claude/CLAUDE.md 'Binnings'.
 //
 // FOUR CSVs per (sample, WP): for each sign (same-sign, opposite-sign),
 //   {sign}_pt_vs_abs_eta_counts_projected.csv  the projected count (formula above)

@@ -59,15 +59,17 @@
 // the only half that is defined without an error.
 //
 // WHICH VARIANT pp24 CROSSX APPLIES (user, 2026-09-17; named in dr_correction_sample_cfg.h so no
-// consumer retypes it): plateau mode `nocorr_etamerge` = DrCorrCrossxMode() (the
-// no-plateau-correction fit on the 3-group |eta^pair| fold, un-merged pair pT), series `os` =
+// consumer retypes it): plateau mode `nocorr` = DrCorrCrossxMode() (called `nocorr_etamerge` until
+// 2026-10-15; the
+// no-plateau-correction fit on the 3-group |eta^pair| fold), series `os` =
 // DrCorrCrossxSign(), primary `expo` = DrCorrCrossxMethod() with `polyu_fixedRp` primary in three
 // named forward cells and `interp` as the ONLY fallback -- and ONLY in coarse pair-pT bins 1..N-2;
 // the last two bins are served by the single-value pair efficiency instead
 // (Utilities/PairTrigEffCrossxEvaluator.h, docs/tracking/pp24_trig_eff_hybrid_application.md).
 // The raw-bin placeholder below is therefore UNREACHABLE from the cross-section; it remains for
-// the MC closure. Load() still DEFAULTS to the un-merged "nocorr", so the closure thread keeps
-// consuming exactly what it consumed before.
+// the MC closure. Load() takes the plateau mode as a REQUIRED argument (2026-10-15: the token
+// "nocorr" changed meaning, so a default would silently move a caller between the 3-bin fold and
+// the 9-bin reference).
 //
 // WHY THE NO-PLATEAU-CORRECTION VARIANT and not the nominal plateau-normalized one: the measured
 // eps_dR carries structure out to large dR, worst in the pair-eta bins that enclose the detector
@@ -152,26 +154,22 @@ struct DrCorrectionEvaluator {
     // `sign` is the series token ("os" for opposite sign). `plateau_mode` must be one of the
     // NO-PLATEAU-CORRECTION modes -- the applied form above is defined in terms of the FREE
     // baseline C, which only those fits have:
-    //   "nocorr"          the un-merged cells (the default; the reference of the 4-approach
-    //                     comparison in docs/tracking/mc_trigeff_dr_binning_approaches.md)
-    //   "nocorr_etamerge" the same fit with the 9 pair-eta bins merged into 3 sign-independent
-    //                     |eta^pair| bins: |eta| < 1.0 (barrel), 1.0 <= |eta| < 2.0 and
-    //                     2.0 <= |eta| < the source axis's top edge (2.2 since 2026-09-07,
-    //                     tracking ParamsSet::pair_eta_fiducial_max; see
-    //                     dr_correction_cell_groups.h). Eval() below looks
-    //                     the cell up by |pair_eta| whenever this mode is loaded.
-    //   "nocorr_etamerge_ptmerge"  both merges at once
-    //   "nocorr_ptmerge"  the same fit with the LAST TWO pair-pT bins merged into one cell. It
-    //                     WAS the pp24 crossx variant from 2026-08-17 to 2026-09-17 (its top cell
-    //                     covered p_T^pair in [72.1, 150) GeV, where the un-merged pair of cells
-    //                     runs past the sample's yield -- mc_trigger_efficiency.md R24/R27, and
-    //                     the closure collapse in mc_trig_eff_closure.md R1b); the crossx now
-    //                     uses `nocorr_etamerge` below 74 GeV and the single-value pair
-    //                     efficiency above (DrCorrCrossxMode(), PairTrigEffCrossxEvaluator.h).
-    // The DEFAULT is deliberately the un-merged mode: changing it would silently move every
-    // existing consumer (the MC closure) onto a different correction.
+    //   "nocorr"       the 9 pair-eta bins merged into 3 sign-independent |eta^pair| bins:
+    //                  |eta| < 1.0 (barrel), 1.0 <= |eta| < 2.0 and 2.0 <= |eta| < the source
+    //                  axis's top edge (2.2 since 2026-09-07, tracking
+    //                  ParamsSet::pair_eta_fiducial_max; see dr_correction_cell_groups.h). Eval()
+    //                  below looks the cell up by |pair_eta| whenever this mode is loaded. This is
+    //                  the pp24 crossx variant (DrCorrCrossxMode()); until 2026-10-15 it was called
+    //                  "nocorr_etamerge".
+    //   "nocorr_9eta"  the same fit on the un-merged 9 pair-eta cells (the reference of the
+    //                  2-approach closure comparison in
+    //                  docs/tracking/mc_trigeff_dr_binning_approaches.md); until 2026-10-15 it was
+    //                  called "nocorr".
+    // The last-two-pair-pT-bins merge ("*_ptmerge" dR modes) was REMOVED 2026-10-15 (user).
+    // plateau_mode has NO default: the meaning of "nocorr" changed on 2026-10-15 and a default
+    // would silently move a caller from one correction to the other.
     void Load(const DrCorrSample& cfg, bool use_tight_wp, const std::string& method_in,
-              const std::string& sign_in, const std::string& plateau_mode = "nocorr")
+              const std::string& sign_in, const std::string& plateau_mode)
     {
         method = method_in;
         sign   = sign_in;
@@ -182,7 +180,7 @@ struct DrCorrectionEvaluator {
         if (!DrCorrModeNoPlateau(plateau_mode))
             throw std::runtime_error("DrCorrectionEvaluator: plateau mode '" + plateau_mode +
                                      "' has no free baseline C, so the f(dR)/C form is undefined "
-                                     "for it. Use 'nocorr' or 'nocorr_ptmerge'.");
+                                     "for it. Use 'nocorr' or 'nocorr_9eta'.");
 
         const std::string fit_path =
             DrCorrFitFile(cfg, use_tight_wp, 3, method, sign, plateau_mode);
@@ -224,18 +222,15 @@ struct DrCorrectionEvaluator {
         // lazily -- a run in which every cell is fitted never needs it.
         TFile* fh = nullptr;
         TH3D *h3n = nullptr, *h3d = nullptr, *h3a = nullptr, *h3b = nullptr;
-        // The pair-pT GROUPING of the fit cells, needed by the raw-bin fallback below: with the
-        // last two bins merged, cell `iy` at the top spans TWO filled bins, and projecting bin
-        // `iy` alone would silently deliver half of it. Built from the histograms' own axis, so it
-        // is filled in together with them (dr_correction_cell_groups.h).
-        // ... and the pair-ETA grouping, for the same reason: with the 9 filled pair-eta bins
-        // folded into 3 sign-independent |eta| bins, a forward cell `iz` spans TWO disjoint
-        // filled-bin sub-ranges (a negative-eta one and a positive-eta one).
+        // The pair-pT cells are the filled axis (identity grouping); the pair-ETA grouping is
+        // needed by the raw-bin fallback below: with the 9 filled pair-eta bins folded into 3
+        // sign-independent |eta| bins, a forward cell `iz` spans TWO disjoint filled-bin
+        // sub-ranges (a negative-eta one and a positive-eta one), and projecting bin `iz` alone
+        // would silently deliver half of it (dr_correction_cell_groups.h).
         DrAxisGroups Gpt, Geta;
         const std::string hist_path = DrCorrHistFile(cfg, use_tight_wp,
                                                      MCTrigEffPairPt::FileSuffix() + "_step3");
-        const std::string hp = "h_mc_dr_" + (sign.empty() ? std::string() : sign + "_")
-                             + "zoom_vs_pt_eta_";
+        const std::string hp = "h_mc_dr_" + sign + "_zoom_vs_pt_eta_";
 
         int& n_fitted  = n_cells_fitted;
         int& n_fallback = n_cells_raw;
@@ -340,8 +335,7 @@ struct DrCorrectionEvaluator {
                     if (!h3n || !h3d || !h3a || !h3b)
                         throw std::runtime_error("DrCorrectionEvaluator: missing " + hp +
                                                  "{num,denom,errA,errB} in " + hist_path);
-                    Gpt  = MakeDrPtGroups (h3n->GetYaxis(),
-                                           DrCorrModeMergeLastTwoPt(plateau_mode));
+                    Gpt  = MakeDrIdentityGroups(h3n->GetYaxis());
                     Geta = MakeDrEtaGroups(h3n->GetZaxis(),
                                            DrCorrModeMergeEta(plateau_mode));
                     if (Gpt.n != npt || Geta.n != neta)
@@ -365,7 +359,7 @@ struct DrCorrectionEvaluator {
             }
         }
         std::cout << "DrCorrectionEvaluator [" << label << " / " << method << " / "
-                  << (sign.empty() ? "sign-integrated" : DrCorrSignText(sign)) << " / "
+                  << DrCorrSignText(sign) << " / "
                   << plateau_mode
                   << "]: " << npt << "x" << neta << " cells -- " << n_fitted
                   << (method == "interp" ? " interpolated, " : " fitted, ")
@@ -394,7 +388,7 @@ struct DrCorrectionEvaluator {
     // That bug was fixed here on 2026-09-03 (mc_trigeff_dr_binning_approaches.md D11) but NOT in
     // DrCorrectionCascadeEvaluator or DrCorrectionCrossxEvaluator, which reimplemented the same
     // two lines; it was found again on 2026-09-08 in the cascade class, where it had corrupted
-    // every `*_etamerge*` closure. Hence a shared helper: the fold can no longer be forgotten by
+    // every folded-eta (`nocorr`) closure. Hence a shared helper: the fold can no longer be forgotten by
     // the next class that needs a cell index.
     static double CellLookupEta(double pair_eta, bool folded)
     {
@@ -407,8 +401,8 @@ struct DrCorrectionEvaluator {
         if (dr >= kDrMax) { ++n_flat; return 1.0; }
 
         const int iy = h_fit_ok->GetXaxis()->FindBin(pair_pt);
-        // A folded |eta| grouping's Y axis runs 0 -> eta_max (see `eta_folded` above); the
-        // un-merged / pair-pT-only-merged modes keep the signed -eta_max -> eta_max axis.
+        // A folded |eta| grouping's Y axis runs 0 -> eta_max (see `eta_folded` above);
+        // the 9-bin mode keeps the signed -eta_max -> eta_max axis.
         const int iz = h_fit_ok->GetYaxis()->FindBin(CellLookupEta(pair_eta, eta_folded));
         if (iy < 1 || iy > h_fit_ok->GetNbinsX() || iz < 1 || iz > h_fit_ok->GetNbinsY()) {
             // Outside the measured cells there is no correction. The caller is expected to have

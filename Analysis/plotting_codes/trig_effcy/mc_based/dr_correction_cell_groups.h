@@ -1,18 +1,14 @@
 // dr_correction_cell_groups.h   (was dr_correction_pt_groups.h until 2026-08-24)
 //
 // THE CELL GROUPING of the DeltaR-correction fit cells -- the ONE place that knows a fit cell may
-// span more than one FILLED bin, on EITHER axis. Shared by fit_dr_corrections.cxx (which fits the
+// span more than one FILLED bin (today: the pair-eta axis only). Shared by fit_dr_corrections.cxx (which fits the
 // cells), plot_dr_correction_fits.cxx (which re-projects the measured points into them) and
 // dr_correction_apply.h (whose raw-bin fallback projects them again).
 //
-// WHY IT EXISTS. Two plateau-mode families group cells rather than fitting the filled binning:
+// WHY IT EXISTS. The default plateau mode ("nocorr") groups the filled pair-eta axis rather than
+// fitting it as filled:
 //
-//   * PAIR-pT MERGE ("nocorr_ptmerge", user 2026-08-17) -- the LAST TWO pair-pT bins become one
-//     cell. On the 8-bin log axis the top two cells, p_T^pair in [72.1,104) and [104,150) GeV, run
-//     past where pp Pythia has yield: they hold the plateau-guard failures
-//     (mc_trigger_efficiency.md R24/R27) and the closure collapse (mc_trig_eff_closure.md R5), and
-//     their dR fits are noise-dominated.
-//   * PAIR-ETA MERGE ("nocorr_etamerge", user 2026-09-03; SUPERSEDES the 2026-08-24 signed
+//   * PAIR-ETA MERGE (mode "nocorr", user 2026-09-03; SUPERSEDES the 2026-08-24 signed
 //     negative-endcap/barrel/positive-endcap grouping) -- the 9 pair-eta bins become THREE
 //     SIGN-INDEPENDENT |eta^pair| BINS: |eta| < 1.0 (barrel), 1.0 <= |eta| < 2.0, and 2.0 up to
 //     the source axis's top edge -- which is 2.2 since 2026-09-07, because that axis's outer
@@ -21,32 +17,29 @@
 //     The dR correlation was found to barely depend on the SIGN of pair eta,
 //     while the >2.0-vs-<2.0 split inside the endcap is a much bigger effect than any
 //     negative/positive asymmetry -- so the fold that buys back statistics is now in |eta|, not in
-//     the detector-region sign. Same trade-off as the pair-pT merge: the 9-bin pair-eta grid is
-//     the CROSS-SECTION's presentation binning, never chosen for eps_dR's statistics, and folding
-//     it triples the pairs per fit while keeping the one distinction that is physically motivated.
+//     the detector-region sign. The 9-bin pair-eta grid is the CROSS-SECTION's presentation
+//     binning, never chosen for eps_dR's statistics, and folding it triples the pairs per fit
+//     while keeping the one distinction that is physically motivated.
 //     The barrel group is ONE contiguous run of source bins; the two forward groups FOLD their
 //     negative- and positive-eta source bins TOGETHER -- the one grouping on this axis a single
 //     contiguous range cannot describe (see DrAxisGroups below).
-//   * "nocorr_etamerge_ptmerge" applies both.
+//   * Mode "nocorr_9eta" (and "corr", step 4) fit the filled 9-bin pair-eta axis: the identity
+//     grouping.
+//   * The pair-pT axis is NEVER grouped. The mode that merged its last two bins
+//     ("nocorr_ptmerge", user 2026-08-17) was REMOVED 2026-10-15 (user).
 //
-// NEITHER IS A NEW BINNING (.claude/CLAUDE.md 'Binnings'). The FILLED histograms keep
+// THE FOLD IS NOT A NEW BINNING (.claude/CLAUDE.md 'Binnings'). The FILLED histograms keep
 // `ParamsSet::pair_pt_coarse_bins` and `CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap`
 // untouched; a merged cell is its source bins PROJECTED TOGETHER, which is numerically identical
-// to having filled a coarser/folded axis (the projection sums num / denom / errA / errB over every
+// to having filled a folded axis (the projection sums num / denom / errA / errB over every
 // source sub-range before any ratio is formed, exactly as the fill would have). Two consequences
 // that make this the safe construction:
-//   * every group edge is READ from the source histogram's own axis, never retyped, so the
-//     grouping cannot drift from the binning it groups. For pair eta, where the grouping cannot be
-//     expressed as an index rule, the requested |eta| boundaries are LOOKED UP as a SYMMETRIC PAIR
-//     of existing edges (one on each side of 0), and a boundary that fails that THROWS -- it never
-//     rebins or invents an edge;
-//   * every variant is opt-in and suffixed (`_nocorr_ptmerge`, `_nocorr_etamerge`,
-//     `_nocorr_etamerge_ptmerge`), so it can neither overwrite nor be mistaken for another tree.
-//
-// SCOPE GUARD (pair-pT merge only): defined for the 8-bin NOMINAL axis. The `_pt4bin` comparison
-// variant already merges the top cells by construction, and merging its last two would leave 3
-// cells over 8-150 GeV -- a third pair-pT view nobody asked for. Asking for it THROWS.
-// The pair-eta merge has no such restriction: it is orthogonal to the pair-pT axis.
+//   * every group edge is READ from the source histogram's own axis, never retyped. For pair eta,
+//     where the grouping cannot be expressed as an index rule, the requested |eta| boundaries are
+//     LOOKED UP as a SYMMETRIC PAIR of existing edges (one on each side of 0), and a boundary that
+//     fails that THROWS -- it never rebins or invents an edge;
+//   * the variant is opt-in and suffixed (`_nocorr` = folded, `_nocorr_9eta` = un-folded), so it
+//     can neither overwrite nor be mistaken for another tree.
 
 #ifndef DR_CORRECTION_CELL_GROUPS_H
 #define DR_CORRECTION_CELL_GROUPS_H
@@ -65,7 +58,6 @@
 
 #include "dr_correction_ratio.h"
 #include "dr_correction_sample_cfg.h"
-#include "../../../Utilities/MCTrigEffPairPtBinning.h"
 
 // One entry per FIT CELL along one axis: the source-histogram sub-range(s) it covers, plus the
 // group edges. `n == source bins` (identity) or the number of merged cells. A group is USUALLY one
@@ -80,9 +72,6 @@ struct DrAxisGroups {
     bool                folded = false;   // true if any group folds >1 disjoint source sub-range
 };
 
-// The historical name, kept so the pair-pT call sites read the same as before.
-using DrPtGroups = DrAxisGroups;
-
 // The IDENTITY grouping of an axis: one group per filled bin. Every mode uses it on the axes it
 // does not group, so the call sites never branch on "is this axis grouped".
 inline DrAxisGroups MakeDrIdentityGroups(const TAxis* ax)
@@ -96,42 +85,6 @@ inline DrAxisGroups MakeDrIdentityGroups(const TAxis* ax)
     G.edges.resize(G.n + 1);
     for (int g = 0; g < G.n; ++g) G.edges[g] = ax->GetBinLowEdge(g + 1);
     G.edges[G.n] = ax->GetBinUpEdge(G.n);
-    return G;
-}
-
-// Build the pair-pT grouping from the axis of the histogram that is actually being fitted.
-// `merge_last_two` comes from DrCorrModeMergeLastTwoPt(plateau_mode) -- never from a literal.
-inline DrAxisGroups MakeDrPtGroups(const TAxis* pt_axis, bool merge_last_two)
-{
-    if (!pt_axis) throw std::runtime_error("MakeDrPtGroups: null pair-pT axis");
-    const int nsrc = pt_axis->GetNbins();
-
-    if (!merge_last_two) return MakeDrIdentityGroups(pt_axis);
-
-    // The merge is a property of the 8-bin nominal axis (see the SCOPE GUARD above). Both
-    // conditions are checked: the switch, and the axis itself -- the switch says what the job
-    // asked for, the axis says what it actually got.
-    if (MCTrigEffPairPt::UseFourBin())
-        throw std::runtime_error(
-            "MakeDrPtGroups: the merged-last-two-pair-pT-bins mode is defined for the 8-bin "
-            "nominal axis ONLY, but MCTRIGEFF_PAIRPT_4BIN is set. The _pt4bin variant already "
-            "merges the top cells by construction.");
-    if (nsrc != ParamsSet::N_COARSE_PAIR_PT_BINS)
-        throw std::runtime_error(
-            "MakeDrPtGroups: the merged mode expects the "
-            + std::to_string(ParamsSet::N_COARSE_PAIR_PT_BINS)
-            + "-bin nominal pair-pT axis, got " + std::to_string(nsrc) + " bins");
-
-    DrAxisGroups G;
-    G.merged = true;
-    for (int i = 1; i <= nsrc; ++i) {
-        if (i == nsrc) { G.ranges.back()[0].second = i; continue; }   // fold last bin into previous
-        G.ranges.push_back({{i, i}});
-    }
-    G.n = (int)G.ranges.size();
-    G.edges.resize(G.n + 1);
-    for (int g = 0; g < G.n; ++g) G.edges[g] = pt_axis->GetBinLowEdge(G.ranges[g][0].first);
-    G.edges[G.n] = pt_axis->GetBinUpEdge(G.ranges[G.n - 1][0].second);
     return G;
 }
 

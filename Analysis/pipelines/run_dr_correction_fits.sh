@@ -19,54 +19,49 @@ set -Eeuo pipefail
 #              per pair-pT bin, 1 subplot per pair-eta bin -- and verifies every persisted
 #              function outside its fit range
 #
-# PLATEAU MODE. The dR fit runs in one or both of two modes, and the mode is the TOP level of
-# the plot tree so the two can never interleave:
-#   step<N>_dr_fit/plateau_corrected/<method>/<sign mode>/       NOMINAL. Each cell's curve is
-#              divided by ITS OWN large-dR plateau and the fitted shape tends to 1.
-#   step<N>_dr_fit/no_plateau_correction/<method>/<sign mode>/   The RAW efficiency is fitted with
-#              a FREE baseline C, so the baseline comes from the dR < 1 data itself and the
-#              [2, 3.5] plateau window never enters the fit. Motivation (user, 2026-08-11): the
-#              inverse-weighted dR distribution carries structure out to large dR, worst in the
+# PLATEAU MODE. The mode is the TOP level of the plot tree so the modes can never interleave
+# (cleaned up 2026-10-15, user: plateau_corrected/ gone from step 3; the two trees that merged the
+# last two pair-pT bins gone; sign_intgr/ gone; sign_sepr/ flattened):
+#   step3_dr_fit/no_plateau_correction/<method>/            DEFAULT ("nocorr"). The RAW efficiency
+#              is fitted with a FREE baseline C, so the baseline comes from the dR < 1 data itself
+#              and the [2, 3.5] plateau window never enters the fit. Motivation (user, 2026-08-11):
+#              the inverse-weighted dR distribution carries structure out to large dR, worst in the
 #              pair-eta bins enclosing the detector gap, so a far-away plateau may be the wrong
-#              baseline for the small-dR region the correction is about.
-#   step<N>_dr_fit/no_plateau_correction_last2ptbins_merged/<method>/<sign mode>/
-#              The SAME raw fit with the LAST TWO pair-pT bins MERGED into one cell (user,
-#              2026-08-17), so this tree has ONE canvas fewer and its top one covers
-#              p_T^pair in [74.24, 150) GeV. The top two cells of the 8-bin log axis run past where
-#              the sample has yield. It is NOT a new binning -- the two bins are projected together
-#              at the fit stage; see dr_correction_cell_groups.h. 8-BIN AXIS ONLY: it is skipped,
-#              with a printed note, when MCTRIGEFF_PAIRPT_4BIN is set. With opposite-sign pairs and
-#              the `expo` form this is the variant the pp24 crossx application uses.
-#   step<N>_dr_fit/no_plateau_correction_paireta_merged/<method>/<sign mode>/
-#              The SAME raw fit with the pair-eta bins MERGED into THREE SIGN-INDEPENDENT
-#              |eta^pair| BINS -- |eta| < 1.0 (barrel), 1.0 <= |eta| < 2.0, 2.0 <= |eta| < the source axis's top edge (2.2 since 2026-09-07,
-#                     tracking ParamsSet::pair_eta_fiducial_max)
-#              (user, 2026-08-24; SUPERSEDED 2026-09-03 -- the dR correlation barely depends on
-#              the SIGN of pair eta, but the |eta|>2-vs-<2 split inside the endcap is much bigger
-#              than any negative/positive asymmetry) -- so every canvas here carries 3 panels
-#              instead of 9. The 9-bin pair-eta grid is the CROSS-SECTION's presentation binning,
-#              never chosen for eps_dR's statistics; the three bins triple the pairs per fit while
-#              keeping the one physically motivated distinction. The barrel group is one
-#              contiguous source range; each forward group FOLDS its negative- and positive-eta
-#              source bins together. Also NOT a new binning -- the source bins are projected
-#              together at the fit stage and every |eta| boundary is looked up as a symmetric
-#              pair of existing edges; see dr_correction_cell_groups.h. It is ORTHOGONAL to the
-#              pair-pT axis, so it runs on the 4-bin variant too.
-#   step<N>_dr_fit/no_plateau_correction_paireta_merged_last2ptbins_merged/<method>/<sign mode>/
-#              Both merges at once. Because it merges pair pT as well, the 8-BIN-AXIS-ONLY
-#              restriction above applies to it too and it is skipped under MCTRIGEFF_PAIRPT_4BIN.
-# STEP 4 RUNS THE NOMINAL MODE ONLY (user: "ignore step4, focus on step3 for now"), but its output
-# still lands under plateau_corrected/ so both step trees have the same shape.
+#              baseline for the small-dR region the correction is about. The pair-eta bins are
+#              MERGED into THREE SIGN-INDEPENDENT |eta^pair| BINS -- |eta| < 1.0 (barrel),
+#              1.0 <= |eta| < 2.0, 2.0 <= |eta| < the source axis's top edge (2.2 since 2026-09-07,
+#              tracking ParamsSet::pair_eta_fiducial_max) (user, 2026-08-24; SUPERSEDED
+#              2026-09-03 -- the dR correlation barely depends on the SIGN of pair eta, but the
+#              |eta|>2-vs-<2 split inside the endcap is much bigger than any negative/positive
+#              asymmetry) -- so every canvas carries 3 panels instead of 9. The 9-bin pair-eta grid
+#              is the CROSS-SECTION's presentation binning, never chosen for eps_dR's statistics;
+#              the three bins triple the pairs per fit while keeping the one physically motivated
+#              distinction. The barrel group is one contiguous source range; each forward group
+#              FOLDS its negative- and positive-eta source bins together. NOT a new binning -- the
+#              source bins are projected together at the fit stage and every |eta| boundary is
+#              looked up as a symmetric pair of existing edges; see dr_correction_cell_groups.h.
+#              With opposite-sign pairs and the `expo` form this is the variant the pp24 crossx
+#              application uses (DrCorrCrossxMode()). Until 2026-10-15 this tree was called
+#              no_plateau_correction_paireta_merged/.
+#   step3_dr_fit/no_plateau_correction_9_paireta_bin/<method>/   ("nocorr_9eta") The SAME raw fit
+#              on the UN-merged 9 pair-eta bins. Until 2026-10-15 it was no_plateau_correction/.
+#   step4_dr_fit/plateau_corrected/<method>/                      ("corr") STEP 4 ONLY: each cell's
+#              curve is divided by ITS OWN large-dR plateau and the fitted shape tends to 1. Step 4
+#              (the single-leg correction) runs this mode and nothing else.
+# REMOVED 2026-10-15 (user): step 3's plateau_corrected/, both no_plateau_correction_*last2ptbins_
+# merged/ trees (the last-two-pair-pT-bins merge), sign_intgr/ and the old_4GeV_cut/ plot copies.
 #
-# SIGN SERIES. One run produces up to three fitted series per (sample, WP, step, method):
-# sign-integrated (the NOMINAL correction), same sign and opposite sign. They differ only in the
-# input histograms and plateaus; the guard is FATAL only for the sign-integrated series of a FULL
-# production (each sign holds a fraction of the pairs, so per-sign failures are a statistics
-# statement -- see fit_dr_corrections.cxx). The plots come out as two sets:
-#   step<N>_dr_fit/<plateau mode>/<method>/sign_intgr/  the sign-integrated series alone
-#   step<N>_dr_fit/<plateau mode>/<method>/sign_sepr/   same sign and opposite sign overlaid
+# SIGN SERIES. One run produces two fitted series per (sample, WP, step, method): same sign and
+# opposite sign (the sign-INTEGRATED series was removed 2026-10-15). The plots are the two series
+# OVERLAID on the same axes, written FLAT in
+#   step<N>_dr_fit/<plateau mode>/<method>/             (dR in [0,1] = the fit domain)
+#   step<N>_dr_fit/<plateau mode>/<method>/dR0_2/       (step 3: the dR in [0,2] reference view)
+#   step<N>_dr_fit/<plateau mode>/<method>/ratio/       (step 3: same-sign / opposite-sign ratio)
 # A sample without per-sign inputs (e.g. an overlay filled before the per-sign booking) skips its
-# sign-separated series with a printed note and still produces the sign-integrated one.
+# series with a printed note.
+# NO PLATEAU GUARD ENFORCEMENT: the fatal |plateau-1| tier belonged to the sign-integrated
+# plateau-corrected series (removed). The plateau guard report is still written per series
+# (plateau_guard_report_<sign>.txt) and is informational everywhere.
 #
 # WHY ARTEFACT VALIDATION AND NOT EXIT CODES: a ROOT macro that throws still exits 0 (the
 # exception aborts the interpreter after ROOT has already decided the batch job "ran"). Every
@@ -83,22 +78,14 @@ set -Eeuo pipefail
 #   SKIP_MEASURE=1                   reuse the existing plateau ROOT files (skip Stage 1)
 #   SKIP_FIT=1                       reuse the existing fit ROOT files (skip Stage 2) -- for
 #                                    re-making only the plots / the read-back audit
-#   PLATEAU_MODES="corr nocorr nocorr_ptmerge nocorr_etamerge nocorr_etamerge_ptmerge"
-#                                    plateau modes to run. `corr` = the nominal, plateau-
-#                                    normalized fit; `nocorr` = the raw fit with a free baseline;
-#                                    `nocorr_ptmerge` = the same with the last two pair-pT bins
-#                                    merged (8-bin axis only); `nocorr_etamerge` = the same with
-#                                    the pair-eta bins folded into 3 sign-independent |eta| bins
-#                                    (no axis restriction); `nocorr_etamerge_ptmerge` = both merges
-#                                    (8-bin axis only, because it merges pair pT). Step 4 is
-#                                    restricted to `corr` whatever this says.
-#   SIGNS="intgr ss os"              sign series to fit. `intgr` = sign-integrated (nominal),
-#                                    `ss` = same sign, `os` = opposite sign. The sign_sepr plot
-#                                    set needs BOTH ss and os.
-#   STRICT_GUARD=1                   a FULL-sample plateau violation stops that sample/step dead
-#                                    (no override re-run). Default 0: the violation is reported,
-#                                    the fits are re-run with an explicit override so a human can
-#                                    LOOK at the plots, and the script still exits non-zero.
+#   PLATEAU_MODES="nocorr nocorr_9eta"
+#                                    plateau modes to run for STEP 3. `nocorr` = the raw fit with a
+#                                    free baseline, pair-eta folded into 3 sign-independent |eta|
+#                                    bins (DEFAULT); `nocorr_9eta` = the same on the 9 pair-eta
+#                                    bins. Step 4 always runs `corr` (plateau-normalized) and
+#                                    nothing else.
+#   SIGNS="ss os"                    sign series to fit: `ss` = same sign, `os` = opposite sign.
+#                                    The overlay plots need BOTH.
 # =============================================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -117,13 +104,14 @@ STEPS="${STEPS:-3 4}"
 # at Rp (a visible cusp), so they are not smooth. They remain constructible for reproducing old
 # outputs, but nothing produces them by default.
 METHODS="${METHODS:-expo polyu_fixedRp interp}"
-# Sign series. "intgr" is the token for the sign-INTEGRATED (nominal) series; the C++ takes "" for
-# it, so it is translated in sign_arg() below and never typed as an empty word here.
-SIGNS="${SIGNS:-intgr ss os}"
-# Plateau modes. The C++ takes "corr" / "nocorr"; the directory names and the fit-file token are
-# built by dr_correction_sample_cfg.h (DrCorrPlateauModeDir / DrCorrPlateauModeTag) and only
-# MIRRORED here, in pmode_dir/pmode_fsuf below, for the artefact checks.
-PLATEAU_MODES="${PLATEAU_MODES:-corr nocorr nocorr_ptmerge nocorr_etamerge nocorr_etamerge_ptmerge}"
+# Sign series: "ss" / "os" (the sign-integrated series was removed 2026-10-15).
+SIGNS="${SIGNS:-ss os}"
+# Plateau modes of STEP 3. The C++ takes "nocorr" / "nocorr_9eta" (and "corr" for step 4); the
+# directory names and the fit-file token are built by dr_correction_sample_cfg.h
+# (DrCorrPlateauModeDir / DrCorrPlateauModeTag) and only MIRRORED here, in pmode_dir/pmode_fsuf
+# below, for the artefact checks.
+PLATEAU_MODES="${PLATEAU_MODES:-nocorr nocorr_9eta}"
+STEP4_PMODE="corr"
 # The pair-pT-binning token must MIRROR Utilities/MCTrigEffPairPtBinning.h: the C++ writes
 # ..._pt4bin... when MCTRIGEFF_PAIRPT_4BIN is set, and these artefact checks look the files up by
 # name. When they disagreed, a perfectly good 4-bin run was reported as 18 "missing fit files".
@@ -135,7 +123,6 @@ PTBIN_DIR=""   # retired: the pair-pT variant is in the top-level base now
 # files were in fact written correctly under their token.
 SKIP_MEASURE="${SKIP_MEASURE:-0}"
 SKIP_FIT="${SKIP_FIT:-0}"
-STRICT_GUARD="${STRICT_GUARD:-0}"
 
 now() { date '+%F %T'; }
 log() { echo "[$(now)] $*"; }
@@ -184,55 +171,46 @@ gSystem->Exit(0);
 EOF
 }
 
-# sign token -> the C++ argument / the file-name suffix / the human wording used in report names.
+# sign token -> the file-name suffix / the human wording used in report names.
 # Mirrors dr_correction_sample_cfg.h (DrCorrSignText / DrCorrSignFileTag): the C++ builds the real
 # names, this shell only VALIDATES them.
-sign_arg()  { [[ "$1" == "intgr" ]] && echo "" || echo "$1"; }
-sign_fsuf() { [[ "$1" == "intgr" ]] && echo "" || echo "_$1"; }
+sign_fsuf() { echo "_$1"; }
 sign_rtag() {
   case "$1" in
-    intgr) echo "" ;;
     ss)    echo "_same_sign" ;;
     os)    echo "_opposite_sign" ;;
-    *) fail "unknown sign '$1' (use intgr | ss | os)" ;;
+    *) fail "unknown sign '$1' (use ss | os)" ;;
   esac
 }
 # Plateau-mode -> plot subdirectory / fit-file token. MUST mirror dr_correction_sample_cfg.h:
 # the C++ builds the real names, this shell only VALIDATES what it wrote.
-PMODE_TOKENS="corr | nocorr | nocorr_ptmerge | nocorr_etamerge | nocorr_etamerge_ptmerge"
+PMODE_TOKENS="nocorr | nocorr_9eta | corr (step 4 only)"
 pmode_dir() {
   case "$1" in
-    corr)                    echo "plateau_corrected/" ;;
-    nocorr)                  echo "no_plateau_correction/" ;;
-    nocorr_ptmerge)          echo "no_plateau_correction_last2ptbins_merged/" ;;
-    nocorr_etamerge)         echo "no_plateau_correction_paireta_merged/" ;;
-    nocorr_etamerge_ptmerge) echo "no_plateau_correction_paireta_merged_last2ptbins_merged/" ;;
+    corr)        echo "plateau_corrected/" ;;
+    nocorr)      echo "no_plateau_correction/" ;;
+    nocorr_9eta) echo "no_plateau_correction_9_paireta_bin/" ;;
     *) fail "unknown plateau mode '$1' (use ${PMODE_TOKENS})" ;;
   esac
 }
 pmode_fsuf() {
   case "$1" in
-    corr)                    echo "" ;;
-    nocorr)                  echo "_nocorr" ;;
-    nocorr_ptmerge)          echo "_nocorr_ptmerge" ;;
-    nocorr_etamerge)         echo "_nocorr_etamerge" ;;
-    nocorr_etamerge_ptmerge) echo "_nocorr_etamerge_ptmerge" ;;
+    corr)        echo "" ;;
+    nocorr)      echo "_nocorr" ;;
+    nocorr_9eta) echo "_nocorr_9eta" ;;
     *) fail "unknown plateau mode '$1' (use ${PMODE_TOKENS})" ;;
   esac
 }
 pmode_text() {
   case "$1" in
-    corr)                    echo "plateau-corrected" ;;
-    nocorr)                  echo "no plateau correction" ;;
-    nocorr_ptmerge)          echo "no plateau corr., last 2 pT bins merged" ;;
-    nocorr_etamerge)         echo "no plateau corr., pair-eta folded into 3 |eta| bins" ;;
-    nocorr_etamerge_ptmerge) echo "no plateau corr., pair-eta folded into 3 |eta| bins + last 2 pT bins merged" ;;
+    corr)        echo "plateau-corrected" ;;
+    nocorr)      echo "no plateau corr., pair-eta folded into 3 |eta| bins" ;;
+    nocorr_9eta) echo "no plateau corr., 9 pair-eta bins" ;;
   esac
 }
 
 sign_text() {
   case "$1" in
-    intgr) echo "sign-integrated" ;;
     ss)    echo "same sign" ;;
     os)    echo "opposite sign" ;;
   esac
@@ -295,7 +273,6 @@ for m in plot_mc_trig_eff fit_dr_corrections plot_dr_correction_fits; do
   log "  compiled ${m}_cxx.so"
 done
 
-declare -a GUARD_FAILURES=()
 declare -a ARTEFACT_FAILURES=()
 declare -a CHI2_SUMMARY=()
 
@@ -318,8 +295,10 @@ for sample in ${SAMPLES}; do
       root -l -b -q "plot_mc_trig_eff.cxx+(\"${sample}\", ${WPF}, ${OVERLAY_YEAR})" > \
         "/tmp/drfit_measure_${sample}_${wp}.log" 2>&1 || true
     fi
-    if ! root_file_has_objects "${PLATEAU_FILE}" h_step3_plateau h_step3_plateau_inclusive \
-                                                 h_step4_plateau h_step4_plateau_inclusive; then
+    if ! root_file_has_objects "${PLATEAU_FILE}" h_step3_ss_plateau h_step3_ss_plateau_inclusive \
+                                                 h_step3_os_plateau h_step3_os_plateau_inclusive \
+                                                 h_step4_ss_plateau h_step4_ss_plateau_inclusive \
+                                                 h_step4_os_plateau h_step4_os_plateau_inclusive; then
       ARTEFACT_FAILURES+=("plateau file missing/incomplete: ${PLATEAU_FILE}")
       log "  !! plateau file missing or incomplete -- skipping ${sample}/${wp}"
       continue
@@ -328,33 +307,11 @@ for sample in ${SAMPLES}; do
 
     for step in ${STEPS}; do
 
-      # STEP 4 IS NOMINAL-MODE ONLY (user: ignore step 4 for now). Its plots still land under
-      # plateau_corrected/ so the step-3 and step-4 trees have the same shape.
+      # STEP 4 RUNS THE PLATEAU-CORRECTED MODE ONLY; step 3 never runs it (removed 2026-10-15).
       STEP_PMODES="${PLATEAU_MODES}"
-      if [[ "${step}" == "4" ]]; then
-        if [[ " ${PLATEAU_MODES} " == *" corr "* ]]; then
-          STEP_PMODES="corr"
-        else
-          log "step 4 runs the plateau-corrected mode only -- not in PLATEAU_MODES, skipping it"
-          continue
-        fi
-      fi
+      [[ "${step}" == "4" ]] && STEP_PMODES="${STEP4_PMODE}"
 
       for pmode in ${STEP_PMODES}; do
-        # THE PAIR-pT MERGE IS DEFINED FOR THE 8-BIN NOMINAL AXIS ONLY (the C++ throws on the
-        # other one; dr_correction_cell_groups.h). Skipping it here with a note keeps a 4-bin
-        # production running instead of filling the summary with expected failures. EVERY mode
-        # that merges pair pT is covered, `nocorr_etamerge_ptmerge` included -- it merges the top
-        # two pair-pT bins exactly as `nocorr_ptmerge` does, so the same restriction applies.
-        # `nocorr_etamerge` ALONE is NOT skipped: the pair-eta merge is orthogonal to the pair-pT
-        # axis and is defined on both variants.
-        if [[ ( "${pmode}" == "nocorr_ptmerge" || "${pmode}" == "nocorr_etamerge_ptmerge" ) \
-              && -n "${MCTRIGEFF_PAIRPT_4BIN:-}" ]]; then
-          log "  skipping plateau mode ${pmode}: it merges the last two pair-pT bins, which is"
-          log "        defined for the 8-bin pair-pT axis only, and MCTRIGEFF_PAIRPT_4BIN is set"
-          log "        (that variant already merges the top cells)"
-          continue
-        fi
         PMDIR="$(pmode_dir  "${pmode}")"
         PMSUF="$(pmode_fsuf "${pmode}")"
         PMTEXT="$(pmode_text "${pmode}")"
@@ -365,12 +322,9 @@ for sample in ${SAMPLES}; do
         # ---- Stage 2: guard + fit, once per SIGN SERIES ----------------------------------------
         FITTED_SIGNS=""      # signs whose fit file came out complete -> drive Stage 3
         for sgn in ${SIGNS}; do
-          SARG="$(sign_arg   "${sgn}")"
           SFSUF="$(sign_fsuf "${sgn}")"
-          SRTAG="$(sign_rtag "${sgn}")"
           STEXT="$(sign_text "${sgn}")"
           FIT_FILE="$(fullsim_fit_file "${MCDIR}" "${LABEL}" "${WPS_SUF}" "${PTBIN_SUF}" "${step}" "${method}" "${SFSUF}" "${PMSUF}")"
-          GUARD_REPORT="${PLOTBASE}step${step}_dr_fit/${PMDIR}${PTBIN_DIR}${WPD}plateau_guard_report${SRTAG}.txt"
           FITLOG="/tmp/drfit_fit_${sample}_${wp}_${step}_${method}_${sgn}_${pmode}.log"
 
           if [[ "${SKIP_FIT}" == "1" ]]; then
@@ -378,50 +332,17 @@ for sample in ${SAMPLES}; do
           else
             # deleted first so the artefact check below cannot pass on a stale file
             rm -f "${FIT_FILE}"
-            log "Stage 2 [${sample}/${wp}/step${step}/${method}/${STEXT}/${PMTEXT}]: guard + fit"
-            root -l -b -q "fit_dr_corrections.cxx+(\"${sample}\", ${WPF}, ${step}, \"${method}\", false, \"${SARG}\", \"${pmode}\", ${OVERLAY_YEAR})" \
+            log "Stage 2 [${sample}/${wp}/step${step}/${method}/${STEXT}/${PMTEXT}]: guard report + fit"
+            root -l -b -q "fit_dr_corrections.cxx+(\"${sample}\", ${WPF}, ${step}, \"${method}\", \"${sgn}\", \"${pmode}\", ${OVERLAY_YEAR})" \
               > "${FITLOG}" 2>&1 || true
-          fi
-
-          # The guard writes its verdict BEFORE it throws, so the verdict is readable either way.
-          # Only the SIGN-INTEGRATED series has a fatal tier: that series is the nominal
-          # deliverable, while one charge combination carries a fraction of the statistics, so a
-          # per-sign violation is a statistics statement and is reported, not enforced
-          # (fit_dr_corrections.cxx writes "reported, not enforced" as its verdict there).
-          # The fatal tier exists only where the plateau is actually APPLIED. In the
-          # no-plateau-correction mode nothing is normalized by it, so it cannot disqualify
-          # anything and its report's verdict says "not applicable".
-          GUARD_FAILED=0
-          if [[ "${sgn}" == "intgr" && "${pmode}" == "corr" && -f "${GUARD_REPORT}" ]] \
-             && grep -q "^verdict: FAIL" "${GUARD_REPORT}"; then
-            GUARD_FAILED=1
-          fi
-
-          if [[ "${GUARD_FAILED}" == "1" ]]; then
-            if [[ ! " ${GUARD_FAILURES[*]-} " == *" ${sample}/${wp}/step${step} "* ]]; then
-              GUARD_FAILURES+=("${sample}/${wp}/step${step}")
-            fi
-            echo "==============================================================================="
-            echo " PLATEAU GUARD FAILED: ${sample} (FULL production) / ${wp} / step ${step}"
-            sed -n '/^FAILING cells/,$p' "${GUARD_REPORT}"
-            echo "==============================================================================="
-            if [[ "${STRICT_GUARD}" == "1" ]]; then
-              log "  STRICT_GUARD=1 -> no fits produced for ${sample}/${wp}/step${step}"
-              continue
-            fi
-            if [[ "${SKIP_FIT}" != "1" ]]; then
-              log "  re-running WITH the explicit override so the plots exist for human inspection"
-              root -l -b -q "fit_dr_corrections.cxx+(\"${sample}\", ${WPF}, ${step}, \"${method}\", true, \"${SARG}\", \"${pmode}\", ${OVERLAY_YEAR})" \
-                > "${FITLOG}" 2>&1 || true
-            fi
           fi
 
           if ! root_file_has_objects "${FIT_FILE}" "h_step${step}_chi2ndf" \
                                                    "h_step${step}_plateau"; then
-            # A sign-separated series whose per-sign inputs do not exist yet is SKIPPED on purpose
-            # by the macro (it says so on stdout) -- that is not an artefact failure, it is a
-            # sample that has not been re-filled with the per-sign booking.
-            if [[ "${sgn}" != "intgr" ]] && grep -q "SKIPPED:" "${FITLOG}" 2>/dev/null; then
+            # A series whose per-sign inputs do not exist yet is SKIPPED on purpose by the macro
+            # (it says so on stdout) -- that is not an artefact failure, it is a sample that has
+            # not been re-filled with the per-sign booking.
+            if grep -q "SKIPPED:" "${FITLOG}" 2>/dev/null; then
               log "  note: no ${STEXT} inputs for ${sample} -- that series is skipped (see ${FITLOG})"
             else
               ARTEFACT_FAILURES+=("fit file missing/incomplete: ${FIT_FILE}")
@@ -434,11 +355,12 @@ for sample in ${SAMPLES}; do
           # Summary line per method and series. The INCLUSIVE chi2/ndf and the median over
           # sane-plateau cells are the honest comparators; a plain mean is hostage to the
           # 10k-overlay cells whose plateau is not measurable at all (see fit_report.txt).
+          SRTAG="$(sign_rtag "${sgn}")"
           if [[ -f "${MDIR}fit_report${SRTAG}.txt" ]]; then
             INCL=$(grep "INCLUSIVE cell" "${MDIR}fit_report${SRTAG}.txt" | tail -1 | awk -F'= ' '{print $NF}')
-            # The "sane plateau" subset only exists in the nominal mode (a curve divided by a bad
-            # plateau has an inflated chi2). Nothing is divided in the other mode, so the honest
-            # comparator there is the statistic over ALL converged cells.
+            # The "sane plateau" subset only exists in the plateau-corrected mode (a curve divided
+            # by a bad plateau has an inflated chi2). Nothing is divided in the other modes, so the
+            # honest comparator there is the statistic over ALL converged cells.
             if [[ "${pmode}" == "corr" ]]; then
               SANE=$(grep "cells with |plateau-1|" "${MDIR}fit_report${SRTAG}.txt" | tail -1 | sed 's/.*<= [0-9.]*: //')
             else
@@ -452,71 +374,57 @@ for sample in ${SAMPLES}; do
           fi
         done
 
-        # ---- Stage 3: plot + read-back verification, one directory per MODE ---------------------
-        # sign_intgr needs the sign-integrated fits; sign_sepr overlays both charge combinations
-        # and therefore needs BOTH per-sign fit files.
-        MODES=""
-        [[ " ${FITTED_SIGNS} " == *" intgr "* ]] && MODES="sign_intgr"
+        # ---- Stage 3: plot + read-back verification --------------------------------------------
+        # The overlay of the two charge combinations needs BOTH per-sign fit files.
         if [[ " ${FITTED_SIGNS} " == *" ss "* && " ${FITTED_SIGNS} " == *" os "* ]]; then
-          MODES="${MODES} sign_sepr"
-        elif [[ " ${SIGNS} " == *" ss "* || " ${SIGNS} " == *" os "* ]]; then
-          log "  note: no sign_sepr plots for ${sample}/${wp}/step${step}/${method} -- that needs"
-          log "        BOTH the same-sign and the opposite-sign fits (have:${FITTED_SIGNS:-none})"
-        fi
-
-        for mode in ${MODES}; do
         # dR VIEWS (user, 2026-08-12). STEP 3 carries two views of the same fitted cells: the
         # DEFAULT dR in [0,1] -- the fit domain, the window the correction is applied in, written
-        # at the top of <sign mode>/ -- and the REFERENCE dR in [0,2] one level down in dR0_2/,
+        # at the top of <method>/ -- and the REFERENCE dR in [0,2] one level down in dR0_2/,
         # which keeps the large-dR points that DEFINED the plateau visible. Step 4 was NOT
         # restructured (the user asked for step3_dr_fit only), so it runs the [0,2] view alone and
         # keeps its flat layout; the C++ suppresses the dR0_2/ level for step != 3.
         VIEWS="dr0_1 dr0_2"; [[ "${step}" == "3" ]] || VIEWS="dr0_2"
         for view in ${VIEWS}; do
           VIEWDIR=""; [[ "${step}" == "3" && "${view}" == "dr0_2" ]] && VIEWDIR="dR0_2/"
-          log "Stage 3 [${sample}/${wp}/step${step}/${method}/${mode}/${PMTEXT}/${view}]: plots + read-back check"
-          root -l -b -q "plot_dr_correction_fits.cxx+(\"${sample}\", ${WPF}, ${step}, \"${method}\", \"${mode}\", \"${pmode}\", \"${view}\", ${OVERLAY_YEAR})" \
-            > "/tmp/drfit_plot_${sample}_${wp}_${step}_${method}_${mode}_${pmode}_${view}.log" 2>&1 || true
+          log "Stage 3 [${sample}/${wp}/step${step}/${method}/${PMTEXT}/${view}]: plots + read-back check"
+          root -l -b -q "plot_dr_correction_fits.cxx+(\"${sample}\", ${WPF}, ${step}, \"${method}\", \"${pmode}\", \"${view}\", ${OVERLAY_YEAR})" \
+            > "/tmp/drfit_plot_${sample}_${wp}_${step}_${method}_${pmode}_${view}.log" 2>&1 || true
 
           # Expected PNG count DERIVED from the binning in the fit file: one canvas per pair-pT
           # bin plus the inclusive one. Never a literal -- the literal 5 that used to be here was
           # the 4-bin variant's count and passed silently on the 8-bin nominal, which makes 9.
-          REF_SIGN="intgr"; [[ "${mode}" == "sign_sepr" ]] && REF_SIGN="ss"
-          REF_FIT="$(fullsim_fit_file "${MCDIR}" "${LABEL}" "${WPS_SUF}" "${PTBIN_SUF}" "${step}" "${method}" "$(sign_fsuf "${REF_SIGN}")" "${PMSUF}")"
+          REF_FIT="$(fullsim_fit_file "${MCDIR}" "${LABEL}" "${WPS_SUF}" "${PTBIN_SUF}" "${step}" "${method}" "$(sign_fsuf ss)" "${PMSUF}")"
           NPT=$(fit_file_npt "${REF_FIT}" "${step}")
           EXP_PNG=$(( NPT + 1 ))
-          # MAIN and RATIO canvases are counted SEPARATELY, and now live in two directories: the
-          # main overlay canvases at the top of the view directory, the same-sign/opposite-sign
-          # ratio canvases in its ratio/ subdir. Separately, because when one glob covered both
-          # families it summed to 2*(NPT+1) against an EXP_PNG of NPT+1 -- so the check passed
-          # with the ENTIRE ratio set missing, the one figure the sign split exists to produce.
-          # sign_intgr has a single sign and no ratio canvas.
+          # MAIN and RATIO canvases are counted SEPARATELY, and live in two directories: the main
+          # overlay canvases at the top of the view directory, the same-sign/opposite-sign ratio
+          # canvases in its ratio/ subdir. Separately, because when one glob covered both families
+          # it summed to 2*(NPT+1) against an EXP_PNG of NPT+1 -- so the check passed with the
+          # ENTIRE ratio set missing, the one figure the sign split exists to produce.
           # A MISSING directory means zero files, not a pipeline abort. `find` on a path that does
           # not exist returns 1, and under `set -o pipefail` that 1 survives the pipe to `wc` and
-          # trips the ERR trap -- which is exactly how the first run of the two-view layout died
-          # on the sign_intgr view, where ratio/ legitimately never exists. Count what is there.
+          # trips the ERR trap. Count what is there.
           count_png() {   # $1 = directory, $2 = -name pattern, $3.. = extra find predicates
             local dir="$1"; shift
             [[ -d "${dir}" ]] || { echo 0; return 0; }
             find "${dir}" -maxdepth 1 "$@" 2>/dev/null | wc -l
           }
-          NPNG=$(count_png "${MDIR}${mode}/${VIEWDIR}" -name "step${step}_dr_fit_${method}_*.png" \
+          NPNG=$(count_png "${MDIR}${VIEWDIR}" -name "step${step}_dr_fit_${method}_*.png" \
                            ! -name "*_ratio.png")
           # MIRRORS THE C++ GATE (plot_dr_correction_fits.cxx: `rodir`): the ratio/ level is part
           # of the step-3 restructure only, so in step 4 the ratio canvases sit beside the main
           # ones. Checking for a ratio/ that the macro is not asked to write reported 6 x "0/9
           # ratio PNGs" for output that was in fact complete.
-          RATIO_DIR="${MDIR}${mode}/${VIEWDIR}"
-          [[ "${step}" == "3" ]] && RATIO_DIR="${MDIR}${mode}/${VIEWDIR}ratio"
+          RATIO_DIR="${MDIR}${VIEWDIR}"
+          [[ "${step}" == "3" ]] && RATIO_DIR="${MDIR}${VIEWDIR}ratio"
           NPNG_RATIO=$(count_png "${RATIO_DIR}" \
                                  -name "step${step}_dr_fit_${method}_*_ratio.png")
-          EXP_PNG_RATIO=0
-          [[ "${mode}" == "sign_sepr" ]] && EXP_PNG_RATIO="${EXP_PNG}"
+          EXP_PNG_RATIO="${EXP_PNG}"
           if [[ "${NPT}" -lt 1 ]]; then
             ARTEFACT_FAILURES+=("cannot read the pair-pT binning from ${REF_FIT}")
           else
             if [[ "${NPNG}" -lt "${EXP_PNG}" ]]; then
-              ARTEFACT_FAILURES+=("only ${NPNG}/${EXP_PNG} main PNGs in ${MDIR}${mode}/${VIEWDIR}")
+              ARTEFACT_FAILURES+=("only ${NPNG}/${EXP_PNG} main PNGs in ${MDIR}${VIEWDIR}")
               log "  !! only ${NPNG} main PNGs (expected ${EXP_PNG}: ${NPT} pair-pT bins + inclusive)"
             fi
             if [[ "${NPNG_RATIO}" -lt "${EXP_PNG_RATIO}" ]]; then
@@ -525,7 +433,10 @@ for sample in ${SAMPLES}; do
             fi
           fi
         done   # view
-        done   # mode
+        else
+          log "  note: no overlay plots for ${sample}/${wp}/step${step}/${method} -- that needs"
+          log "        BOTH the same-sign and the opposite-sign fits (have:${FITTED_SIGNS:-none})"
+        fi
 
         # PERSISTENCE is a hard failure (the compiled-TF1 read-back trap); FLATNESS beyond Rp is
         # a property of the chosen function and is reported, not enforced -- `expo` is expected
@@ -554,13 +465,6 @@ echo
 echo "================================ SUMMARY ================================"
 printf '%s\n' "${CHI2_SUMMARY[@]-}" | sed '/^$/d'
 echo
-if [[ ${#GUARD_FAILURES[@]} -gt 0 ]]; then
-  echo "PLATEAU GUARD FAILED (FULL samples) for: ${GUARD_FAILURES[*]}"
-  echo "  -> the fits above were produced with the explicit override; they are for inspection."
-  echo "     See <plot base>/step<N>_dr_fit/plateau_corrected/plateau_guard_report.txt for the"
-  echo "     offending cells (the no-plateau-correction mode has no fatal tier -- it applies no"
-  echo "     plateau, so |plateau-1| cannot disqualify a cell there)."
-fi
 if [[ ${#ARTEFACT_FAILURES[@]} -gt 0 ]]; then
   echo "ARTEFACT FAILURES:"
   printf '  %s\n' "${ARTEFACT_FAILURES[@]}"
@@ -568,6 +472,5 @@ fi
 echo "========================================================================="
 
 if [[ ${#ARTEFACT_FAILURES[@]} -gt 0 ]]; then exit 3; fi
-if [[ ${#GUARD_FAILURES[@]}   -gt 0 ]]; then exit 2; fi
-log "all stages complete, guard passed everywhere"
+log "all stages complete"
 exit 0

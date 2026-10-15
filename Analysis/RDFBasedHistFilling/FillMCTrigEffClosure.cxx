@@ -50,29 +50,28 @@
 //   "all_os"  every opposite-sign pair passing the MC trigger-efficiency pair selection
 //   "signal"  the same, plus the DATA-LIKE single-b RECO signal cuts
 //
-// FOUR eps_dR CELL-GROUPING APPROACHES, one per RUN (the `plateau_mode` argument; user
-// 2026-08-24, docs/tracking/mc_trigeff_dr_binning_approaches.md). Each writes its own output file
-// and is plotted into its own subdirectory. They differ ONLY in how the (pair pT, pair eta) plane
-// is partitioned before the Step-3 fit:
-//   "nocorr"                    8 pair-pT x 9 pair-eta = 72 cells   -- the un-merged reference
-//   "nocorr_ptmerge"            7 x 9 = 63   -- the last two pair-pT bins merged
-//   "nocorr_etamerge"           8 x 3 = 24   -- pair eta merged into the 3 detector regions
-//                                              (negative endcap / barrel / positive endcap)
-//   "nocorr_etamerge_ptmerge"   7 x 3 = 21   -- both merges
+// TWO eps_dR CELL-GROUPING APPROACHES, one per RUN (the `plateau_mode` argument; user
+// 2026-08-24, docs/tracking/mc_trigeff_dr_binning_approaches.md; reduced from four to two
+// 2026-10-15 when the approaches merging the last two pair-pT bins were removed). They differ ONLY
+// in how the (pair pT, pair eta) plane is partitioned before the Step-3 fit:
+//   "nocorr"       filled pair-pT axis x 3 sign-independent |eta^pair| bins -- the default
+//                  (until 2026-10-15 called "nocorr_etamerge")
+//   "nocorr_9eta"  filled pair-pT axis x 9 pair-eta bins -- the un-folded reference
+//                  (until 2026-10-15 called "nocorr")
 //
-// THE DELIVERED CORRECTION IS THE SAME CASCADE IN ALL FOUR: expo fit -> polyu fit where the
+// THE DELIVERED CORRECTION IS THE SAME CASCADE IN BOTH: expo fit -> polyu fit where the
 // exponential is rejected -> the `interp` interpolation where both are -> the raw measured bins
-// where every tier is (Utilities/DrCorrectionCascadeEvaluator.h). That is what makes the four
+// where every tier is (Utilities/DrCorrectionCascadeEvaluator.h). That is what makes the two
 // comparable: what differs between the figures is the CELL GROUPING, not the cascade. The
-// un-merged reference ADDITIONALLY books the two parametric forms as separate series, whose
+// 9-eta reference ADDITIONALLY books the two parametric forms as separate series, whose
 // figures go to their own subdirectory -- they answer how much the two forms disagree cell by
 // cell (mc_trigger_efficiency.md R26, OPEN), which the single delivered series cannot show.
 //
 // THE HISTOGRAM AXES ARE THE pp24 CROSS-SECTION's, NOT THE CORRECTION's (user 2026-08-24; doc D8,
 // superseding mc_trig_eff_closure.md D2): ParamsSet::pT_bins_150 (16 log bins, 9-150 GeV) x the 9
 // CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap panels, IN EVERY APPROACH. The point of
-// the comparison is which approach corrects the cross-section most accurately, so all four must be
-// read out in the cross-section's own cells; four figures on four different x-axes could not be
+// the comparison is which approach corrects the cross-section most accurately, so both must be
+// read out in the cross-section's own cells; figures on different x-axes could not be
 // compared. The correction is still looked up PER PAIR in its own cell grid, so no physics moves
 // with the presentation binning.
 //
@@ -98,11 +97,9 @@
 // the dR correction was measured on.
 //
 // Usage (from Analysis/RDFBasedHistFilling/):
-//   root -l -b -q 'FillMCTrigEffClosure.cxx+("pp_full", true)'                       // Tight, nocorr
+//   root -l -b -q 'FillMCTrigEffClosure.cxx+("pp_full", true)'                       // Tight, nocorr (3 |eta| bins)
 //   root -l -b -q 'FillMCTrigEffClosure.cxx+("pp_full", false)'                      // Medium
-//   root -l -b -q 'FillMCTrigEffClosure.cxx+("pp_full", true, "nocorr_ptmerge")'
-//   root -l -b -q 'FillMCTrigEffClosure.cxx+("pp_full", true, "nocorr_etamerge")'
-//   root -l -b -q 'FillMCTrigEffClosure.cxx+("pp_full", true, "nocorr_etamerge_ptmerge")'
+//   root -l -b -q 'FillMCTrigEffClosure.cxx+("pp_full", true, "nocorr_9eta")'
 //   MCTRIGEFF_PAIRPT_4BIN=1 root -l -b -q 'FillMCTrigEffClosure.cxx+("pp_full", true)'
 //
 // Output: <sample dir>/mc_trig_eff_closure_<label><wp><ptbin><mode>.root
@@ -144,16 +141,16 @@ namespace MCTrigEffClosure {
 // one would misdescribe the cells routed to another -- so it is named for what it is.
 const char* kCascadeKey = "cascade";
 
-// The two PARAMETRIC forms, booked as SEPARATE series in the un-merged `nocorr` approach ONLY
+// The two PARAMETRIC forms, booked as SEPARATE series in the 9-eta `nocorr_9eta` approach ONLY
 // (user, 2026-08-24). They answer a different question from the cascade: how much the two forms
 // disagree cell by cell (mc_trigger_efficiency.md R26, OPEN). Their figures go to their own
 // subdirectory so they cannot be mistaken for the delivered correction.
 const std::vector<std::string> kSeparateFormMethods = {"expo", "polyu_fixedRp"};
 
-// Which approaches get the separate-form series. Only the un-merged reference: in the merged
-// approaches the point of the figure is the delivered correction, not a form comparison.
+// Which approaches get the separate-form series. Only the 9-eta reference: in the folded
+// approach the point of the figure is the delivered correction, not a form comparison.
 inline bool WantsSeparateFormSeries(const std::string& plateau_mode) {
-    return plateau_mode == "nocorr";
+    return plateau_mode == "nocorr_9eta";   // the un-folded 9-bin reference (called "nocorr" until 2026-10-15)
 }
 
 // Sample versions. "signal" is a strict SUBSET of "all_os".
@@ -165,12 +162,12 @@ const std::vector<std::string> kVersions = {"all_os", "signal"};
 const char* kSignSeries = "os";
 const char* kPairTree   = "muon_pair_tree_sign2";   // opposite sign
 
-// The PLATEAU MODE is an ARGUMENT -- the closure is produced for EACH of the four
+// The PLATEAU MODE is an ARGUMENT -- the closure is produced for EACH of the two
 // no-plateau-correction approaches, one run and one output file each. It is passed EXPLICITLY
 // to every evaluator and into the provenance stamp: `DrCorrectionEvaluator::Load` takes the mode
-// as a DEFAULTED argument, so relying on that default while the stamp spells a token out would
+// as a REQUIRED argument, so relying on that default while the stamp spells a token out would
 // make the stamp lie the moment the default moved.
-const char* kDefaultPlateauMode = "nocorr";
+const char* kDefaultPlateauMode = "nocorr";   // the 3-|eta| fold (default approach)
 
 // ONE corrected numerator of the figure: which eps_dR it applies, and how to report it. The two
 // variants differ ONLY in how this list is built (one entry per fit form, or one cascade entry),
@@ -257,8 +254,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     if (!DrCorrModeNoPlateau(plateau_mode))
         throw std::invalid_argument("FillMCTrigEffClosure: plateau mode '" + plateau_mode +
                                     "' has no free baseline C -- use 'nocorr' or "
-                                    "'nocorr_ptmerge'.");
-    const bool merge_last_two_pt = DrCorrModeMergeLastTwoPt(plateau_mode);
+                                    "'nocorr_9eta'.");
 
     // ---------------------------------------------------------------- configuration
     // Sample identity comes from the SAME table the whole dR-correction chain reads, so the
@@ -297,8 +293,8 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     //              RDFBasedHistFillingPP.cxx)
     //   pair eta = the 9 CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap panels, the same
     //              ranges SingleBCrossxPlotterBase::DrawPairPtByEta slices the cross-section in
-    // This is INDEPENDENT of how many cells the correction is fitted in, and deliberately so: four
-    // approaches drawn on four different x-axes could not be compared, and none of them would be
+    // This is INDEPENDENT of how many cells the correction is fitted in, and deliberately so: approaches
+    // drawn on different x-axes could not be compared, and none of them would be
     // on the axis the decision is about. The correction is looked up PER PAIR in its own cell grid
     // (below), so nothing about the physics changes when the presentation binning does.
     ParamsSet pms;
@@ -309,18 +305,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // THE CORRECTION's OWN CELL GRID -- what the sample has to be restricted to, because outside it
     // no correction exists. Built with the SAME grouping helpers the fit stage used, so it cannot
     // describe a different grouping from the one that was fitted.
-    if (merge_last_two_pt && MCTrigEffPairPt::UseFourBin())
-        throw std::invalid_argument("FillMCTrigEffClosure: a pair-pT-merging plateau mode is "
-                                    "defined for the canonical 8-bin pair-pT axis only -- "
-                                    "unset MCTRIGEFF_PAIRPT_4BIN.");
-    std::vector<double> cell_pt_edges = merge_last_two_pt ? pms.pair_pt_coarse_bins
-                                                          : MCTrigEffPairPt::Edges(pms);
-    if (merge_last_two_pt) {
-        if (cell_pt_edges.size() < 3)
-            throw std::runtime_error("FillMCTrigEffClosure: cannot merge the last two pair-pT "
-                                     "bins of a binning with fewer than 2 bins");
-        cell_pt_edges.erase(cell_pt_edges.end() - 2);
-    }
+    std::vector<double> cell_pt_edges = MCTrigEffPairPt::Edges(pms);
     // FOLD-AWARE COVERAGE CHECK (2026-09-03, docs/tracking/mc_trigeff_dr_binning_approaches.md
     // D11). MakeDrEtaGroups(..., true).edges is the |eta| axis 0 -> eta_max (sign-independent
     // fold), not the signed -eta_max -> eta_max axis the presentation binning uses -- comparing
@@ -375,8 +360,8 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     eps_mc->Load(SingleMuEffEvaluator::Src::kMCDirect, DrCorrSinglesFitFile(cfg, use_tight_wp));
 
     // ---- eps_dR: one SeriesEval per corrected numerator (doc §3.2) --------------------------
-    // "nocorr"          -> one entry per parametric fit form, drawn as separate series.
-    // "nocorr_ptmerge"  -> ONE entry, the cross-section's own expo->polyu->raw cascade.
+    // "nocorr_9eta"  -> the cascade PLUS one entry per parametric fit form, drawn as separate series.
+    // "nocorr"       -> ONE entry, the cross-section's own expo->polyu->raw cascade.
     // The cell-grid guard is applied to whichever h_fit_ok each entry was built on, so neither
     // variant can end up correcting a pair with another cell's curve while every histogram still
     // fills (.claude/CLAUDE.md §Binnings).
@@ -390,7 +375,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     std::vector<SeriesEval> series;
     {
         // THE DELIVERED SERIES -- the same cross-method cascade in every approach (doc PP-3), so
-        // the comparison between the four measures the CELL GROUPING and not the cascade. Built by
+        // the comparison between the two measures the CELL GROUPING and not the cascade. Built by
         // the shared DrCorrectionCascadeEvaluator rather than a copy of its routing logic: a second
         // implementation could drift silently, since every histogram would still fill (the lesson
         // doc D3b records for the pair selection).
@@ -409,7 +394,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                               return t;
                           }()});
     }
-    // The un-merged reference additionally carries the two PARAMETRIC FORMS as separate series
+    // The 9-eta reference additionally carries the two PARAMETRIC FORMS as separate series
     // (doc PP-4): where they disagree is a direct read-out of the OPEN R26, which the single
     // cascade series cannot show.
     if (WantsSeparateFormSeries(plateau_mode)) {
@@ -520,7 +505,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // eta_lo/eta_hi are the |eta| bounds of the (possibly folded) correction cells and must NOT be
     // used directly here for a folded mode (0/eta_hi would keep only pair_eta >= 0, silently dropping
     // every negative-eta pair). A folded cell grid covers |eta| in [0, eta_hi], i.e. signed
-    // pair_eta in [-eta_hi, +eta_hi]; an un-merged/pT-only-merged grid is already signed.
+    // pair_eta in [-eta_hi, +eta_hi]; the 9-eta grid is already signed.
     const double eta_filt_lo = eta_folded ? -eta_hi : eta_lo;
     const double eta_filt_hi = eta_hi;   // upper bound is the same in both spaces (eta_hi = eta_max)
     auto d_all_pt = d;                       // kept only to count what the cell window removes
@@ -736,7 +721,6 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                 DrCorrectionEvaluator::kDrMax,
                 (int)cell_pt_edges.size() - 1, (int)cell_eta_edges.size() - 1,
                 (MCTrigEffPairPt::Describe()
-                 + (merge_last_two_pt ? " [last two pair-pT bins MERGED]" : "")
                  + (DrCorrModeMergeEta(plateau_mode)
                         ? " [pair eta MERGED into the 3 detector regions]" : "")).c_str(),
                 (int)pt_edges.size() - 1, pt_edges.front(), pt_edges.back(),

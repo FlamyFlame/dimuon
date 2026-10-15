@@ -49,7 +49,7 @@
 // `HasCurve() == false`, which is exactly the signal this cascade branches on.
 //
 // CONFIGURATION is not a free parameter here: it is read from the named crossx choices in
-// dr_correction_sample_cfg.h -- DrCorrCrossxMode() = "nocorr_etamerge" (no plateau correction,
+// dr_correction_sample_cfg.h -- DrCorrCrossxMode() = "nocorr" (no plateau correction; called "nocorr_etamerge" until 2026-10-15,
 // the canonical 8 pair-pT bins x the 3 sign-independent |eta^pair| groups), DrCorrCrossxSign() =
 // "os" (opposite sign, matching the OS cross-section; same-sign pairs are TEMPORARILY weighted
 // with these same numbers -- doc D2), and the three method tokens. Nothing is retyped.
@@ -96,7 +96,7 @@ struct DrCorrectionCrossxEvaluator {
         sign = DrCorrCrossxSign();
 
         // Each loader prints its OWN census over EVERY cell of its fit file, including the two
-        // region-B pair-pT bins this struct never serves (there the etamerge fit files do carry
+        // region-B pair-pT bins this struct never serves (there the folded-eta (`nocorr`) fit files do carry
         // rejected cells and DrCorrectionEvaluator builds its raw-bin placeholder for them). The
         // routing census printed AFTER them is the one that describes what the cross-section uses.
         expo  .Load(cfg, use_tight_wp, DrCorrCrossxMethod(),         sign, mode);
@@ -180,7 +180,7 @@ struct DrCorrectionCrossxEvaluator {
     {
         ++n_eval;
         const int iy = expo.h_fit_ok->GetXaxis()->FindBin(pair_pt);
-        // FOLD-AWARE: the mode is a `*_etamerge*` one, so the Y axis is |eta^pair| (0 -> 2.2) and a
+        // FOLD-AWARE: the mode is the folded `nocorr` one, so the Y axis is |eta^pair| (0 -> 2.2) and a
         // SIGNED lookup would send every negative-eta pair to the underflow bin -- half the sample
         // silently uncorrected (mc_trigeff_single_value_pair_eff.md R5). Shared helper, one definition.
         const int iz = expo.h_fit_ok->GetYaxis()->FindBin(
@@ -307,10 +307,6 @@ private:
         // environment, and a trigger-efficiency STUDY's environment variable must never be able to
         // move the cross-section's binning guard.
         std::vector<double> pt = pms.pair_pt_coarse_bins;
-        if (DrCorrModeMergeLastTwoPt(mode))
-            throw std::runtime_error("DrCorrectionCrossxEvaluator: the hybrid weight serves the last "
-                                     "two pair-pT bins from the single-value pair efficiency, so "
-                                     "DrCorrCrossxMode() must NOT be a pT-merged mode (got '" + mode + "')");
         std::vector<double> eta;
         eta.push_back(cfg.pair_eta_proj_ranges_coarse_incl_gap.front().first);
         for (const auto& r : cfg.pair_eta_proj_ranges_coarse_incl_gap) eta.push_back(r.second);

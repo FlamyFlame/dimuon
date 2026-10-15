@@ -236,7 +236,7 @@ void FillMCTrigEffPairEff(const std::string& sample = "pp_full", bool use_tight_
 
     // ------------------------------------------------------------------ the cells, both modes
     // `nomerge` is the canonical 8-cell pair-pT axis. `ptmerge` combines the last two cells into
-    // one [72.08, 150) GeV cell -- the pair-pT analogue of the dR correction's own `nocorr_ptmerge`
+    // one [72.08, 150) GeV cell -- the pair-pT analogue of the dR correction's own `nocorr_ptmerge` (dR mode removed 2026-10-15)
     // (mc_trigger_efficiency.md R32), and the same trade: it buys statistics where the sample runs
     // out, at the cost of describing a MIXTURE of two cells. It is NOT a new binning: the merged
     // cell is the two source cells' num / den / A / B SUMMED BEFORE the ratio, which is exactly

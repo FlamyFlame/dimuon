@@ -24,99 +24,73 @@
 //   The plateau is measured by the step above and travels as DATA. Nothing here parses a .txt
 //   or a .md table: a number retyped by hand is wrong the moment the chain is re-run.
 //
-// PLATEAU MODE (`plateau_mode` argument, added 2026-08-11)
-//   "corr"   NOMINAL, and everything above describes it: the curve is divided by the plateau
-//            and the fitted shape tends to 1.
-//   "nocorr" The plateau is NOT applied. The RAW, un-normalized eps_dR is fitted with a FREE
-//            additive baseline C -- expo becomes C + A exp(-(dR/lambda)^p), polyu becomes
-//            C + u^2(a2 + a3 u + a4 u^2), and the interpolation pins its flat branch to the LAST
-//            MEASURED knot instead of to 1. The baseline is then determined by the dR < 1 data
+// PLATEAU MODE (`plateau_mode` argument, added 2026-08-11; reduced to three tokens 2026-10-15)
+//   "nocorr"      THE DEFAULT. The plateau is NOT applied. The RAW, un-normalized eps_dR is fitted
+//            with a FREE additive baseline C -- expo becomes C + A exp(-(dR/lambda)^p), polyu
+//            becomes C + u^2(a2 + a3 u + a4 u^2), and the interpolation pins its flat branch to the
+//            LAST MEASURED knot instead of to 1. The baseline is then determined by the dR < 1 data
 //            ITSELF and the [2, 3.5] window never enters the fit.
 //            WHY (user, 2026-08-11): the inverse-weighted dR distribution carries structure out
 //            to large dR -- worst in the pair-eta bins that enclose the detector gap -- so a
 //            plateau measured far from the small-dR region may not be the right baseline for it.
 //            CONSEQUENCE FOR THE GUARD, stated here because a silently vanishing guard is worse
-//            than no guard: in "nocorr" NOTHING is normalized by the plateau, so |plateau-1| can
+//            than no guard: in this mode NOTHING is normalized by the plateau, so |plateau-1| can
 //            no longer disqualify a cell and a cell whose far-dR plateau is unmeasurable is still
 //            perfectly fittable. The plateau is still MEASURED and REPORTED per cell (clearly
 //            labelled as not used); only its CONSEQUENCES are switched off. A cell is skipped
 //            in this mode for exactly two reasons: too few points, or a failed/unphysical fit.
-//   "nocorr_ptmerge" The SAME raw fit as "nocorr", with the LAST TWO pair-pT bins MERGED into a
-//            single fit cell (user, 2026-08-17). The top two cells of the 8-bin log axis --
-//            p_T^pair in [72.1,104) and [104,150) GeV -- run past where pp Pythia has yield: they
-//            hold the plateau-guard failures (R24/R27) and their dR fits are noise-dominated.
-//            The merge is a PROJECTION of the two bins together (num/denom/errA/errB summed before
-//            the ratio), i.e. numerically identical to having filled a 7-bin axis; the filled
-//            histograms and ParamsSet::pair_pt_coarse_bins are UNCHANGED, and the variant is
-//            opt-in and suffixed. 8-bin nominal axis only -- with MCTRIGEFF_PAIRPT_4BIN set it
-//            throws (dr_correction_cell_groups.h). The plateau map on disk describes the un-merged
-//            grid, so for the merged cell it is RE-MEASURED here, from the full-dR histograms in
-//            the same file, with the same estimator and window (dr_correction_plateau.h) -- and,
-//            as in "nocorr", it is reported and applied to nothing.
-//            It WAS the pp24 crossx variant 2026-08-17..2026-09-17; the crossx now applies
-//            "nocorr_etamerge" in coarse pair-pT bins 1..N-2 (DrCorrCrossxMode()).
-//   "nocorr_etamerge" The SAME raw fit as "nocorr", with the 9 pair-eta bins MERGED into THREE
-//            SIGN-INDEPENDENT |eta^pair| BINS: the barrel group, then the two groups above the
-//            interior |eta| boundaries of DrEtaAbsMergeInteriorBoundaries(). The OUTER edge is
-//            deliberately NOT typed here -- MakeDrEtaGroups reads it off the filled pair-eta
-//            axis, so it follows CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap
-//            automatically and cannot drift from it (.claude/CLAUDE.md 'Binnings' rule 1). The
-//            SIGN-INDEPENDENT fold replaced the original signed
-//            negative-endcap/barrel/positive-endcap grouping on 2026-09-03 (user; the earlier
-//            grouping was added 2026-08-24) -- see dr_correction_cell_groups.h, which is the
-//            authority for both the boundaries and the fold. The grid is 8 x 3 = 24 cells. Same
-//            trade-off as
-//            the pair-pT merge, on the second axis: the 9-bin pair-eta grid is the CROSS-SECTION's
-//            presentation binning, never chosen for eps_dR's statistics, and grouping it triples
-//            the pairs per fit while keeping the one distinction that is NOW physically motivated
-//            (the dR correlation barely depends on the SIGN of pair eta, but the |eta|>2-vs-<2
-//            split inside the endcap is much bigger than any negative/positive asymmetry). The
-//            barrel group is one contiguous source range; each forward group FOLDS its
-//            negative- and positive-eta source bins together. Like the pair-pT merge it is a
+//            The 9 pair-eta bins are MERGED into THREE SIGN-INDEPENDENT |eta^pair| BINS: the
+//            barrel group, then the two groups above the interior |eta| boundaries of
+//            DrEtaAbsMergeInteriorBoundaries(). The OUTER edge is deliberately NOT typed here --
+//            MakeDrEtaGroups reads it off the filled pair-eta axis, so it follows
+//            CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap automatically and cannot drift
+//            from it (.claude/CLAUDE.md 'Binnings' rule 1). The SIGN-INDEPENDENT fold replaced the
+//            original signed negative-endcap/barrel/positive-endcap grouping on 2026-09-03 (user;
+//            the earlier grouping was added 2026-08-24) -- see dr_correction_cell_groups.h, which is
+//            the authority for both the boundaries and the fold. The grid is 8 x 3 = 24 cells. The
+//            9-bin pair-eta grid is the CROSS-SECTION's presentation binning, never chosen for
+//            eps_dR's statistics, and grouping it triples the pairs per fit while keeping the one
+//            distinction that is NOW physically motivated (the dR correlation barely depends on the
+//            SIGN of pair eta, but the |eta|>2-vs-<2 split inside the endcap is much bigger than any
+//            negative/positive asymmetry). The barrel group is one contiguous source range; each
+//            forward group FOLDS its negative- and positive-eta source bins together. It is a
 //            PROJECTION of the source bins (num/denom/errA/errB summed before the ratio), so the
 //            filled histograms and CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap are
-//            UNCHANGED; every |eta| boundary is LOOKED UP as a symmetric pair of existing edges
-//            and it THROWS if either side is missing (dr_correction_cell_groups.h). Orthogonal to
-//            the pair-pT axis, so it has no 8-bin restriction.
-//   "nocorr_etamerge_ptmerge" Both merges at once: 7 pair-pT x 3 pair-eta = 21 cells. It merges
-//            pair pT, so the 8-bin-axis restriction of "nocorr_ptmerge" applies to it too.
-//   In BOTH merged families the plateau map on disk describes the UN-grouped grid, so it is
-//   RE-MEASURED here on the grouped cells (same estimator, same window) and -- as in every
-//   "nocorr*" mode -- reported and applied to NOTHING.
-//   ASK THE PREDICATES, never `plateau_mode == "nocorr"`: every merged mode is ALSO a
-//   no-plateau-correction mode (DrCorrModeNoPlateau / DrCorrModeMergeLastTwoPt /
-//   DrCorrModeMergeEta).
+//            UNCHANGED; every |eta| boundary is LOOKED UP as a symmetric pair of existing edges and
+//            it THROWS if either side is missing (dr_correction_cell_groups.h). The pp24 crossx
+//            applies this mode (DrCorrCrossxMode()) in coarse pair-pT bins 1..N-2. Until 2026-10-15
+//            it was called "nocorr_etamerge".
+//   "nocorr_9eta" The SAME raw fit on the UN-merged 9 pair-eta bins (until 2026-10-15: "nocorr").
+//   "corr"   Plateau-NORMALIZED, STEP 4 ONLY (removed from step 3 on 2026-10-15, user): the curve is
+//            divided by the plateau and the fitted shape tends to 1. Everything under PLATEAU
+//            NORMALIZATION above describes it.
+//   The plateau map on disk describes the UN-grouped grid, so in the folded mode it is RE-MEASURED
+//   here on the grouped cells (same estimator, same window) and -- as in every no-plateau-correction
+//   mode -- reported and applied to NOTHING.
+//   REMOVED 2026-10-15 (user): the modes that merged the LAST TWO pair-pT bins into one cell.
+//   ASK THE PREDICATES, never `plateau_mode == "nocorr"`: "nocorr" and "nocorr_9eta" are BOTH
+//   no-plateau-correction modes (DrCorrModeNoPlateau / DrCorrModeMergeEta).
 //   The mode is the TOP level of the plot tree and a file-name token, both built in
 //   dr_correction_sample_cfg.h (DrCorrPlateauModeDir / DrCorrPlateauModeTag).
 //
-// FULL-SAMPLE GUARD
-//   For a FULL production (`DrCorrSample::is_full_sample`, currently only pp_full) the
-//   inverse-weighting closure must hold cell by cell. TWO TIERS: |plateau - 1| > 0.10 is
-//   FLAGGED (reported loudly, not fatal); |plateau - 1| > 0.15 is a FAILURE and this macro
-//   lists every offending cell and THROWS. A 10 000-event TEST sample
-//   (HIJING overlay, r17663) is exempt -- its high-pair-pT cells are noise-dominated -- but its
-//   offending cells are still REPORTED. FULL-vs-TEST comes from the sample identity in
+// FULL-SAMPLE GUARD (REPORT ONLY since 2026-10-15)
+//   The large-dR plateau of every cell is measured and listed. TWO TIERS: |plateau - 1| > 0.10 is
+//   FLAGGED; |plateau - 1| > 0.15 is a FAILURE. Neither tier is ENFORCED any more: the fatal tier
+//   used to apply to the sign-INTEGRATED, plateau-corrected series of a FULL production (the then
+//   nominal deliverable), and both of those were removed 2026-10-15 (user). Only the sign-separated
+//   series remain, and each carries a FRACTION of the statistics (same sign ~13% of the selected
+//   pairs), so a failing cell is a statement about that subsample. The report is written in every
+//   mode; the unmeasurable-cell screen (DrCorrPlateauUsable) and the `fit_ok` flag still apply, so
+//   nothing unusable is ever published. FULL-vs-TEST comes from the sample identity in
 //   dr_correction_sample_cfg.h, never from a list of measured numbers.
-//   `allow_plateau_violation=true` downgrades the throw to a loud warning; it exists only so a
-//   human can look at the plots of a failing sample, and the driver script never uses it on the
-//   nominal path.
 //
-// SIGN SERIES (`sign` argument; "" = sign-integrated, "ss" = same sign, "os" = opposite sign)
+// SIGN SERIES (`sign` argument; "ss" = same sign, "os" = opposite sign -- the sign-integrated ""
+//   series was REMOVED 2026-10-15 and `sign` must be one of the two)
 //   The same measurement restricted to one dimuon charge combination. Everything is identical
 //   except the input histogram prefix, the plateau key tag, the output file name and the report
 //   names (dr_correction_sample_cfg.h).
-//   GUARD POLICY -- deliberately asymmetric:
-//     * sign-INTEGRATED: unchanged. A FULL production that fails |plateau-1| <= 0.15 THROWS. That
-//       series is the nominal deliverable, so a broken inverse-weighting closure must stop it.
-//     * sign-SEPARATED: measured, reported and listed cell by cell exactly as above, but NEVER
-//       fatal. Each sign carries a FRACTION of the statistics (same sign is ~13% of the selected
-//       pairs), so cells that fail there are a STATEMENT ABOUT THE STATISTICS of that subsample,
-//       not a defect of the nominal correction.
-//     * unchanged for all three: the unmeasurable-cell screen (DrCorrPlateauUsable) and the
-//       `fit_ok` flag, so nothing unusable is ever published no matter which series produced it.
 //   A sample whose per-sign histograms/plateaus do not exist yet (e.g. an overlay production
-//   filled before the per-sign booking) SKIPS the sign-separated series with a printed note --
-//   never a throw, so its sign-integrated nominal series stays runnable.
+//   filled before the per-sign booking) SKIPS the series with a printed note -- never a throw.
 //
 // SHAPE CONSTRAINT
 //   Step 4 must be flat for dR >~ 0.3, Step 3 for dR >~ 0.5 (kFlatOnsetStep{3,4}).
@@ -157,8 +131,9 @@
 //
 // Compile/run (ACLiC, from this directory):
 //   root -l -b -q -e '.L fit_dr_corrections.cxx+'                         // compile only
-//   root -l -b -q 'fit_dr_corrections.cxx+("pp_full", true, 3, "powerlaw_fixedRp")'
-//   root -l -b -q 'fit_dr_corrections.cxx+("pp_full", true, 3, "expo", false, "ss")'   // same sign
+//   root -l -b -q 'fit_dr_corrections.cxx+("pp_full", true, 3, "expo", "os")'          // default "nocorr"
+//   root -l -b -q 'fit_dr_corrections.cxx+("pp_full", true, 3, "expo", "ss", "nocorr_9eta")'
+//   root -l -b -q 'fit_dr_corrections.cxx+("pp_full", true, 4, "expo", "os", "corr")'   // step 4
 //   root -l -b -q 'fit_dr_corrections_all.cxx...'  -> see fit_dr_corrections_all() below
 
 #include <TAxis.h>
@@ -231,11 +206,13 @@ struct StepCfg {
 };
 
 // THE ONE PLACE where the sign token enters the histogram names. FillMCTrigEffHists.cxx books the
-// per-sign copies under the sign-integrated name with "<sign>_" inserted directly after the common
+// per-sign copies next to the sign-integrated histograms (which stay in the file, unfitted)
+// with "<sign>_" inserted directly after the common
 // prefix: h_mc_dr_ -> h_mc_dr_ss_ , h_mc_single_dr_ -> h_mc_single_dr_os_ .
-StepCfg MakeStepCfg(int step, const std::string& sign = "")
+StepCfg MakeStepCfg(int step, const std::string& sign)
 {
-    const std::string sg = sign.empty() ? "" : sign + "_";
+    DrCorrSignText(sign);                                  // throws unless "ss" / "os"
+    const std::string sg = sign + "_";
     // file_suffix is the DrCorrHistFile `variant` token (the helper appends ".root")
     if (step == 3) return {3, "_step3", "h_mc_dr_" + sg,        false, kFlatOnsetStep3, "eps_dR"};
     if (step == 4) return {4, "_step4", "h_mc_single_dr_" + sg, true,  kFlatOnsetStep4, "eps_single"};
@@ -378,38 +355,34 @@ std::string CellName(const std::string& base, int step, int iy, int iz)
 
 // step   : 3 (cross / 2mu4 term) or 4 (single leg)
 // method : powerlaw_fixedRp | powerlaw_floatRp | expo | interp
-// sign   : "" (sign-integrated, the NOMINAL series) | "ss" (same sign) | "os" (opposite sign)
-// plateau_mode : "corr" (NOMINAL, divide by the large-dR plateau) | "nocorr" (fit the raw
-//                eps_dR with a free baseline C) | "nocorr_ptmerge" (same, with the last two
-//                pair-pT bins merged into one cell) | "nocorr_etamerge" (same, with the pair-eta
-//                bins merged into three sign-independent |eta^pair| bins) |
-//                "nocorr_etamerge_ptmerge" (both merges) -- see the PLATEAU MODE block above
+// sign   : "ss" (same sign) | "os" (opposite sign)
+// plateau_mode : "nocorr" (DEFAULT: fit the raw eps_dR with a free baseline C, pair-eta folded into
+//                three sign-independent |eta^pair| bins) | "nocorr_9eta" (same, 9 pair-eta bins) |
+//                "corr" (STEP 4 only: divide by the large-dR plateau) -- see the PLATEAU MODE block
 void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp = true,
-                        int step = 3, const std::string& method = "powerlaw_fixedRp",
-                        bool allow_plateau_violation = false, const std::string& sign = "",
-                        const std::string& plateau_mode = "corr", int overlay_year = 24)
+                        int step = 3, const std::string& method = "expo",
+                        const std::string& sign = "os",
+                        const std::string& plateau_mode = "nocorr", int overlay_year = 24)
 {
     gROOT->SetBatch(kTRUE);
 
     const DrCorrSample cfg = GetDrCorrSample(sample, use_tight_wp, overlay_year);
     const StepCfg      S   = MakeStepCfg(step, sign);
     // THE mode switch. Both predicates validate the token (they throw on anything else). Never
-    // compare `plateau_mode` to a literal here: "nocorr_ptmerge" is ALSO a no-plateau-correction
+    // compare `plateau_mode` to a literal here: "nocorr_9eta" is ALSO a no-plateau-correction
     // mode, and a `== "nocorr"` test would silently apply the plateau to it.
     const bool         nocorr   = DrCorrModeNoPlateau(plateau_mode);
-    const bool         ptmerge  = DrCorrModeMergeLastTwoPt(plateau_mode);
     const bool         etamerge = DrCorrModeMergeEta(plateau_mode);
     const std::string  mode_dir = DrCorrPlateauModeDir(plateau_mode);
     const std::string  mode_text = std::string(nocorr
         ? "NO plateau correction (raw eps, free baseline C)" : "plateau-normalized")
-        + (ptmerge  ? ", LAST TWO pair-pT BINS MERGED" : "")
         + (etamerge ? ", pair-eta MERGED into three sign-independent |eta| bins" : "");
     const MethodCfg    M   = MakeMethodCfg(method, nocorr);
     const std::string  wp_suf  = DrCorrWpSuffix(use_tight_wp);
     const std::string  wp_text = use_tight_wp ? "Tight muons" : "Medium muons";
     const std::string  sign_text = DrCorrSignText(sign);          // throws on an unknown token
     const std::string  sign_ftag = DrCorrSignFileTag(sign);
-    const std::string  series    = sign.empty() ? "sign-integrated" : sign_text;
+    const std::string  series    = sign_text;
 
     std::cout << "\n================ fit_dr_corrections: " << sample << " / step " << step
               << " / " << method << " / " << wp_text << " / " << series << " / " << mode_text
@@ -428,14 +401,14 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     // Plateau-file key tag. The SIGN is part of it (h_step3_ss_plateau / prov_step3_ss), because
     // the plateau file holds all three series side by side. The keys WRITTEN below keep the plain
     // "step<N>" tag -- the sign is in the fit FILE name, so every consumer reads one set of names.
-    const std::string ptag = "step" + std::to_string(step) + (sign.empty() ? "" : "_" + sign);
+    const std::string ptag = "step" + std::to_string(step) + "_" + sign;
     const std::string tag  = "step" + std::to_string(step);
 
-    // ---- availability probe for a SIGN-SEPARATED series (non-fatal by design) -----------------
+    // ---- availability probe for the SIGN series (non-fatal by design) -------------------------
     // A production filled before the per-sign booking (e.g. the HIJING overlay) has neither the
-    // per-sign histograms nor the per-sign plateaus. Skipping with a printed note keeps that
-    // sample's sign-integrated NOMINAL series runnable; throwing here would take it down too.
-    if (!sign.empty()) {
+    // per-sign histograms nor the per-sign plateaus. Skipping with a printed note keeps a driver
+    // loop over samples running; throwing here would take the other samples down too.
+    {
         bool have_plateau = false, have_hists = false;
         if (TFile* p1 = TFile::Open(plateau_path.c_str(), "READ")) {
             if (!p1->IsZombie()) have_plateau = p1->Get(("h_" + ptag + "_plateau").c_str());
@@ -453,7 +426,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                       << (have_hists ? "" : "no " + S.h_prefix + "zoom_vs_pt_eta_num in "
                                             + hist_path)
                       << ").\n  Re-fill the histograms with the per-sign booking to produce it."
-                         " The sign-integrated series is unaffected.\n";
+                         "\n";
             return;
         }
     }
@@ -537,29 +510,24 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
 
 
     // ------------------------------------------------- 2b. the CELL GROUPING of the fit cells
-    // One fit cell per group, on BOTH axes. Identical to the filled binning except in the merged
-    // modes: "nocorr_ptmerge" makes the last two pair-pT bins ONE cell, "nocorr_etamerge" makes
-    // the 9 pair-eta bins THREE sign-independent |eta| bins, "nocorr_etamerge_ptmerge" does both
-    // (dr_correction_cell_groups.h: what they are, why, and why neither is a new binning). Both
-    // are derived from the histograms' OWN axes -- no edge is typed here, in the report, or in
-    // the plot stage.
-    const DrPtGroups   G    = MakeDrPtGroups (h3n->GetYaxis(), ptmerge);
+    // One fit cell per group, on BOTH axes. The pair-pT axis is always the filled one. The pair-eta
+    // axis is the filled one too, except in mode "nocorr", which makes the 9 pair-eta bins THREE
+    // sign-independent |eta| bins (dr_correction_cell_groups.h: what it is, why, and why it is not
+    // a new binning). Both are derived from the histograms' OWN axes -- no edge is typed here, in
+    // the report, or in the plot stage.
+    const DrAxisGroups G    = MakeDrIdentityGroups(h3n->GetYaxis());
     const DrAxisGroups Geta = MakeDrEtaGroups(h3n->GetZaxis(), etamerge);
-    if (ptmerge)
-        std::cout << "  pair-pT cells MERGED: " << npt_src << " filled bins -> " << G.n
-                  << " fit cells; the top cell is p_T^pair ["
-                  << Form("%.1f, %.1f", G.edges[G.n - 1], G.edges[G.n]) << ") GeV\n";
     if (etamerge)
         std::cout << "  pair-eta cells MERGED: " << neta_src << " filled bins -> "
                   << DrGroupsDescribe(Geta, "eta_pair", "") << "\n";
 
-    // In a merged mode -- on EITHER axis -- the plateau map on disk describes the UN-grouped grid,
+    // In the folded mode the plateau map on disk describes the UN-grouped grid,
     // so it cannot be read cell-by-cell: a grouped cell has no entry in it. It is RE-MEASURED here
     // on the grouped cells, from the full-dR histograms in the same file, with the SAME estimator
     // and the SAME window as the producer used (dr_correction_plateau.h) -- and, exactly as in the
     // un-grouped no-plateau-correction mode, nothing is normalized by the result: it is measured so
     // the report can state it and so every mode's report stays comparable line by line.
-    if (ptmerge || etamerge) {
+    if (etamerge) {
         TH3D* f3n = GetObj<TH3D>(fh, S.h_prefix + "full_vs_pt_eta_num");
         TH3D* f3d = GetObj<TH3D>(fh, S.h_prefix + "full_vs_pt_eta_denom");
         TH3D* f3a = GetObj<TH3D>(fh, S.h_prefix + "full_vs_pt_eta_errA");
@@ -604,16 +572,15 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
 
     // ---------------------------------------------------------------- 3. the guard
     // GUARD POLICY (user, 2026-08-11). The measurement, the reporting and the per-cell lists are
-    // IDENTICAL for all three series. Only the CONSEQUENCE differs: a FULL-sample failure is fatal
-    // for the sign-INTEGRATED series (the nominal deliverable) and is reported-but-not-fatal for a
-    // sign-separated one, because each sign holds only a fraction of the pairs (same sign ~13% of
-    // the selected sample) -- a per-sign failure is a statistics statement about that subsample,
-    // not a defect in the nominal correction. The unmeasurable-cell screen and the fit_ok flag are
-    // untouched by this, so an unusable cell is still never published in ANY series.
-    // ... and NEVER in "nocorr": nothing there is normalized by the plateau, so |plateau-1|
-    // cannot disqualify a cell. The measurement and the per-cell lists below are produced in
-    // both modes; only the consequence differs.
-    const bool guard_is_fatal = cfg.is_full_sample && sign.empty() && !nocorr;
+    // IDENTICAL for both series. NOTHING IS FATAL since 2026-10-15: the fatal tier belonged to the
+    // sign-INTEGRATED, plateau-corrected series of a FULL production (the then nominal deliverable),
+    // and that configuration was removed. Each remaining sign holds only a fraction of the pairs
+    // (same sign ~13% of the selected sample), so a per-sign failure is a statistics statement about
+    // that subsample. The unmeasurable-cell screen and the fit_ok flag are untouched by this, so an
+    // unusable cell is still never published in ANY series.
+    // ... and in the no-plateau-correction modes nothing is normalized by the plateau at all, so
+    // |plateau-1| cannot disqualify a cell. The measurement and the per-cell lists below are
+    // produced in every mode.
     std::vector<std::string> violations, flagged, unmeasured, wsyst;
     double wsyst_max = 0.;
     for (int iy = 1; iy <= npt; ++iy) {
@@ -665,12 +632,10 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     {
         const std::string gdir = sdir + DrCorrWpDir(use_tight_wp);
         gSystem->mkdir(gdir.c_str(), kTRUE);
-        // The tier rule and WHO enforces it. In "nocorr" the tiers are still COMPUTED and the
-        // same cells are still listed -- so the two modes' reports can be compared line by line --
-        // but nothing enforces them, and the report must say so where it states the rule rather
-        // than leave a "the fatal tier is ENFORCED" sentence standing next to a mode that applies
-        // no plateau at all. The nominal branch below is byte-for-byte the text this report has
-        // always carried.
+        // The tier rule and WHO enforces it. In the no-plateau-correction modes the tiers are still
+        // COMPUTED and the same cells are still listed -- so the modes' reports can be compared
+        // line by line -- but nothing enforces them, and the report must say so. In "corr" (step 4)
+        // the tiers are reported too; since 2026-10-15 no tier is fatal anywhere.
         std::string rule_block;
         if (nocorr) {
             rule_block =
@@ -685,35 +650,21 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                   " or a correction that is not > 0 over [0, Rp].\n";
         } else {
             rule_block =
-                std::string("# rule: a FULL production must satisfy |plateau-1| <= ")
+                std::string("# rule: a FULL production should satisfy |plateau-1| <= ")
                 + Form("%g", kPlateauGuardTol)
-                + " in EVERY (pair pT, pair eta) cell (FATAL above that); cells with |plateau-1| > "
+                + " in EVERY (pair pT, pair eta) cell; cells with |plateau-1| > "
                 + Form("%g", kPlateauFlagTol) + " are FLAGGED but allowed, and carry |plateau-1| as a\n"
-                  "#       systematic (docs/systematic_uncertainties.md 1a). A TEST sample is exempt"
-                  " from the fatal tier but still reported.\n"
-                + (sign.empty()
-                   ? std::string("# this is the SIGN-INTEGRATED series: the fatal tier is ENFORCED"
-                                 " on a FULL production.\n")
-                   : "# this is the " + series + " series: every flagged/failing/unmeasurable cell is"
-                     " measured and listed below exactly as for the\n"
-                     "#       sign-integrated series, but the fatal tier is NOT enforced. One sign"
-                     " carries only a fraction of the pairs\n"
-                     "#       (same sign ~13% of the selected sample), so a failing cell here is a"
-                     " statement about the statistics of this\n"
-                     "#       subsample, not a defect of the nominal correction. The unmeasurable-cell"
-                     " screen and the fit_ok flag are\n"
-                     "#       unchanged, so nothing unusable is published from this series either.\n");
+                  "#       systematic (docs/systematic_uncertainties.md 1a).\n"
+                  "# this is the " + series + " series: every flagged/failing/unmeasurable cell is"
+                  " measured and listed below, but the fatal tier is NOT enforced (removed\n"
+                  "#       2026-10-15 with the sign-integrated series). One sign carries only a"
+                  " fraction of the pairs (same sign ~13% of the selected\n"
+                  "#       sample), so a failing cell here is a statement about the statistics of"
+                  " this subsample. The unmeasurable-cell screen and the\n"
+                  "#       fit_ok flag still apply, so nothing unusable is published from this"
+                  " series.\n";
         }
-        // The grouped-axis notes, built from the GROUPINGS' OWN edges (never a typed value). One
-        // per axis, so a run that groups both says so twice rather than describing one merge.
-        const std::string g_ptmerge_note = ptmerge
-            ? std::string(Form("# PAIR-pT CELLS: last two filled bins MERGED (%d -> %d cells, top"
-                               " cell p_T^pair [%.1f, %.1f) GeV). The plateau of every cell below"
-                               " is\n"
-                               "#       RE-MEASURED on the merged grid from the full-dR histograms"
-                               " with the same estimator and window as the producer used.\n",
-                               npt_src, G.n, G.edges[G.n - 1], G.edges[G.n]))
-            : std::string();
+        // The grouped-axis note, built from the GROUPING's OWN edges (never a typed value).
         const std::string g_etamerge_note = etamerge
             ? std::string("# PAIR-eta CELLS (") + std::to_string(neta_src) + " filled bins -> "
               + std::to_string(Geta.n) + " fit cells, three sign-independent |eta| bins):\n"
@@ -724,7 +675,6 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             : std::string();
         std::ofstream os(gdir + "plateau_guard_report" + sign_ftag + ".txt");
         os << "# Large-dR plateau guard, " << S.quantity << " (Step " << step << ")\n"
-           << g_ptmerge_note
            << g_etamerge_note
            << "# sample=" << sample << " (" << (cfg.is_full_sample ? "FULL" : "TEST")
            << " production)  WP=" << wp_text << "  series=" << series << "\n"
@@ -765,11 +715,9 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                                 " and reported, nothing is normalized by it)"
                               : violations.empty()
                                   ? "PASS"
-                                  : (guard_is_fatal
-                                        ? "FAIL (FULL sample)"
-                                        : (cfg.is_full_sample
-                                               ? "reported, not enforced (" + series + " series)"
-                                               : "reported, exempt (TEST sample)")))
+                                  : (cfg.is_full_sample
+                                         ? "reported, not enforced (" + series + " series)"
+                                         : "reported, exempt (TEST sample)"))
            << "\n";
         std::cout << "  wrote " << gdir << "plateau_guard_report" << sign_ftag << ".txt\n";
     }
@@ -784,23 +732,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                   << kPlateauGuardTol << ":\n";
         for (const auto& v : violations) std::cout << "     " << v << "\n";
     }
-    if (guard_is_fatal && !violations.empty()) {
-        const std::string msg =
-            "fit_dr_corrections: PLATEAU GUARD FAILED for FULL sample '" + sample + "' (step "
-            + std::to_string(step) + ", " + wp_text + "): " + std::to_string(violations.size())
-            + " (pair pT, pair eta) cell(s) have |plateau-1| > "
-            + std::to_string(kPlateauGuardTol) + " -- see the list above and "
-            + cfg.out_base + "step" + std::to_string(step) + "_dr_fit/"
-            + DrCorrWpDir(use_tight_wp) + "plateau_guard_report" + sign_ftag + ".txt";
-        // Flush BEFORE throwing: an uncaught exception out of a ROOT macro aborts the process,
-        // and abort() does not flush stdout -- the violation list printed above would be lost.
-        std::cout << std::flush;
-        if (!allow_plateau_violation) throw std::runtime_error(msg);
-        std::cout << "  ###############################################################\n"
-                  << "  ## OVERRIDE: " << msg << "\n"
-                  << "  ## allow_plateau_violation=true -- continuing ON PURPOSE.\n"
-                  << "  ###############################################################\n";
-    } else if (!violations.empty()) {
+    if (!violations.empty()) {
         std::cout << "  (" << (nocorr ? std::string("no plateau correction")
                              : cfg.is_full_sample ? series + " series"
                                                   : std::string("TEST sample"))
@@ -834,20 +766,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     // one plot/report subdirectory per method (and medium/ inside it for the Medium WP)
     const std::string mdir = sdir + method + "/" + DrCorrWpDir(use_tight_wp);
     gSystem->mkdir(mdir.c_str(), kTRUE);
-    // The grouped-axis notes of the FIT report, built from the GROUPINGS' OWN edges. One per axis,
-    // so a run that groups both describes both merges rather than only the first.
-    const std::string r_ptmerge_note = ptmerge
-        ? std::string(Form("# PAIR-pT CELLS: the LAST TWO filled bins are MERGED into one cell --"
-                           " %d filled bins -> %d fit cells, top cell p_T^pair [%.1f, %.1f) GeV.\n"
-                           "#   The merge is a PROJECTION of the two bins together"
-                           " (num/denom/errA/errB summed before the ratio), i.e. numerically\n"
-                           "#   identical to having filled a %d-bin axis;"
-                           " ParamsSet::pair_pt_coarse_bins and the filled histograms are"
-                           " UNCHANGED.\n"
-                           "#   Motivation: the top two cells of the 8-bin log axis run past where"
-                           " the sample has yield (mc_trigger_efficiency.md R24/R27).\n",
-                           npt_src, G.n, G.edges[G.n - 1], G.edges[G.n], G.n))
-        : std::string();
+    // The grouped-axis note of the FIT report, built from the GROUPING's OWN edges.
     // Self-describing artefact: a fit report must state the shape restriction its numbers were
     // produced under, or a later reader cannot tell a railed parameter from a measured one.
     const std::string r_shape_note_expo = (method == "expo" && step == 3)
@@ -991,7 +910,6 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 : M.formula) << "\n"
         << "# flat onset Rp = " << S.flat_onset << " ; fit range dR in [" << kFitLo << ","
         << kFitHi << "]\n"
-        << r_ptmerge_note
         << r_etamerge_note
         << r_shape_note
         << (nocorr
@@ -1474,12 +1392,9 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     }
     // The plateau-mode stamp: the TOKEN itself, then what it does on each axis. Built from the
     // predicates, so a new mode cannot acquire a stamp that describes a different one.
-    // The empty token is the nominal mode's other spelling (DrCorrPlateauModeDir accepts both),
-    // so it is normalised here -- a stamp reading " (each cell divided by ...)" names no mode.
-    const std::string mode_prov = (plateau_mode.empty() ? std::string("corr") : plateau_mode) + " ("
+    const std::string mode_prov = plateau_mode + " ("
         + (nocorr ? "raw eps, free baseline C -- the plateau is NOT applied"
                   : "each cell divided by its own large-dR plateau")
-        + (ptmerge  ? "; LAST TWO pair-pT bins merged into one cell" : "")
         + (etamerge ? "; pair-eta merged into three sign-independent |eta| bins" : "") + ")";
     // The shape restriction belongs in the ROOT file too, not only in the text report: the ROOT
     // file is what dr_correction_apply.h / DrCorrectionCrossxEvaluator.h actually consume, so a
@@ -1516,9 +1431,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 shape_prov.c_str(),
                 S.flat_onset, kFitLo, kFitHi, kTF1RangeHi, plateau_path.c_str(), ptag.c_str(),
                 hist_path.c_str(), S.h_prefix.c_str(),
-                violations.empty() ? "PASS"
-                                   : (guard_is_fatal ? "FAIL(overridden)"
-                                                     : "reported, not enforced")))
+                violations.empty() ? "PASS" : "reported, not enforced"))
         .Write();
     fout->Close();
     fh->Close();
@@ -1587,12 +1500,10 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
 
 // Convenience: every method for one (sample, WP, step, sign).
 void fit_dr_corrections_all(const std::string& sample = "pp_full", bool use_tight_wp = true,
-                            int step = 3, bool allow_plateau_violation = false,
-                            const std::string& sign = "",
-                            const std::string& plateau_mode = "corr", int overlay_year = 24)
+                            int step = 3, const std::string& sign = "os",
+                            const std::string& plateau_mode = "nocorr", int overlay_year = 24)
 {
     for (const std::string& m : {"powerlaw_fixedRp", "powerlaw_floatRp", "expo",
                                  "polyu_fixedRp", "interp"})
-        fit_dr_corrections(sample, use_tight_wp, step, m, allow_plateau_violation, sign,
-                           plateau_mode, overlay_year);
+        fit_dr_corrections(sample, use_tight_wp, step, m, sign, plateau_mode, overlay_year);
 }

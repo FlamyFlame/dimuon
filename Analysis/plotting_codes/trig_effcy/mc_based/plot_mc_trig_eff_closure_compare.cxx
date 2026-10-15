@@ -1,30 +1,29 @@
 // =============================================================================
 // plot_mc_trig_eff_closure_compare.cxx
 //
-// THE FOUR CELL-GROUPING APPROACHES, OVERLAID IN ONE FIGURE
+// THE TWO CELL-GROUPING APPROACHES, OVERLAID IN ONE FIGURE (reduced from four 2026-10-15: the
+// approaches that merged the last two pair-pT bins were removed, user)
 // (docs/tracking/mc_trigeff_dr_binning_approaches.md §PP-4; inputs from FillMCTrigEffClosure.cxx,
 //  one file per approach).
 //
-// The Step-3 dR correction eps_dR is fitted per (pair pT, pair eta) cell, and the four approaches
-// differ ONLY in how that plane is partitioned before the fit:
+// The Step-3 dR correction eps_dR is fitted per (pair pT, pair eta) cell, and the two approaches
+// differ ONLY in how the pair-eta axis is partitioned before the fit:
 //
-//   A  8 pair-pT x 9 pair-eta   the un-merged reference                    kRed
-//   B  7 x 9                    the last two pair-pT bins combined         kBlue
-//   C  8 x 3                    pair eta combined into the 3 detector      kGreen+2
-//                               regions (negative endcap, barrel,
-//                               positive endcap)
-//   D  7 x 3                    both                                       kMagenta
+//   `nocorr_9eta`  filled pair-pT x 9 pair-eta   the un-folded reference           kRed
+//                  (until 2026-10-15 called `nocorr`)
+//   `nocorr`       filled pair-pT x 3 |eta|^pair bins (sign-independent fold)       kGreen+2
+//                  (the default; until 2026-10-15 called `nocorr_etamerge`)
 //
 // Everything else is identical between them -- the same sample, the same selection, the same
 // applied eps_MC, and the SAME delivered cascade (expo fit -> polyu fit -> interpolation ->
-// measured values). So a difference between the five lines below is a difference between the
-// GROUPINGS, which is the question the figure exists to answer: which of the four corrects the
-// pp24 cross-section most accurately.
+// measured values). So a difference between the lines below is a difference between the
+// GROUPINGS, which is the question the figure exists to answer: which of the two corrects the
+// pp24 cross-section more accurately.
 //
 // SAME BINNING, ALWAYS. Every panel is drawn on the pp24 CROSS-SECTION's binning
 // (ParamsSet::pT_bins_150, 16 log bins 9-150 GeV, x the 9
 // CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap panels) -- that is what makes the
-// overlay legitimate, and it is enforced here rather than assumed: the four denominators are
+// overlay legitimate, and it is enforced here rather than assumed: the two denominators are
 // compared bin by bin and a disagreement THROWS.
 //
 // THE NUMBERS ARE THE SAME OBJECT the per-approach figures show: this macro re-reads each
@@ -32,7 +31,7 @@
 // point here must equal the point in that approach's own subdirectory.
 //
 // TWO FIGURES PER SAMPLE VERSION:
-//   closure_compare_pair_pt_*.png         the 9 pair-eta panels, 5 series each
+//   closure_compare_pair_pt_*.png         the 9 pair-eta panels, one series per approach plus the uncorrected one
 //   closure_compare_nonclosure_chi2_*.png the same closure ratios compressed to ONE panel --
 //                                         chi^2/ndof(pT) = [sum over pair eta of (C-1)^2/sigma_C^2]
 //                                         / n_dof, one curve per approach. A PROPER chi^2 (each
@@ -87,13 +86,10 @@ struct Approach {
     Color_t     colour;
     Style_t     marker;
 };
-// Colours fixed by the user (2026-08-24): kRed / kBlue / kGreen+2 / kMagenta, in this order.
+// Colours fixed by the user (2026-08-24): kRed for the un-folded reference, kGreen+2 for the fold.
 const std::vector<Approach> kApproaches = {
-    {"nocorr",                  "no combination",                             kRed,      20},
-    {"nocorr_ptmerge",          "top two p_{T}^{pair} cells combined",        kBlue,     22},
-    {"nocorr_etamerge",         "#eta^{pair} combined into endcap / barrel / endcap",
-                                                                              kGreen + 2, 23},
-    {"nocorr_etamerge_ptmerge", "both combined",                              kMagenta,  33},
+    {"nocorr_9eta", "no combination",                                kRed,       20},
+    {"nocorr",      "|#eta^{pair}| combined into 3 bins (sign folded)", kGreen + 2, 23},
 };
 // The DELIVERED series key written by FillMCTrigEffClosure.cxx -- the same in every approach.
 const char* kCascadeKey = "cascade";
@@ -171,7 +167,7 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
     const std::string outdir = cfg.out_base + "closure/approach_comparison/";
     gSystem->mkdir(outdir.c_str(), kTRUE);
 
-    // ---------------- open the four approach files ------------------------------------------
+    // ---------------- open the two approach files ------------------------------------------
     std::vector<TFile*>      fin(kApproaches.size(), nullptr);
     std::vector<std::string> legend(kApproaches.size());
     for (size_t a = 0; a < kApproaches.size(); ++a) {
@@ -205,7 +201,7 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
 
         // THE DENOMINATOR IS THE SAME OBJECT IN ALL FOUR FILES -- same sample, same selection,
         // same crossx binning. Checked bin by bin rather than assumed: if it ever differs, the
-        // four lines are not four corrections of ONE spectrum and the overlay is meaningless.
+        // two lines are not two corrections of ONE spectrum and the overlay is meaningless.
         D.h_den = Get<TH2D>(fin[0], pre + "den");
         for (size_t a = 1; a < kApproaches.size(); ++a) {
             TH2D* d = Get<TH2D>(fin[a], pre + "den");
@@ -219,7 +215,7 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
                     if (std::fabs(u - w) > 1e-6 * std::max(1.0, std::fabs(u)))
                         throw std::runtime_error(Form("plot_mc_trig_eff_closure_compare: the "
                             "no-trigger denominators of '%s' and '%s' differ in bin (%d,%d): "
-                            "%g vs %g -- the four runs did not see the same sample",
+                            "%g vs %g -- the two runs did not see the same sample",
                             kApproaches[0].mode.c_str(), kApproaches[a].mode.c_str(), bx, by, u, w));
                 }
         }
@@ -395,7 +391,7 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
                            DrCorrectionEvaluator::kDrMax));
         hd->DrawLatex(0.030, 0.844,
                       "the linear interpolation of the measured points where neither is, and those "
-                      "measured values themselves where none is #minus IDENTICALLY in all four "
+                      "measured values themselves where none is #minus IDENTICALLY in both "
                       "series, which differ only in the cells f is fitted in");
         if (n_offscale > 0)
             hd->DrawLatex(0.030, 0.824,
@@ -432,7 +428,7 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
         //
         // over exactly the closure ratios C the lower pads above draw, in the same crossx
         // pair-pT binning. It compresses the 9 pair-eta panels of one approach into one curve so
-        // the four approaches can be read against each other bin by bin.
+        // the two approaches can be read against each other bin by bin.
         //
         // THIS IS NOW A PROPER chi^2 (user, 2026-09-03 -- supersedes the un-normalized D^2 of
         // 2026-08-25, "sum (C-1)^2, not divided by errors"). Each term IS divided by its
@@ -450,8 +446,8 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
         // max(0,1)/n_eff > 0 (the k=0 boundary case in SetConditionalRatioErrors), so it correctly
         // contributes a large but finite term -- real total non-closure, not a NaN.
         //
-        // ndof(p_T) does not depend on the approach: the four denominators were checked bin by
-        // bin to be identical above, so the same cells are skipped in every approach and the four
+        // ndof(p_T) does not depend on the approach: the two denominators were checked bin by
+        // bin to be identical above, so the same cells are skipped in every approach and the two
         // raw chi^2 sums share one ndof per pair-pT bin.
         std::vector<TH1D*> chi2h(kApproaches.size(), nullptr);    // plotted: chi^2/ndof per pT bin
         std::vector<TH1D*> chi2raw(kApproaches.size(), nullptr); // chi^2 (unnormalized by ndof)
@@ -481,7 +477,7 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
                     ++ncontrib;
                 }
                 chi2raw[a]->SetBinContent(bx, chi2);
-                if (a == 0) ncell[bx] = ncontrib;   // the same in all four -- same denominators
+                if (a == 0) ncell[bx] = ncontrib;   // the same in both -- same denominators
                 const double reduced = (ncontrib > 0) ? chi2 / ncontrib : 0.;
                 const double err     = (ncontrib > 0) ? std::sqrt(2.0 / ncontrib) : 0.;
                 chi2h[a]->SetBinContent(bx, reduced);
@@ -555,18 +551,6 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
         // actually summed over, which is NOT constant across the axis (the high-pT bins are empty
         // in some pair-eta panels) and is therefore needed to read the curve.
         //
-        // AND THE SAME TOTAL SPLIT AT THE PAIR-pT MERGE EDGE. The merge fuses the top TWO of the
-        // 8 eps_dR pair-pT cells, so below that edge a pair gets an identical correction whether
-        // or not the merge is on: A and B coincide bin by bin, and so do C and D. Every difference
-        // the pair-pT merge makes therefore lives in the few crossx bins above the edge. The split
-        // bin is FOUND, not typed: it is the first bin where a merged-pT approach's raw chi^2
-        // departs from its un-merged twin's.
-        int bsep = nptx + 1;
-        for (int bx = 1; bx <= nptx && bsep > nptx; ++bx)
-            for (size_t a = 0; a + 1 < kApproaches.size(); a += 2)   // (A,B) then (C,D)
-                if (std::fabs(chi2raw[a + 1]->GetBinContent(bx) - chi2raw[a]->GetBinContent(bx))
-                        > 1e-9 * std::max(1.0, chi2raw[a]->GetBinContent(bx))) { bsep = bx; break; }
-
         double ndofAll = 0.;
         for (int bx = 1; bx <= nptx; ++bx) ndofAll += ncell[bx];
         std::cout << "  chi^2/ndof summed over pair pT (" << V.key << "), ndof=" << ndofAll << ":";
@@ -574,24 +558,6 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
             const double tot = chi2raw[a]->Integral(1, nptx);   // bin counts, not a density
             std::cout << "  " << kApproaches[a].mode << " = "
                       << (ndofAll > 0 ? tot / ndofAll : 0.) << " (chi2=" << tot << ")";
-        }
-        if (bsep <= nptx) {
-            double ndofLo = 0., ndofHi = 0.;
-            for (int bx = 1; bx < bsep; ++bx) ndofLo += ncell[bx];
-            for (int bx = bsep; bx <= nptx; ++bx) ndofHi += ncell[bx];
-            std::cout << "\n    of which bins 1-" << bsep - 1 << " (p_T^pair < "
-                      << chi2raw[0]->GetXaxis()->GetBinLowEdge(bsep)
-                      << " GeV, below the pair-pT merge edge, ndof=" << ndofLo << "):";
-            for (size_t a = 0; a < kApproaches.size(); ++a) {
-                const double tot = chi2raw[a]->Integral(1, bsep - 1);
-                std::cout << "  " << (ndofLo > 0 ? tot / ndofLo : 0.);
-            }
-            std::cout << "\n    and bins " << bsep << "-" << nptx << " (the rest, ndof=" << ndofHi
-                      << "):";
-            for (size_t a = 0; a < kApproaches.size(); ++a) {
-                const double tot = chi2raw[a]->Integral(bsep, nptx);
-                std::cout << "  " << (ndofHi > 0 ? tot / ndofHi : 0.);
-            }
         }
         std::cout << "\n  pair-eta cells (= ndof) summed per pair-pT bin:";
         for (int bx = 1; bx <= nptx; ++bx) std::cout << " " << ncell[bx];

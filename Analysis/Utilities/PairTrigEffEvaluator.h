@@ -52,7 +52,7 @@
 // BINNINGS ARE READ, NEVER RETYPED (.claude/CLAUDE.md §Binnings): the pair-pT axis is
 // ParamsSet::pair_pt_coarse_bins and the |eta^pair| axis is the sign-independent 3-group fold
 // MakeDrEtaGroups(..., true) builds from CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap
-// -- the SAME fold the `nocorr_etamerge*` dR modes use, so the two groupings cannot drift.
+// -- the SAME fold the `nocorr` (3-|eta| fold; "nocorr_etamerge" until 2026-10-15) dR mode uses, so the two groupings cannot drift.
 // CheckCanonicalBinning() below re-derives both from those sources and THROWS on any mismatch, so
 // a stale file cannot be read as if it described today's cells.
 // =================================================================================================
@@ -138,8 +138,9 @@ inline const PairSign& Sign(const std::string& token)
 // ---------------------------------------------------------------------------- the cell modes
 // A second way of buying statistics in the top cells, on the pair-pT axis this time: the
 // alternative to a finer correction is a COARSER one. `ptmerge` combines the last two coarse
-// pair-pT cells into a single [72.08, 150) GeV cell, exactly as the dR correction's own
-// `nocorr_ptmerge` mode does (mc_trigger_efficiency.md R32).
+// pair-pT cells into a single [72.08, 150) GeV cell, the pair-pT analogue of the dR correction's
+// former `nocorr_ptmerge` mode (REMOVED from the dR chain 2026-10-15; this pair-efficiency cell
+// mode STAYS; mc_trigger_efficiency.md R32).
 //
 // ⚠ IT IS NOT A NEW BINNING (.claude/CLAUDE.md §Binnings item 4). The FILLED histograms keep the
 // canonical 8 pair-pT bins; a merged cell is the two source bins' num / den / A / B SUMMED BEFORE
@@ -234,7 +235,7 @@ inline std::vector<double> RangesToEdgesLocal(const QEtaBinning& ranges)
 }
 
 // The |eta^pair| GROUP edges, derived from the live coarse pair-eta ranges through the SAME
-// MakeDrEtaGroups fold the `nocorr_etamerge*` dR-correction modes use. Deriving instead of typing
+// MakeDrEtaGroups fold the `nocorr` (3-|eta| fold; "nocorr_etamerge" until 2026-10-15) dR-correction mode uses. Deriving instead of typing
 // is what keeps the two groupings from drifting apart, and it means the outer edge follows the
 // fiducial cut automatically (2.4 -> 2.2 on 2026-09-07) instead of being a second place to
 // remember (.claude/CLAUDE.md §Binnings item 1).
@@ -484,7 +485,7 @@ private:
     // §Binnings). The pair-pT axis is compared against ParamsSet::pair_pt_coarse_bins directly;
     // the |eta| axis is compared against the live fold of
     // CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap, built by the SAME MakeDrEtaGroups
-    // helper the `nocorr_etamerge*` dR modes use, so the two groupings cannot drift apart.
+    // helper the `nocorr` (3-|eta| fold; "nocorr_etamerge" until 2026-10-15) dR mode uses, so the two groupings cannot drift apart.
     void CheckCanonicalBinning() const
     {
         const std::vector<double> px = PairTrigEff::PairPtEdges(mode_);

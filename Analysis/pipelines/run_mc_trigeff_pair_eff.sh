@@ -14,7 +14,7 @@
 #   Stage 0  compile the three macros ONCE (a race on a shared _cxx.so is the real hazard)
 #   Stage 1  FillMCTrigEffPairEff   -> pair_trig_eff_<label><wp>.root      (the deliverable)
 #   Stage 2  FillMCTrigEffClosure   -> mc_trig_eff_closure_...<mode>.root, for the TWO dR
-#            approaches this doc compares against, now carrying the single-value numerators too
+#            approaches in MODES (nocorr, nocorr_9eta), now carrying the single-value numerators too
 #   Stage 3  plot_mc_trig_eff_closure_highpt_compare
 #            -> <plot base>/closure/single_value_highpt_comparison/<comparison>/*.png
 #               two comparisons, the RAW measured efficiency applied = 2 PNGs per WP:
@@ -38,8 +38,13 @@
 #
 # Env vars:
 #   WPS="tight"        working points (registry: Analysis/docs/muon_wp_registry.md). Default Tight.
-#   MODES="..."        the dR approaches the figure compares against. Both are required by the
-#                      comparison macro; changing this is for debugging only.
+#   MODES="..."        the dR approaches Stage 2 fills the closure for (valid tokens: nocorr,
+#                      nocorr_9eta). Until 2026-10-15 this was "nocorr_ptmerge
+#                      nocorr_etamerge_ptmerge", the two pair-pT-merge dR modes the Stage-3 figure
+#                      used as its reference; those dR modes were REMOVED (user), so Stage 3 is
+#                      DISABLED by default (RUN_HIGHPT_COMPARE=0) until the user chooses the new
+#                      reference mode(s). The pair-efficiency `ptmerge` CELL mode is unaffected.
+#   RUN_HIGHPT_COMPARE=1  attempt Stage 3 (the macro currently throws -- see its header).
 #   SKIP_FILL=1        skip Stages 1-2.
 # =================================================================================================
 set -Eo pipefail
@@ -59,7 +64,8 @@ mkdir -p "${LOG_DIR}"
 SAMPLE="pp_full"
 LABEL="$(fullsim_sample_label pp_full)"
 WPS="${WPS:-tight}"
-MODES="${MODES:-nocorr_ptmerge nocorr_etamerge_ptmerge}"
+MODES="${MODES:-nocorr nocorr_9eta}"
+RUN_HIGHPT_COMPARE="${RUN_HIGHPT_COMPARE:-0}"
 SKIP_FILL="${SKIP_FILL:-0}"
 
 log()  { echo "[$(date '+%H:%M:%S')] $*"; }
@@ -134,6 +140,11 @@ ROOTEOF
 
     # --- Stage 3: the comparison figure ----------------------------------------------------------
     T0=$(date +%s)
+    BASE="${PLOT_BASE}/mc_based$( [[ "$WP" == medium ]] && echo _medium )"
+    OUT="${BASE}/closure/single_value_highpt_comparison"
+    if [[ "${RUN_HIGHPT_COMPARE}" != "1" ]]; then
+        log "[Stage 3] SKIPPED (${WP}): plot_mc_trig_eff_closure_highpt_compare is DISABLED -- its dR reference modes (the pair-pT-merge dR modes) were removed 2026-10-15; the user must pick the replacement reference"
+    else
     log "[Stage 3] plot_mc_trig_eff_closure_highpt_compare (${WP})"
     ( cd "${PLOT_DIR}" && root -l -b <<ROOTEOF
 .L plot_mc_trig_eff_closure_highpt_compare.cxx+
@@ -141,8 +152,6 @@ plot_mc_trig_eff_closure_highpt_compare("${SAMPLE}", ${CPP});
 .q
 ROOTEOF
     ) > "${LOG_DIR}/plot_${WP}.log" 2>&1 || fail "the comparison figure (${WP}) crashed"
-    BASE="${PLOT_BASE}/mc_based$( [[ "$WP" == medium ]] && echo _medium )"
-    OUT="${BASE}/closure/single_value_highpt_comparison"
     for C in mass_window_compr pt_merge_compr; do
         F="closure_highpt_single_value_${C}.png"
         [[ -f "${OUT}/${C}/${F}" ]] || fail "Stage 3 (${WP}): ${OUT}/${C}/${F} was not written"
@@ -150,6 +159,7 @@ ROOTEOF
         (( mt >= T0 )) || fail "Stage 3 (${WP}): ${C}/${F} is stale"
     done
     log "  -> ${OUT}/{mass_window_compr,pt_merge_compr}/"
+    fi
 
     # --- Stage 4: the CSV tables ------------------------------------------------------------------
     T0=$(date +%s)
