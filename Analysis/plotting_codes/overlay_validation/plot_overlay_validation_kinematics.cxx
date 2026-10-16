@@ -82,11 +82,13 @@ void PlotSlices(const std::string& sign, const std::string& var, const std::stri
                 const std::vector<double>& edges, const std::string& xtitle, const std::string& name,
                 const std::string& seltext, std::ofstream& tab) {
     std::vector<TH1D*> h(kNkn);
+    std::vector<std::string> lab(kKnLabel.begin(), kKnLabel.end());   // a slice with no pairs (e.g. missing NTUP) is marked "(no pairs)"
     for (int k = 0; k < kNkn; ++k) {
         ROOT::RDataFrame df("muon_pair_tree_kin" + std::to_string(k) + "_" + sign, g_mc_file);
         auto r = df.Filter(sel).Histo1D(ROOT::RDF::TH1DModel(Form("h_%s_kn%d", name.c_str(), k), "", (int)edges.size() - 1, edges.data()), var, "weight");
         auto n = df.Filter(sel).Count();
         h[k] = (TH1D*)r->Clone(); h[k]->SetDirectory(nullptr);
+        if (*n == 0) lab[k] += " (no pairs)";
         tab << name << "  slice " << k << "  N_pairs " << *n << "  sigma[nb] " << h[k]->Integral() << "\n";
         h[k]->Scale(1., "width");
         h[k]->SetLineColor(kKnColor[k]); h[k]->SetMarkerColor(kKnColor[k]); h[k]->SetFillColor(kKnColor[k]);
@@ -110,7 +112,7 @@ void PlotSlices(const std::string& sign, const std::string& var, const std::stri
     hsum->Draw("E same");
     TLegend l1(0.66, 0.40, 0.95, 0.72); l1.SetBorderSize(0); l1.SetFillStyle(0); l1.SetTextSize(0.031);
     l1.AddEntry(hsum, "sum of slices", "lep");
-    for (int k = 0; k < kNkn; ++k) l1.AddEntry(h[k], kKnLabel[k].c_str(), "lep");
+    for (int k = 0; k < kNkn; ++k) l1.AddEntry(h[k], lab[k].c_str(), "lep");
     l1.Draw(); Header(0.19, 0.86, seltext);
 
     // THStack with x = pair pT: log y is the documented wide-dynamic-range exception (the per-slice
@@ -128,7 +130,7 @@ void PlotSlices(const std::string& sign, const std::string& var, const std::stri
     hsum->Draw("E same");
     TLegend l2(0.66, 0.40, 0.95, 0.72); l2.SetBorderSize(0); l2.SetFillStyle(0); l2.SetTextSize(0.031);
     l2.AddEntry(hsum, "sum of slices", "lep");
-    for (int i = kNkn - 1; i >= 0; --i) l2.AddEntry(h[ord[i]], kKnLabel[ord[i]].c_str(), "f");
+    for (int i = kNkn - 1; i >= 0; --i) l2.AddEntry(h[ord[i]], lab[ord[i]].c_str(), "f");
     l2.Draw(); Header(0.19, 0.86, seltext);
     c.SaveAs((g_out + "kinematics/" + name + ".png").c_str());
     for (auto* x : h) delete x; delete hsum;

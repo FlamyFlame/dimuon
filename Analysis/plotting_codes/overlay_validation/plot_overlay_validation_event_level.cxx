@@ -26,7 +26,7 @@
 #include <vector>
 #include "../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 
-namespace {
+namespace ovl_event_level {   // named: an anonymous namespace clashes with plot_overlay_validation_kinematics in the ROOT dictionary (same dir, autoloaded pcm)
 const int kNkn = 6;
 const std::array<int, kNkn + 1> kPtHat = {8, 14, 24, 40, 70, 125, 300};
 const std::array<int, kNkn> kKnColor = {kRed + 1, kOrange + 1, kGreen + 2, kCyan + 2, kBlue + 1, kViolet + 1};
@@ -39,9 +39,12 @@ double SliceWeight(const std::string& ntp_file, int k) {
     const double w = d.Range(1).Take<double>("weight")->at(0);
     return w;
 }
-}
+}  // namespace ovl_event_level
+using namespace ovl_event_level;
 
-void plot_overlay_validation_event_level(int overlay_year = 24) {
+// allow_missing_slices: DIAGNOSTIC ONLY -- a slice without NTUP is skipped (legend "missing") instead of
+// throwing; the sum is then BIASED (hijing_overlay_pbpb24_test_6slices.md D-urgent).
+void plot_overlay_validation_event_level(int overlay_year = 24, bool allow_missing_slices = false) {
     gStyle->SetOptStat(0);
     const std::string dir = FullSimSampleInputDir(FullSimSampleType::hijing, true, overlay_year);
     const std::string label = FullSimSampleLabel(FullSimSampleType::hijing, overlay_year);
@@ -60,17 +63,21 @@ void plot_overlay_validation_event_level(int overlay_year = 24) {
     std::vector<std::vector<TH1D*>> h(vars.size(), std::vector<TH1D*>(kNkn));
     std::ofstream tab(out + "event_counts_per_pthat_slice.txt");
     tab << "# slice  N_events  weight[nb/event]  sigma=N*w[nb]  <z_reco>[mm]  <z_truth>[mm]\n";
+    std::vector<bool> missing(kNkn, false);
     double z0 = 0;   // the pinned vertex of this production (from truth), sets the z-axis window
     for (int k = 0; k < kNkn; ++k) {
         const std::string f = dir + Form("Pythia_5p36TeV_pp_hQCD_DiMu_pTH%d_%d.", kPtHat[k], kPtHat[k + 1])
                             + FullSimSampleFileTag(FullSimSampleType::hijing, overlay_year) + ".NTUP.root";
+        if (allow_missing_slices && gSystem->AccessPathName(f.c_str())) {   // kTRUE = does NOT exist
+            missing[k] = true; tab << k << "  missing\n"; continue;           // filled below
+        }
         const double w = SliceWeight(ntp, k);
         ROOT::RDataFrame d0("HeavyIonD3PD", f);
         auto d = d0.Filter("vtx_z.size() > 0 && truth_vtx_z.size() > 0").Define("w", [w] { return w; });
         auto mz = d.Define("zr", "vtx_z[0]").Mean("zr");
         auto mt = d.Define("zt", "truth_vtx_z[0]").Mean("zt");
         auto n  = d0.Count();
-        if (k == 0) z0 = *mt;
+        if (z0 == 0) z0 = *mt;
         tab << k << "  " << *n << "  " << w << "  " << *n * w << "  " << *mz << "  " << *mt << "\n";
         for (size_t i = 0; i < vars.size(); ++i) {
             V v = vars[i];
@@ -81,11 +88,18 @@ void plot_overlay_validation_event_level(int overlay_year = 24) {
         }
     }
     tab.close();
+    // missing slices: empty histograms on the same axis as a present slice (so Add/Draw work)
+    int kref = 0; while (kref < kNkn && missing[kref]) ++kref;
+    if (kref == kNkn) throw std::runtime_error("plot_overlay_validation_event_level: no slice present");
+    for (int k = 0; k < kNkn; ++k) if (missing[k]) for (size_t i = 0; i < vars.size(); ++i) {
+        h[i][k] = (TH1D*)h[i][kref]->Clone(Form("h_%s_%d", vars[i].name.c_str(), k));
+        h[i][k]->Reset(); h[i][k]->SetDirectory(nullptr); h[i][k]->SetLineColor(kKnColor[k]); h[i][k]->SetLineWidth(2);
+    }
 
     TCanvas c("c_ev", "", 1800, 1100); c.Divide(3, 2);
     for (size_t i = 0; i < vars.size(); ++i) {
         c.cd(i + 1); gPad->SetLogy(); gPad->SetLeftMargin(0.15); gPad->SetRightMargin(0.04); gPad->SetBottomMargin(0.13);
-        TH1D* sum = (TH1D*)h[i][0]->Clone(Form("sum_%zu", i)); sum->Reset();
+        TH1D* sum = (TH1D*)h[i][kref]->Clone(Form("sum_%zu", i)); sum->Reset();
         for (auto* x : h[i]) sum->Add(x);
         sum->SetLineColor(kBlack); sum->SetLineWidth(3);
         double mn = 1e30; for (auto* x : h[i]) for (int b = 1; b <= x->GetNbinsX(); ++b) if (x->GetBinContent(b) > 0) mn = std::min(mn, x->GetBinContent(b));
@@ -102,7 +116,7 @@ void plot_overlay_validation_event_level(int overlay_year = 24) {
     TLegend lg(0.1, 0.15, 0.9, 0.85); lg.SetBorderSize(0); lg.SetTextSize(0.055);
     TH1D* hs = (TH1D*)h[0][0]->Clone("leg_sum"); hs->SetLineColor(kBlack); hs->SetLineWidth(3);
     lg.AddEntry(hs, "sum of slices", "l");
-    for (int k = 0; k < kNkn; ++k) lg.AddEntry(h[0][k], Form("#hat{p}_{T} %d-%d GeV", kPtHat[k], kPtHat[k + 1]), "l");
+    for (int k = 0; k < kNkn; ++k) lg.AddEntry(h[0][k], Form("#hat{p}_{T} %d-%d GeV%s", kPtHat[k], kPtHat[k + 1], missing[k] ? " (missing)" : ""), "l");
     lg.Draw();
     c.SaveAs((out + "event_level_per_pthat_slice.png").c_str());
 }

@@ -69,7 +69,9 @@ if [[ "$CTR_BIN" != 0 ]]; then
     done
     CTR_SUF="$(cd "$PLOT_DIR" && root -l -b -q -e '#include "dr_correction_sample_cfg.h"' \
                  -e "std::cout << \"CTRTAG=\" << GetDrCorrCtrBin(${CTR_BIN}, ${OVERLAY_YEAR}).tag << std::endl;" \
-                 2>&1 | sed -n 's/^CTRTAG=//p')"
+                 2>&1 | sed -n 's/^CTRTAG=//p' || true)"
+    # (`root -e '<expression>'` exits 255 even on success; under set -e + pipefail that killed the
+    #  driver silently. The regex check below is the real guard.)
     [[ "$CTR_SUF" =~ ^_ctr[0-9]+_[0-9]+$ ]] \
         || fail "could not resolve CTR_BIN=$CTR_BIN to a _ctr<lo>_<hi> tag (got '$CTR_SUF')"
     log "CTR_BIN=$CTR_BIN -> centrality token $CTR_SUF"
@@ -165,6 +167,10 @@ done
 [[ $rc -eq 0 ]] || fail "at least one fill/fit chain failed -- see $LOG_DIR/*.log"
 
 # ---- 2. plots (serial; noovl is a three-way comparison and needs the other two fits) ----
+# The fill/fit chains ran in background SUBSHELLS, so their CHAIN_MARKER never reaches this shell:
+# val_file below would see an empty marker and call every fresh PNG STALE. Take a marker for this stage.
+CHAIN_MARKER="$(mktemp)"
+trap 'rm -f "${CHAIN_MARKER:-}"' EXIT
 for wp in $WPS; do
     cpp=$([[ $wp == tight ]] && echo true || echo false)
     for s in $SAMPLES; do

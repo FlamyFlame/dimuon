@@ -73,13 +73,14 @@ COND_YEAR=24
 # VER_TAG = skim-code / submission version, bumped on EVERY resubmission of the same input (a
 # new OUT_TAG alone would already give a distinct outDS, but the version keeps the history
 # linear: v1 = the legacy-tag task above, v2 = first submission under the new naming).
-VER_TAG=Oct2026.v1
+VER_TAG=Oct2026.v2   # v1 = the 5-slice submission of 2026-10-15 (see below)
 
 _submit() {
   local sample="$1"     # e.g. pp_hQCD_DiMu_pTH125_300
   local inDS="$2"       # rucio scope:container
   local vtxz="$3"       # pinned vertex z [mm], as in the r-tag description
   local ip="$4"         # HIJING HITS impact-parameter token, e.g. 0_5
+  local extra="${5:-}"  # optional extra pathena options (e.g. --excludedSite=...)
   local out_tag="FullSimHIJINGOverlayPbPb${COND_YEAR}.$(_cfg_tag "$vtxz" "$ip")"
   local fname="Pythia_5p36TeV_${sample}.${out_tag}.NTUP.root"
   local outDS="user.yuhang.NTUP.Pythia_5p36TeV_${sample}.${out_tag}.${VER_TAG}."
@@ -89,16 +90,23 @@ _submit() {
           --mergeOutput \
           --nFilesPerJob 2 \
           --extOutFile "${fname}" \
+          ${extra} \
           --excludeFile="clean.sh,vim_backup,test_r17618,test_r17662,test_r17663,test_r17864,test_r17864_tid52629267,test_r17913,mc23_5p36TeV,\*.root,\*.log"
 }
 
-# v1 Oct2026 (2026-10-15): the 5 remaining slices of the r17913 test production.
+# v1 Oct2026 (2026-10-15): the 5 remaining slices of the r17913 test production. DONE -- do not resubmit:
+# jediTaskIDs pTH70_125 53089976, pTH40_70 53089989, pTH24_40 53090007, pTH14_24 53090017, pTH8_14 53090027.
 _R=e8613_e8586_s4684_r17913_r17855
-_submit pp_hQCD_DiMu_pTH70_125 mc23_5p36TeV:mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.merge.AOD.${_R}_tid52843322_00 -71.2 0_5
-_submit pp_hQCD_DiMu_pTH40_70  mc23_5p36TeV:mc23_5p36TeV.802779.Py8EG_A14_pp_hQCD_DiMu_pTH40_70.merge.AOD.${_R}_tid52843335_00 -71.2 0_5
-_submit pp_hQCD_DiMu_pTH24_40  mc23_5p36TeV:mc23_5p36TeV.802778.Py8EG_A14_pp_hQCD_DiMu_pTH24_40.merge.AOD.${_R}_tid52843354_00 -71.2 0_5
-_submit pp_hQCD_DiMu_pTH14_24  mc23_5p36TeV:mc23_5p36TeV.802777.Py8EG_A14_pp_hQCD_DiMu_pTH14_24.merge.AOD.${_R}_tid52843374_00 -71.2 0_5
-_submit pp_hQCD_DiMu_pTH8_14   mc23_5p36TeV:mc23_5p36TeV.802781.Py8EG_A14_pp_hQCD_DiMu_pTH8_14.merge.AOD.${_R}_tid52843392_00 -71.2 0_5
+# _submit pp_hQCD_DiMu_pTH70_125 mc23_5p36TeV:mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.merge.AOD.${_R}_tid52843322_00 -71.2 0_5
+# _submit pp_hQCD_DiMu_pTH40_70  mc23_5p36TeV:mc23_5p36TeV.802779.Py8EG_A14_pp_hQCD_DiMu_pTH40_70.merge.AOD.${_R}_tid52843335_00 -71.2 0_5
+# _submit pp_hQCD_DiMu_pTH24_40  mc23_5p36TeV:mc23_5p36TeV.802778.Py8EG_A14_pp_hQCD_DiMu_pTH24_40.merge.AOD.${_R}_tid52843354_00 -71.2 0_5
+# _submit pp_hQCD_DiMu_pTH14_24  mc23_5p36TeV:mc23_5p36TeV.802777.Py8EG_A14_pp_hQCD_DiMu_pTH14_24.merge.AOD.${_R}_tid52843374_00 -71.2 0_5
+# _submit pp_hQCD_DiMu_pTH8_14   mc23_5p36TeV:mc23_5p36TeV.802781.Py8EG_A14_pp_hQCD_DiMu_pTH8_14.merge.AOD.${_R}_tid52843392_00 -71.2 0_5
+
+# v2 Oct2026 (2026-10-16): pTH40_70 ONLY. v1 task 53089989 had 1/4 jobs done and 3 jobs `activated` (never
+# started) at UKI-LT2-QMUL for ~9 h; finish + retry was refused ("exhausted": the cancelled jobs count as
+# failures). Resubmitted with QMUL excluded (user: "you may kill the current one and submit a new one").
+_submit pp_hQCD_DiMu_pTH40_70  mc23_5p36TeV:mc23_5p36TeV.802779.Py8EG_A14_pp_hQCD_DiMu_pTH40_70.merge.AOD.${_R}_tid52843335_00 -71.2 0_5 --excludedSite=UKI-LT2-QMUL
 
 # r17913 pTH125_300: skimmed with VER_TAG Sep2026.v4 (jediTaskID 52785715) -- do not resubmit.
 # _submit pp_hQCD_DiMu_pTH125_300 mc23_5p36TeV:mc23_5p36TeV.802776.Py8EG_A14_pp_hQCD_DiMu_pTH125_300.merge.AOD.e8613_e8586_s4684_r17913_r17855_tid52733789_00 -71.2 0_5

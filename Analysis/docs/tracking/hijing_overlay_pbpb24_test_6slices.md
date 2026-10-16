@@ -74,6 +74,12 @@ b = 0–5 fm, pp beam only) now has all six pT-hat slices. pTH125_300 was skimme
   a careful weighting so the mass / pT / η dependence is not skewed; (∘) the template fit will likely use mixed-event pairs
   (data-driven), which may make this unnecessary.
 
+- **D-urgent (user, 2026-10-16, "5 slices now + retry grid"):** pTH40_70 (task 53089989) stuck: 1/4 jobs finished,
+  3 `activated` at UKI-LT2-QMUL since ~18:45 UTC. Produce the validation plots NOW from the 5 downloaded slices
+  (opt-in `allow_missing_slices`, diagnostic-only; every σ-weighted sum/average is BIASED around the pTH40_70 range),
+  labelled "no pTH40_70" (snapshot plot tree + README); in parallel resubmit pTH40_70 excluding QMUL; redo all with 6
+  slices when it lands (the canonical outputs are then overwritten by the 6-slice rerun).
+
 ## Context
 
 New AOD datasets (all `e8613_e8586_s4684_r17913_r17855`):
@@ -177,9 +183,41 @@ e8613 EVNT AMI (fetched 2026-10-15, `pythia_truth_full_sample/pythia_5p36TeV/ami
   definition marker): 18/18 closures exact; Tight ε 0.374 ± 0.009 (0–5 %), 0.412 ± 0.020 (5–10 %); 0–5 % pair-pT purity
   0.96/0.95/0.94, bin-by-bin eff 0.98/0.94/0.93; ε alternates bin-to-bin in η^pair (0.29 vs 0.45) = gap acceptance inside ε.
 
+### 2026-10-16 D-urgent (5-slice run + pTH40_70 resubmission)
+- pTH40_70 v1 task 53089989: `pbook finish` (3 activated jobs cancelled) then `pbook retry --excludedSite=UKI-LT2-QMUL`
+  → refused, task `exhausted` (cancelled jobs count as failures, failed/total HEP-score rate 1.0 > 0.9). Resubmitted
+  (user OK) as **jediTaskID 53094269**, VER_TAG **Oct2026.v2**, `--excludedSite=UKI-LT2-QMUL`
+  (`grid_sub_pbpb24_test_sample.sh` gains an optional extra-options argument; v1 lines commented with their task IDs;
+  log `grid_sub_oct2026_v2.log`). Monitor: `grid_monitor_oct2026_v2.out`. (The exhausted-task monitor run reorganised
+  `merging-record.txt`: only blank lines + comment headers added, no data line lost.)
+- `ALLOW_MISSING_SLICES` env knob (default false) in run_pythia_fullsim_overlay{,_single_muon,_mc_trig,_single_muon_mc_trig,
+  _reco_seeded}.sh → `py.allow_missing_slices`. `plot_overlay_validation_event_level.cxx` gains `allow_missing_slices`
+  (default false; missing slice → empty histogram, legend "(missing)"); `plot_overlay_validation_kinematics.cxx` marks a
+  slice with no pairs "(no pairs)" in the per-slice legends.
+- 4 NTP modes (nominal, single_muon, mc_trig, single_muon_mc_trig), OVERLAY_YEAR=24, 5 slices: done 23:42 (EDT
+  2026-10-15), each ~16 CPU-min, every log shows the pTH40_70 SKIPPED warning, no errors. Events: pTH8_14 9900 (= merging
+  record), others 10000. Nominal pair trees OS/SS per slice: kin0 2499/551, kin1 3722/858, kin2 4733/1141, kin3 0/0
+  (missing), kin4 6209/1734, kin5 6689/2052.
+- Downstream chain `scratchpad/run_pbpb24_overlay_downstream.sh` (RDF fill → RecoEffPlotter ×4 → pair bin migration /
+  truth- / reco-binned eff ctr 0,1 × Tight/Medium → run_mc_trigeff_round7.sh CTR_BIN 0,1 → validation macros → single-muon
+  reco eff), log `<sample>/logs/downstream_<ts>.log{,.full}`.
+
+- Downstream done 00:35 EDT 2026-10-16 after three fixes: (i) scratch driver `set -u` vs atlasLocalSetup; (ii)
+  `run_mc_trigeff_round7.sh` plotting stage validated PNGs against the fill chains' CHAIN_MARKER, which lives only in
+  their background subshells → every fresh PNG called STALE; now takes its own marker; (iii) same driver: `root -e`
+  exits 255 on success → the CTR tag `$(...)` killed the script silently under set -e + pipefail (CTR_BIN≠0 never ran
+  from the driver) → `|| true`, regex check kept. (iv) `plot_overlay_validation_event_level.cxx` anonymous namespace →
+  `ovl_event_level` (its autoloaded pcm redefined kNkn/kKnColor in the kinematics macro's dictionary → fatal).
+- **Snapshot for the user:** `<sample>/plots_5slices_no_pTH40_70_20261016/` (933 PNGs + README; trig_eff/{ctr0_5,ctr5_10}
+  copied from `dimuon_data/plots/pbpb_trigger_efficiency/mc_based/pbpb24{,_ctr5_10}/`). Quick look (NOT /review-plot):
+  Tight 0–5 % pair ε_reco 0.34–0.40 (27–37 GeV bin 0.49), bin-by-bin eff/purity 0.93–0.98 below 50 GeV; MC mu4 plateau
+  ≈0.83 vs data ≈0.78 (MC/data ≈1.05); pair-pT sum shows the expected dip where pTH40_70 is missing.
+
 ## Results & Observations
 
 ## Remaining Work
 
 ## Latest Stage
-2026-10-15: grid skim running (5 tasks); 3 subagents in worktrees; Pb+Pb 2024 no_res_cut NTP on Condor (cluster 33). Next: on download → NTP (all modes) + RDF for pbpb24, then plots.
+2026-10-16 00:40 EDT — 5-slice plots delivered (snapshot `plots_5slices_no_pTH40_70_20261016/`). Waiting for pTH40_70 task
+53094269 (monitor `grid_monitor_oct2026_v2.out`); then rerun NTP (ALLOW_MISSING_SLICES unset) + downstream on 6 slices,
+/review-plot, pbpb24 reco-seeded NTP + template-fit stacks.
