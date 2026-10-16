@@ -31,6 +31,7 @@
 #include <TLegend.h>
 #include <TLatex.h>
 #include <TLine.h>
+#include <TArrow.h>
 #include <TPad.h>
 #include <TStyle.h>
 #include <TSystem.h>
@@ -262,14 +263,21 @@ void plot_template_fit_category_stacks(const std::string& system = "pp24", bool 
         const std::string tag = "_m" + std::to_string(nb);
 
         // ===== category stack vs data =====
-        TCanvas c("c_cat", "", 1500, 700);
+        // upper pad: stack vs data; lower pad: data / templated MC total (the stack is NOT renormalized)
+        TCanvas c("c_cat", "", 1500, 950);
         c.Divide(2, 1);
         std::vector<std::unique_ptr<TObject>> keep;
         for (int ip = 0; ip < 2; ++ip) {
             const std::string sgn = ip == 0 ? "op" : "ss";
             const SignResult& r = res.at(sgn);
             c.cd(ip + 1);
-            gPad->SetLeftMargin(0.15); gPad->SetRightMargin(0.03); gPad->SetTopMargin(0.05); gPad->SetBottomMargin(0.12);
+            const double ysplit = 0.30;
+            auto* up = new TPad(Form("up_%s_%d", sgn.c_str(), merge), "", 0, ysplit, 1, 1);
+            auto* dn = new TPad(Form("dn_%s_%d", sgn.c_str(), merge), "", 0, 0, 1, ysplit);
+            up->SetLeftMargin(0.15); up->SetRightMargin(0.03); up->SetTopMargin(0.05); up->SetBottomMargin(0.02);
+            dn->SetLeftMargin(0.15); dn->SetRightMargin(0.03); dn->SetTopMargin(0.03); dn->SetBottomMargin(0.33);
+            up->Draw(); dn->Draw();
+            up->cd();
             std::vector<TH1D*> hs;
             for (int k = 0; k < kNCat; ++k) {
                 auto* h = (TH1D*)r.h[k]->Clone(Form("hs_%s_%d_%d", sgn.c_str(), k, merge));
@@ -281,7 +289,8 @@ void plot_template_fit_category_stacks(const std::string& system = "pp24", bool 
             }
             // THStack, LINEAR y (user request); ordered by integral ascending: smallest at the bottom
             std::vector<int> order(kNCat); for (int k = 0; k < kNCat; ++k) order[k] = k;
-            std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return hs[a]->Integral() < hs[b]->Integral(); });
+            // order by sigma: the hists are width-scaled and the mass bins are not uniform
+            std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return hs[a]->Integral("width") < hs[b]->Integral("width"); });
             auto* stack = new THStack(Form("st_%s_%d", sgn.c_str(), merge), "");
             keep.emplace_back(stack);
             auto* tot = (TH1D*)hs[0]->Clone(Form("tot_%s_%d", sgn.c_str(), merge)); tot->Reset(); keep.emplace_back(tot);
@@ -294,9 +303,10 @@ void plot_template_fit_category_stacks(const std::string& system = "pp24", bool 
             double ymax = 0;
             for (int b = 1; b <= tot->GetNbinsX(); ++b)
                 ymax = std::max({ymax, tot->GetBinContent(b) + tot->GetBinError(b), data->GetBinContent(b) + data->GetBinError(b)});
-            stack->SetMaximum(ymax * 2.1); stack->SetMinimum(0);
+            stack->SetMaximum(ymax * 2.3); stack->SetMinimum(0);   // headroom for header + legend
             stack->Draw("hist");
             StyleStackAxes(stack, unit);
+            stack->GetXaxis()->SetLabelSize(0); stack->GetXaxis()->SetTitleSize(0);   // x axis on the ratio pad
             auto* band = (TH1D*)tot->Clone(Form("band_%s_%d", sgn.c_str(), merge)); keep.emplace_back(band);
             band->SetFillStyle(3354); band->SetFillColor(kGray + 2); band->SetMarkerSize(0); band->SetLineWidth(0);
             band->Draw("E2 same");
@@ -306,16 +316,59 @@ void plot_template_fit_category_stacks(const std::string& system = "pp24", bool 
             TLatex l; l.SetNDC(); l.SetTextFont(42);
             l.SetTextSize(0.048); l.DrawLatex(0.19, 0.885, "#bf{#it{ATLAS}} Internal");
             l.SetTextSize(0.038); l.DrawLatex(0.19, 0.835, sys_label.c_str());
-            l.DrawLatex(0.19, 0.785, Form("#int data / #int MC = %.2f", data->Integral("width") / tot->Integral("width")));
+            const double int_ratio = data->Integral("width") / tot->Integral("width");
+            // the integral ratio is shown (and labelled) in the ratio pad only
             l.SetTextAlign(31);
             l.DrawLatex(0.95, 0.885, ip == 0 ? "Opposite sign" : "Same sign");
 
-            auto* lg = new TLegend(0.18, 0.51, 0.96, 0.76); keep.emplace_back(lg);
-            lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.032); lg->SetNColumns(2);
+            auto* lg = new TLegend(0.17, 0.47, 0.97, 0.76); keep.emplace_back(lg);
+            lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.030); lg->SetNColumns(2);
+            lg->SetColumnSeparation(0.02); lg->SetMargin(0.15);
             lg->AddEntry(data, "data (trigger-corrected)", "pe");
             for (int i = kNCat - 1; i >= 0; --i) { const int k = order[i]; if (hs[k]->Integral() > 0) lg->AddEntry(hs[k], kStyle[k].label, "f"); }
             lg->AddEntry(band, "MC stat. unc.", "f");
             lg->Draw();
+
+            // ---- ratio pad: data / templated MC total (data stat. errors), line at 1, dashed line at the integral ratio
+            dn->cd();
+            auto* rat = (TH1D*)data->Clone(Form("rat_%s_%d", sgn.c_str(), merge)); keep.emplace_back(rat);
+            double rlo = std::min(1.0, int_ratio), rhi = std::max(1.0, int_ratio);
+            for (int b = 1; b <= rat->GetNbinsX(); ++b) {
+                const double m = tot->GetBinContent(b);
+                rat->SetBinContent(b, m > 0 ? data->GetBinContent(b) / m : 0.);
+                rat->SetBinError(b, m > 0 ? data->GetBinError(b) / m : 0.);
+                if (m > 0) { rlo = std::min(rlo, rat->GetBinContent(b)); rhi = std::max(rhi, rat->GetBinContent(b)); }
+            }
+            // y range from the central values, capped at 3x the integral ratio; the top 0.6 of the span is legend
+            // space. Points beyond the cap are not drawn as markers but as an up arrow ending at the cap.
+            rhi = std::min(rhi, 3.0 * std::max(1.0, int_ratio));
+            const double rspan = rhi - rlo;
+            const double ymin_r = std::max(0.0, rlo - 0.20 * rspan), ymax_r = rhi + 0.60 * rspan;
+            std::vector<int> off_scale;
+            for (int b = 1; b <= rat->GetNbinsX(); ++b)
+                if (tot->GetBinContent(b) > 0 && (rat->GetBinContent(b) > rhi * (1 + 1e-9) || rat->GetBinContent(b) < ymin_r)) {
+                    off_scale.push_back(b); rat->SetBinContent(b, -1e30); rat->SetBinError(b, 0.);   // below the axis: not drawn
+                }
+            rat->GetYaxis()->SetRangeUser(ymin_r, ymax_r);
+            rat->GetYaxis()->SetTitle("data / MC"); rat->GetYaxis()->SetNdivisions(505); rat->GetYaxis()->CenterTitle();
+            rat->GetYaxis()->SetTitleSize(0.11); rat->GetYaxis()->SetLabelSize(0.10); rat->GetYaxis()->SetTitleOffset(0.62);
+            rat->GetXaxis()->SetTitle("#it{m}_{#mu#mu} [GeV]"); rat->GetXaxis()->SetTitleSize(0.12); rat->GetXaxis()->SetLabelSize(0.105);
+            rat->GetXaxis()->SetTitleOffset(1.1); rat->GetXaxis()->SetTickLength(0.07);
+            rat->Draw("E1");
+            const double xlo = rat->GetXaxis()->GetXmin(), xhi = rat->GetXaxis()->GetXmax();
+            auto* l1 = new TLine(xlo, 1, xhi, 1); keep.emplace_back(l1); l1->SetLineColor(kGray + 2); l1->Draw();
+            auto* li = new TLine(xlo, int_ratio, xhi, int_ratio); keep.emplace_back(li); li->SetLineStyle(2); li->SetLineWidth(2); li->SetLineColor(kRed + 1); li->Draw();
+            rat->Draw("E1 same");
+            for (int b : off_scale) {
+                const double x = rat->GetBinCenter(b), up_dir = data->GetBinContent(b) > 0 ? 1. : -1.;
+                const double ytip = up_dir > 0 ? rhi : ymin_r, ytail = ytip - up_dir * 0.30 * rspan;
+                auto* a = new TArrow(x, ytail, x, ytip, 0.012, "|>"); keep.emplace_back(a); a->SetLineWidth(2); a->Draw();
+            }
+            auto* lgr = new TLegend(0.50, 0.78, 0.96, 0.95); keep.emplace_back(lgr);
+            lgr->SetBorderSize(0); lgr->SetFillStyle(0); lgr->SetTextSize(0.085); lgr->SetMargin(0.18);
+            lgr->AddEntry(li, Form("data / MC integral = %.2f", int_ratio), "l");
+            lgr->Draw();
+            dn->RedrawAxis();
         }
         c.SaveAs((out_dir + "category_stack_vs_data" + tag + ".png").c_str());
 
@@ -345,7 +398,7 @@ void plot_template_fit_category_stacks(const std::string& system = "pp24", bool 
                 hg.push_back(h); keep.emplace_back(h); gtot += h->Integral("width");
             }
             std::vector<int> order(grps.size()); for (size_t g = 0; g < grps.size(); ++g) order[g] = g;
-            std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return hg[a]->Integral() < hg[b]->Integral(); });
+            std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return hg[a]->Integral("width") < hg[b]->Integral("width"); });
             auto* stack = new THStack(Form("sp_%s_%d", sgn.c_str(), merge), ""); keep.emplace_back(stack);
             auto* tot = (TH1D*)hg[0]->Clone(Form("tp_%s_%d", sgn.c_str(), merge)); tot->Reset(); keep.emplace_back(tot);
             for (int g : order) { stack->Add(hg[g], "hist"); tot->Add(hg[g]); }
@@ -359,8 +412,8 @@ void plot_template_fit_category_stacks(const std::string& system = "pp24", bool 
                                                                   : Form("Pythia8 + HIJING, Pb+Pb 20%d, 0#minus5%%", pbpb_year)).c_str());
             l.SetTextAlign(31);
             l.DrawLatex(0.95, 0.885, ip == 0 ? "Opposite sign" : "Same sign");
-            auto* lg = new TLegend(0.40, 0.52, 0.96, 0.81); keep.emplace_back(lg);
-            lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.033);
+            auto* lg = new TLegend(0.37, 0.52, 0.97, 0.81); keep.emplace_back(lg);
+            lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.031);
             for (int i = (int)grps.size() - 1; i >= 0; --i) {
                 const int g = order[i];
                 lg->AddEntry(hg[g], Form("%s: %.1f%%", grps[g].label, gtot > 0 ? 100. * hg[g]->Integral("width") / gtot : 0.), "f");

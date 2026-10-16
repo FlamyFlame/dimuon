@@ -568,6 +568,54 @@ void DrawHeadline(const std::string& text, double x = 0.12, double y = 0.955,
     tl.DrawLatex(x, y, text.c_str());
 }
 
+// Headline for a narrow pad (the q.eta grid's legend pad): wrapped at ", " boundaries into
+// lines of at most max_glyphs RENDERED glyphs, at a fixed size, instead of being shrunk onto
+// one line -- the overlay headline at the 0.030 floor still ran off the pad edge (plot review
+// 6d: "... Tight" was cut to "Tigl"). Returns the y of the last line drawn.
+double DrawHeadlineWrapped(const std::string& text, double x, double y, double size,
+                           size_t max_glyphs, double dy)
+{
+    std::vector<std::string> parts;
+    for (size_t pos = 0;;) {
+        const size_t k = text.find(", ", pos);
+        if (k == std::string::npos) { parts.push_back(text.substr(pos)); break; }
+        parts.push_back(text.substr(pos, k - pos + 1));   // keep the comma on its own line
+        pos = k + 2;
+    }
+    std::vector<std::string> lines(1);
+    for (const auto& p : parts) {
+        const std::string cand = lines.back().empty() ? p : lines.back() + " " + p;
+        if (!lines.back().empty() && GlyphLength(cand) > max_glyphs) lines.push_back(p);
+        else lines.back() = cand;
+    }
+    TLatex tl;
+    tl.SetNDC();
+    tl.SetTextSize(size);
+    tl.SetTextFont(42);
+    for (size_t i = 0; i < lines.size(); ++i) tl.DrawLatex(x, y - i * dy, lines[i].c_str());
+    return y - (lines.size() - 1) * dy;
+}
+
+// The MC singles turn-on TF1 written by FitMCSinglesEffcy.cxx (FitTurnOn) is one of two
+// TFormula-string forms. Identify which by matching the TF1's stored formula EXACTLY against the
+// two strings, with the log pivot composed from the TF1's own lower limit (FitTurnOn composes it
+// from pT_min the same way) -- so the equation drawn on the plot is guaranteed to be the function
+// that was fitted, and a new/changed form throws instead of being mislabelled.
+enum class TurnOnForm { erf_plus_log, fermi_plus_log };
+TurnOnForm IdentifyTurnOnForm(const TF1* f)
+{
+    const std::string piv  = Form("%g", f->GetXmin());
+    const std::string tail = "*(1.0+[3]*TMath::Log(1.0+(x-" + piv + ")/" + piv + "))";
+    const std::string erf_log   = "[2]*0.5*(1.0+TMath::Erf((x-[0])/(sqrt(2.0)*[1])))" + tail;
+    const std::string fermi_log = "[0]/(1.0+TMath::Exp(([1]-x)/[2]))" + tail;
+    const std::string t = f->GetTitle();
+    if (t == erf_log)   return TurnOnForm::erf_plus_log;
+    if (t == fermi_log) return TurnOnForm::fermi_plus_log;
+    throw std::runtime_error(std::string("IdentifyTurnOnForm: TF1 ") + f->GetName() +
+                             " has an unrecognised formula '" + t +
+                             "'; add its drawn equation before plotting it");
+}
+
 // weighted mean of ratio-hist bins with centers in [xlo,xhi]; returns {mean, err}
 std::pair<double,double> PlateauWeightedMean(TH1* ratio, double xlo, double xhi)
 {
@@ -827,6 +875,11 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
     for (int ic = 0; ic < 2; ++ic) {
         TCanvas c(("c_step1_qeta_" + kCharges[ic]).c_str(), "", 1500, 2100);
         c.Divide(3, 4);  // ncols=3, nrows=4 (nrows >= ncols)
+        // The q.eta panels + TWO spare pads (legend; fit equation + parameters) must fit the grid.
+        if (kQEtaSuffix.size() + 2 > 12)
+            throw std::runtime_error("step1 q.eta grid: " + std::to_string(kQEtaSuffix.size()) +
+                                     " bins + legend pad + fit pad exceed the 3x4 grid");
+        std::vector<TF1*> qeta_fits;   // the drawn MC turn-on per q.eta bin (for the fit pad)
         for (size_t iq = 0; iq < kQEtaSuffix.size(); ++iq) {
             c.cd(static_cast<int>(iq) + 1);
             auto pads = SplitPadForRatio("s1q_" + kCharges[ic] + "_" + std::to_string(iq), true);
@@ -853,12 +906,15 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
 
             pads.first->cd();
             gPad->SetLogx();
-            DrawEffFrame(4.0, 60.0, "", 0.0, 1.1, "efficiency", true);
+            // y max 1.3: headroom above the plateau for the q.eta range label (drawn at the top;
+            // at y ~ 0.2-0.3 error bars ran through it: plot review 2026-10-16)
+            DrawEffFrame(4.0, 60.0, "", 0.0, 1.3, "efficiency", true);
             DrawUnityLine(4.0, 60.0);
             auto* fdraw = (TF1*)fmy->Clone();
             fdraw->SetLineColor(kMCColor);
             fdraw->SetLineWidth(1);
             fdraw->Draw("same");
+            qeta_fits.push_back(fdraw);
             gda->Draw("PZ same");
             // Comparison MC (no fit) UNDER the nominal MC, so the sample this plot set
             // belongs to stays on top and unobscured.
@@ -880,7 +936,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             tl.SetNDC();
             tl.SetTextSize(0.075);
             tl.SetTextFont(42);
-            tl.DrawLatex(0.30, 0.12, Form("%.1f < q#upoint#eta < %.1f",
+            tl.DrawLatex(0.20, 0.83, Form("%.1f < q#upoint#eta < %.1f",
                                           kQEtaRange[iq].first, kQEtaRange[iq].second));
 
             // R3 ratio pad: this-sample-MC / (black series) per q.eta bin. This is where the
@@ -902,9 +958,13 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
         // the bin count changed 11 -> 10 in round 8 and a literal 12 would have drawn the
         // legend into an occupied panel.
         c.cd(static_cast<int>(kQEtaSuffix.size()) + 1);
-        DrawHeadline(headline + ", " + kChargeTex[ic], 0.02, 0.88, 0.048);
+        const double y_head_end =
+            DrawHeadlineWrapped(headline + ", " + kChargeTex[ic], 0.02, 0.92, 0.045, 40, 0.06);
+        const double leg_top = y_head_end - 0.05;   // legend starts just below the headline
         auto* gm = new TGraphAsymmErrors(); StyleGraph(gm, kMCColor, 21);
         auto* gd = new TGraphAsymmErrors(); StyleGraph(gd, kDataColor, 20);
+        // legend key for the drawn MC turn-on curve: same colour/width as fdraw above
+        auto* gfit = new TGraph(); gfit->SetLineColor(kMCColor); gfit->SetLineWidth(1);
         if (qeta_all_mc) {
             // Three-way MC comparison (noovl): the legend spells out the reco-tag CONFIGURATION
             // that distinguishes the three curves, per user request. Smaller text so the full
@@ -912,12 +972,13 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             // Colour -> reco-tag CONFIGURATION (user's exact wording). r-tag names are dropped
             // from the legend text (they clip at the pad width) and given in the note below;
             // SetMargin trims the symbol column so the full condition strings fit.
-            auto* leg = new TLegend(0.02, 0.50, 0.98, 0.74);
+            auto* leg = new TLegend(0.02, leg_top - 0.30, 0.98, leg_top);
             leg->SetBorderSize(0);
             leg->SetFillStyle(0);
             leg->SetTextSize(0.030);
             leg->SetMargin(0.12);
             leg->AddEntry(gm, "MC, Pb+Pb 2023 conditions, no overlay", "lp");
+            leg->AddEntry(gfit, "fit", "l");
             leg->AddEntry(gd, "MC, pp 2024 conditions", "lp");
             if (fcmp) {
                 auto* gc = new TGraphAsymmErrors(); StyleGraph(gc, kCmpColor, 22);
@@ -930,20 +991,80 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
         } else {
             // Each entry carries its OWN definition, so no separate explanatory block is needed
             // (0.034, not 0.05: the full conditional probabilities must fit the pad width).
-            auto* leg = new TLegend(0.02, 0.45, 0.98, 0.80);
+            auto* leg = new TLegend(0.02, leg_top - 0.35, 0.98, leg_top);
             leg->SetBorderSize(0);
             leg->SetFillStyle(0);
             // 0.026 + a trimmed symbol column: the data entry is ~50 glyphs and was clipped at
             // the pad edge, cutting off the end of its DeltaR condition.
-            leg->SetTextSize(0.026);
+            // 0.036 (legible next to the fit table), the long data entry split over two lines
+            leg->SetTextSize(0.036);
             leg->SetMargin(0.12);
             leg->AddEntry(gm, mc_leg.c_str(), "lp");
-            leg->AddEntry(gd, data_leg.c_str(), "lp");
+            leg->AddEntry(gfit, "fit", "l");
+            leg->AddEntry(gd, ("#splitline{" + cfg.data_text + ",}{tag-and-probe P(2mu4 | mu4 tag, #DeltaR > 0.8)}").c_str(), "lp");
             if (fcmp) {
                 auto* gc = new TGraphAsymmErrors(); StyleGraph(gc, kCmpColor, 22);
                 leg->AddEntry(gc, cfg.cmp_text.c_str(), "lp");
             }
             leg->Draw();
+        }
+
+        // Fit pad (the second spare pad): the EXACT fitted equation, then the fitted parameters
+        // of every q.eta panel below it (atlas-plotting rule: a drawn fit shows its exact form
+        // above its parameters). The form is identified from each TF1's stored formula (never
+        // assumed from the sample name), and must be the same for all panels.
+        c.cd(static_cast<int>(kQEtaSuffix.size()) + 2);
+        {
+            const TurnOnForm form = IdentifyTurnOnForm(qeta_fits.at(0));
+            for (const TF1* f : qeta_fits)
+                if (IdentifyTurnOnForm(f) != form || f->GetXmin() != qeta_fits[0]->GetXmin())
+                    throw std::runtime_error("step1 q.eta fit pad: TF1 " + std::string(f->GetName()) +
+                                             " differs in form/range from the first panel's");
+            const bool is_erf = (form == TurnOnForm::erf_plus_log);
+            const double piv = qeta_fits[0]->GetXmin();   // log pivot = fit lower limit (FitTurnOn)
+            TLatex ft;
+            ft.SetNDC();
+            ft.SetTextFont(42);
+            ft.SetTextSize(0.045);
+            // Written FLAT on two lines (nested fractions are illegible at this size).
+            ft.DrawLatex(0.02, 0.93, is_erf
+                ? "#varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]"
+                : "#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)]");
+            ft.DrawLatex(0.10, 0.865, Form("#times [1 + c ln(1 + (p_{T}-%g)/%g)]", piv, piv));
+
+            // A parameter on one of its own limits is a constraint, not a measurement: flag it.
+            // Tolerance relative to the allowed interval (as SingleMuEffcyPtTurnOnFitter.cxx).
+            auto at_limit = [](const TF1* f, int ipar) {
+                double lo = 0., hi = 0.;
+                f->GetParLimits(ipar, lo, hi);
+                if (hi <= lo) return "";
+                const double v = f->GetParameter(ipar), tol = 1e-4 * (hi - lo);
+                return (std::fabs(v - lo) < tol || std::fabs(v - hi) < tol) ? "*" : "";
+            };
+            const int i_plat = is_erf ? 2 : 0, i_s1 = is_erf ? 0 : 1, i_s2 = is_erf ? 1 : 2;
+            const double col[6] = {0.02, 0.29, 0.43, 0.58, 0.72, 0.86};
+            const double y0 = 0.77, dy = 0.062;
+            ft.SetTextSize(0.036);
+            ft.DrawLatex(col[0], y0, "q#upoint#eta");
+            ft.DrawLatex(col[1], y0, "P");
+            ft.DrawLatex(col[2], y0, is_erf ? "m [GeV]" : "x_{0} [GeV]");
+            ft.DrawLatex(col[3], y0, is_erf ? "s [GeV]" : "w [GeV]");
+            ft.DrawLatex(col[4], y0, "c");
+            ft.DrawLatex(col[5], y0, "#chi^{2}/ndf");
+            bool any_lim = false;
+            for (size_t iq = 0; iq < qeta_fits.size(); ++iq) {
+                const TF1* f = qeta_fits[iq];
+                const double y = y0 - (iq + 1) * dy;
+                for (int ip : {i_plat, i_s1, i_s2, 3}) any_lim |= (*at_limit(f, ip) != '\0');
+                ft.DrawLatex(col[0], y, Form("[%.1f, %.1f]", kQEtaRange[iq].first, kQEtaRange[iq].second));
+                ft.DrawLatex(col[1], y, Form("%.3f%s", f->GetParameter(i_plat), at_limit(f, i_plat)));
+                ft.DrawLatex(col[2], y, Form("%.2f%s", f->GetParameter(i_s1), at_limit(f, i_s1)));
+                ft.DrawLatex(col[3], y, Form("%.2f%s", f->GetParameter(i_s2), at_limit(f, i_s2)));
+                ft.DrawLatex(col[4], y, Form("%.3f%s", f->GetParameter(3), at_limit(f, 3)));
+                ft.DrawLatex(col[5], y, Form("%.2f", f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.));
+            }
+            if (any_lim)
+                ft.DrawLatex(col[0], y0 - (qeta_fits.size() + 1) * dy, "* at a fit limit");
         }
         SaveCanvas(c, dir1 + "step1_eff_pt_in_q_eta_bins_" + kCharges[ic] + ".png");
     }

@@ -68,19 +68,21 @@ std::string DataSel() { return "pair_pass_tight && " + SignalRecoCut() + " && " 
 std::string TruthSel(){ return "from_same_b && " + ParamsSet::SignalMinvCutExpr("truth_minv") + " && "
                              + ParamsSet::SignalPairPtCutExpr("truth_pair_pt") + " && " + CtrCut(); }
 
-void Header(double x, double y, const std::string& extra, bool sim = true) {
+// show_wp = false for truth-level plots (no reco WP dependence): the WP line is dropped
+void Header(double x, double y, const std::string& extra, bool sim = true, bool show_wp = true) {
     TLatex l; l.SetNDC(); l.SetTextSize(0.040);
     l.DrawLatex(x, y, sim ? "#bf{#it{ATLAS}} Simulation Internal" : "#bf{#it{ATLAS}} Internal");
     l.SetTextSize(0.032);
-    l.DrawLatex(x, y - 0.050, g_tag.c_str());
-    l.DrawLatex(x, y - 0.090, g_tag2.c_str());
-    if (!extra.empty()) l.DrawLatex(x, y - 0.130, extra.c_str());
+    double yy = y - 0.050;
+    l.DrawLatex(x, yy, g_tag.c_str());
+    if (show_wp) { yy -= 0.040; l.DrawLatex(x, yy, g_tag2.c_str()); }
+    if (!extra.empty()) l.DrawLatex(x, yy - 0.040, extra.c_str());
 }
 
 // ---- pair pT per pT-hat slice: overlaid (left) + THStack (right) -----------------------------
 void PlotSlices(const std::string& sign, const std::string& var, const std::string& sel,
                 const std::vector<double>& edges, const std::string& xtitle, const std::string& name,
-                const std::string& seltext, std::ofstream& tab) {
+                const std::string& seltext, std::ofstream& tab, const std::string& outpng, bool show_wp = true) {
     std::vector<TH1D*> h(kNkn);
     std::vector<std::string> lab(kKnLabel.begin(), kKnLabel.end());   // a slice with no pairs (e.g. missing NTUP) is marked "(no pairs)"
     for (int k = 0; k < kNkn; ++k) {
@@ -102,37 +104,39 @@ void PlotSlices(const std::string& sign, const std::string& var, const std::stri
     double ymax = hsum->GetBinContent(hsum->GetMaximumBin()), ymin = 1e30;
     for (auto* x : h) for (int b = 1; b <= x->GetNbinsX(); ++b) if (x->GetBinContent(b) > 0) ymin = std::min(ymin, x->GetBinContent(b));
     if (ymin > 1e29) ymin = ymax * 1e-6;
+    // log y: reserve the top ~45 % of the decades for the header (top left) and legend (top right)
+    const double ylo = ymin * 0.3, yhi = ymax * std::pow(ymax / ylo, 0.85);
 
     TCanvas c(("c_" + name).c_str(), "", 1500, 650); c.Divide(2, 1);
     c.cd(1); gPad->SetLogx(); gPad->SetLogy(); gPad->SetLeftMargin(0.15); gPad->SetRightMargin(0.04); gPad->SetBottomMargin(0.13);
     hsum->GetXaxis()->SetTitle(xtitle.c_str()); hsum->GetYaxis()->SetTitle("d#sigma/dp_{T} [nb/GeV]");
-    hsum->GetXaxis()->SetMoreLogLabels(); hsum->GetYaxis()->SetRangeUser(ymin * 0.3, ymax * 30.);
+    hsum->GetXaxis()->SetMoreLogLabels(); hsum->GetXaxis()->SetNoExponent(); hsum->GetYaxis()->SetRangeUser(ylo, yhi);
     hsum->Draw("E");
     for (auto* x : h) x->Draw("E same");
     hsum->Draw("E same");
-    TLegend l1(0.66, 0.40, 0.95, 0.72); l1.SetBorderSize(0); l1.SetFillStyle(0); l1.SetTextSize(0.031);
+    TLegend l1(0.63, 0.58, 0.95, 0.89); l1.SetBorderSize(0); l1.SetFillStyle(0); l1.SetTextSize(0.031);
     l1.AddEntry(hsum, "sum of slices", "lep");
     for (int k = 0; k < kNkn; ++k) l1.AddEntry(h[k], lab[k].c_str(), "lep");
-    l1.Draw(); Header(0.19, 0.86, seltext);
+    l1.Draw(); Header(0.19, 0.86, seltext, true, show_wp);
 
     // THStack with x = pair pT: log y is the documented wide-dynamic-range exception (the per-slice
     // dsigma/dpT spans several decades; linear y would flatten every slice but the lowest). Band
     // thickness is therefore not proportional to the contribution -- read values off the left panel.
-    // Order: smallest integral at the bottom.
+    // Order: smallest sigma (= Integral("width") of the dsigma/dpT histogram) at the bottom.
     c.cd(2); gPad->SetLogx(); gPad->SetLogy(); gPad->SetLeftMargin(0.15); gPad->SetRightMargin(0.04); gPad->SetBottomMargin(0.13);
     std::vector<int> ord(kNkn); for (int k = 0; k < kNkn; ++k) ord[k] = k;
-    std::sort(ord.begin(), ord.end(), [&](int a, int b) { return h[a]->Integral() < h[b]->Integral(); });
+    std::sort(ord.begin(), ord.end(), [&](int a, int b) { return h[a]->Integral("width") < h[b]->Integral("width"); });
     THStack hs(("hs_" + name).c_str(), "");
     for (int k : ord) hs.Add(h[k], "hist");
-    hs.SetMinimum(ymin * 0.3); hs.SetMaximum(ymax * 30.);
+    hs.SetMinimum(ylo); hs.SetMaximum(yhi);
     hs.Draw();
-    hs.GetXaxis()->SetTitle(xtitle.c_str()); hs.GetYaxis()->SetTitle("d#sigma/dp_{T} [nb/GeV]"); hs.GetXaxis()->SetMoreLogLabels();
+    hs.GetXaxis()->SetTitle(xtitle.c_str()); hs.GetYaxis()->SetTitle("d#sigma/dp_{T} [nb/GeV]"); hs.GetXaxis()->SetMoreLogLabels(); hs.GetXaxis()->SetNoExponent();
     hsum->Draw("E same");
-    TLegend l2(0.66, 0.40, 0.95, 0.72); l2.SetBorderSize(0); l2.SetFillStyle(0); l2.SetTextSize(0.031);
+    TLegend l2(0.63, 0.58, 0.95, 0.89); l2.SetBorderSize(0); l2.SetFillStyle(0); l2.SetTextSize(0.031);
     l2.AddEntry(hsum, "sum of slices", "lep");
     for (int i = kNkn - 1; i >= 0; --i) l2.AddEntry(h[ord[i]], lab[ord[i]].c_str(), "f");
-    l2.Draw(); Header(0.19, 0.86, seltext);
-    c.SaveAs((g_out + "kinematics/" + name + ".png").c_str());
+    l2.Draw(); Header(0.19, 0.86, seltext, true, show_wp);
+    c.SaveAs(outpng.c_str());
     for (auto* x : h) delete x; delete hsum;
 }
 
@@ -178,18 +182,19 @@ void PlotMcVsData(const std::vector<Var>& vars, const std::string& outname, cons
         up->Draw(); dn->Draw(); keep.push_back(up); keep.push_back(dn);
         up->cd(); if (v.logy) up->SetLogy(); if (v.logx) { up->SetLogx(); dn->SetLogx(); }
         const double ymx = std::max(hm->GetBinContent(hm->GetMaximumBin()), hd->GetBinContent(hd->GetMaximumBin()));
-        hd->GetYaxis()->SetRangeUser(v.logy ? ymx * 1e-5 : 0., v.logy ? ymx * 300. : ymx * 1.8);
+        // headroom: the peak sits at ~half the frame height, below the header and legend
+        hd->GetYaxis()->SetRangeUser(v.logy ? ymx * 1e-5 : 0., v.logy ? ymx * 3e4 : ymx * 2.0);
         hd->GetYaxis()->SetTitle(("1/N dN/d" + v.name + v.unit).c_str()); hd->GetYaxis()->SetTitleOffset(1.6); hd->GetXaxis()->SetLabelSize(0);
         hd->Draw("E"); hm->Draw("E same"); hd->Draw("E same");
-        TLegend lg(0.55, 0.52, 0.95, 0.66); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextSize(0.040);
+        TLegend lg(0.50, 0.55, 0.95, 0.67); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextSize(0.036);
         lg.AddEntry(hd, ("Pb+Pb 20" + g_year + " data").c_str(), "lep");
         lg.AddEntry(hm, "Pythia+HIJING overlay", "lep");
-        lg.DrawClone(); Header(0.20, 0.88, "opposite sign, signal selection", false);
+        lg.DrawClone(); Header(0.23, 0.84, "opposite sign, signal selection", false);
         dn->cd();
         TH1D* r = (TH1D*)hd->Clone(Form("r_%s_%d", outname.c_str(), i)); r->Divide(hm); keep.push_back(r);
         r->GetYaxis()->SetRangeUser(0.0, 2.0); r->GetYaxis()->SetTitle("data / MC"); r->GetYaxis()->SetNdivisions(505);
         r->GetYaxis()->SetTitleSize(0.10); r->GetYaxis()->SetLabelSize(0.09); r->GetYaxis()->SetTitleOffset(0.6);
-        r->GetXaxis()->SetTitle(v.title.c_str()); r->GetXaxis()->SetTitleSize(0.11); r->GetXaxis()->SetLabelSize(0.10);
+        r->GetXaxis()->SetTitle(v.title.c_str()); r->GetXaxis()->SetNoExponent(); r->GetXaxis()->SetTitleSize(0.11); r->GetXaxis()->SetLabelSize(0.10);
         r->Draw("E");
         TLine* one = new TLine(lo, 1, hi, 1); one->SetLineStyle(2); one->Draw(); keep.push_back(one);
         keep.push_back(hm); keep.push_back(hd);
@@ -220,9 +225,17 @@ void plot_overlay_validation_kinematics(int overlay_year = 24, bool use_tight = 
     std::ofstream tab(g_out + "tables/pair_yields_per_pthat_slice.txt");
     tab << "# " << g_mc_file << "\n# weight = AMI sigma*eps_filt/N of the Pythia evgen [nb]\n";
     tab << "# reco OS/SS: " << McSel() << "\n# truth single-b: " << TruthSel() << "\n";
-    PlotSlices("sign2", "pair_pt", McSel(), pms.pT_bins_150, "p_{T}^{pair} [GeV]", "pair_pt_pthat_slices_os_signal_reco", "opposite sign, signal selection", tab);
-    PlotSlices("sign1", "pair_pt", McSel(), pms.pT_bins_150, "p_{T}^{pair} [GeV]", "pair_pt_pthat_slices_ss_signal_reco", "same sign, signal selection", tab);
-    PlotSlices("sign2", "truth_pair_pt", TruthSel(), pms.pT_bins_150, "p_{T}^{pair, truth} [GeV]", "truth_pair_pt_pthat_slices_single_b", "truth single-b, signal selection", tab);
+    PlotSlices("sign2", "pair_pt", McSel(), pms.pT_bins_150, "p_{T}^{pair} [GeV]", "pair_pt_pthat_slices_os_signal_reco", "opposite sign, signal selection", tab,
+               g_out + "kinematics/pair_pt_pthat_slices_os_signal_reco.png");
+    PlotSlices("sign1", "pair_pt", McSel(), pms.pT_bins_150, "p_{T}^{pair} [GeV]", "pair_pt_pthat_slices_ss_signal_reco", "same sign, signal selection", tab,
+               g_out + "kinematics/pair_pt_pthat_slices_ss_signal_reco.png");
+    // truth single-b has no reco-WP dependence: written once, outside the <wp> subtree, on the Tight pass only
+    if (use_tight) {
+        const std::string truth_dir = FullSimPlotsDir(dir) + "validation/kinematics_truth/";
+        gSystem->mkdir(truth_dir.c_str(), kTRUE);
+        PlotSlices("sign2", "truth_pair_pt", TruthSel(), pms.pT_bins_150, "p_{T}^{pair, truth} [GeV]", "truth_pair_pt_pthat_slices_single_b", "truth single-b, signal selection", tab,
+                   truth_dir + "truth_pair_pt_pthat_slices_single_b.png", /*show_wp=*/false);
+    }
     tab.close();
 
     // d0 and z0 sin(theta) carry the nominal |.| < 2 mm muon cuts; z0 (stored w.r.t. the PV) is shown too.

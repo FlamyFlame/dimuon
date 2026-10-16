@@ -14,6 +14,10 @@
 //   outside (table only)   o_j       = N[R_j and not T] / N[R_j]
 //   bin-by-bin correction  C_j       = N[T_j] / N[R_j]   (N[R_j] keeps the out-of-T feed-in)
 //
+// Error intervals: eps, eps^bin and p are weighted-binomial subsets -> 68 % Wilson score interval with N_eff
+// of the denominator (asymmetric, finite at 0 and 1; same WilsonErr as plot_pp24_fullsim_pair_reco_eff_reco_binned.cxx),
+// in the 1D figures, the 3D-cell panels and the values txt. C_j (not a fraction): linear, symmetric.
+//
 // Output (under <sample>/plots/pp24_reco_effcy_plots/<wp>/signal_region/all_os/bin_migration/):
 //   {pair_pt, pair_eta, minv, dr}/eff_purity_<wp>WP.png     eps/eps^bin/p vs x + C_j
 //   {pair_pt, pair_eta, minv, dr}/response_<wp>WP.png       P(reco bin | truth bin, selected)
@@ -122,12 +126,14 @@ Val SubsetRatio(double a, double ea2, double b, double eb2)
     return r;
 }
 // 68 % Wilson score interval for a fraction r with N_eff = n (finite at r = 0 or 1, unlike the
-// normal approximation): returns {lower error, upper error}.
+// normal approximation): returns {lower error, upper error}. Identical to WilsonErr in
+// ../reco_binned/plot_pp24_fullsim_pair_reco_eff_reco_binned.cxx (keep the two in sync).
 std::pair<double, double> WilsonErr(double r, double n)
 {
+    if (n <= 0) return {0.0, 0.0};
     const double z2 = 1.0, den = 1.0 + z2 / n;
     const double c = (r + z2 / (2 * n)) / den;
-    const double h = std::sqrt(z2) / den * std::sqrt(r * (1 - r) / n + z2 / (4 * n * n));
+    const double h = std::sqrt(z2) / den * std::sqrt(std::max(0.0, r * (1 - r) / n + z2 / (4 * n * n)));
     return {std::max(0.0, r - (c - h)), std::max(0.0, (c + h) - r)};
 }
 // Ratio of two overlapping populations treated as independent (an overestimate of the error).
@@ -254,13 +260,15 @@ void Draw1D(const VarInfo& v, const Bins& B, const std::string& wp_text, const s
         // purity and bin-by-bin efficiency stay distinguishable; the horizontal bar spans the bin
         auto* g = new TGraphAsymmErrors();
         for (int b = 1; b <= h->GetNbinsX(); ++b) {
-            if (!(*series[s].first)[b - 1].ok) continue;
+            const Val& x = (*series[s].first)[b - 1];
+            if (!x.ok) continue;
             const double lo = h->GetXaxis()->GetBinLowEdge(b), hi = h->GetXaxis()->GetBinUpEdge(b);
             const double f = 0.12 * ((int)s - 1);
-            const double x = v.logx ? std::sqrt(lo * hi) * std::pow(hi / lo, f) : 0.5 * (lo + hi) + f * (hi - lo);
+            const double xp = v.logx ? std::sqrt(lo * hi) * std::pow(hi / lo, f) : 0.5 * (lo + hi) + f * (hi - lo);
             const int n = g->GetN();
-            g->SetPoint(n, x, h->GetBinContent(b));
-            g->SetPointError(n, x - lo, hi - x, h->GetBinError(b), h->GetBinError(b));
+            g->SetPoint(n, xp, x.v);
+            const auto [elo, ehi] = WilsonErr(x.v, x.n);
+            g->SetPointError(n, xp - lo, hi - xp, elo, ehi);
         }
         g->SetLineColor(kCols[s]); g->SetMarkerColor(kCols[s]); g->SetMarkerStyle(kMrks[s]);
         g->SetMarkerSize(1.2); g->SetLineWidth(2);
@@ -358,6 +366,7 @@ void DrawCells(const Bins& B, const std::vector<Val> Bins::*q, const std::string
         fr->GetYaxis()->SetTitleSize(0.052); fr->GetYaxis()->SetLabelSize(0.044); fr->GetYaxis()->SetTitleOffset(1.35);
         fr->Draw("AXIS");
         frames.push_back(fr);
+        int ndrawn = 0;
         for (int iz = 0; iz < nz; ++iz) {
             auto* g = new TGraphAsymmErrors();
             for (int ie = 0; ie < neta; ++ie) {
@@ -374,10 +383,17 @@ void DrawCells(const Bins& B, const std::vector<Val> Bins::*q, const std::string
             g->SetMarkerColor(kCols[iz % kCols.size()]); g->SetLineColor(kCols[iz % kCols.size()]);
             g->SetMarkerStyle(kMrks[iz % kMrks.size()]); g->SetMarkerSize(0.9); g->SetLineWidth(1);
             if (g->GetN() > 0) g->Draw("P SAME");
+            ndrawn += g->GetN();
             gs.push_back(g);
         }
         TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.052);
         t.DrawLatex(0.17, 0.915, RangeText(pt, ip, " GeV").c_str());
+        if (ndrawn == 0) {
+            t.SetTextAlign(22);
+            t.DrawLatex(0.5 * (1 + gPad->GetLeftMargin() - gPad->GetRightMargin()),
+                        0.5 * (1 + gPad->GetBottomMargin() - gPad->GetTopMargin()),
+                        Form("N_{eff} < %.0f in all cells", kNeffDraw));
+        }
     }
     head->cd();
     Header(0.02, 0.80, 0.24 * 110.0 / hstrip * (ncol <= 2 ? 0.85 : 1.0), wp_text);
@@ -470,8 +486,11 @@ void WriteBins(std::ofstream& o, const std::string& name, const Bins& B,
     for (int i = 0; i < B.n; ++i) {
         auto s = [](const Val& v) { char b[48]; if (!v.ok) return std::string("n/a");
                                     snprintf(b, sizeof b, "%.4f +- %.4f", v.v, v.e); return std::string(b); };
-        o << labels[i] << " | " << Form("%.0f", B.neffT[i]) << " | " << s(B.eps[i]) << " | " << s(B.bbeff[i])
-          << " | " << s(B.pur[i]) << " | " << s(B.out[i]) << " | " << s(B.corr[i]) << "\n";
+        auto w = [](const Val& v) { char b[64]; if (!v.ok) return std::string("n/a");
+                                    const auto [lo, hi] = WilsonErr(v.v, v.n);
+                                    snprintf(b, sizeof b, "%.4f -%.4f +%.4f", v.v, lo, hi); return std::string(b); };
+        o << labels[i] << " | " << Form("%.0f", B.neffT[i]) << " | " << w(B.eps[i]) << " | " << w(B.bbeff[i])
+          << " | " << w(B.pur[i]) << " | " << w(B.out[i]) << " | " << s(B.corr[i]) << "\n";
     }
 }
 
@@ -540,7 +559,8 @@ void PlotPairBinMigration(const PairRecoEffSample& S, bool tight_WP, bool draw_d
     tab.open(out + "bin_migration_values_" + wp + "WP.txt");
     tab << "# " << (S.is_overlay ? S.text_table : std::string("pp24 fullsim")) << ", all truth OS pairs, " << wp_text << "; input " << in_file << "\n"
         << "# reco eff=N[T_i&R]/N[T_i]  bin-by-bin eff=N[T_i&R_i]/N[T_i&R]  purity=N[T_j&R_j]/N[T&R_j]  "
-           "outside=N[R_j&!T]/N[R_j] (not plotted)  C=N[T_j]/N[R_j] (C error: T,R treated as independent)\n";
+           "outside=N[R_j&!T]/N[R_j] (not plotted)  C=N[T_j]/N[R_j] (C error: T,R treated as independent)\n"
+        << "# fractions: value -lower +upper, 68 % Wilson score interval with N_eff of the denominator; C: value +- linear error\n";
 
     std::vector<const VarInfo*> vars{&vpt, &veta, &vm};
     if (draw_dR) vars.push_back(&vdr);

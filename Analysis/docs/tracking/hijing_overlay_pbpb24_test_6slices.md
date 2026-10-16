@@ -7,7 +7,7 @@ b = 0–5 fm, pp beam only) now has all six pT-hat slices. pTH125_300 was skimme
 `hijing_overlay_pbpb24_test_sample_skim.md` (R10–R13). This doc: skim + download (bookkeeping) the
 5 new slices, then produce the AMI-weighted analysis plot set on the 6-slice sample.
 
-## Autonomy Contract (ACTIVE — re-read on every compaction)
+## Autonomy Contract (DONE 2026-10-16 — all Done items met; /review-plot APPROVED iteration 3)
 - Mandate: run autonomously to DONE; do NOT pause to confirm progress. Finishing a
   plan, a passing small test, or one pipeline stage is NOT a stopping point.
 - Done = (1) 5 new slices skimmed on the grid, downloaded + hadd-ed into
@@ -233,10 +233,49 @@ e8613 EVNT AMI (fetched 2026-10-15, `pythia_truth_full_sample/pythia_5p36TeV/ami
   pair_reco_eff_{vs_dr,3d_cells}.png`, `bin_migration/{dr,cells_pt_eta_dr,cells_compare}/` -- STALE, ignore.
 - pbpb24 template-fit stacks remade after the flavor-category fix (6cca311): see `template_fit_analysis_decisions.md`.
 
+### 2026-10-16 /review-plot iteration 1 (FAIL, 13 items: presentation + one physics item)
+- **Physics item checked and found expected:** step1 mu4 eff vs eta/phi shows MC/data 1.2-1.8, vs ~1.06 in the pT view. These views are
+  pT-integrated over different probe spectra. Data T&P probes start at 4 GeV (32 % at 4-4.5 GeV, mean 5.8); MC probes start at 4.5 GeV
+  (mean 7.6). Integrated eff: data 0.54, MC 0.72 -> 1.34. Data eps(pT) folded with the MC spectrum gives 0.68 -> MC/folded 1.06.
+  The data-vs-MC probe threshold (4 vs 4.5 GeV) is a trig-eff pipeline follow-up. The data only has 1D eta hists, so a common-pT
+  eta view needs a refill.
+- FCal centrality in the event-level plot: 0-1 % spike (×3.5) and a tail to 12 % despite b < 5 fm. Consistent with
+  sum E_T overflowing the 2023 calibration's 0 % edge. The 0-5/5-10 split matches the skim-doc reference (R12). Not a plotting bug.
+- Presentation fixes delegated (reco-binned ratio pads + Wilson intervals; stack data/MC pads + legends; validation
+  overlaps + truth-plot WP label; single-muon header strip; trig step1 header + fit equation). Plot index README written:
+  `<sample>/plots/README.md` (lists deliverables + the stale DeltaR files).
+
+### 2026-10-16 /review-plot iteration 3: APPROVED
+- Log `.claude/logs/review-plot-20261016-060237-overlay-pbpb24-tf-stacks.md`. 0 CRITICAL / 0 WARNING; INFO items left open:
+  trig q·η log ticks "9"/"10" crowd; event-level log-y headroom; test-sample turn-on fit parameters at limits (flagged "*").
+
+### 2026-10-16 /review-plot iteration 2 (FAIL, 6 warnings)
+- **Physics item, named and expected:** in pair pT, the 9-10 GeV bin has data/MC 1.5 vs 0.9-1.0 in its neighbours. This is the
+  generator threshold: the TEST sample has only pT-hat >= 8 GeV slices (no pTH5_8). Recorded in `<sample>/plots/README.md`.
+  Quantify with a pTH5_8-inclusive truth sample if needed.
+- **Presentation fixes:** `SetNoExponent` on log-pT validation axes; event-level ATLAS label moved above the frame; integral line
+  removed from the category-stack header (it stays in the ratio pad); trig step1 q·η label moved into y headroom (frame 0-1.3)
+  and legend text enlarged to 0.036 (data entry split). Reruns: validation kinematics x2, event level, stacks pp24/pbpb24, trig
+  plot stage x4.
+
 ## Results & Observations
+**Final summary (2026-10-16):** all 6 pT-hat slices of the pbpb24 HIJING-overlay TEST sample are skimmed and processed. The pTH40_70 slice was resubmitted as Oct2026.v2.
+e8613 AMI weights are used, and the plot set passed /review-plot (index: `<sample>/plots/README.md`). Key numbers, Tight, 0-5 %:
+- pair eps_reco is 0.34-0.46 vs pair pT, inclusive 0.366;
+- bin-by-bin efficiency and purity are 0.95-0.98 below 50 GeV;
+- single-muon plateau is 0.7-0.8 (0.55 at 4.5-5 GeV);
+- the mu4 plateau is about 0.8, MC and data alike.
+
+The pbpb23 and pbpb24 pair eps agree within errors. The template-fit stacks give data/MC of 0.310 opposite sign and 2.49 same sign; the same-sign excess is because there is no combinatorics template yet.
+Named features:
+- the trig eta/phi views are pT-integrated over different probe spectra (folded MC/data 1.06);
+- the 9-10 GeV pair-pT bin is under-populated by the pT-hat >= 8 GeV threshold.
 
 ## Remaining Work
+None for this doc. Follow-ups that belong elsewhere:
+- data vs MC probe pT threshold of 4 vs 4.5 GeV (MC trig-eff pipeline);
+- FULL overlay sample with e8599 weights;
+- template-fit normalization and the combinatorics template (`template_fit_analysis_decisions.md`).
 
 ## Latest Stage
-2026-10-16 06:05 EDT — Done items (1)-(4) met; flavor fix + no-DeltaR figures in. Remaining: (5) /review-plot on the result
-plots (validation set, reco-eff, template-fit stacks), then INDEX/doc wrap-up, mark contract DONE, commit.
+(cleared — doc closed 2026-10-16)

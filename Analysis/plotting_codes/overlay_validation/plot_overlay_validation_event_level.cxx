@@ -98,7 +98,7 @@ void plot_overlay_validation_event_level(int overlay_year = 24, bool allow_missi
 
     TCanvas c("c_ev", "", 1800, 1100); c.Divide(3, 2);
     for (size_t i = 0; i < vars.size(); ++i) {
-        c.cd(i + 1); gPad->SetLogy(); gPad->SetLeftMargin(0.15); gPad->SetRightMargin(0.04); gPad->SetBottomMargin(0.13);
+        c.cd(i + 1); gPad->SetLogy(); gPad->SetTopMargin(0.16); gPad->SetLeftMargin(0.15); gPad->SetRightMargin(0.04); gPad->SetBottomMargin(0.13);
         TH1D* sum = (TH1D*)h[i][kref]->Clone(Form("sum_%zu", i)); sum->Reset();
         for (auto* x : h[i]) sum->Add(x);
         sum->SetLineColor(kBlack); sum->SetLineWidth(3);
@@ -109,8 +109,8 @@ void plot_overlay_validation_event_level(int overlay_year = 24, bool allow_missi
         sum->Draw("hist");
         for (auto* x : h[i]) x->Draw("hist same");
         sum->Draw("hist same");
-        TLatex l; l.SetNDC(); l.SetTextSize(0.042); l.DrawLatex(0.19, 0.88, "#bf{#it{ATLAS}} Simulation Internal");
-        l.SetTextSize(0.034); l.DrawLatex(0.19, 0.83, tag.c_str());
+        TLatex l; l.SetNDC(); l.SetTextSize(0.042); l.DrawLatex(0.19, 0.93, "#bf{#it{ATLAS}} Simulation Internal");   // above the frame (top margin 0.16)
+        l.SetTextSize(0.034); l.DrawLatex(0.19, 0.875, tag.c_str());
     }
     c.cd(6);
     TLegend lg(0.1, 0.15, 0.9, 0.85); lg.SetBorderSize(0); lg.SetTextSize(0.055);

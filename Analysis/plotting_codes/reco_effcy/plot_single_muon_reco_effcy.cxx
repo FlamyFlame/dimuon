@@ -242,12 +242,23 @@ void plot_single_muon_reco_effcy(
         // --- Multi-panel version: one subplot per q*eta bin ---
         {
             const int ncols = 3, nrows = (nQEta + ncols - 1) / ncols;   // every q*eta bin gets a pad
-            TCanvas c_sub("c_sub", "c_sub", 1500, 330 * nrows);
-            c_sub.Divide(ncols, nrows, 0.002, 0.002);
+            // Header strip = its OWN pad above the panel grid (fixed height in pixels), so the
+            // sample/centrality header can never be clipped at the canvas edge or overlap the
+            // top-row panels (plot review 6c: drawn on the canvas at y=0.98 it did both).
+            const int header_px = 50, panel_px = 330;
+            const int canvas_h  = panel_px * nrows + header_px;
+            const double y_split = 1.0 - static_cast<double>(header_px) / canvas_h;
+            TCanvas c_sub("c_sub", "c_sub", 1500, canvas_h);
+            TPad* pad_header = new TPad(("pad_header" + ctr.suffix).c_str(), "", 0., y_split, 1., 1.);
+            TPad* pad_panels = new TPad(("pad_panels" + ctr.suffix).c_str(), "", 0., 0., 1., y_split);
+            pad_header->SetMargin(0., 0., 0., 0.);
+            pad_header->Draw();
+            pad_panels->Draw();
+            pad_panels->Divide(ncols, nrows, 0.002, 0.002);
 
             std::vector<TH1D*> sub_frames;
             for (int iq = 0; iq < nQEta; ++iq) {
-                c_sub.cd(iq + 1);
+                pad_panels->cd(iq + 1);
                 gPad->SetTicks(1, 1);
                 gPad->SetLogx(true);
                 gPad->SetLeftMargin(0.15);
@@ -285,16 +296,17 @@ void plot_single_muon_reco_effcy(
                 lat_sub.DrawLatex(0.20, 0.88, qeta_labels[iq].c_str());
             }
 
-            // Global title on the canvas
-            c_sub.cd(0);
+            // Global header, in the reserved strip (NDC of the strip: text size is a fraction of
+            // the strip height, vertically centred).
+            pad_header->cd();
             TLatex lat_title;
             lat_title.SetNDC();
-            lat_title.SetTextSize(0.022);
-            lat_title.DrawLatex(0.10, 0.98, sample_label.c_str());
-            if (is_overlay) {
-                lat_title.SetTextSize(0.020);
-                lat_title.DrawLatex(0.40, 0.98, ("Centrality: " + ctr.label).c_str());
-            }
+            lat_title.SetTextFont(42);
+            lat_title.SetTextAlign(12);
+            lat_title.SetTextSize(0.50);
+            std::string header_text = sample_label;
+            if (is_overlay) header_text += ",  Centrality: " + ctr.label;
+            lat_title.DrawLatex(0.05, 0.50, header_text.c_str());
 
             std::string outname_sub = plot_dir_base + "single_muon_reco_effcy_vs_pt_subplots" + ctr.suffix + qeta_tag + ".png";
             c_sub.SaveAs(outname_sub.c_str());
