@@ -1,5 +1,10 @@
 # Low-mass template fit — background composition, data/Pythia normalization, provenance, WP, control region
 
+> **⚠ EXPLORATIVE (2026-10-15, user).** This template-fit study is preliminary and explorative, NOT a record of final
+> analysis decisions; it will be cleaned up as the study proceeds. Final decisions live in
+> `template_fit_analysis_decisions.md` — **it wins on any conflict**; a physics-affecting ambiguity, or a conflict that
+> physics reasoning does not settle, goes to the user.
+
 **Parent:** low_mass_dimuon_template_fit.md (sub-doc C)
 **Scope:** Background composition studies (provenance classifier, near-side charge symmetry V1/V2, tight-vs-medium WP), the data/Pythia-fullsim differential-cross-section normalization (the nb→pb unit bug + systematic cleanup + data efficiency-correction), and the extended-mass control-region selection. Supporting/history for the nominal OS−SS + MC(S+G) method (sub-doc A) and the Δp/p fake-muon program (sub-doc D).
 **Reviewer rules:** RDF/C++ code → `/review-analysis-code`; plots/fits → `/review-plot`.

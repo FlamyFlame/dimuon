@@ -1,5 +1,10 @@
 # Low-mass template fit — Δp/p fake-muon fit-and-subtract program (D0–D5)
 
+> **⚠ EXPLORATIVE (2026-10-15, user).** This template-fit study is preliminary and explorative, NOT a record of final
+> analysis decisions; it will be cleaned up as the study proceeds. Final decisions live in
+> `template_fit_analysis_decisions.md` — **it wins on any conflict**; a physics-affecting ambiguity, or a conflict that
+> physics reasoning does not settle, goes to the user.
+
 **Parent:** low_mass_dimuon_template_fit.md (sub-doc D)
 **Scope:** The Δp/p (= ρ = (p_ID − p_MS)/p_ID) fake-muon FIT-AND-SUBTRACT yield program: muon-level Δp/p yield extraction (Run 2 HF-muon method) propagated to the pair-level low-mass template fit and to final R_AA, with the double-subtraction and sufficiency logic. This is the DOWNSTREAM fit program — DISTINCT from the upfront fake-reduction cut study in sub-doc E `tf_upfront_bkg_reduction.md`, which it should be cross-referenced against. Provenance/composition/WP context lives in sub-doc C `tf_bkg_composition_normalization.md`.
 **Reviewer rules:** RDF/C++ code → `/review-analysis-code`; plots/fits → `/review-plot`.

@@ -1,5 +1,10 @@
 # Low-mass template fit — OS→SS factor k, mixed-event/ScrambGen, and the abandoned combined OS+SS fit
 
+> **⚠ EXPLORATIVE (2026-10-15, user).** This template-fit study is preliminary and explorative, NOT a record of final
+> analysis decisions; it will be cleaned up as the study proceeds. Final decisions live in
+> `template_fit_analysis_decisions.md` — **it wins on any conflict**; a physics-affecting ambiguity, or a conflict that
+> physics reasoning does not settle, goes to the user.
+
 **Parent:** low_mass_dimuon_template_fit.md (sub-doc B)
 **Scope:** The OS→SS correlated-background factor k study (5a MC-truth + 5b data closure), the mixed-event / ScrambGen combinatoric machinery (T_mix), and the ABANDONED combined OS+SS / k-anchored fit. This method is SUPERSEDED for the nominal by sub-doc A `tf_nominal_fit_build.md` (OS−SS + MC S+G); the code and results are retained here as history and as a candidate systematic / the C_OS≈C_SS charge-symmetry check.
 **Reviewer rules:** RDF/C++ code → `/review-analysis-code`; plots/fits → `/review-plot`.

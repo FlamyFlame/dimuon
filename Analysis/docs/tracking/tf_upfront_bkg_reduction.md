@@ -1,5 +1,10 @@
 # Upfront hadronic/fake background reduction (working points, |d0|, Δp/p)
 
+> **⚠ EXPLORATIVE (2026-10-15, user).** This template-fit study is preliminary and explorative, NOT a record of final
+> analysis decisions; it will be cleaned up as the study proceeds. Final decisions live in
+> `template_fit_analysis_decisions.md` — **it wins on any conflict**; a physics-affecting ambiguity, or a conflict that
+> physics reasoning does not settle, goes to the user.
+
 **Mode:** Implementation. **Created:** 2026-07-06. **Session:** "template fit — upfront bkg reduction".
 **Parent:** `low_mass_dimuon_template_fit.md` (sub-doc **E** of the factorized template-fit set).
 **Siblings:** `tf_bkg_composition_normalization.md` (C — provenance classifier, tight-vs-medium

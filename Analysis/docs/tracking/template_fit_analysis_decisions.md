@@ -1,0 +1,153 @@
+# Template fit — analysis decisions (authoritative, persistent)
+
+**Mode:** Implementation (persistent decision record). **Created:** 2026-10-15.
+**Reviewer rules:** C++/ROOT/RDF code → `/review-analysis-code`; template-fit result plots → `/review-plot`.
+
+**Precedence (user, 2026-10-15).** This doc records the FINAL analysis decisions of the template fit, or shapes
+them gradually. It persists for all future template-fit studies and may later be condensed into a concise
+template-fit analysis doc. The earlier template-fit docs (`low_mass_dimuon_template_fit.md` + sub-docs A–E
+`tf_*.md`) are EXPLORATIVE: useful but preliminary, kept, to be cleaned up as the study proceeds.
+- **Conflict → this doc wins.**
+- **Physics-affecting ambiguity, or a conflict that physics reasoning does not settle → pause and ask the user.**
+
+## Objective
+Fix the template-fit inputs — MC sample, selection, mass range, fake definition, template categories — and make
+the template-fit plots (category stack vs data, provenance stack) for pp and Pb+Pb under these decisions.
+
+## Physics Procedure
+
+### 1. Motivation
+The single-b yield is extracted from the reconstructed dimuon mass spectrum by a template fit in the reco
+signal-selection fiducial. Each reco pair in MC must belong to exactly one template, with the weight that template
+needs. The reco-efficiency correction (bin-by-bin, D7) covers only truth-matched pairs whose truth is in the truth
+fiducial T. Every other reco pair in the fiducial is background that the fit must remove.
+
+### 2. Fit fiducial and primary MC sample (TF1, TF2)
+- **TF1 — primary MC sample** for the template-fit plots, pp AND Pb+Pb:
+  - (1) **no trigger selection** in MC. MC is compared with data that is corrected for the trigger efficiency
+    (trigger-only weight `crossx_weight_trig_only` (pp) / `weight_for_dsigma_trig_only` (Pb+Pb), no w_reco);
+  - (2) **reconstructed muon pairs that pass the reco signal selection** (the reco fiducial). Definition:
+    `analysis_overview.md` §2 — WP (Tight nominal, Medium for the WP systematic), single-muon cuts, detector-gap
+    cuts on both muons, |η^pair| < 2.2, pair pT > 9 GeV, mass window.
+  - The **no-pair-selection** sample (`_nosel`: gap cuts only, no pair pT / |η^pair| / mass cut) is an
+    OCCASIONAL comparison plot only, never the primary template-fit sample.
+- **TF2 — fit mass range = reco mass fiducial 1.08 < m_μμ < 2.9 GeV** (`ParamsSet::SignalMinvCutExpr`). The
+  0–4 GeV mass range is for occasional explorative or illustrative plots only.
+
+### 3. Fakes (TF3; = D7 of `pair_reco_eff_bin_by_bin_reco_binned.md`)
+For reco pairs in the reco fiducial, BOTH of the following are fakes:
+- (1) pairs that are **not truth-matched**;
+- (2) pairs that are **truth-matched but whose truth fails the truth fiducial**. The reco-efficiency numerator
+  requires truth in the truth fiducial T, so these pairs are not corrected by ε^reco and must be removed as
+  background.
+
+Truth fiducial T (from D7): truth mass window 1.08–2.9 GeV, truth pair pT > 9 GeV AND below the last canonical coarse
+edge (`pair_pt_coarse_bins.back()` = 150 GeV: D7's T is on the reco-eff grid), truth |η^pair| < 2.2, truth muon
+pT ≥ 4.5 GeV and |η| ≤ 2.4 (the NTuple truth fiducial). No truth gap cut.
+
+### 4. Template categories (TF4)
+Per-muon classes (NTuple processing, reco-seeded mode, `RecoMuonProv`):
+- **fake**: not truth-matched (`muon_truth_prob` ≤ 0.5);
+- **hadronic**: truth-matched, with |id| ≠ 13 or not primary;
+- **real**: truth-matched, |id| = 13 and primary.
+
+Each matched class is further split by generator, **Pythia** vs **HIJING**; pp has Pythia only. The four broad
+categories of reco muon pairs in the reco fiducial are:
+
+| # | Template | Pairs (both muons in the reco fiducial) | Source |
+|---|---|---|---|
+| (1) | **fakes** | (i) both muons NOT truth-matched (to either Pythia or HIJING); (ii) one NOT truth-matched + one truth-matched to Pythia; (iii) both Pythia truth-matched but the pair is OUTSIDE the truth fiducial | MC |
+| (2) | **hadronic** | both Pythia hadronic; or one Pythia hadronic + one real Pythia (matched to a Pythia primary muon) | MC |
+| (3) | **Pythia physics** | both matched to Pythia truth (real) and the pair is inside the truth fiducial. Split into the single-b signal and the physics backgrounds, plus a tiny fraction of Pythia combinatorics | MC |
+| (4) | **combinatorics** | mixed-event pairs | **data-driven (the only non-MC template)** |
+
+- Pythia hadronic = (i) matched to Pythia truth AND (ii) |id| ≠ 13 or not primary.
+- **Fake + HIJING pairs do NOT enter the templates.**
+- **Fake–fake pairs: Pythia weight for now (TO BE DETERMINED).** A different treatment may be adopted later, or
+  the choice added to the systematics.
+- **Pairs with ≥1 HIJING-matched muon** (HIJING hadronic or real HIJING), paired with a HIJING- or
+  Pythia-matched muon, enter NO template:
+  - they are certainly not fake;
+  - they must not enter the physics, hadronic or outside-truth-fiducial-fake templates, because HIJING muons do
+    not carry the correct weight: the Pythia slice weight σ·ε_filt/N applies per filtered hard-scatter dimuon, not
+    per Pb+Pb collision, and HIJING heavy flavour must not count as HF signal or background;
+  - they could in principle play the role of combinatorics, but the combinatorics is handled by the data-driven
+    template (4).
+- **MC templates:** Pythia for the physics backgrounds; for the single-b signal, Pythia, possibly compared with
+  POWHEG.
+
+### 4b. Follow-up rulings (user, 2026-10-15)
+- **TF5 — mass binning in 1.08–2.9 GeV:** plots in BOTH 26 bins (0.07 GeV) and 13 bins (0.14 GeV; = the 26-bin
+  axis merged in pairs). Little statistics. One named ParamsSet binning, never retyped.
+- **TF6 — out-of-T Pythia pairs = ONE fakes template**, resonance leakage (J/ψ reco < 2.9, φ reco > 1.08) and
+  single-b migration across the T edges included. The plot shades (i)/(ii)/(iii) inside it. Supersedes the separate
+  smeared-resonance templates of the explorative umbrella §3h.
+- **TF7 — unmatched + Pythia-hadronic → fakes (1)(ii)**: "truth-matched to Pythia" = any Pythia match (real or
+  hadronic).
+- **TF8 — truth fiducial for SS pairs:** the same kinematic truth cuts, and the truth pair must have the RECO
+  sign. For OS this is exactly the D7 T; a charge-flipped pair is out-of-T → fake (iii).
+- Hadronic pairs (2) carry no truth-fiducial requirement (T is defined for truth muons only).
+
+### 5. Negative constraints
+- Do NOT use the `_nosel` sample or the 0–4 GeV range as the primary template-fit input (TF1, TF2).
+- Do NOT apply a trigger requirement or weight to the MC templates (TF1). Data carry the trigger-only weight.
+- Do NOT count truth-matched pairs with truth outside T as signal or physics background. They are fakes (TF3).
+- Do NOT call HIJING-matched pairs fake, and do NOT put them in any MC template (TF4).
+- Do NOT classify a muon as real/hadronic by Pythia-block membership. The real/hadronic/fake axis depends ONLY
+  on (prob, |id|, IsPrimary); the generator split is a separate axis (umbrella §4, HIJING muons ARE real).
+
+## Context
+- Fake definition origin: `pair_reco_eff_bin_by_bin_reco_binned.md` D7 (user 2026-10-13), also recorded in
+  `low_mass_dimuon_template_fit.md` Design Decisions.
+- Reco-seeded NTuple mode (`store_reco_seeded_pairs`, `_reco_seeded`; per-muon `reco_prov`): built 2026-10-15 for
+  the overlay in `hijing_overlay_pbpb24_test_6slices.md` (D1). Its D5 (HIJING-only pairs excluded, OPEN) is
+  settled for the template fit by TF4 here.
+- Old plots kept as they are (user): `~/usatlasdata/dimuon_data/plots/template_fitting/bkg_mc_provenance_20260624/`.
+
+## Design Decisions
+- **TF1–TF8** above (user, 2026-10-15).
+
+## Implementation Plan
+1. [x] Record TF1–TF4; mark the old template-fit docs explorative (header + INDEX).
+2. [x] Settle the open plotting ambiguities with the user → TF5–TF8.
+3. [ ] NTuple processing: generator origin for hadronic muons; reco-seeded mode for pp (§4) → /review-analysis-code.
+4. [ ] Data template-fit histograms in the TF5 binning (pp24, Pb+Pb 2024 0–5 %) → /review-analysis-code.
+5. [ ] Plots: category stack vs data + provenance stack, pp24 + Pb+Pb 2024 0–5 %, reco fiducial, linear y → /review-plot.
+
+## Progress Log
+- **Step 3 (2026-10-15, in progress).** Overlay truth container verified (scratch test, pbpb24 pTH14_24, 3000 events):
+  layout [Pythia gen][Pythia Geant4][HIJING gen][HIJING Geant4], exactly 1 barcode restart/event, Geant4 barcodes before
+  the restart in 1981/2000 events. Matched hadronic reco muons (pT > 4, no WP): 645 = Pythia 40 (all generator-level) +
+  HIJING 605 (570 generator, 35 Geant4), 0 with an index outside the container; real: Pythia 2105, HIJING 88.
+  NTP edits: `Muon.h` `TruthMatchGen` + `MuonRecoProvExtra::truth_match_gen`, pp muon type gets `MuonRecoProvExtra`;
+  `PythiaTruthExtras.h` `GetHijingBlockStartIndex()` (first restart into the generator range) + `TruthContainerSize()`;
+  `PythiaFullSimExtras.c` sets the generator per muon + counters (hadronic by generator, matched-without-index, real-class
+  vs generator mismatch) and throws on HIJING-classified muons in pp; `PythiaAlgCoreT.c` mode guard admits the pp-conditions
+  fullsim; new `run_pythia_fullsim_full_sample_reco_seeded.sh`. NFS reads of the pp24 FULL LGD farm hang (18/75 files in
+  D state, 2026-10-15; xrootd reads them fine) → opt-in `PythiaAlgCoreT::fullsim_farm_via_xrootd` (same glob, symlink
+  targets read via root://dcgftp.usatlas.bnl.gov:1096//pnfs/…), set in the pp reco-seeded script.
+- **Step 4 (2026-10-15, in progress).** `ParamsSet::N_TEMPLATE_FIT_MINV_BINS = 26`, `TemplateFitMinvBins(merge)`; data
+  template-fit pass books `h1d_crossx_minv_tf_{op,ss}_dsigma[_ctr]` + `h2d_crossx_minv_tf_vs_pair_pt_coarse_*` (signal
+  selection incl. mass window, trigger-only weight) in `RDFBasedHistFilling{PP,PbPb}.cxx`. Pb+Pb 2024 refilled
+  (`run_template_fit_pbpb24.sh`, exit 0): ctr0_5 OS 5203 pairs / Σ 6890.2 nb, SS 1131 / 1569.9 nb (0–4 GeV histogram in
+  [1.12, 2.88]: 6657.0 / 1524.6, consistent). pp24 `_no_res_cut` NTP was STALE (Jun 23: pre pT > 4.5, pre one-sided Δp/p,
+  pre all-vertex) → backed up to `pp_2024/backup/no_res_cut_20260623/` (26 files incl. the Oct-13 template-fit hist file),
+  Condor cluster 34 (13 jobs) resubmitted.
+- **Step 2 (2026-10-15).** User rulings TF5–TF8 recorded (§4b).
+- **Step 1 (2026-10-15).** Doc created; TF1–TF4 recorded; old template-fit doc headers + INDEX scopes marked
+  EXPLORATIVE.
+
+## Results & Observations
+(none yet)
+
+## Remaining Work
+Steps 2–5.
+
+## Latest Stage
+**2026-10-15 — Steps 3–5 running:** overlay pbpb23 reco-seeded test; then pp24 FULL reco-seeded (xrootd); pp24
+no_res_cut Condor 34 → pp template-fit refill; pbpb24 overlay NTP after the last grid slice (pTH40_70). Macro
+`plotting_codes/template_fit/plot_template_fit_category_stacks.cxx` written (not yet run). Earlier plan text:
+**Step 3 (planning):** NTuple processing — (a) Pythia/HIJING origin of HIJING-overlay hadronic muons from
+the truth-container position of the matched particle (test script first: container layout, unstored-index rate);
+(b) reco-seeded mode for the pp-conditions fullsim (pp24 FULL). Files: NTupleProcessingCode/{Muon.h,
+PythiaFullSimExtras.c, PythiaAlgCoreT.{h,c}}, run scripts.

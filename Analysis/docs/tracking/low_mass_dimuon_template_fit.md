@@ -1,5 +1,10 @@
 # Low-mass dimuon template fit (OS/SS minv 0–4 GeV + Pythia truth templates)
 
+> **⚠ EXPLORATIVE (2026-10-15, user).** This template-fit study is preliminary and explorative, NOT a record of final
+> analysis decisions; it will be cleaned up as the study proceeds. Final decisions live in
+> `template_fit_analysis_decisions.md` — **it wins on any conflict**; a physics-affecting ambiguity, or a conflict that
+> physics reasoning does not settle, goes to the user.
+
 **Mode:** Implementation. **Created:** 2026-06-18. **Session:** "template fit prep".
 **Reviewer rules:** RDF/C++ code → `/review-analysis-code`; plots/fits → `/review-plot`.
 **Siblings:** `analysis_overview.md` (§2,§4), `reco_eff_placeholder_run2.md` (Q1 dσ

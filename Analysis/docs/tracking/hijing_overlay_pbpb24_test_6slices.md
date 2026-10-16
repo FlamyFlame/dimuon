@@ -60,6 +60,9 @@ b = 0–5 fm, pp beam only) now has all six pT-hat slices. pTH125_300 was skimme
   2026-09-08 cut adoption).
 - **D4 MC centrality for Pb+Pb comparisons: avg_centrality ∈ [0,5)**, same as data.
 
+- **D5 — SETTLED for the template fit (user, 2026-10-15, `template_fit_analysis_decisions.md` TF4):** pairs with ≥1 HIJING-matched
+  muon (real-HIJING or HIJING hadronic, with a HIJING or Pythia partner) and fake–HIJING pairs enter NO template (the combinatorics
+  comes from data-driven mixed events); hadronic muons get a Pythia/HIJING origin split. Original text follows.
 - **D5 HIJING-only reco-seeded pairs: EXCLUDED for now — OPEN DECISION (user, 2026-10-15), to be settled after
   discussion with collaborators.** Every pair of the reco-seeded mode carries the Pythia slice weight σ·ε/N: right for pairs
   with ≥1 real-Pythia muon, wrong for pairs made only of HIJING muons (real-HIJING / hadronic / fake of HIJING origin), which

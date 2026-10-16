@@ -1,5 +1,10 @@
 # Low-mass template fit — NOMINAL background-subtraction method + fit build
 
+> **⚠ EXPLORATIVE (2026-10-15, user).** This template-fit study is preliminary and explorative, NOT a record of final
+> analysis decisions; it will be cleaned up as the study proceeds. Final decisions live in
+> `template_fit_analysis_decisions.md` — **it wins on any conflict**; a physics-affecting ambiguity, or a conflict that
+> physics reasoning does not settle, goes to the user.
+
 **Parent:** low_mass_dimuon_template_fit.md (sub-doc A)
 **Scope:** The CURRENT nominal background-subtraction method — OS−SS + MC(S+G) 2-template fit + §3h smeared resonance (J/ψ/ψ′) templates; per-coarse-R_AA-bin signal yield N_S; correction ordering (RECO-level fit, 2026-07-01 reversal); signal acceptance A_sig (§3f); wiring N_sig into crossx/R_AA replacing OS−SS (§3g); the `OSminusSS_SG_fit` build. This is the LIVE method doc.
 **Reviewer rules:** RDF/C++ code → `/review-analysis-code`; plots/fits → `/review-plot`.
