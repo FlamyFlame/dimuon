@@ -133,9 +133,27 @@ categories of reco muon pairs in the reco fiducial are:
   [1.12, 2.88]: 6657.0 / 1524.6, consistent). pp24 `_no_res_cut` NTP was STALE (Jun 23: pre pT > 4.5, pre one-sided Δp/p,
   pre all-vertex) → backed up to `pp_2024/backup/no_res_cut_20260623/` (26 files incl. the Oct-13 template-fit hist file),
   Condor cluster 34 (13 jobs) resubmitted.
+- **Step 3–4 review (2026-10-15).** /review-analysis-code APPROVED at iteration 3
+  (`.claude/logs/review-analysis-code-20261015-202321-template-fit-categories.md`). Amendments: T gains D7's grid edge
+  (truth pair pT < `pair_pt_coarse_bins.back()`); fullsim loop throws on LoadTree < 0 / GetEntry < 0 (a skipped event would
+  stay in N_beam); pp reco-seeded script checks the grid proxy and exits 1 on an exception. Committed f7858b2 (code),
+  1bc7de7 (docs). pp24 FULL reco-seeded run restarted with all guards.
+- **Step 4 pp (2026-10-15).** Condor 34 done (13/13, no errors); hadd → `muon_pairs_pp_2024_2mu4_no_res_cut.root`: OS 4 302 225,
+  SS 1 049 215, min muon pT 4.500, dp/p max 0.120 (one-sided; old file 5 468 509 OS, min pT 4.002). pp template-fit refill
+  (exit 0, 20:59): `h1d_crossx_minv_tf_op_dsigma` 511 470 pairs / 2429.5 pb, SS 38 377 / 187.3 pb.
 - **Step 2 (2026-10-15).** User rulings TF5–TF8 recorded (§4b).
 - **Step 1 (2026-10-15).** Doc created; TF1–TF4 recorded; old template-fit doc headers + INDEX scopes marked
   EXPLORATIVE.
+
+- **Step 4 pp FULL, run 1 (2026-10-15 23:05):** `run_pythia_fullsim_full_sample_reco_seeded.sh` (xrootd, 6 slices,
+  9.87M events) wrote its output and then hit the pp guard (EXIT 1). Medium muons: 12 452 546. real_pythia 12 411 960
+  (99.674 %), hadronic 35 114 (0.282 %, all Pythia), fake 5 465 (0.044 %), **real_hijing 7**. All-reco cross-checks:
+  real with `muon_truth_index < 0` = 25, claimed by the nominal barcode match but not real_pythia = 25, index outside
+  the container = 32. These are Pythia muons whose NTUP index link is missing; pp has no HIJING. **Fix**
+  (PythiaFullSimExtras.{h,c}): pp-only fallback to the nominal barcode match -> real_pythia (counter
+  `n_rs_pp_barcode_fallback`), gen = pythia for matched muons in pp; overlay path unchanged; the guard still throws
+  on any residual. Smoke (3000 ev/slice) identical to pre-fix. Run 2 started 23:09
+  (log `logs/reco_seeded_full_20261015_v2.log`).
 
 ## Results & Observations
 (none yet)
@@ -144,10 +162,10 @@ categories of reco muon pairs in the reco fiducial are:
 Steps 2–5.
 
 ## Latest Stage
-**2026-10-15 — Steps 3–5 running:** overlay pbpb23 reco-seeded test; then pp24 FULL reco-seeded (xrootd); pp24
-no_res_cut Condor 34 → pp template-fit refill; pbpb24 overlay NTP after the last grid slice (pTH40_70). Macro
-`plotting_codes/template_fit/plot_template_fit_category_stacks.cxx` written (not yet run). Earlier plan text:
-**Step 3 (planning):** NTuple processing — (a) Pythia/HIJING origin of HIJING-overlay hadronic muons from
-the truth-container position of the matched particle (test script first: container layout, unstored-index rate);
-(b) reco-seeded mode for the pp-conditions fullsim (pp24 FULL). Files: NTupleProcessingCode/{Muon.h,
-PythiaFullSimExtras.c, PythiaAlgCoreT.{h,c}}, run scripts.
+**2026-10-15 23:10 — Step 4 pp (FULL reco-seeded) fix + rerun:** the pp24 FULL reco-seeded NTP wrote its output, then
+the pp guard threw: 7 Medium (25 all-reco) muons are real (prob>0.5, |id|=13, primary) with `muon_truth_index < 0`
+(the NTUP index link is missing) -> classified real_hijing. pp has no HIJING; the nominal barcode matching claims
+25 such muons ("claimed by a Pythia truth muon but NOT real_pythia: 25"). Plan: in pp-conditions samples (no
+HIJING block, barcode unambiguous) fall back to the nominal barcode match when the index lookup fails -> real_pythia,
+gen = pythia (counted); keep the throw for any residual. Overlay unchanged (index only). Files:
+NTupleProcessingCode/PythiaFullSimExtras.{h,c}. Then /review-analysis-code, rerun pp FULL (~3 h), make pp24 stacks.

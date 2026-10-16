@@ -193,10 +193,11 @@ void PythiaFullSimExtras<PairT, MuonT, Derived>::FinalizeExtra(){
                   << "    claimed by a Pythia truth muon but NOT real_pythia: " << n_rs_pythia_claimed_not_realpythia << "\n"
                   << "    real_pythia but NOT claimed:                        " << n_rs_realpythia_not_claimed << "\n"
                   << "    real_pythia, claimed by a DIFFERENT truth muon:     " << n_rs_realpythia_claimed_other << "\n"
-                  << "  real but muon_truth_index < 0 (-> real_hijing):       " << n_rs_real_no_index << "\n"
+                  << "  real but muon_truth_index < 0:                         " << n_rs_real_no_index << "\n"
+                  << "  real, index lookup failed, recovered by the barcode match (pp only, -> real_pythia): " << n_rs_pp_barcode_fallback << "\n"
                   << "  generator split (Medium-selected hadronic): Pythia " << n_rs_hadronic_gen[TruthMatchGen::pythia]
                   << ", HIJING " << n_rs_hadronic_gen[TruthMatchGen::hijing] << "\n"
-                  << "  matched but index outside the truth container (gen = none, all reco muons): " << n_rs_matched_no_index << "\n"
+                  << "  matched but index outside the truth container (all reco muons; gen = none in overlay, pythia in pp): " << n_rs_matched_no_index << "\n"
                   << "  real muons whose real_pythia/real_hijing class disagrees with the generator split: "
                   << n_rs_real_gen_mismatch << std::endl;
         if (!self().getIsFullsimOverlay() && (n_rs_muons[RecoMuonProv::real_hijing] > 0 || n_rs_hadronic_gen[TruthMatchGen::hijing] > 0))
@@ -648,7 +649,9 @@ void PythiaFullSimExtras<PairT, MuonT, Derived>::ProcessEventFullsim(int ev_num)
 // GetNPythiaTruthMuons() entries of truth_muon_*, i.e. the Pythia generator block). That split
 // uses the truth-container INDEX (muon_truth_index vs PythiaTruthMuonContainerIndex), so it is immune to the
 // overlay's Pythia/HIJING barcode duplication; the nominal barcode matching is re-run only as a
-// counted cross-check. Everything else is nominal: per-event AMI weight, pair_pass_{medium,tight},
+// counted cross-check -- EXCEPT in pp (no HIJING, unique barcodes), where a real muon whose index
+// lookup fails (missing NTUP index link) is classified by that barcode match (n_rs_pp_barcode_fallback),
+// and every matched muon has gen = pythia. Everything else is nominal: per-event AMI weight, pair_pass_{medium,tight},
 // resonance tagging as FLAGS only (no veto, exactly like ProcessEventFullsim), truth ancestry
 // (flavor/origin/from_same_b) via PerformTruthPairAnalysisHook for real_pythia--real_pythia pairs.
 // Differences forced by reco seeding: no truth-fiducial pair cut (the selection is the reco one),
@@ -675,7 +678,7 @@ void PythiaFullSimExtras<PairT, MuonT, Derived>::ProcessEventRecoSeeded(int ev_n
     const int hijing_start = self().GetHijingBlockStartIndex();
     const int n_truth_container = self().TruthContainerSize();
 
-    // ---- nominal barcode matching (identical to ProcessEventFullsim), CROSS-CHECK ONLY ----
+    // ---- nominal barcode matching (identical to ProcessEventFullsim), cross-check (overlay); pp fallback when the index lookup fails ----
     std::vector<int> reco_to_truth_bc(n_reco, -1);
     {
         std::vector<bool> claimed(n_reco, false);
@@ -703,8 +706,13 @@ void PythiaFullSimExtras<PairT, MuonT, Derived>::ProcessEventRecoSeeded(int ev_n
             auto it = pythia_truth_of_index.find(muon_truth_index->at(r));
             if (it != pythia_truth_of_index.end()) { prov = RecoMuonProv::real_pythia; jtruth = it->second; }
             else {
-                prov = RecoMuonProv::real_hijing;
                 if (muon_truth_index->at(r) < 0) ++n_rs_real_no_index; // counted, reported
+                // pp: no HIJING block and no barcode duplication, so the nominal barcode match is unambiguous;
+                // it recovers real muons whose NTUP index link is missing (pp24 FULL: 25 of 12.5M)
+                if (!self().getIsFullsimOverlay() && reco_to_truth_bc[r] >= 0) {
+                    prov = RecoMuonProv::real_pythia; jtruth = reco_to_truth_bc[r]; ++n_rs_pp_barcode_fallback;
+                }
+                else prov = RecoMuonProv::real_hijing;
             }
         }
 
@@ -712,7 +720,10 @@ void PythiaFullSimExtras<PairT, MuonT, Derived>::ProcessEventRecoSeeded(int ev_n
         if (prob > truth_match_prob_thrsh) {
             const int ix = muon_truth_index->at(r);
             if (ix >= 0 && ix < n_truth_container) gen = (ix < hijing_start) ? TruthMatchGen::pythia : TruthMatchGen::hijing;
-            else ++n_rs_matched_no_index;
+            else {
+                ++n_rs_matched_no_index;
+                if (!self().getIsFullsimOverlay()) gen = TruthMatchGen::pythia; // pp: every truth particle is Pythia
+            }
         }
         // consistency: a real muon is real_pythia iff its matched particle sits in the Pythia block
         if ((prov == RecoMuonProv::real_pythia) != (gen == TruthMatchGen::pythia)

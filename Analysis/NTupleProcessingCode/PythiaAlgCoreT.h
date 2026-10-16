@@ -386,11 +386,12 @@ public:
     //   fake        : muon_truth_prob <= 0.5
     //   hadronic    : prob > 0.5 && (|muon_truth_id| != 13 || !muon_truth_IsPrimary)
     //   real_pythia : prob > 0.5 && |id| == 13 && IsPrimary && the matched truth particle is one
-    //                 of the nominal Pythia truth muons (first GetNPythiaTruthMuons() entries)
+    //                 of the nominal Pythia truth muons (first GetNPythiaTruthMuons() entries);
+    //                 pp only: if the index lookup fails, the nominal barcode match decides (counted)
     //   real_hijing : prob > 0.5 && |id| == 13 && IsPrimary, otherwise (HIJING muons ARE real)
     // plus, per muon, truth_match_gen (Muon.h TruthMatchGen: Pythia / HIJING / none, from the matched
     // particle's truth-container position) -- splits hadronic muons by generator (template fit TF4).
-    // pp-conditions fullsim: no HIJING, so real_hijing / truth_match_gen == hijing must not occur (counted).
+    // pp-conditions fullsim: no HIJING, so real_hijing / truth_match_gen == hijing must not occur (throws); matched muons get gen = pythia.
     // NORMALISATION CAVEAT (template_fit_analysis_decisions.md TF4, settles D5 of
     // hijing_overlay_pbpb24_test_6slices.md for the template fit): every pair carries
     // the Pythia slice weight sigma*eps/N -- right for pairs with >= 1 real_pythia muon (one HIJING event
