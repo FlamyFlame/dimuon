@@ -3,7 +3,7 @@
 //
 // HIJING-overlay entry point of plot_pp24_fullsim_pair_bin_migration.cxx: the SAME detector-response
 // figures (reco efficiency, bin-by-bin efficiency M_ii / sum_j M_ij, purity M_jj / sum_{i in T} M_ij,
-// C_j; 1D, response matrices, 3D cells, m-vs-dR cell comparison) from
+// C_j; 1D, response matrices, pT x eta x m cells; NO DeltaR figures) from
 // pair_bin_migration_hijing_overlay_pbpb<yy>_ctr<lo>_<hi>.root (fill_overlay_fullsim_pair_bin_migration.C),
 // for ONE FCal centrality bin (ctr_bin 0 = 0-5 %, 1 = 5-10 %). See ../pair_reco_eff_sample_cfg.h.
 //
@@ -19,5 +19,6 @@
 void plot_overlay_fullsim_pair_bin_migration(int overlay_year = 24, int ctr_bin = 0, bool tight_WP = true,
                                              std::string out_dir = "")
 {
-    PlotPairBinMigration(GetPairRecoEffSample("overlay", overlay_year, ctr_bin, out_dir), tight_WP);
+    PlotPairBinMigration(GetPairRecoEffSample("overlay", overlay_year, ctr_bin, out_dir), tight_WP,
+                        /*draw_dR=*/false);   // no DeltaR binning for the overlay (user 2026-10-16)
 }

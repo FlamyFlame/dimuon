@@ -274,7 +274,10 @@ void DrawDefinition(double y, const std::string& wp_text = "", double size = 0.0
 }  // namespace
 
 // =================================================================================================
-void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
+// draw_dR = false (HIJING overlay, user 2026-10-16: no DeltaR binning there): figures 1 and 5 are
+// skipped and figures 2-4 show only the DeltaR-integrated efficiency. pp keeps the DeltaR figures --
+// its applied crossx map is binned in DeltaR.
+void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP, bool draw_dR = true)
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
@@ -329,7 +332,8 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
     // ---------------------------------------------------------------------------------------
     // 1. eps vs DeltaR, one curve per pair-pT bin (+ inclusive)
     // ---------------------------------------------------------------------------------------
-    {
+    int n_png = 0;
+    if (draw_dR) {
         TCanvas c("c_dr", "", 900, 760);
         c.SetTicks(1, 1);
         // The legend gets its OWN space above the frame. A transparent legend placed inside the
@@ -369,6 +373,7 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
         DrawHeader(wp_text, sample_text, 0.975, 0.030, false);
         DrawDefinition(0.945, wp_text);
         c.SaveAs((outdir + "pair_reco_eff_vs_dr.png").c_str());
+        ++n_png;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -378,7 +383,7 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
         TCanvas c("c_pt", "", 900, 760);
         c.SetTicks(1, 1);
         c.SetLogx();   // the pair-pT axis is log-binned (ParamsSet::pair_pt_coarse_bins)
-        c.SetTopMargin(0.26);
+        c.SetTopMargin(draw_dR ? 0.26 : 0.12);   // no legend strip without the DeltaR curves
         TLegend leg(0.13, 0.755, 0.97, 0.925);
         leg.SetNColumns(3);
         leg.SetBorderSize(0);
@@ -396,13 +401,13 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
         incl->GetYaxis()->SetRangeUser(-0.04, 1.05);   // a measured zero sits ON the axis otherwise
         incl->SetLineWidth(3);
         incl->Draw("PE");
-        leg.AddEntry(incl, "all #DeltaR", "lp");
+        if (draw_dR) leg.AddEntry(incl, "all #DeltaR", "lp");
         tab << "\n[eps vs pair pT, integrated over pair eta and dR]\n";
         for (int i = 1; i <= npt; ++i)
             tab << "  " << PtLabelAscii(apt, i) << " : " << Val(incl, i) << "\n";
 
-        tab << "\n[eps vs pair pT, per dR bin]\n";
-        for (int k = 1; k <= ndr; ++k) {
+        if (draw_dR) tab << "\n[eps vs pair pT, per dR bin]\n";
+        for (int k = 1; draw_dR && k <= ndr; ++k) {
             TH1D* h = Efficiency(num, den, 'x', Form("eff_pt_dr%d", k), 0, 0, 0, 0, k, k);
             StyleCurve(h, k);
             h->Draw("PE SAME");
@@ -415,6 +420,7 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
         DrawHeader(wp_text, sample_text, 0.975, 0.030, false);
         DrawDefinition(0.945, wp_text);
         c.SaveAs((outdir + "pair_reco_eff_vs_pair_pt.png").c_str());
+        ++n_png;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -423,7 +429,7 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
     {
         TCanvas c("c_eta", "", 900, 760);
         c.SetTicks(1, 1);
-        c.SetTopMargin(0.26);
+        c.SetTopMargin(draw_dR ? 0.26 : 0.12);   // no legend strip without the DeltaR curves
         TLegend leg(0.13, 0.755, 0.97, 0.925);
         leg.SetNColumns(3);
         leg.SetBorderSize(0);
@@ -438,13 +444,13 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
         incl->GetYaxis()->SetRangeUser(-0.04, 1.05);   // a measured zero sits ON the axis otherwise
         incl->SetLineWidth(3);
         incl->Draw("PE");
-        leg.AddEntry(incl, "all #DeltaR", "lp");
+        if (draw_dR) leg.AddEntry(incl, "all #DeltaR", "lp");
         tab << "\n[eps vs pair eta, integrated over pair pT and dR]\n";
         for (int j = 1; j <= neta; ++j)
             tab << "  " << EtaLabelAscii(aeta, j) << " : " << Val(incl, j) << "\n";
 
-        tab << "\n[eps vs pair eta, per dR bin]\n";
-        for (int k = 1; k <= ndr; ++k) {
+        if (draw_dR) tab << "\n[eps vs pair eta, per dR bin]\n";
+        for (int k = 1; draw_dR && k <= ndr; ++k) {
             TH1D* h = Efficiency(num, den, 'y', Form("eff_eta_dr%d", k), 0, 0, 0, 0, k, k);
             StyleCurve(h, k);
             h->Draw("PE SAME");
@@ -457,6 +463,7 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
         DrawHeader(wp_text, sample_text, 0.975, 0.030, false);
         DrawDefinition(0.945, wp_text);
         c.SaveAs((outdir + "pair_reco_eff_vs_pair_eta.png").c_str());
+        ++n_png;
     }
 
     // ---------------------------------------------------------------------------------------
@@ -518,6 +525,7 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
         DrawHeader(wp_text, sample_text, 0.955, 0.030, false);
         DrawDefinition(0.925, wp_text);
         c.SaveAs((outdir + "pair_reco_eff_map_dr_integrated.png").c_str());
+        ++n_png;
 
         tab << "\n[eps, dR-integrated 2D map (rows = pair pT, cols = pair eta)]\n";
         for (int i = 1; i <= npt; ++i)
@@ -533,7 +541,7 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
     // ---------------------------------------------------------------------------------------
     // 5. the applied 3D map in full: one panel per pair-eta bin, eps vs pair pT per DeltaR bin
     // ---------------------------------------------------------------------------------------
-    {
+    if (draw_dR) {
         // nrows >= ncols, nrows ~ sqrt(N)  (subplot-layout convention)
         const int ncol = (int)std::ceil(std::sqrt((double)neta));
         const int nrow = (int)std::ceil((double)neta / ncol);
@@ -613,6 +621,7 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
         head->cd();
         if (head_leg) head_leg->Draw();
         c.SaveAs((outdir + "pair_reco_eff_3d_cells.png").c_str());
+        ++n_png;
 
         std::cout << "  3D cells delivering a non-zero efficiency : " << n_measured << " of "
                   << n_total << "  (" << (n_total ? 100.0 * n_measured / n_total : 0.0) << " %)\n"
@@ -629,7 +638,7 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP)
     }
 
     tab.close();
-    std::cout << "plot_pp24_fullsim_pair_reco_eff: wrote 5 PNGs + pair_reco_eff_values.txt to\n  "
+    std::cout << "plot_pp24_fullsim_pair_reco_eff: wrote " << n_png << " PNGs + pair_reco_eff_values.txt to\n  "
               << outdir << std::endl;
 }
 

@@ -170,6 +170,10 @@ categories of reco muon pairs in the reco fiducial are:
   `plot_flavor_categorized_kinematics.cxx`; NTP outputs made before the fix (pp/overlay nominal, Pythia truth) carry it.
   pbpb24 nominal + reco-seeded rerun; pbpb24 stacks remade (OS b+c 19.9 nb, resonance 492.5→472.7; SS b+c 13.1,
   resonance 28.1→15.0; totals unchanged). pp24 FULL reco-seeded rerun started (3 h).
+- **Step 4 pp FULL, run 3 with the flavor fix (2026-10-16 05:54):** EXIT 0; provenance identical to run 2 (real_hijing 0,
+  25/25 recovered by barcode fallback, generator mismatch 0). Output rewritten 05:54 (2.45 GB). pp24 stacks remade (05:56, `.../template_fit_categories_20261015/pp24/tight/`):
+  OS b+c 3.00 pb (0.07 %), resonance 78.7 pb (1.90 %), total 4134.8, data/MC 0.588 (unchanged); SS b+c 4.03 pb (2.72 %),
+  resonance 9.03 (6.09 %), total 148.2, data/MC 1.263 (unchanged).
 
 ## Results & Observations
 (none yet)
@@ -178,10 +182,4 @@ categories of reco muon pairs in the reco fiducial are:
 Steps 2–5.
 
 ## Latest Stage
-**2026-10-15 23:10 — Step 4 pp (FULL reco-seeded) fix + rerun:** the pp24 FULL reco-seeded NTP wrote its output, then
-the pp guard threw: 7 Medium (25 all-reco) muons are real (prob>0.5, |id|=13, primary) with `muon_truth_index < 0`
-(the NTUP index link is missing) -> classified real_hijing. pp has no HIJING; the nominal barcode matching claims
-25 such muons ("claimed by a Pythia truth muon but NOT real_pythia: 25"). Plan: in pp-conditions samples (no
-HIJING block, barcode unambiguous) fall back to the nominal barcode match when the index lookup fails -> real_pythia,
-gen = pythia (counted); keep the throw for any residual. Overlay unchanged (index only). Files:
-NTupleProcessingCode/PythiaFullSimExtras.{h,c}. Then /review-analysis-code, rerun pp FULL (~3 h), make pp24 stacks.
+**2026-10-16 06:05 — Step 4 done for pp24 and pbpb24 (post flavor fix).** Next: /review-plot on both stack sets.

@@ -505,7 +505,9 @@ void WriteCellSummary(std::ofstream& o, const std::string& name, const Bins& B)
 
 } // namespace
 
-void PlotPairBinMigration(const PairRecoEffSample& S, bool tight_WP)
+// draw_dR = false (HIJING overlay, user 2026-10-16: no DeltaR binning there): the dr 1D/response
+// figures, the pT x eta x dR cells and the m-vs-dR cell comparison are skipped.
+void PlotPairBinMigration(const PairRecoEffSample& S, bool tight_WP, bool draw_dR = true)
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
@@ -540,7 +542,9 @@ void PlotPairBinMigration(const PairRecoEffSample& S, bool tight_WP)
         << "# reco eff=N[T_i&R]/N[T_i]  bin-by-bin eff=N[T_i&R_i]/N[T_i&R]  purity=N[T_j&R_j]/N[T&R_j]  "
            "outside=N[R_j&!T]/N[R_j] (not plotted)  C=N[T_j]/N[R_j] (C error: T,R treated as independent)\n";
 
-    for (const VarInfo* v : {&vpt, &veta, &vm, &vdr}) {
+    std::vector<const VarInfo*> vars{&vpt, &veta, &vm};
+    if (draw_dR) vars.push_back(&vdr);
+    for (const VarInfo* v : vars) {
         CheckAxis(Get<TH1D>(f, "h_" + v->key + "_T")->GetXaxis(), v->edges, v->key);
         const Bins B = Compute(f, v->key, wp);
         Draw1D(*v, B, wp_text, out + v->key + "/eff_purity_" + wp + "WP.png");
@@ -551,9 +555,10 @@ void PlotPairBinMigration(const PairRecoEffSample& S, bool tight_WP)
     }
 
     const Bins Bm = Compute(f, "cell_minv", wp);
-    const Bins Bd = Compute(f, "cell_dr", wp);
-    for (const auto& [B, z, tag] : {std::make_tuple(&Bm, (const VarInfo*)&vm_lbl, std::string("minv")),
-                                    std::make_tuple(&Bd, &vdr, std::string("dr"))}) {
+    const Bins Bd = draw_dR ? Compute(f, "cell_dr", wp) : Bins{};
+    std::vector<std::tuple<const Bins*, const VarInfo*, std::string>> cells{{&Bm, &vm_lbl, "minv"}};
+    if (draw_dR) cells.emplace_back(&Bd, &vdr, "dr");
+    for (const auto& [B, z, tag] : cells) {
         if (B->n != (int)((vpt.edges.size() - 1) * (veta.edges.size() - 1) * (z->edges.size() - 1)))
             throw std::runtime_error("cells_pt_eta_" + tag + ": cell count differs from the canonical axes (stale input?)");
         const std::string d = out + "cells_pt_eta_" + tag + "/";
@@ -570,7 +575,7 @@ void PlotPairBinMigration(const PairRecoEffSample& S, bool tight_WP)
         WriteCellSummary(tab, "cells_pt_eta_" + tag, *B);
         WriteBins(tab, "cells_pt_eta_" + tag, *B, lab);
     }
-    DrawCellCompare(Bm, Bd, wp_text, out + "cells_compare/cell_purity_bin_by_bin_eff_" + wp + "WP.png");
+    if (draw_dR) DrawCellCompare(Bm, Bd, wp_text, out + "cells_compare/cell_purity_bin_by_bin_eff_" + wp + "WP.png");
     tab.close();
     std::cout << "[done] " << out << "\n";
 }

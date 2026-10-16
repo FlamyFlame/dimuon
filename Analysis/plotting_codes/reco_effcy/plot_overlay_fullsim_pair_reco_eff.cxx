@@ -2,7 +2,7 @@
 // plot_overlay_fullsim_pair_reco_eff.cxx
 //
 // HIJING-overlay entry point of plot_pp24_fullsim_pair_reco_eff.cxx: the SAME figures of the
-// TRUTH-binned pair reco efficiency (vs dR / pair pT / pair eta, dR-integrated map, 3D cells) from
+// TRUTH-binned pair reco efficiency (vs pair pT / pair eta, dR-integrated map; NO DeltaR figures) from
 // pair_reco_eff_hijing_overlay_pbpb<yy>_ctr<lo>_<hi>.root (build_overlay_fullsim_pair_reco_eff.C), for
 // ONE FCal centrality bin (ctr_bin 0 = 0-5 %, 1 = 5-10 %). See pair_reco_eff_sample_cfg.h.
 //
@@ -18,5 +18,6 @@
 void plot_overlay_fullsim_pair_reco_eff(int overlay_year = 24, int ctr_bin = 0, bool tight_WP = true,
                                         std::string out_dir = "")
 {
-    PlotPairRecoEffTruthBinned(GetPairRecoEffSample("overlay", overlay_year, ctr_bin, out_dir), tight_WP);
+    PlotPairRecoEffTruthBinned(GetPairRecoEffSample("overlay", overlay_year, ctr_bin, out_dir), tight_WP,
+                        /*draw_dR=*/false);   // no DeltaR binning for the overlay (user 2026-10-16)
 }

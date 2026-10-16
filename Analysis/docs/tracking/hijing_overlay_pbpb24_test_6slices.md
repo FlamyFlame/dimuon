@@ -223,10 +223,20 @@ e8613 EVNT AMI (fetched 2026-10-15, `pythia_truth_full_sample/pythia_5p36TeV/ami
   reco-binned chain rerun (inputs were 2026-08-13 / 2026-09-09, pre-4.5 GeV) → `..._pbpb23/plots/{hijing_overlay_pbpb23_single_muon_reco_effcy,reco_eff_pair}/`.
   Quick look: pbpb23 vs pbpb24 pair ε (Tight 0–5 %) consistent within errors, reco- vs truth-binned agree.
 
+### 2026-10-16 no-DeltaR overlay reco-eff figures (user: "we do not need the dR binning")
+- `PlotPairRecoEffTruthBinned` / `PlotPairBinMigration` gain `bool draw_dR = true`; the overlay entry points
+  (`plot_overlay_fullsim_pair_reco_eff.cxx`, `bin_migration/plot_overlay_fullsim_pair_bin_migration.cxx`) pass false:
+  truth-binned = vs pair pT, vs pair eta (DeltaR-integrated only), DeltaR-integrated map; bin migration = pair pT / pair eta
+  / m 1D + response + pT x eta x m cells. pp unchanged (its applied crossx map is DeltaR-binned). Reran pbpb24 ctr 0-5/5-10
+  x Tight/Medium (EXIT 0, 3 truth-binned PNGs each). Truth- vs reco-binned comparison (vs pair pT / pair eta / m) unchanged in
+  `reco_binned/`. Old DeltaR PNGs from 02:24 remain on disk (deletion not permitted in-session): `truth_binned/
+  pair_reco_eff_{vs_dr,3d_cells}.png`, `bin_migration/{dr,cells_pt_eta_dr,cells_compare}/` -- STALE, ignore.
+- pbpb24 template-fit stacks remade after the flavor-category fix (6cca311): see `template_fit_analysis_decisions.md`.
+
 ## Results & Observations
 
 ## Remaining Work
 
 ## Latest Stage
-2026-10-16 03:00 EDT — 6-slice pbpb24 chain done; reco_seeded rerunning (OOM). Next: pbpb24 template-fit stacks, /review-plot on
-the result plots, INDEX/doc wrap-up, commit.
+2026-10-16 06:05 EDT — Done items (1)-(4) met; flavor fix + no-DeltaR figures in. Remaining: (5) /review-plot on the result
+plots (validation set, reco-eff, template-fit stacks), then INDEX/doc wrap-up, mark contract DONE, commit.
