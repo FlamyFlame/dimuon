@@ -38,6 +38,9 @@ static std::vector<CtrBinDef> BuildCtrBins(const std::string& ctr_binning_versio
 
     std::vector<CtrBinDef> bins;
     bins.push_back({0, 80, "_ctr_inclusive", "0-80%"});
+    // 0-10% = union of the canonical 0-5% and 5-10% bins: the Run 2 dimuon note's reco-eff centrality bin
+    // (ATL-COM-PHYS-2021-1094), for a like-for-like cross-check. A comparison view, not an analysis binning.
+    bins.push_back({0, 10, "_ctr0_10", "0-10%"});
     for (int i = 0; i < h.nCtrBins; ++i)
         bins.push_back({h.ctr_bin_edges[i], h.ctr_bin_edges[i+1],
                         h.ctr_bins[i],
@@ -59,7 +62,10 @@ void plot_single_muon_reco_effcy(
     bool is_test_sample = true,
     // HIJING-overlay conditions year ("overlay" mode only): 24 (default) = the pbpb24 test sample,
     // 23 = the _pbpb23 one. Drives directory AND label together (FullSimSampleType.h).
-    int overlay_year = 24)
+    int overlay_year = 24,
+    // true -> the Run 2 q*eta binning (CommonEffcyConfig::q_eta_proj_ranges_coarse_incl_gap_run2), for a direct
+    // comparison with the Run 2 dimuon note; outputs get a "_run2qeta" tag. Default = the canonical binning.
+    bool run2_qeta_binning = false)
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
@@ -107,7 +113,9 @@ void plot_single_muon_reco_effcy(
     delete f;
 
     static const CommonEffcyConfig ecfg;
-    const QEtaBinning& qeta_bins = ecfg.q_eta_proj_ranges_coarse_incl_gap;
+    const QEtaBinning& qeta_bins = run2_qeta_binning ? ecfg.q_eta_proj_ranges_coarse_incl_gap_run2
+                                                     : ecfg.q_eta_proj_ranges_coarse_incl_gap;
+    const std::string qeta_tag = run2_qeta_binning ? "_run2qeta" : "";
     const int nQEta = (int)qeta_bins.size();
 
     // Low edge follows the muon cut (4 -> 4.5, 2026-09-08); the truth denominator is gated at
@@ -227,14 +235,14 @@ void plot_single_muon_reco_effcy(
             lat.DrawLatex(0.16, 0.87, ("Centrality: " + ctr.label).c_str());
         }
 
-        std::string outname = plot_dir_base + "single_muon_reco_effcy_vs_pt" + ctr.suffix + ".png";
+        std::string outname = plot_dir_base + "single_muon_reco_effcy_vs_pt" + ctr.suffix + qeta_tag + ".png";
         c.SaveAs(outname.c_str());
         std::cout << "  Saved: " << outname << "\n";
 
         // --- Multi-panel version: one subplot per q*eta bin ---
         {
-            const int nrows = 3, ncols = 3;
-            TCanvas c_sub("c_sub", "c_sub", 1500, 1000);
+            const int ncols = 3, nrows = (nQEta + ncols - 1) / ncols;   // every q*eta bin gets a pad
+            TCanvas c_sub("c_sub", "c_sub", 1500, 330 * nrows);
             c_sub.Divide(ncols, nrows, 0.002, 0.002);
 
             std::vector<TH1D*> sub_frames;
@@ -252,7 +260,7 @@ void plot_single_muon_reco_effcy(
                 hf->SetMinimum(0.0);
                 hf->SetMaximum(1.15);
                 hf->GetXaxis()->SetTitle("Truth p_{T} [GeV]");
-                hf->GetYaxis()->SetTitle("#varepsilon_{reco} (medium)");
+                hf->GetYaxis()->SetTitle(("#varepsilon_{reco} (" + wp_label + ")").c_str());
                 hf->GetXaxis()->SetTitleSize(0.055);
                 hf->GetYaxis()->SetTitleSize(0.055);
                 hf->GetXaxis()->SetLabelSize(0.048);
@@ -288,7 +296,7 @@ void plot_single_muon_reco_effcy(
                 lat_title.DrawLatex(0.40, 0.98, ("Centrality: " + ctr.label).c_str());
             }
 
-            std::string outname_sub = plot_dir_base + "single_muon_reco_effcy_vs_pt_subplots" + ctr.suffix + ".png";
+            std::string outname_sub = plot_dir_base + "single_muon_reco_effcy_vs_pt_subplots" + ctr.suffix + qeta_tag + ".png";
             c_sub.SaveAs(outname_sub.c_str());
             std::cout << "  Saved: " << outname_sub << "\n";
 
@@ -367,7 +375,7 @@ void plot_single_muon_reco_effcy(
                 lat_int.DrawLatex(0.16, 0.82, ("Centrality: " + ctr.label).c_str());
             }
 
-            std::string outname_int = plot_dir_base + "single_muon_reco_effcy_vs_pt_integrated" + ctr.suffix + ".png";
+            std::string outname_int = plot_dir_base + "single_muon_reco_effcy_vs_pt_integrated" + ctr.suffix + qeta_tag + ".png";
             c_int.SaveAs(outname_int.c_str());
             std::cout << "  Saved: " << outname_int << "\n";
 
