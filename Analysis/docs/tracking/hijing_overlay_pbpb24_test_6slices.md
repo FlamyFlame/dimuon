@@ -213,11 +213,20 @@ e8613 EVNT AMI (fetched 2026-10-15, `pythia_truth_full_sample/pythia_5p36TeV/ami
   Tight 0–5 % pair ε_reco 0.34–0.40 (27–37 GeV bin 0.49), bin-by-bin eff/purity 0.93–0.98 below 50 GeV; MC mu4 plateau
   ≈0.83 vs data ≈0.78 (MC/data ≈1.05); pair-pT sum shows the expected dip where pTH40_70 is missing.
 
+### 2026-10-16 6-slice run
+- pTH40_70 v2 task 53094269 done + downloaded 01:42 (10000 entries, merging record). All 6 slices present.
+- NTP 6 slices (nominal, single_muon, mc_trig, single_muon_mc_trig): 6 loaded each, no warnings. reco_seeded was OOM-killed
+  (5 parallel NTPs + a pp24 RDF check on a 23 GB node) → rerun alone (log `ntp_overlay_reco_seeded_6slices_20261016_rerun.log`).
+- Downstream (ALLOW_MISSING=false) 02:22–02:53: all products fresh, trig eff CTR_BIN 0+1, validation, single-muon (+ 0–10 %,
+  Run 2 q·η). Canonical plot dirs now = 6 slices; the 5-slice snapshot dir is kept as is.
+- pbpb23 (user: single-muon 0–10 % + pair pT in η^pair bins): single-muon NTP + nominal NTP + RDF + pair bin-migration /
+  reco-binned chain rerun (inputs were 2026-08-13 / 2026-09-09, pre-4.5 GeV) → `..._pbpb23/plots/{hijing_overlay_pbpb23_single_muon_reco_effcy,reco_eff_pair}/`.
+  Quick look: pbpb23 vs pbpb24 pair ε (Tight 0–5 %) consistent within errors, reco- vs truth-binned agree.
+
 ## Results & Observations
 
 ## Remaining Work
 
 ## Latest Stage
-2026-10-16 00:40 EDT — 5-slice plots delivered (snapshot `plots_5slices_no_pTH40_70_20261016/`). Waiting for pTH40_70 task
-53094269 (monitor `grid_monitor_oct2026_v2.out`); then rerun NTP (ALLOW_MISSING_SLICES unset) + downstream on 6 slices,
-/review-plot, pbpb24 reco-seeded NTP + template-fit stacks.
+2026-10-16 03:00 EDT — 6-slice pbpb24 chain done; reco_seeded rerunning (OOM). Next: pbpb24 template-fit stacks, /review-plot on
+the result plots, INDEX/doc wrap-up, commit.

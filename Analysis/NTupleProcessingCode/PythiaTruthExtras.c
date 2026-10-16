@@ -1320,7 +1320,9 @@ void PythiaTruthExtras<PairT, Derived>::HFMuonPairAnalysis() {
                          mpair->m2_parent_group == b_to_c));
     bool both_from_c = (mpair->m1_parent_group == direct_c &&
                         mpair->m2_parent_group == direct_c);
-    bool one_b_one_c = (((mpair->m1_parent_group == direct_b ||
+    // NOT named one_b_one_c: a local of that name shadowed the enum value pair_flavor_index::one_b_one_c (= 5),
+    // so the assignment below stored `true` = 1 = resonance_contaminated for every b+c pair (found 2026-10-16).
+    bool is_one_b_one_c = (((mpair->m1_parent_group == direct_b ||
                           mpair->m1_parent_group == b_to_c) &&
                          mpair->m2_parent_group == direct_c) ||
                         ((mpair->m2_parent_group == direct_b ||
@@ -1332,7 +1334,7 @@ void PythiaTruthExtras<PairT, Derived>::HFMuonPairAnalysis() {
 
     if (both_from_b)   mpair->muon_pair_flavor_category = bb;
     else if (both_from_c) mpair->muon_pair_flavor_category = cc;
-    else if (one_b_one_c) mpair->muon_pair_flavor_category = one_b_one_c;
+    else if (is_one_b_one_c) mpair->muon_pair_flavor_category = pair_flavor_index::one_b_one_c;
 
     double PI = self().pmsRef().PI;
     bool not_near = !(std::abs(mpair->truth_dphi) < PI / 2.);
@@ -1487,7 +1489,7 @@ void PythiaTruthExtras<PairT, Derived>::HFMuonPairAnalysis() {
         if (print_prt_history && mpair->m1.ev_num < 5000)
             PrintHistory(m_b_parent_file[isign][idphi], false, same_partonic_ancestors, true);
     }
-    if (one_b_one_c) {
+    if (is_one_b_one_c) {
         FillCategoryHistograms(h_one_from_b_one_from_c_muon_pair_origin_categr[isign][idphi],
                                h_one_from_b_one_from_c_hard_scatt_categr_vs_origin_categr[isign][idphi]);
         FillCategoryHistograms(h_muon_pair_origin_categr[isign][idphi],

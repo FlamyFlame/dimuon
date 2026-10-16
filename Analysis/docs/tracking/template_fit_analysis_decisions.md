@@ -155,6 +155,22 @@ categories of reco muon pairs in the reco fiducial are:
   on any residual. Smoke (3000 ev/slice) identical to pre-fix. Run 2 started 23:09
   (log `logs/reco_seeded_full_20261015_v2.log`).
 
+- **Step 4 pp FULL, run 2 (2026-10-16 01:40):** EXIT 0. Medium muons 12 452 546: real_pythia 12 411 967, real_hijing **0**,
+  hadronic 35 114 (all Pythia), fake 5 465; real with index < 0 = 25, all 25 recovered by the pp barcode fallback;
+  "claimed but not real_pythia" 0 (by construction for the fallback muons); generator mismatch 0. Output
+  `muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_reco_seeded_full.root` (2.45 GB, 01:40). pp24 category stacks running.
+
+- **Flavor-category bug (2026-10-16, found via the stacks' b+c = 0):** `PythiaTruthExtras.c:1323` declared a local
+  `bool one_b_one_c` that SHADOWED the enum `pair_flavor_index::one_b_one_c` (5); the assignment stored `true` = 1 =
+  `resonance_contaminated` for every b+c pair (since the CRTP port; the old PythiaNTupleFirstPass used the qualified enum).
+  Evidence pbpb24 nominal pairs: SS cat1 1252 but res_contam flag 346 (906 = b+c), OS 1300 vs 356 (944); cat5 0. Fix: local
+  renamed `is_one_b_one_c`, enum qualified. After rerun: cat1 == flag exactly, cat5 906/944 (reco-seeded 455/505). No other
+  enum-shadowing locals in NTupleProcessingCode. Blast radius: ONLY categories 1 vs 5 (single-b/bb/cc/crossx/reco-eff
+  unchanged) → template-fit stacks + Pythia truth flavor-split hists (`RDFBasedHistFillingPythiaTruth.cxx`) and
+  `plot_flavor_categorized_kinematics.cxx`; NTP outputs made before the fix (pp/overlay nominal, Pythia truth) carry it.
+  pbpb24 nominal + reco-seeded rerun; pbpb24 stacks remade (OS b+c 19.9 nb, resonance 492.5→472.7; SS b+c 13.1,
+  resonance 28.1→15.0; totals unchanged). pp24 FULL reco-seeded rerun started (3 h).
+
 ## Results & Observations
 (none yet)
 
