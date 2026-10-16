@@ -64,8 +64,9 @@ struct MuonFullsimExtra {
     int n_vtx{-1};
 };
 
-// Reco-muon provenance class, filled ONLY in the reco-seeded overlay mode
-// (PythiaAlgCoreT::store_reco_seeded_pairs); -1 (unset) in every other mode.
+// Reco-muon provenance class, filled ONLY in the reco-seeded mode
+// (PythiaAlgCoreT::store_reco_seeded_pairs: HIJING overlay or pp-conditions fullsim);
+// -1 (unset) in every other mode.
 // Criterion (the repo's ONE real/hadronic/fake definition; HIJING muons ARE real):
 //   fake        : muon_truth_prob <= 0.5
 //   hadronic    : prob > 0.5 && (|muon_truth_id| != 13 || !muon_truth_IsPrimary)
@@ -75,10 +76,24 @@ struct MuonFullsimExtra {
 namespace RecoMuonProv {
     constexpr int unset = -1, real_pythia = 0, real_hijing = 1, hadronic = 2, fake = 3;
 }
+// Generator of the matched truth particle (a SEPARATE axis from the real/hadronic/fake class above,
+// which never depends on it). Set by the particle's position in the truth container, whose layout is
+// [Pythia generator][Pythia Geant4][HIJING generator][HIJING Geant4] (overlay; verified 2026-10-15 on
+// pbpb24 pTH14_24: exactly one barcode restart per event, Geant4 barcodes before it in 1981/2000
+// events) or [Pythia generator][Pythia Geant4] (pp-conditions fullsim, no restart):
+//   pythia : index < first barcode restart into the generator range (Pythia generator OR its Geant4
+//            secondaries, e.g. the decay muon of a Pythia pion)
+//   hijing : index >= that restart (HIJING generator OR its Geant4 secondaries)
+//   none   : not truth-matched (prob <= 0.5) or the matched index is not in the container
+// Template-fit categories (template_fit_analysis_decisions.md TF4) use it to split hadronic muons.
+namespace TruthMatchGen {
+    constexpr int none = -1, pythia = 0, hijing = 1;
+}
 struct MuonRecoProvExtra {
     int   reco_prov{-1};          // RecoMuonProv code
     float truth_match_prob{-1.f}; // muon_truth_prob of the reco muon
     int   truth_match_id{0};      // muon_truth_id (pdgId of the matched truth particle; 0 if none)
+    int   truth_match_gen{-1};    // TruthMatchGen code of the matched truth particle
 };
 
 struct MuonPythiaExtra {
@@ -95,7 +110,7 @@ struct MuonPowhegTruth : MuonBase, MuonMCTruthKinExtra, MuonPowhegExtra {};
 struct MuonPythiaFullSimNoTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPythiaExtra {};
 struct MuonPowhegFullSimNoTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPowhegExtra {};
 
-struct MuonPythiaFullSimWTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPythiaExtra {};
+struct MuonPythiaFullSimWTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPythiaExtra, MuonRecoProvExtra {};
 struct MuonPowhegFullSimWTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPowhegExtra {};
 
 struct MuonPythiaFullSimOverlayNoTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPythiaExtra, MuonPbPbExtra {};

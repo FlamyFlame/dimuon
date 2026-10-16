@@ -1163,6 +1163,23 @@ void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
             const std::string ctr_filter = "avg_centrality >= " + std::to_string(ctr_lo) + " && avg_centrality < " + std::to_string(ctr_hi);
             ROOT::RDF::RNode df_op_c = df_op_t.Filter(ctr_filter);
             ROOT::RDF::RNode df_ss_c = df_ss_t.Filter(ctr_filter);
+            // TEMPLATE-FIT input (template_fit_analysis_decisions.md TF1/TF2/TF5): the reco signal
+            // selection INCLUDING the mass window, on the template-fit mass axis (26 bins; the 13-bin
+            // view is Rebin(2)); 2D vs the coarse pair-pT bins for the per-bin fits.
+            {
+                const std::vector<double> mtf = ParamsSet::TemplateFitMinvBins();
+                const int nmtf = (int)mtf.size() - 1;
+                const int    nptc_tf = ParamsSet::N_COARSE_PAIR_PT_BINS;
+                const double* ptc_tf = pms.pair_pt_coarse_bins.data();
+                const std::string win = ParamsSet::SignalMinvCutExpr("minv");
+                for (const auto& [sgn, node] : {std::pair<std::string, ROOT::RDF::RNode>{"op", df_op_c}, {"ss", df_ss_c}}) {
+                    ROOT::RDF::RNode nw = ROOT::RDF::RNode(node).Filter(win);
+                    const std::string h1 = "h1d_crossx_minv_tf_" + sgn + "_dsigma_" + ctr;
+                    hist1d_rresultptr_map[h1] = nw.Histo1D(ROOT::RDF::TH1DModel(h1.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", nmtf, mtf.data()), "minv", "weight_for_dsigma_trig_only");
+                    const std::string h2 = "h2d_crossx_minv_tf_vs_pair_pt_coarse_" + sgn + "_dsigma_" + ctr;
+                    hist2d_rresultptr_map[h2] = nw.Histo2D(ROOT::RDF::TH2DModel(h2.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", nptc_tf, ptc_tf, nmtf, mtf.data()), "pair_pt", "minv", "weight_for_dsigma_trig_only");
+                }
+            }
             const std::string h_op = "h1d_crossx_minv_0_4_op_dsigma_" + ctr;
             hist1d_rresultptr_map[h_op] = df_op_c.Histo1D(ROOT::RDF::TH1DModel(h_op.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 50, 0.0, 4.0), "minv", "weight_for_dsigma_trig_only");
             const std::string h_ss = "h1d_crossx_minv_0_4_ss_dsigma_" + ctr;

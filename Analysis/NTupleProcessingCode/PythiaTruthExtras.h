@@ -87,6 +87,21 @@ public:
         return count;
     }
 
+    // Truth-container index where the HIJING block begins: the first index whose barcode RESTARTS
+    // into the generator range (barcode < previous AND <= 200000). Everything before it is the Pythia
+    // event (generator + its Geant4 secondaries), everything from it on is HIJING (generator + its
+    // Geant4 secondaries). Unlike GetNPythiaTruthMuons this does NOT stop at the first Geant4 barcode:
+    // it is the generator split of Muon.h TruthMatchGen, not the Pythia GENERATOR block. No restart
+    // (pp-conditions fullsim: generator barcodes rise, Geant4 > 200000 follow) => container size.
+    int GetHijingBlockStartIndex() const {
+        if (!truth_barcode) throw std::runtime_error("GetHijingBlockStartIndex: truth_barcode not bound");
+        for (size_t i = 1; i < truth_barcode->size(); ++i)
+            if (truth_barcode->at(i) < truth_barcode->at(i - 1) && truth_barcode->at(i) <= 200000)
+                return static_cast<int>(i);
+        return static_cast<int>(truth_barcode->size());
+    }
+    int TruthContainerSize() const { return truth_barcode ? static_cast<int>(truth_barcode->size()) : 0; }
+
 protected:
     Derived& self() { return static_cast<Derived&>(*this); }
     const Derived& self() const { return static_cast<const Derived&>(*this); }

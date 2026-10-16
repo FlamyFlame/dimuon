@@ -744,6 +744,23 @@ void RDFBasedHistFillingPP::FillHistogramsCrossx(){
         ROOT::RDF::RNode df_ss_t = attach_crossx_weight(map_at_checked(df_map, "df_ss", "FillHistogramsCrossx PP: df_ss (template)").Filter(signal_cuts_no_minv));
         const int npt150 = (int)(pms.pT_bins_150.size() - 1);
         const double* ptb150 = pms.pT_bins_150.data();
+        // TEMPLATE-FIT input (template_fit_analysis_decisions.md TF1/TF2/TF5): the reco signal
+        // selection INCLUDING the mass window, on the template-fit mass axis (26 bins; the 13-bin
+        // view is Rebin(2)); 2D vs the coarse pair-pT bins for the per-bin fits.
+        {
+            const std::vector<double> mtf = ParamsSet::TemplateFitMinvBins();
+            const int nmtf = (int)mtf.size() - 1;
+            const int    nptc_tf = ParamsSet::N_COARSE_PAIR_PT_BINS;
+            const double* ptc_tf = pms.pair_pt_coarse_bins.data();
+            const std::string win = ParamsSet::SignalMinvCutExpr("minv");
+            for (const auto& [sgn, node] : {std::pair<std::string, ROOT::RDF::RNode>{"op", df_op_t}, {"ss", df_ss_t}}) {
+                ROOT::RDF::RNode nw = ROOT::RDF::RNode(node).Filter(win);
+                const std::string h1 = "h1d_crossx_minv_tf_" + sgn + "_dsigma";
+                hist1d_rresultptr_map[h1] = nw.Histo1D(ROOT::RDF::TH1DModel(h1.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [pb GeV^{-1}]", nmtf, mtf.data()), "minv", "crossx_weight_trig_only");
+                const std::string h2 = "h2d_crossx_minv_tf_vs_pair_pt_coarse_" + sgn + "_dsigma";
+                hist2d_rresultptr_map[h2] = nw.Histo2D(ROOT::RDF::TH2DModel(h2.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", nptc_tf, ptc_tf, nmtf, mtf.data()), "pair_pt", "minv", "crossx_weight_trig_only");
+            }
+        }
         hist1d_rresultptr_map["h1d_crossx_minv_0_4_op_dsigma"] = df_op_t.Histo1D(ROOT::RDF::TH1DModel("h1d_crossx_minv_0_4_op_dsigma", ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [pb GeV^{-1}]", 50, 0.0, 4.0), "minv", "crossx_weight_trig_only");
         hist1d_rresultptr_map["h1d_crossx_minv_0_4_ss_dsigma"] = df_ss_t.Histo1D(ROOT::RDF::TH1DModel("h1d_crossx_minv_0_4_ss_dsigma", ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [pb GeV^{-1}]", 50, 0.0, 4.0), "minv", "crossx_weight_trig_only");
         hist2d_rresultptr_map["h2d_crossx_minv_0_4_vs_pair_pt_log_150_op_dsigma"] = df_op_t.Histo2D(ROOT::RDF::TH2DModel("h2d_crossx_minv_0_4_vs_pair_pt_log_150_op_dsigma", ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", npt150, ptb150, 50, 0.0, 4.0), "pair_pt", "minv", "crossx_weight_trig_only");

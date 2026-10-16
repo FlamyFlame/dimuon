@@ -515,6 +515,22 @@ public:
    		return e;
    	}
 
+   	// TEMPLATE-FIT mass axis (docs/tracking/template_fit_analysis_decisions.md TF2/TF5, user
+   	// 2026-10-15): the fit range is the reco mass fiducial = the signal window, in
+   	// N_TEMPLATE_FIT_MINV_BINS UNIFORM bins (0.07 GeV) DERIVED from the window. Plots also show the
+   	// same axis with adjacent bins merged in pairs (merge = 2 -> 13 bins, 0.14 GeV; low statistics).
+   	// Data histograms are filled on the 26-bin axis; the 13-bin view is an exact Rebin(2).
+   	static constexpr int N_TEMPLATE_FIT_MINV_BINS = 26;
+   	static std::vector<double> TemplateFitMinvBins(int merge = 1) {
+   		if (merge < 1 || N_TEMPLATE_FIT_MINV_BINS % merge != 0)
+   			throw std::runtime_error("TemplateFitMinvBins: merge must divide N_TEMPLATE_FIT_MINV_BINS");
+   		const int n = N_TEMPLATE_FIT_MINV_BINS / merge;
+   		std::vector<double> e;
+   		for (int i = 0; i <= n; ++i)
+   			e.push_back(signal_minv_min + (signal_minv_max - signal_minv_min) * i / n);
+   		return e;
+   	}
+
    	float minv_upper = 60;
 
   	static double PI;

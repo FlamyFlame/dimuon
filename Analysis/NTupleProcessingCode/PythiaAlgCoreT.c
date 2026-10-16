@@ -10,6 +10,8 @@
 #include <sstream>
 #include <algorithm>   // std::find (AMI DSID provenance check)
 #include <ctime>
+#include <glob.h>     // fullsim_farm_via_xrootd: expand the local farm glob
+#include <unistd.h>   // readlink
 
 // ---------------------------------------------------------------------------
 // Params
@@ -53,11 +55,15 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitParams_PythiaCore() {
 
     isRun3 = (run_year > 18);
     if (store_reco_seeded_pairs) {
-        // Reco-seeded provenance pairs are defined for the HIJING overlay only (the Pythia vs
-        // HIJING split needs the overlay truth record), and are a PAIR product.
-        if (!is_fullsim_overlay || fullsim_sample_type != FullSimSampleType::hijing)
+        // Reco-seeded provenance pairs: HIJING overlay (Pythia vs HIJING split) or the pp-conditions
+        // fullsim (no HIJING: every matched muon is Pythia) -- the two template-fit MC samples
+        // (template_fit_analysis_decisions.md TF1/TF4). A PAIR product.
+        const bool rs_overlay = is_fullsim_overlay && fullsim_sample_type == FullSimSampleType::hijing;
+        const bool rs_pp      = is_fullsim && !is_fullsim_overlay && fullsim_sample_type == FullSimSampleType::pp;
+        if (!rs_overlay && !rs_pp)
             throw std::runtime_error("PythiaAlgCoreT: store_reco_seeded_pairs requires the HIJING overlay "
-                                     "(PythiaFullSimOverlayAnalysis, FullSimSampleType::hijing)");
+                                     "(PythiaFullSimOverlayAnalysis, hijing) or the pp-conditions fullsim "
+                                     "(PythiaFullSimAnalysis, pp)");
         if (store_mc_trigger || this->output_single_muon_tree)
             throw std::runtime_error("PythiaAlgCoreT: store_reco_seeded_pairs is incompatible with "
                                      "store_mc_trigger / output_single_muon_tree");
@@ -609,8 +615,26 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
 
             TChain* ch = new TChain("HeavyIonD3PD", "HeavyIonD3PD");
             // TChain::Add expands the glob and returns the number of files matched.
-            const int add_ret = have_single ? ch->Add(fname.c_str())
-                                            : ch->Add(fparts.c_str());
+            int add_ret = 0;
+            if (have_single) add_ret = ch->Add(fname.c_str());
+            else if (!fullsim_farm_via_xrootd) add_ret = ch->Add(fparts.c_str());
+            else {
+                // same glob (sorted, as TChain's), each symlink resolved to its /pnfs target and read
+                // through the xrootd door -- never a partial chain: any non-/pnfs target throws
+                glob_t g;
+                if (glob(fparts.c_str(), 0, nullptr, &g) == 0) {
+                    for (size_t k = 0; k < g.gl_pathc; ++k) {
+                        char buf[4096];
+                        const ssize_t len = readlink(g.gl_pathv[k], buf, sizeof(buf) - 1);
+                        if (len <= 0) { globfree(&g); throw std::runtime_error(std::string("fullsim_farm_via_xrootd: not a symlink: ") + g.gl_pathv[k]); }
+                        buf[len] = '\0';
+                        const std::string target(buf);
+                        if (target.rfind("/pnfs/", 0) != 0) { globfree(&g); throw std::runtime_error("fullsim_farm_via_xrootd: symlink target is not /pnfs: " + target); }
+                        add_ret += ch->Add(("root://dcgftp.usatlas.bnl.gov:1096/" + target).c_str());
+                    }
+                    globfree(&g);
+                }
+            }
             if (add_ret <= 0) {
                 delete ch;
                 // The pp beam is ALWAYS required. Silently dropping it would remove an entire
@@ -651,7 +675,7 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
                     "run: a silently-dropped pT-hat slice biases the sigma-weighted combination.");
 
             std::cout << "Loaded " << nent << " events from "
-                      << (have_single ? fname : fparts)
+                      << (have_single ? fname : fparts) << (!have_single && fullsim_farm_via_xrootd ? " [via xrootd]" : "")
                       << " (" << add_ret << " file" << (add_ret == 1 ? "" : "s") << ")" << std::endl;
 
             // ---- AMI weight for this kn/beam ----
@@ -1097,8 +1121,21 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
                 for (Long64_t jev = 0; jev < N_proc; jev++) {
                     if (jev % 10000 == 0)
                         std::cout << "  event " << jev << " / " << N_proc << std::endl;
+                    // A file that cannot be (re)opened mid-loop makes LoadTree < 0 and GetEntry return 0 (not -1):
+                    // just as fatal as a read error below (its events are in N_beam).
+                    if (ch->LoadTree(jev) < 0)
+                        throw std::runtime_error("InitInputFullsim/loop: cannot load entry " + std::to_string(jev)
+                            + " of pTH" + std::to_string(ikin) + " beam " + std::to_string(ibeam)
+                            + " (file not openable) -- refusing to skip it (N_beam would be wrong)");
                     int nb = ch->GetEntry(jev);
-                    if (nb <= 0) continue;
+                    // A READ ERROR (nb < 0) is fatal: the event would be skipped while still counted in
+                    // N_beam (= GetEntries), biasing sigma*eff/N per slice -- slice-dependent, does not cancel.
+                    // Matters most for remote reads (fullsim_farm_via_xrootd: proxy expiry, door errors).
+                    if (nb < 0)
+                        throw std::runtime_error("InitInputFullsim/loop: read error at entry " + std::to_string(jev)
+                            + " of pTH" + std::to_string(ikin) + " beam " + std::to_string(ibeam)
+                            + " -- refusing to skip it (N_beam would be wrong)");
+                    if (nb == 0) continue;
                     ProcessEventFullsimHook(static_cast<int>(jev));
                 }
             }

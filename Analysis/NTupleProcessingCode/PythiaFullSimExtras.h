@@ -43,6 +43,9 @@ protected:
     long long n_rs_realpythia_not_claimed = 0;        // real_pythia by index, nominal barcode match does not claim it
     long long n_rs_realpythia_claimed_other = 0;      // claimed by a DIFFERENT truth muon than the index says
     long long n_rs_real_no_index = 0;                 // real (prob/id/IsPrimary) but muon_truth_index < 0 -> real_hijing
+    long long n_rs_hadronic_gen[2] = {0, 0};          // Medium-selected hadronic muons by TruthMatchGen (pythia, hijing)
+    long long n_rs_matched_no_index = 0;              // prob > 0.5 but matched index outside the truth container (gen none)
+    long long n_rs_real_gen_mismatch = 0;             // real: (real_pythia) != (gen == pythia) -- expected 0
 
     // trigger branches (bound only when store_mc_trigger; Run-3 chain names — the
     // trigger-enabled MC skims are Run-3 only). Mirrors DimuonDataAlgCoreT: per-muon

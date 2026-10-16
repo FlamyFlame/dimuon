@@ -348,6 +348,12 @@ public:
     // cross-section-weighted production run: a missing slice biases the sigma-weighted
     // combination (which is exactly what the strict check exists to prevent).
     bool allow_missing_slices = false;
+    // Read a LOCALGROUPDISK symlink farm (".NTUP.partNN.root" -> /pnfs/...) over XROOTD instead of the
+    // /pnfs NFS mount (opt-in; default false = NFS, unchanged). Reason: NFS reads of LGD files can hang
+    // indefinitely in D state while the same files read fine over xrootd (2026-10-13 pbpb23 part2;
+    // 2026-10-15: 18/75 pp24 FULL farm files). Same files, same order -> identical events and N_beam.
+    // Needs a valid grid proxy. Endpoint: BNL door, port 1096, "//pnfs" (memory reference_lgd_pfn_endpoint).
+    bool fullsim_farm_via_xrootd = false;
 
     // ---- AMI provenance (BLOCKING; see InitInputFullsim and FullSimSampleType.h) ----
     // The AMI weight is that of the PYTHIA EVGEN a sample was simulated from (never of its AOD
@@ -372,7 +378,7 @@ public:
     // docs/tracking/mc_trigger_efficiency.md (Physics Procedure + R1/R2).
     bool store_mc_trigger = false;
 
-    // ---- RECO-SEEDED muon pairs (HIJING overlay ONLY; opt-in; default false = nominal) ----
+    // ---- RECO-SEEDED muon pairs (HIJING overlay or pp-conditions fullsim; opt-in; default false = nominal) ----
     // User decision 2026-10-15 (D1, background-provenance stack). Instead of the nominal
     // truth-seeded Pythia-only pairs, EVERY pair (OS and SS) of reconstructed muons passing the
     // nominal Medium selection (FillRecoQuantities / PassMuonMediumCuts -- unchanged) is written,
@@ -382,11 +388,15 @@ public:
     //   real_pythia : prob > 0.5 && |id| == 13 && IsPrimary && the matched truth particle is one
     //                 of the nominal Pythia truth muons (first GetNPythiaTruthMuons() entries)
     //   real_hijing : prob > 0.5 && |id| == 13 && IsPrimary, otherwise (HIJING muons ARE real)
-    // NORMALISATION CAVEAT (OPEN DECISION, hijing_overlay_pbpb24_test_6slices.md D5): every pair carries
+    // plus, per muon, truth_match_gen (Muon.h TruthMatchGen: Pythia / HIJING / none, from the matched
+    // particle's truth-container position) -- splits hadronic muons by generator (template fit TF4).
+    // pp-conditions fullsim: no HIJING, so real_hijing / truth_match_gen == hijing must not occur (counted).
+    // NORMALISATION CAVEAT (template_fit_analysis_decisions.md TF4, settles D5 of
+    // hijing_overlay_pbpb24_test_6slices.md for the template fit): every pair carries
     // the Pythia slice weight sigma*eps/N -- right for pairs with >= 1 real_pythia muon (one HIJING event
     // per Pythia event), WRONG for HIJING-only pairs (real_hijing / hadronic / fake of HIJING origin),
     // which occur once per Pb+Pb collision, not once per filtered hard dimuon (~450x low after x T_AA).
-    // Consumers must exclude or separately normalise HIJING-only pairs (D5: excluded for now).
+    // Template fit: pairs with >= 1 HIJING-matched muon, and fake--HIJING pairs, enter NO template (TF4).
     // Same per-event AMI weight, same pair_pass_{medium,tight}, same resonance FLAGS (no veto
     // applied, as nominal). Truth fields + flavor/origin/from_same_b are filled ONLY for
     // real_pythia--real_pythia pairs (nominal tracing); every other pair gets the sentinel -10.
