@@ -166,6 +166,13 @@ Log `pipelines/logs/ntuple_rerun_20261013_pp24.log`. Interpreted build checked u
   2408.69 µb⁻¹ = rounding).
 - Downstream (RDF hist filling, fits, crossx, R_AA) is owned by another session; the inputs above are final for it.
 
+### 2026-10-16 — SUPERSEDED for Pb+Pb 2026 (note only)
+User decision 2026-10-13 13:00 (pbpb_zdc_time_cut2_window.md, commits 258914f, 4925efc): 2026 cut 2 reverted to ±1.5 ns
+(D8 removes the t^A cluster). The other session re-derived the 2026 cuts (15:10 / alt 14:04) and reran the pbpb26 NTuples
+(clusters 22/23, `pipelines/logs/ntuple_rerun_20261013b_pbpb26_verify.log`): OS 829,331 nominal / 1,537,226 trig-eff,
+EXCL 0 0 906 31. The 2026 rows above (03:59, +0.8 ns window) are superseded. The pbpb26 data-QA plots (04:36/04:47)
+predate the revert → STALE; pp24 and pbpb25 unaffected (2025 window still open with the user).
+
 ## Remaining Work
 None in scope. Hand-offs: downstream propagation (other session); D8 to be confirmed with collaborators;
 2025 t^A −0.6 ns edge efficiency/lumi question (pbpb_zdc_time_cut2_window.md); make_grid_sub.sh in-place hazard
