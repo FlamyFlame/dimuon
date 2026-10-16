@@ -27,7 +27,7 @@ then /review-plot; new note section `IntNotes/tex/truth_level_studies.tex` + man
 
 ### 2026-10-08 - DONE
 - Macro `plotting_codes/pythia_plotting_codes/plot_pair_pt_proxy_b_hadron.cxx` (replaces the deleted Apr-2026
-  `plot_single_b_pt_ratio_to_last_b_hadron.cxx`) -> `plots/truth_level_studies/pair_pt_proxy_b_hadron/` (4 PNG; /review-plot APPROVED it. 2).
+  `plot_single_b_pt_ratio_to_last_b_hadron.cxx`) -> `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/truth_level_studies/pair_pt_proxy_b_hadron/` (4 PNG; /review-plot APPROVED it. 2).
   Both samples = NTuple-processing output (muon_pair_tree_sign2); selection `SignalAcceptanceDefinition::NumExpr()`; weights nb.
 - Q1 answer: old 1D plot used the CENTRAL truth sample but had NO signal cuts, pre-4.5 GeV cut, label [ub] wrong (nb); no 2D code/output existed. Both remade.
 - Results (central, signal sel.): <R_pair>=0.556, <R_lead>=0.335, <R_sub>=0.224; <R_pair> 0.539 (9-12.8 GeV) -> 0.678 (105.5-150).

@@ -86,6 +86,17 @@ studies, investigations):
 Binds the main agent AND every subagent — quote this rule in delegated data/MC-analysis task
 prompts. Reviewers MUST enforce it: see `.claude/conventions/ntuple-provenance.md`.
 
+## Output locations (BLOCKING — plots & results NEVER in the workarea)
+
+**Plots and results (PNG, CSV, txt tables, ROOT outputs) are written to the DATA area ONLY, never under
+`/usatlas/u/yuhanguo/workarea/` (incl. `Analysis/plots/`).** Plots: `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/<topic>/...`
+(single-b analysis: `.../plots/single_b_analysis/...`; per-sample areas for MC: see `.claude/agents/plot-reviewer.md` item 7).
+- **Absolute paths only** in code: a relative `plots/...` resolves against the cwd (= `Analysis/`) and silently lands in the
+  workarea (happened 2026-10-15). Macros taking an `outdir` argument must default to the data area and throw if `outdir` is not
+  under it.
+- **This binds diagnosis plots too** — they are exempt from `/review-plot`, so nothing else catches a wrong location.
+- Logs/scratch → session scratchpad, not `Analysis/plots/`.
+
 ## Tracking Documents
 
 **INVARIANT:** For every in-scope tracking doc, every step MUST: (1) write plan to Latest Stage BEFORE work, (2) verify against Physics Procedure, (3) append results to Progress Log AFTER work, with physics motivation where applicable. No exceptions, including after compaction.

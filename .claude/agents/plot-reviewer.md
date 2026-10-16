@@ -83,7 +83,7 @@ For each item, state PASS or FAIL with specific evidence.
    - Pythia fullsim HIJING overlay: `/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_test_sample/plots/` (Pb+Pb 2024 conditions, default) or `..._test_sample_pbpb23/plots/` (Pb+Pb 2023 conditions)
    - Powheg: `/usatlas/u/yuhanguo/usatlasdata/powheg_full_sample/plots/`
 
-   Check both the code's output path (SaveAs calls) and the actual file locations on disk. Plots saved outside these designated areas → FAIL.
+   Check both the code's output path (SaveAs calls) and the actual file locations on disk. Plots saved outside these designated areas → FAIL. ANY plot/result path under `/usatlas/u/yuhanguo/workarea/` (e.g. `Analysis/plots/`), or a RELATIVE output path (resolves against the cwd = workarea) → FAIL (CLAUDE.md "Output locations"); macros with an `outdir` argument must default to the data area and refuse anything else.
 
 8. **Directory structure is clear and well-motivated**: subdirectories under the plot area should organize plots by physics topic (e.g., `trig_effcy_plots/`, `crossx/`, `event_selection/`). Flat dumps of many PNGs in one directory → WARNING. If the executor's prompt specifies a user-requested directory structure, verify the code implements it exactly.
 

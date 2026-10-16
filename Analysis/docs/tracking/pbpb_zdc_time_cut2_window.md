@@ -117,6 +117,13 @@ the 2025 off-centre clusters are in EVERY run at the same level, so dropping a f
 common window across years: keep ±1.5 ns in 2025 (clusters stay in) or keep −0.6 ns and treat the ≈9 % as an efficiency. User
 decision.
 
+**2025 ZDC t^A vs E^A, old vs new cut 2 (2026-10-15, diagnosis)** — `plotting_codes/event_selection/plot_pbpb_zdc_time_vs_energy_A.cxx` →
+`/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/single_b_analysis/event_selection/pbpb_2025/zdc_time_vs_energy_A_old_vs_new/` (3 PNGs, log E^A 0.1–268 TeV; red = mean E^A ± SD per
+0.05 ns t^A slice, slices ≥100 events). Population = PassEventSel cuts 1,3,4,5 (current cuts file, per-run preamp), HLT_mu4, good run/LB,
+no centrality; (1) no t^A/t^C cut: 259 736 096 ev; (2) + old cut 2 (|t^A|,|t^C|<1.5): 254 021 608; (3) old-not-new (t^A in (−1.5,−0.6), t^C in ±1.5): 23 508 998.
+Plot (1) has no t^C cut (reference for the diagonal clusters); (2),(3) carry t^C ±1.5. Mean E^A of the t^A≈−3 blob ≈ 10 TeV vs ≈ 80 TeV in the
+main peak; the shoulder (−1.5…−0.6) mean ≈ 25 TeV (reading of the plots; interpretation left to the user).
+
 ## Remaining Work
 - User: check the plots, finalize cut 2 → then NTuple rerun (25, 26) and downstream.
 

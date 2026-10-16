@@ -51,7 +51,7 @@ std::string FullsimFile() {
          + "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_full.root";
 }
 std::string OutputDir() {
-    return "/usatlas/u/yuhanguo/workarea/dimuon_codes/Analysis/plots/truth_level_studies/pair_pt_proxy_b_hadron/";
+    return "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/truth_level_studies/pair_pt_proxy_b_hadron/";
 }
 
 const int    kNbinsR = 50;

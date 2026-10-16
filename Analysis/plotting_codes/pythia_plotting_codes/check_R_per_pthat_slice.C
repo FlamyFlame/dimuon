@@ -1,4 +1,4 @@
-// Provenance check for the pair-pT proxy study: <R_pair> per pT-hat slice (kin trees), both samples. Output: plots/truth_level_studies/pair_pt_proxy_b_hadron/R_mean_tables.txt
+// Provenance check for the pair-pT proxy study: <R_pair> per pT-hat slice (kin trees), both samples. Output: /usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/truth_level_studies/pair_pt_proxy_b_hadron/R_mean_tables.txt
 #include "/usatlas/u/yuhanguo/workarea/dimuon_codes/Analysis/Utilities/SignalAcceptanceDefinition.h"
 void diag2(){
  auto sel = SignalAcceptanceDefinition::NumExpr();
