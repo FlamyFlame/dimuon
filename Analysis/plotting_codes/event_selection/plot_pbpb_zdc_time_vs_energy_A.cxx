@@ -173,8 +173,6 @@ void plot_pbpb_zdc_time_vs_energy_A(int yr, int nparts, std::string outdir = "")
         (void)xlo; (void)xhi;
     };
     drawEA_tA(hzoom.GetPtr(), qzoom.GetPtr(), "cuts 1,3,4,5, -1.5<t^{C}<1.5 ns", (long)*nz, "zoom_tA_m4_2_tC_cut", -4, 2, true);
-    drawEA_tA(hsp.GetPtr(), qsp.GetPtr(), "cuts 1,3,4,5, satellite (+5,+5) ns [3<t^{A},t^{C}<7]", (long)*nsp, "satellite_plus5_plus5", 2, 8, false);
-    drawEA_tA(hsm.GetPtr(), qsm.GetPtr(), "cuts 1,3,4,5, satellite (-5,-5) ns [-7<t^{A},t^{C}<-3]", (long)*nsm, "satellite_minus5_minus5", -8, -2, false);
 
     auto drawEC_EA = [&](TH2D* h, const char* lab, long n, const char* tag) {
         TCanvas c("c", "", 800, 650); c.SetLogz(); c.SetLogx(); c.SetLogy(); c.SetRightMargin(0.14); c.SetLeftMargin(0.12);
@@ -183,8 +181,29 @@ void plot_pbpb_zdc_time_vs_energy_A(int yr, int nparts, std::string outdir = "")
         t.SetTextSize(0.03); t.DrawLatex(0.60, 0.86, Form("%ld events", n));
         c.SaveAs((outdir + Form("/zdc_energy_C_vs_energy_A_%s_pbpb_20%d.png", tag, yr)).c_str());
     };
-    drawEC_EA(hcsp.GetPtr(), "cuts 1,3,4,5, satellite (+5,+5) ns", (long)*nsp, "satellite_plus5_plus5");
-    drawEC_EA(hcsm.GetPtr(), "cuts 1,3,4,5, satellite (-5,-5) ns", (long)*nsm, "satellite_minus5_minus5");
+
+    // (1) satellite references: ONE 2x2 PNG. rows = (+5,+5) cluster, (-5,-5) cluster; cols = E^A vs t^A (+ red mean +- SD), E^C vs E^A
+    {
+        TCanvas c("c", "", 1500, 1300); c.Divide(2, 2, 0.001, 0.001);
+        TH2D* ht[2] = {hsp.GetPtr(), hsm.GetPtr()}; TProfile* pr[2] = {qsp.GetPtr(), qsm.GetPtr()}; TH2D* he[2] = {hcsp.GetPtr(), hcsm.GetPtr()};
+        const long nn[2] = {(long)*nsp, (long)*nsm};
+        const char* lab[2] = {"satellite (+5,+5) ns [3<t^{A},t^{C}<7]", "satellite (-5,-5) ns [-7<t^{A},t^{C}<-3]"};
+        for (int r = 0; r < 2; ++r) {
+            c.cd(2 * r + 1); gPad->SetLogz(); gPad->SetLogy(); gPad->SetRightMargin(0.14); gPad->SetLeftMargin(0.12); gPad->SetBottomMargin(0.13);
+            ht[r]->SetContour(99); ht[r]->SetMinimum(1); ht[r]->GetYaxis()->SetTitleOffset(1.1); ht[r]->GetXaxis()->SetTitleOffset(1.2); ht[r]->Draw("COLZ");
+            pr[r]->SetErrorOption("s");
+            TGraphErrors* gp = new TGraphErrors;
+            for (int i = 1; i <= pr[r]->GetNbinsX(); ++i)
+                if (pr[r]->GetBinEntries(i) >= 100) { const int k = gp->GetN(); gp->SetPoint(k, pr[r]->GetBinCenter(i), pr[r]->GetBinContent(i)); gp->SetPointError(k, 0, pr[r]->GetBinError(i)); }
+            gp->SetLineColor(kRed); gp->SetMarkerColor(kRed); gp->SetLineWidth(2); gp->SetMarkerStyle(20); gp->SetMarkerSize(0.5); gp->Draw("PZ SAME");
+            TLatex t; t.SetNDC(); t.SetTextSize(0.035); t.DrawLatex(0.14, 0.93, Form("Pb+Pb 20%d, cuts 1,3,4,5, %s", yr, lab[r]));
+            t.SetTextSize(0.03); t.DrawLatex(0.60, 0.86, Form("%ld events", nn[r]));
+            c.cd(2 * r + 2); gPad->SetLogz(); gPad->SetLogx(); gPad->SetLogy(); gPad->SetRightMargin(0.14); gPad->SetLeftMargin(0.12); gPad->SetBottomMargin(0.13);
+            he[r]->SetContour(99); he[r]->SetMinimum(1); he[r]->GetYaxis()->SetTitleOffset(1.1); he[r]->GetXaxis()->SetTitleOffset(1.2); he[r]->Draw("COLZ");
+            TLatex t2; t2.SetNDC(); t2.SetTextSize(0.035); t2.DrawLatex(0.14, 0.93, Form("Pb+Pb 20%d, cuts 1,3,4,5, %s", yr, lab[r]));
+        }
+        c.SaveAs((outdir + Form("/zdc_satellite_clusters_2x2_pbpb_20%d.png", yr)).c_str());
+    }
 
     // (3) two subplots, common colour scale
     {
