@@ -73,6 +73,9 @@ in pair pT | η^pair, η^pair | pT, m | pT; Task 2 (only if W in the closure): f
   shows the [1,2] dip; above 52 GeV stat-dominated. ⇒ the R_AA W is NOT a pT-localized effect (consistent with an
   η-only factor such as the D4 placeholder η shape, R4).
 
+- **F5b (2026-10-19, user):** mode 5 re-laid-out — ONE PNG PER CENTRALITY
+  (`raa_pair_eta_in_pair_pt_subplots_ctr<lo>_<hi>_pbpb23_24_25_26_combined_pp24_2mu4.png`, 6 files), fixed R_AA range 0–1.5 in every
+  panel, off-scale points as edge arrows; the combined 6-series PNG of F5 removed (superseded). Same content/conclusion as F5.
 - **F6 (MC 2mu4 trigger closure vs η^pair and m, 2026-10-15).** `FillMCTrigEffClosure.cxx` now also books
   (pT_bins_150 × SignalMinvRecoEffcyBins) TH2Ds `h_closure_signal_minv_*` (signal version; integrals = the (pT,η) books to
   1e-15); new `plot_mc_trig_eff_closure_eta_mass.cxx` (pipeline Stage 3b) → `plots/pp_trigger_efficiency/mc_based/closure/
