@@ -35,6 +35,37 @@ in pair pT | η^pair, η^pair | pT, m | pT; Task 2 (only if W in the closure): f
      `pythia_fullsim_full_sample/plots/pp24_reco_effcy_plots/tight/signal_region/all_os/reco_binned/closure/{split_nominal,split_reweighted,comparison}/`.
      Diagnosis plots (investigation) → /review-plot exempt; code → /review-analysis-code (provenance).
 
+3. Task 2' (user 2026-10-19, replaces Task 2's "only if W" gate): closure of THREE alternative eps^reco procedures vs the
+   nominal, same split / priors / bootstrap / views as step 2 (one filler, all procedures on the SAME half A/B):
+   - P0 `coarse3D_m`  = nominal (coarse pT x coarse eta^pair x m) -- reference line.
+   - P1 `fine3D_m`    = coarse pT x FINE eta^pair x m.
+   - P2 `fine2D`      = coarse pT x FINE eta^pair (m-integrated).
+   - P3 `coarse3D_dR` = coarse pT x coarse eta^pair x dR (`CommonEffcyConfig::dr_bins_edges_for_reco_effcy` {0,.2,.4,.6,1.0};
+     truth `truth_dr` / reco `dr`).
+   - FINE eta^pair = each canonical coarse cell split into equal sub-bins of width <= 0.25, DERIVED from
+     `pair_eta_proj_ranges_coarse_incl_gap` (not retyped): [2,2.2] -> 0.2, all other cells -> 0.25; 18 bins; every coarse edge
+     is a fine edge. (User wrote "fine q*eta binning ... as requested above" = Task 2's finer eta^pair 0.2-0.25; a pair has no
+     q*eta axis -- interpretation stated to the user.)
+   - Every procedure: eps = N[R_cell]/N[T_cell], same T / R (D7) definitions, Eval-like fallback 3D -> (pT, eta of that
+     procedure) 2D -> inclusive, floor kMinEff. Truth denominators: inT unchanged for all procedures.
+   - Views: the 3 of step 2 + fine eta^pair | coarse pT + dR | coarse pT. Plots: truth + 4 corrected (top), 4 corr/truth (ratio)
+     for MC prior and data-like prior: `.../reco_binned/closure/procedures/{split_nominal,split_reweighted}/`.
+   - Diagnosis plots -> no /review-plot; code -> /review-analysis-code.
+
+## Postponed: SF lead (user 2026-10-19 "wait on SF")
+Why the SFs can matter although the MC closure cannot see them: the MC closure is MC-only (no SF, no trigger) and tests only
+the eps^reco_MC procedure. The MC/data ratio is MC truth / [N_data / (eps_trig * eps^reco_MC * <SF1 SF2>)]; any eta^pair shape
+in a DATA-ONLY factor (SF, eps_trig) or a real data-vs-Pythia shape difference shows up there and not in the closure. F3: the
+SF product is lowest (0.86) exactly where MC/data dips ([+-2,+-1.5]); removing it shrinks the W 1.18 -> ~1.07 (eyeballed).
+This does NOT by itself mean the SFs are wrong: (a) correct SFs -> a genuine data/Pythia difference remains (unlikely to follow
+detector structure); (b) SFs mis-applied: wrong map / WP, muon-eta convention, or double counting with the 2mu4 hybrid trigger
+weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
+1. Exact numbers (not eyeballed): corrected pp data vs eta^pair per coarse pT bin with/without the SF factor and with/without
+   the trigger factor, MC/data for each.
+2. Audit the SF application vs the SF source: map file + WP, eta variable (muon eta vs q*eta vs pair), binning, the hybrid
+   trigger weight overlap.
+3. R_AA: the SFs cancel (Pb+Pb placeholder carries the pp eps^{reco,SF}) -> the R_AA W stays the R4/D4 question.
+
 ## Accumulated Findings
 - **F1 (S1 = YES, MC correct).** MC partner `_single_b/_op_pass_signal_truth_nogap` = `pass_signal_truth` (truth mass window +
   truth pair pT, `RDFBasedHistFillingPythiaFullsim.cxx:320-321`) ∧ |truth η^pair| < 2.2 (`:339-340`); no gap windows. Plotters
@@ -99,13 +130,43 @@ in pair pT | η^pair, η^pair | pT, m | pT; Task 2 (only if W in the closure): f
   cell), stat-dominated; ε^pair is measured on this same MC per |η| group, so only the within-group η/m shape is tested there.
   ⇒ same conclusion as F6: the trigger weight is not the W source.
 
+- **F8 (Sub-step 3, 4 eps procedures, split closure, Tight, no trigger/SF, 2026-10-19).** Same halves as F4 (2 024 047 /
+  2 026 101; every procedure inclusive eps_A 0.584089). FINE eta^pair edges -2.2,-2,-1.75,...,2,2.2 (18 bins). Empty cells
+  (fallback): coarse3D_m 8/288, fine3D_m 12/576, fine2D 2/144, coarse3D_dR 146/288 (high-dR x high-pT cells, kinematically
+  empty: dR <~ 2m/pT); inT pairs outside any procedure's cells 0, inR 2 (all). Refactor check: coarse3D_m plots byte-size
+  identical to F4. Plots `.../reco_binned/closure/procedures/{split_nominal,split_reweighted}/closure_<view>_tightWP.png`,
+  views pt_in_eta, eta_in_pt, m_in_pt, etafine_in_pt, dr_in_pt. Values corrected/truth (bootstrap RMS):
+  - **coarse eta^pair | pT, MC prior: all 4 procedures identical within stat** (e.g. 12.8-18 GeV central cell 0.991/0.994/
+    0.994/0.991). No W in any procedure.
+  - **coarse eta^pair | pT, data-like prior:** the coarse-eta procedures (m or dR third axis — identical) keep the F4 gap-cell
+    prior dependence; FINE eta^pair removes most of it: central cell 9-12.8 GeV 0.980 -> 1.012, 12.8-18 GeV 0.942 -> 0.973,
+    18-26 GeV 0.982 -> 0.997; [1,1.5] at 18-26 GeV 1.039 -> 1.023, at 26-37 GeV 1.059 -> 1.004; [-1.5,-1] 26-37 GeV 1.038 -> 0.983.
+    fine3D_m = fine2D within 0.3 % everywhere -> the m axis adds nothing once eta^pair is fine.
+  - **FINE eta^pair | pT (within-cell):** coarse-eta procedures are badly non-closing inside the gap cells, the same in both
+    priors: 9-12.8 GeV [-1.25,-1] 1.19, [-1,-0.75] 0.80; central [-0.25,0]/[0,0.25] 0.61/0.61 vs outer quarters 1.40/1.42;
+    up to 0.57-0.63 / 1.41-1.44 at 12.8-26 GeV. = the gap-acceptance structure inside the coarse cells (eps changes by ~x2
+    within [-0.5,0.5]). It averages out in coarse cells only because MC-prior shape = MC. Fine procedures close to <= 2-5 %
+    (stat) in every fine bin.
+  - **dR | pT:** coarse3D_dR closes (<= 1 %); the m-based procedures fail in the kinematic-edge dR bin (0.4-0.6 at 12.8-18
+    GeV: 0.90-0.91; 0.6-1.0 at 9-12.8 GeV: 0.63 +- 0.07; 0.2-0.4 at 26-37 GeV: 0.93) — low-population edges.
+  - **m | pT:** all within ~2 % ; coarse3D_dR lowest m bin at 9-12.8 GeV 0.973 (0.963 rw), fine2D highest m bin 12.8-18 GeV 0.974.
+  - ⇒ No procedure produces or removes a W in coarse eta^pair; the coarse-eta^pair eps carries a within-cell (gap) shape
+    dependence of up to ~6 % in the gap cells under a data-like prior, cut to <= ~2-3 % by a 0.25 eta^pair binning; dR as the
+    third axis behaves like m in eta^pair and closes the dR edges.
+
 ## Ruled Out
+- Choice of eps^reco procedure (fine eta^pair 3D/2D, dR instead of m) as the W source (F8): all close identically in coarse eta^pair.
 - Coarse η^pair averaging of ε^reco as the W source (F4): no W in the split closure with either prior; prior effect ≤ 5 %, confined
   to the gap cells.
 - (S1) gap cuts on the MC partner of the pp MC/data comparison.
 - (S2) stale Pb+Pb reco placeholder in R_AA.
 
 ## Latest Stage
+- 2026-10-19: user: postpone SF (written above); run Task 2' (Sub-step 3: P1 fine3D_m, P2 fine2D, P3 coarse3D_dR closures).
+  Files: `fill_pp24_fullsim_reco_eff_split_closure.C` (generalised to procedures P0-P3, same output file),
+  `plot_pp24_fullsim_reco_eff_split_closure.cxx` (+ procedures/ plots). DONE (F8); /review-analysis-code PASS iter 1 (INFO only). Note: TWO fine eta^pair axes coexist by design — 0.1
+  (`PairEtaFineSmoothnessBins`, data-like reweight weights only) and the <= 0.25 procedure/view axis (derived from the coarse
+  cells); never mix them. Next: user decision (SF lead postponed; see "Postponed: SF lead").
 - **2026-10-15 — W-shape debug plot set (user request). PLAN (before work):**
   (P1) MC 2mu4 trigger-eff closure (`mc_trig_eff_closure.md` procedure, unchanged weights/selection): add closure
   C vs η^pair (9 coarse panels `pair_eta_proj_ranges_coarse_incl_gap`) and C vs m_μμ, each pair-pT-integrated and in the

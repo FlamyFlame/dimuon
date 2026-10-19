@@ -16,6 +16,14 @@
 //            w = 1 where N_eff(R_{B,k}) < kMinNeff or D_k <= 0; normalised per coarse (pT group, eta) cell so
 //            sum w T = sum T there (only the WITHIN-cell shape changes). pT groups as the §3d systematic of
 //            pair_reco_eff_bin_by_bin_reco_binned.md (canonical pT bins >= kMergeFromPtBin merged).
+// PROCEDURES (Sub-step 3, user 2026-10-19), all built from the SAME half A and applied to the SAME half B:
+//   coarse3D_m  = the nominal canonical cells (coarse pT x coarse eta^pair x m);
+//   fine3D_m    = coarse pT x FINE eta^pair x m;
+//   fine2D      = coarse pT x FINE eta^pair (m-integrated);
+//   coarse3D_dR = coarse pT x coarse eta^pair x dR (CommonEffcyConfig::dr_bins_edges_for_reco_effcy; truth_dr / dr).
+//   FINE eta^pair = every canonical coarse cell split into equal sub-bins of width <= kFineEtaMaxWidth (derived from
+//   pair_eta_proj_ranges_coarse_incl_gap, never typed; every coarse edge is a fine edge).
+//   Each: eps = N[R_cell]/N[T_cell], fallback 3D -> (pT, eta of that procedure) 2D -> inclusive, floor kMinEff.
 // NO trigger requirement, NO muon SFs (MC-only reco efficiency).
 // Errors: kNRep Poisson(1) bootstrap replicas seeded per EVENT (eps_A rebuilt per replica); replica 0 = nominal.
 //
@@ -28,8 +36,10 @@
 //
 // Views (all canonical axes): "pt_in_eta"  pair pT (ParamsSet::pT_bins_150) in coarse eta^pair panels;
 //                             "eta_in_pt"  coarse eta^pair in coarse pair-pT panels;
-//                             "m_in_pt"    m (SignalMinvRecoEffcyBins) in coarse pair-pT panels.
-// Output TH2D (replica, flat bin) per view x {truth, corr} x {nom, rw}: h_<view>_<series>_<variant>.
+//                             "m_in_pt"    m (SignalMinvRecoEffcyBins) in coarse pair-pT panels;
+//                             "etafine_in_pt" FINE eta^pair in coarse pair-pT panels;
+//                             "dr_in_pt"   dR (dr_bins_edges_for_reco_effcy) in coarse pair-pT panels.
+// Output TH2D (replica, flat bin): h_<view>_truth_<prior>, h_<view>_corr_<procedure>_<prior>, prior = nom | rw.
 //
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
 //   root -l -b -q 'fill_pp24_fullsim_reco_eff_split_closure.C+(true)'
@@ -64,6 +74,7 @@ namespace {
 const int kNRep = 51;            // replica 0 = nominal, 1..50 = Poisson(1) bootstrap
 const int kMergeFromPtBin = 4;   // == syst_pp24_pair_eta_within_cell_shape.cxx
 const double kMinNeff = 20.;     // reweighting guard on the half-B fine reco numerator
+const double kFineEtaMaxWidth = 0.25;   // FINE eta^pair sub-bin width cap (user: 0.2-0.25)
 
 struct BinIdx {   // == the migration filler's BinIdx
     TAxis ax;
@@ -84,10 +95,29 @@ uint64_t Mix(uint64_t x)   // splitmix64 finaliser
 }
 template <typename F> uint64_t Bits(F v) { double d = v; uint64_t u; std::memcpy(&u, &d, 8); return u; }
 
-// eps_A tables per replica (filled between the two event loops; read-only in pass 2)
-int g_npt = 0, g_neta = 0, g_nm = 0;
-std::vector<std::vector<double>> g_eps3, g_eps2;   // [rep][cell], [rep][pt*neta+eta]
-std::vector<double> g_epsI;                        // [rep]
+std::vector<double> SplitCells(const std::vector<double>& c, double wmax)   // each cell -> ceil(width/wmax) equal bins
+{
+    std::vector<double> e{c.front()};
+    for (size_t i = 0; i + 1 < c.size(); ++i) {
+        const int n = (int)std::ceil((c[i + 1] - c[i]) / wmax - 1e-9);
+        for (int k = 1; k <= n; ++k) e.push_back(c[i] + (c[i + 1] - c[i]) * k / n);
+    }
+    return e;
+}
+
+struct Proc {   // one eps^reco procedure: coarse pT x eta axis x third axis (empty third = 2D)
+    std::string name;
+    std::vector<double> eta, third;
+    std::string t3col, r3col;   // truth / reco column of the third axis
+    int n3() const { return third.empty() ? 1 : (int)third.size() - 1; }
+    int neta() const { return (int)eta.size() - 1; }
+};
+
+// eps_A tables per procedure and replica (filled between the two event loops; read-only in pass 2)
+int g_npt = 0;
+std::vector<Proc> g_proc;
+std::vector<std::vector<std::vector<double>>> g_eps3, g_eps2;   // [proc][rep][cell], [proc][rep][pt*neta+eta]
+std::vector<std::vector<double>> g_epsI;                       // [proc][rep]
 std::vector<std::vector<double>> g_w;              // [pt group][fine eta bin], reweighting
 std::vector<int> g_group;                          // coarse pT bin -> group
 }  // namespace
@@ -99,13 +129,26 @@ void fill_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
     if (!tight_WP)   // D_k exists for Tight only (Medium data smoothness blocked upstream, reco-binned doc B1)
         throw std::runtime_error("split closure: the data-like reweighting input exists for the Tight WP only");
     const std::vector<double> ept = EV::PtEdges(), eeta = EV::EtaEdges(), em = EV::MinvEdges();
-    const int npt = ept.size() - 1, neta = eeta.size() - 1, nm = em.size() - 1, ncell = npt * neta * nm;
-    g_npt = npt; g_neta = neta; g_nm = nm;
+    const int npt = ept.size() - 1, neta = eeta.size() - 1, nm = em.size() - 1;
+    g_npt = npt;
     static const ParamsSet pms{};
     const std::vector<double> ept150 = pms.pT_bins_150;
     const int npt150 = ept150.size() - 1;
     const std::vector<double> fine = PairEtaFineSmoothnessBins();
     const int nfine = fine.size() - 1;
+    const std::vector<double> eetaF = SplitCells(eeta, kFineEtaMaxWidth);
+    static const CommonEffcyConfig ccfg{};
+    const std::vector<double> edr(ccfg.dr_bins_edges_for_reco_effcy.begin(), ccfg.dr_bins_edges_for_reco_effcy.end());
+    g_proc = {{"coarse3D_m", eeta, em, "truth_minv", "minv"},
+              {"fine3D_m", eetaF, em, "truth_minv", "minv"},
+              {"fine2D", eetaF, {}, "", ""},
+              {"coarse3D_dR", eeta, edr, "truth_dr", "dr"}};
+    const int nproc = g_proc.size();
+    std::cout << "[setup] fine eta^pair edges:";
+    for (double x : eetaF) std::cout << " " << x;
+    std::cout << " (" << eetaF.size() - 1 << " bins); dR edges:";
+    for (double x : edr) std::cout << " " << x;
+    std::cout << "; coarse pT bins " << npt << "\n";
 
     // pT groups (canonical bins >= kMergeFromPtBin merged)
     g_group.assign(npt, 0);
@@ -150,22 +193,44 @@ void fill_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
             for (int r = 1; r < kNRep; ++r) p[r] = P(rng);
             return p; }, {"ev_hash"})
         .Define("rep_x", [] { ROOT::RVec<double> x(kNRep); for (int r = 0; r < kNRep; ++r) x[r] = r + 0.5; return x; })
-        .Define("t_cell", [nm, neta](int p, int e, int m) { return double((p * neta + e) * nm + m) + 0.5; },
-                {"t_pt", "t_eta", "t_m"})
-        .Define("r_cell", [nm, neta](int p, int e, int m) {
-            return (p >= 0 && e >= 0 && m >= 0) ? double((p * neta + e) * nm + m) + 0.5 : -1.0; }, {"r_pt", "r_eta", "r_m"})
         .Define("wrep", [](const ROOT::RVec<double>& p, double w) { return p * w; }, {"pois", "weight"})
-        .Define("t_cell_v", [](double c) { return ROOT::RVec<double>(kNRep, c); }, {"t_cell"})
-        .Define("r_cell_v", [](double c) { return ROOT::RVec<double>(kNRep, c); }, {"r_cell"})
         .Define("r_fine", [bfine](float v) { return bfine(v); }, {"pair_eta"})
         .Define("t_fine", [bfine](float v) { return bfine(v); }, {"truth_pair_eta"});
+    // per-procedure cell indices: t_cell_<P> / r_cell_<P> (flat + 0.5, -1 outside), t_e_<P>/r_e_<P>, t_3_<P>/r_3_<P>
+    ROOT::RDF::RNode dfp = df;
+    for (const auto& P : g_proc) {
+        const BinIdx be(P.eta);
+        const int ne = P.neta(), n3 = P.n3();
+        dfp = dfp.Define("t_e_" + P.name, [be](float v) { return be(v); }, {"truth_pair_eta"})
+                 .Define("r_e_" + P.name, [be](float v) { return be(v); }, {"pair_eta"});
+        if (P.third.empty()) {
+            dfp = dfp.Define("t_3_" + P.name, [] { return 0; }).Define("r_3_" + P.name, [] { return 0; });
+        } else {
+            const BinIdx b3(P.third);
+            dfp = dfp.Define("t_3_" + P.name, [b3](float v) { return b3(v); }, {P.t3col})
+                     .Define("r_3_" + P.name, [b3](float v) { return b3(v); }, {P.r3col});
+        }
+        auto cell = [ne, n3](int p, int e, int k) {
+            return (p >= 0 && e >= 0 && k >= 0) ? double((p * ne + e) * n3 + k) + 0.5 : -1.0; };
+        dfp = dfp.Define("t_cell_" + P.name, cell, {"t_pt", "t_e_" + P.name, "t_3_" + P.name})
+                 .Define("r_cell_" + P.name, cell, {"r_pt", "r_e_" + P.name, "r_3_" + P.name})
+                 .Define("t_cell_v_" + P.name, [](double c) { return ROOT::RVec<double>(kNRep, c); }, {"t_cell_" + P.name})
+                 .Define("r_cell_v_" + P.name, [](double c) { return ROOT::RVec<double>(kNRep, c); }, {"r_cell_" + P.name});
+    }
 
     // ================= pass 1: eps_A cells (per replica), half-B fine reco/truth for the reweighting
-    auto dA = df.Filter("half == 0");
-    auto dB = df.Filter("half == 1");
-    auto cellModel = [&](const char* n) { return ROOT::RDF::TH2DModel(n, "", kNRep, 0, kNRep, ncell, 0, ncell); };
-    auto hA_T = dA.Filter("inT").Histo2D(cellModel("hA_T"), "rep_x", "t_cell_v", "wrep");
-    auto hA_R = dA.Filter("inR && r_cell > 0").Histo2D(cellModel("hA_R"), "rep_x", "r_cell_v", "wrep");
+    auto dA = dfp.Filter("half == 0");
+    auto dB = dfp.Filter("half == 1");
+    std::vector<ROOT::RDF::RResultPtr<TH2D>> hA_T, hA_R;
+    std::vector<ROOT::RDF::RResultPtr<ULong64_t>> nT_out, nR_out;   // inT / inR pairs outside the procedure's cells
+    for (const auto& P : g_proc) {
+        const int nc = npt * P.neta() * P.n3();
+        auto m = [&](const std::string& n) { return ROOT::RDF::TH2DModel(n.c_str(), "", kNRep, 0, kNRep, nc, 0, nc); };
+        hA_T.push_back(dA.Filter("inT && t_cell_" + P.name + " > 0").Histo2D(m("hA_T_" + P.name), "rep_x", "t_cell_v_" + P.name, "wrep"));
+        hA_R.push_back(dA.Filter("inR && r_cell_" + P.name + " > 0").Histo2D(m("hA_R_" + P.name), "rep_x", "r_cell_v_" + P.name, "wrep"));
+        nT_out.push_back(dfp.Filter("inT && t_cell_" + P.name + " < 0").Count());
+        nR_out.push_back(dfp.Filter("inR && r_cell_" + P.name + " < 0").Count());
+    }
     auto fineModel = [&](const char* n) {
         return ROOT::RDF::TH2DModel(n, "", npt, 0, npt, nfine, fine.data()); };
     auto hB_Rfine = dB.Filter("inR && r_pt >= 0").Define("r_pt_d", "r_pt + 0.5")
@@ -178,24 +243,31 @@ void fill_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
     if (*nA < 0.45 * (*nA + *nB) || *nB < 0.45 * (*nA + *nB))
         throw std::runtime_error("event split is not ~50/50: the event hash does not vary");
 
-    // ---- eps_A per replica, mirroring PairRecoEffRecoBinnedEvaluator::Eval (3D -> 2D -> inclusive)
-    g_eps3.assign(kNRep, std::vector<double>(ncell, 0.));
-    g_eps2.assign(kNRep, std::vector<double>(npt * neta, 0.));
-    g_epsI.assign(kNRep, 0.);
-    for (int r = 0; r < kNRep; ++r) {
-        double sT = 0, sR = 0;
-        std::vector<double> t2(npt * neta, 0.), r2(npt * neta, 0.);
-        for (int c = 0; c < ncell; ++c) {
-            const double t = hA_T->GetBinContent(r + 1, c + 1), x = hA_R->GetBinContent(r + 1, c + 1);
-            g_eps3[r][c] = (t > 0 && x > 0) ? x / t : 0.;
-            t2[c / nm] += t; r2[c / nm] += x; sT += t; sR += x;
+    // ---- eps_A per procedure and replica, mirroring PairRecoEffRecoBinnedEvaluator::Eval (3D -> 2D -> inclusive)
+    g_eps3.assign(nproc, {}); g_eps2.assign(nproc, {}); g_epsI.assign(nproc, std::vector<double>(kNRep, 0.));
+    for (int ip = 0; ip < nproc; ++ip) {
+        const Proc& P = g_proc[ip];
+        const int ne = P.neta(), n3 = P.n3(), nc = npt * ne * n3;
+        g_eps3[ip].assign(kNRep, std::vector<double>(nc, 0.));
+        g_eps2[ip].assign(kNRep, std::vector<double>(npt * ne, 0.));
+        for (int r = 0; r < kNRep; ++r) {
+            double sT = 0, sR = 0;
+            std::vector<double> t2(npt * ne, 0.), r2(npt * ne, 0.);
+            for (int c = 0; c < nc; ++c) {
+                const double t = hA_T[ip]->GetBinContent(r + 1, c + 1), x = hA_R[ip]->GetBinContent(r + 1, c + 1);
+                g_eps3[ip][r][c] = (t > 0 && x > 0) ? x / t : 0.;
+                t2[c / n3] += t; r2[c / n3] += x; sT += t; sR += x;
+            }
+            for (int i = 0; i < npt * ne; ++i) g_eps2[ip][r][i] = (t2[i] > 0 && r2[i] > 0) ? r2[i] / t2[i] : 0.;
+            g_epsI[ip][r] = sT > 0 ? sR / sT : 0.;
         }
-        for (int i = 0; i < npt * neta; ++i) g_eps2[r][i] = (t2[i] > 0 && r2[i] > 0) ? r2[i] / t2[i] : 0.;
-        g_epsI[r] = sT > 0 ? sR / sT : 0.;
+        int n_empty3 = 0, n_empty2 = 0;
+        for (int c = 0; c < nc; ++c) if (g_eps3[ip][0][c] <= 0) ++n_empty3;
+        for (int i = 0; i < npt * ne; ++i) if (g_eps2[ip][0][i] <= 0) ++n_empty2;
+        std::cout << "[eps_A " << P.name << "] inclusive " << g_epsI[ip][0] << ", empty cells " << n_empty3 << "/" << nc
+                  << " (2D " << n_empty2 << "/" << npt * ne << "); inT outside cells " << *nT_out[ip]
+                  << ", inR outside cells " << *nR_out[ip] << "\n";
     }
-    int n_empty3 = 0;
-    for (int c = 0; c < ncell; ++c) if (g_eps3[0][c] <= 0) ++n_empty3;
-    std::cout << "[eps_A] inclusive " << g_epsI[0] << ", empty 3D cells (fallback) " << n_empty3 << "/" << ncell << "\n";
 
     // ---- reweighting w_k(group, fine eta)
     std::unique_ptr<TFile> fd(TFile::Open(SmoothnessDataFile(true).c_str(), "READ"));
@@ -233,22 +305,27 @@ void fill_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
     std::cout << "[reweight] fine bins at w = 1 (guard): " << n_guard << "/" << ngroup * nfine << "\n";
 
     // ================= pass 2: closure on half B
-    auto eps_of = [](int r, int p, int e, int m) {   // == Eval: 3D -> 2D -> inclusive; floor kMinEff
-        double v = g_eps3[r][(p * g_neta + e) * g_nm + m];
-        if (v <= 0) v = g_eps2[r][p * g_neta + e];
-        if (v <= 0) v = g_epsI[r];
+    auto eps_of = [](int ip, int r, int p, int e, int k) {   // == Eval: 3D -> 2D -> inclusive; floor kMinEff
+        const int ne = g_proc[ip].neta(), n3 = g_proc[ip].n3();
+        double v = g_eps3[ip][r][(p * ne + e) * n3 + k];
+        if (v <= 0) v = g_eps2[ip][r][p * ne + e];
+        if (v <= 0) v = g_epsI[ip][r];
         return v < PairRecoEffRecoBinnedEvaluator::kMinEff ? PairRecoEffRecoBinnedEvaluator::kMinEff : v;
     };
-    auto dB2 = dB
+    ROOT::RDF::RNode dB2 = dB
         .Define("w_rw", [](int tp, int tf) { return (tp >= 0 && tf >= 0) ? g_w[g_group[tp]][tf] : 1.0; }, {"t_pt", "t_fine"})
-        .Define("wcorr", [eps_of](const ROOT::RVec<double>& wr, int p, int e, int m) {
-            ROOT::RVec<double> o(kNRep, 0.);
-            if (p < 0 || e < 0 || m < 0) return o;
-            for (int r = 0; r < kNRep; ++r) o[r] = wr[r] / eps_of(r, p, e, m);
-            return o; }, {"wrep", "r_pt", "r_eta", "r_m"})
-        .Define("wtruth_rw", "wrep * w_rw").Define("wcorr_rw", "wcorr * w_rw")
+        .Define("wtruth_rw", "wrep * w_rw")
         .Define("t_pt150", [bpt150](float v) { return bpt150(v); }, {"truth_pair_pt"})
         .Define("r_pt150", [bpt150](float v) { return bpt150(v); }, {"pair_pt"});
+    for (int ip = 0; ip < nproc; ++ip) {
+        const std::string n = g_proc[ip].name;
+        dB2 = dB2.Define("wcorr_" + n, [eps_of, ip](const ROOT::RVec<double>& wr, int p, int e, int k) {
+                     ROOT::RVec<double> o(kNRep, 0.);
+                     if (p < 0 || e < 0 || k < 0) return o;   // reco outside this procedure's cells: not correctable
+                     for (int r = 0; r < kNRep; ++r) o[r] = wr[r] / eps_of(ip, r, p, e, k);
+                     return o; }, {"wrep", "r_pt", "r_e_" + n, "r_3_" + n})
+                 .Define("wcorr_" + n + "_rw", "wcorr_" + n + " * w_rw");
+    }
 
     struct View { std::string name; int nbin; std::string tdef, rdef; };
     const std::vector<View> views = {
@@ -257,7 +334,13 @@ void fill_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
         {"eta_in_pt", npt * neta,    Form("(t_pt >= 0 && t_eta >= 0) ? t_pt * %d + t_eta + 0.5 : -1.", neta),
                                      Form("(r_pt >= 0 && r_eta >= 0) ? r_pt * %d + r_eta + 0.5 : -1.", neta)},
         {"m_in_pt",   npt * nm,      Form("(t_pt >= 0 && t_m >= 0) ? t_pt * %d + t_m + 0.5 : -1.", nm),
-                                     Form("(r_pt >= 0 && r_m >= 0) ? r_pt * %d + r_m + 0.5 : -1.", nm)}};
+                                     Form("(r_pt >= 0 && r_m >= 0) ? r_pt * %d + r_m + 0.5 : -1.", nm)},
+        {"etafine_in_pt", npt * ((int)eetaF.size() - 1),
+                                     Form("(t_pt >= 0 && t_e_fine2D >= 0) ? t_pt * %d + t_e_fine2D + 0.5 : -1.", (int)eetaF.size() - 1),
+                                     Form("(r_pt >= 0 && r_e_fine2D >= 0) ? r_pt * %d + r_e_fine2D + 0.5 : -1.", (int)eetaF.size() - 1)},
+        {"dr_in_pt",  npt * ((int)edr.size() - 1),
+                                     Form("(t_pt >= 0 && t_3_coarse3D_dR >= 0) ? t_pt * %d + t_3_coarse3D_dR + 0.5 : -1.", (int)edr.size() - 1),
+                                     Form("(r_pt >= 0 && r_3_coarse3D_dR >= 0) ? r_pt * %d + r_3_coarse3D_dR + 0.5 : -1.", (int)edr.size() - 1)}};
     std::vector<ROOT::RDF::RResultPtr<TH2D>> out;
     for (const auto& v : views) {
         auto dv = dB2.Define("tb_" + v.name, v.tdef).Define("rb_" + v.name, v.rdef)
@@ -268,24 +351,29 @@ void fill_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
         auto m = [&](const std::string& n) { return ROOT::RDF::TH2DModel(n.c_str(), "", kNRep, 0, kNRep, v.nbin, 0, v.nbin); };
         out.push_back(dT.Histo2D(m("h_" + v.name + "_truth_nom"), "rep_x", "tbv_" + v.name, "wrep"));
         out.push_back(dT.Histo2D(m("h_" + v.name + "_truth_rw"),  "rep_x", "tbv_" + v.name, "wtruth_rw"));
-        out.push_back(dR.Histo2D(m("h_" + v.name + "_corr_nom"),  "rep_x", "rbv_" + v.name, "wcorr"));
-        out.push_back(dR.Histo2D(m("h_" + v.name + "_corr_rw"),   "rep_x", "rbv_" + v.name, "wcorr_rw"));
+        for (const auto& P : g_proc) {
+            out.push_back(dR.Histo2D(m("h_" + v.name + "_corr_" + P.name + "_nom"), "rep_x", "rbv_" + v.name, "wcorr_" + P.name));
+            out.push_back(dR.Histo2D(m("h_" + v.name + "_corr_" + P.name + "_rw"),  "rep_x", "rbv_" + v.name, "wcorr_" + P.name + "_rw"));
+        }
     }
     std::cout << "[pass 2] running ...\n";
 
     TFile fout(out_file.c_str(), "RECREATE");
     for (auto& h : out) h->Write();
-    hA_T->Write(); hA_R->Write(); hB_Rfine->Write(); hB_Tfine->Write();
+    for (int ip = 0; ip < nproc; ++ip) { hA_T[ip]->Write(); hA_R[ip]->Write(); }
+    hB_Rfine->Write(); hB_Tfine->Write();
     TH2D hw("h_reweight", ";p_{T} group;#eta^{pair} fine", ngroup, 0, ngroup, nfine, fine.data());
     for (int g = 0; g < ngroup; ++g) for (int f = 0; f < nfine; ++f) hw.SetBinContent(g + 1, f + 1, g_w[g][f]);
     hw.Write();
     TVectorD vpt(ept.size(), ept.data()), veta(eeta.size(), eeta.data()), vm(em.size(), em.data()), vpt150(ept150.size(), ept150.data());
+    TVectorD vetaF(eetaF.size(), eetaF.data()), vdr(edr.size(), edr.data());
     vpt.Write("edges_pt"); veta.Write("edges_eta"); vm.Write("edges_m"); vpt150.Write("edges_pt150");
+    vetaF.Write("edges_eta_fine"); vdr.Write("edges_dr");
     TNamed("input", in_file.c_str()).Write();
     TNamed("data_reweight_input", SmoothnessDataFile(true).c_str()).Write();
     TNamed("working_point", wp.c_str()).Write();
-    TNamed("definition", "Split closure: half = ev_hash(m1.ev_num,weight)&1; eps_A = N[R]/N[T] on canonical coarse 3D cells from "
-                         "half 0 (3D->2D->inclusive fallback, floor kMinEff); truth = sum_{T in half 1} w*weight (truth coords), "
+    TNamed("definition", "Split closure: half = ev_hash(m1.ev_num,weight)&1; eps_A = N[R]/N[T] per procedure (coarse3D_m = canonical "
+                         "cells; fine3D_m, fine2D = fine eta^pair <= 0.25; coarse3D_dR = dR third axis) from half 0 (3D->2D->inclusive fallback, floor kMinEff); truth = sum_{T in half 1} w*weight (truth coords), "
                          "corr = sum_{R in half 1} w*weight/eps_A (reco coords); T = inT, R = pair_pass_<wp> && pass_signal_reco && inT "
                          "(D7); nom: w=1; rw: w = D_k/R_{B,k} (fine truth eta^pair, pT groups, cell-normalised); x = replica "
                          "(0 nominal, 1..50 Poisson bootstrap per event). No trigger, no SF.").Write();

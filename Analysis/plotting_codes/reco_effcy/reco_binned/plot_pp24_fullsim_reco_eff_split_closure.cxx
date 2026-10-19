@@ -6,7 +6,10 @@
 //   split_nominal/    : MC truth vs reco corrected by 1/eps_A, MC prior (w = 1)       + ratio pad
 //   split_reweighted/ : same with the data-like within-cell eta^pair prior (w = w_k)  + ratio pad
 //   comparison/       : both closure ratios overlaid + reweighted/nominal
-// Views: pt_in_eta (pair pT in coarse eta^pair panels), eta_in_pt, m_in_pt (coarse pair-pT panels).
+//   (these three: the nominal procedure coarse3D_m only; views pt_in_eta, eta_in_pt, m_in_pt)
+//   procedures/{split_nominal,split_reweighted}/ : truth + reco corrected by each of the 4 eps procedures
+//            (coarse3D_m, fine3D_m, fine2D, coarse3D_dR) + the 4 corrected/truth ratios; all 5 views
+// Views: pt_in_eta (pair pT in coarse eta^pair panels), eta_in_pt, m_in_pt, etafine_in_pt, dr_in_pt (coarse pair-pT panels).
 // Errors = RMS over the Poisson bootstrap replicas (x bins 2..N of the filler's TH2D).
 // Usage: root -l -b -q 'plot_pp24_fullsim_reco_eff_split_closure.cxx+(true)'
 // =================================================================================================
@@ -96,22 +99,26 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
     std::unique_ptr<TFile> f(TFile::Open(in.c_str(), "READ"));
     if (!f || f->IsZombie()) throw std::runtime_error("cannot open " + in);
     const std::string pdir = GetPairRecoEffSample("pp_full").PlotDir(wp, "reco_binned") + "closure/";
-    for (const char* sd : {"split_nominal", "split_reweighted", "comparison"}) gSystem->mkdir((pdir + sd).c_str(), true);
+    for (const char* sd : {"split_nominal", "split_reweighted", "comparison", "procedures/split_nominal", "procedures/split_reweighted"})
+        gSystem->mkdir((pdir + sd).c_str(), true);
 
     const auto ept = Vec(f.get(), "edges_pt"), eeta = Vec(f.get(), "edges_eta"), em = Vec(f.get(), "edges_m"),
-               ept150 = Vec(f.get(), "edges_pt150");
+               ept150 = Vec(f.get(), "edges_pt150"), eetaF = Vec(f.get(), "edges_eta_fine"), edr = Vec(f.get(), "edges_dr");
     struct V { std::string name; std::vector<double> x, panel; std::string xt, pvar, punit; bool logx, per_width; };
     const std::vector<V> views = {
         {"pt_in_eta", ept150, eeta, "p_{T}^{pair} [GeV]", "#eta^{pair}", "", true, true},
         {"eta_in_pt", eeta, ept, "#eta^{pair}", "p_{T}^{pair}", " GeV", false, true},
-        {"m_in_pt", em, ept, "m_{#mu#mu} [GeV]", "p_{T}^{pair}", " GeV", false, true}};
+        {"m_in_pt", em, ept, "m_{#mu#mu} [GeV]", "p_{T}^{pair}", " GeV", false, true},
+        {"etafine_in_pt", eetaF, ept, "#eta^{pair}", "p_{T}^{pair}", " GeV", false, true},
+        {"dr_in_pt", edr, ept, "#DeltaR_{#mu#mu}", "p_{T}^{pair}", " GeV", false, true}};
 
     for (const auto& v : views) {
+        if (v.name == "etafine_in_pt" || v.name == "dr_in_pt") continue;   // procedures/ only
         auto g = [&](const char* s) {
             auto* h = (TH2D*)f->Get(("h_" + v.name + "_" + s).c_str());
             if (!h) throw std::runtime_error("missing h_" + v.name + "_" + s);
             return h; };
-        TH2D *tn = g("truth_nom"), *cn = g("corr_nom"), *tr = g("truth_rw"), *cr = g("corr_rw");
+        TH2D *tn = g("truth_nom"), *cn = g("corr_coarse3D_m_nom"), *tr = g("truth_rw"), *cr = g("corr_coarse3D_m_rw");
         const int nx = v.x.size() - 1, np = v.panel.size() - 1;
         const int ncol = (int)std::floor(std::sqrt((double)np)), nrow = (np + ncol - 1) / ncol;
 
@@ -195,5 +202,90 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
         }
         cv.SaveAs((pdir + "comparison/closure_ratio_" + v.name + "_" + wp + "WP.png").c_str());
         for (auto* o : keep) delete o;
+    }
+
+    // ---- procedures: truth + the 4 corrected series, 4 ratios (same half A / half B for every procedure)
+    struct Pr { std::string name, label; int color, marker; };
+    const std::vector<Pr> procs = {
+        {"coarse3D_m",  "#varepsilon(p_{T}, #eta^{pair} coarse, m_{#mu#mu})", kRed + 1, 20},
+        {"fine3D_m",    "#varepsilon(p_{T}, #eta^{pair} fine, m_{#mu#mu})", kBlue + 1, 21},
+        {"fine2D",      "#varepsilon(p_{T}, #eta^{pair} fine)", kGreen + 2, 22},
+        {"coarse3D_dR", "#varepsilon(p_{T}, #eta^{pair} coarse, #DeltaR_{#mu#mu})", kMagenta + 1, 33}};
+    const int npr = procs.size();
+    for (const auto& v : views) {
+        const int nx = v.x.size() - 1, np = v.panel.size() - 1;
+        const int ncol = (int)std::floor(std::sqrt((double)np)), nrow = (np + ncol - 1) / ncol;
+        auto g = [&](const std::string& s) {
+            auto* h = (TH2D*)f->Get(("h_" + v.name + "_" + s).c_str());
+            if (!h) throw std::runtime_error("missing h_" + v.name + "_" + s);
+            return h; };
+        for (int var = 0; var < 2; ++var) {
+            const std::string prior = var ? "rw" : "nom";
+            TH2D* t = g("truth_" + prior);
+            TCanvas cv("cv3", "", 420 * ncol, 400 * nrow);
+            cv.Divide(ncol, nrow);
+            std::vector<TObject*> keep;
+            for (int p = 0; p < np; ++p) {
+                cv.cd(p + 1);
+                auto* top = new TPad(Form("pt%d", p), "", 0, 0.38, 1, 1); top->SetBottomMargin(0.02); top->SetLeftMargin(0.16); top->SetTopMargin(0.10);
+                auto* bot = new TPad(Form("pb%d", p), "", 0, 0, 1, 0.38); bot->SetTopMargin(0.02); bot->SetBottomMargin(0.30); bot->SetLeftMargin(0.16);
+                top->Draw(); bot->Draw(); keep.push_back(top); keep.push_back(bot);
+                TH1D* ht = MakeHist(Form("pht_%s_%d_%d", v.name.c_str(), var, p), v.x, Extract(t, nullptr, p * nx, nx), v.per_width);
+                keep.push_back(ht);
+                top->cd(); top->SetLogx(v.logx); top->SetLogy(v.logx);
+                ht->SetLineColor(kBlack); ht->SetLineWidth(2);
+                const double ymax = ht->GetBinContent(ht->GetMaximumBin());
+                ht->SetMaximum(v.logx ? (p == 0 ? ymax * 3e3 : ymax * 30) : (p == 0 ? ymax * 2.3 : ymax * 1.6));   // panel 0 holds the legend
+                if (v.logx) ht->SetMinimum(ymax * 1e-6); else ht->SetMinimum(0);
+                ht->GetYaxis()->SetTitle("MC yield / bin width [a.u.]");
+                ht->GetYaxis()->SetTitleSize(0.055); ht->GetYaxis()->SetLabelSize(0.05); ht->GetXaxis()->SetLabelSize(0);
+                ht->Draw("hist");
+                bot->cd(); bot->SetLogx(v.logx); bot->SetGridy();
+                auto* fr = new TH1D(Form("pfr_%s_%d_%d", v.name.c_str(), var, p), "", nx, v.x.data()); keep.push_back(fr);
+                // views finer than the coarse cells: the coarse procedures' within-cell non-closure reaches 0.6 / 1.4
+                const bool wide = (v.name == "etafine_in_pt" || v.name == "dr_in_pt");
+                fr->SetMinimum(wide ? 0.5 : 0.85); fr->SetMaximum(wide ? 1.5 : 1.15);
+                fr->GetYaxis()->SetTitle("corrected / truth"); fr->GetYaxis()->SetNdivisions(505);
+                fr->GetYaxis()->SetTitleSize(0.09); fr->GetYaxis()->SetTitleOffset(0.75); fr->GetYaxis()->SetLabelSize(0.085);
+                fr->GetXaxis()->SetTitle(v.xt.c_str()); fr->GetXaxis()->SetTitleSize(0.10); fr->GetXaxis()->SetLabelSize(0.085);
+                fr->Draw("AXIS");
+                auto* l1 = new TLine(v.x.front(), 1, v.x.back(), 1); l1->SetLineStyle(2); l1->Draw(); keep.push_back(l1);
+                TLegend* lg = nullptr;
+                if (p == 0) { lg = new TLegend(0.19, 0.50, 0.93, 0.80); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.042); keep.push_back(lg); }
+                if (lg) lg->AddEntry(ht, "truth (half B)", "l");
+                for (int k = 0; k < npr; ++k) {
+                    TH2D* c = g("corr_" + procs[k].name + "_" + prior);
+                    TH1D* hc = MakeHist(Form("phc_%s_%d_%d_%d", v.name.c_str(), var, p, k), v.x, Extract(c, nullptr, p * nx, nx), v.per_width);
+                    keep.push_back(hc);
+                    hc->SetLineColor(procs[k].color); hc->SetMarkerColor(procs[k].color);
+                    hc->SetMarkerStyle(procs[k].marker); hc->SetMarkerSize(0.6);
+                    top->cd(); hc->Draw("P same");
+                    // ratio as a graph, horizontally staggered inside the bin so the 4 series do not overlap
+                    const Series r = Extract(c, t, p * nx, nx);
+                    auto* gr = new TGraphErrors(nx); keep.push_back(gr);
+                    const double off = (k - 0.5 * (npr - 1)) * 0.18;
+                    for (int i = 0; i < nx; ++i) {
+                        const double lo = v.x[i], hi = v.x[i + 1];
+                        const double x = v.logx ? std::exp(std::log(lo) + (std::log(hi) - std::log(lo)) * (0.5 + off))
+                                                : lo + (hi - lo) * (0.5 + off);
+                        gr->SetPoint(i, x, r.v[i]); gr->SetPointError(i, 0, r.e[i]);
+                    }
+                    gr->SetLineColor(procs[k].color); gr->SetMarkerColor(procs[k].color);
+                    gr->SetMarkerStyle(procs[k].marker); gr->SetMarkerSize(0.6);
+                    bot->cd(); gr->Draw("P same");
+                    if (lg) lg->AddEntry(hc, procs[k].label.c_str(), "p");
+                }
+                top->cd();
+                TLatex lt; lt.SetNDC(); lt.SetTextSize(0.055);
+                lt.DrawLatex(0.20, 0.83, Range(v.panel[p], v.panel[p + 1], v.pvar.c_str(), v.punit.c_str()).c_str());
+                if (lg) {
+                    lg->Draw();
+                    lt.SetTextSize(0.045);
+                    lt.DrawLatex(0.20, 0.06, var ? "Pythia pp24, data-like #eta^{pair} prior in cell" : "Pythia pp24, MC prior");
+                }
+            }
+            cv.SaveAs((pdir + "procedures/" + (var ? "split_reweighted" : "split_nominal") + "/closure_" + v.name + "_" + wp + "WP.png").c_str());
+            for (auto* o : keep) delete o;
+        }
     }
 }
