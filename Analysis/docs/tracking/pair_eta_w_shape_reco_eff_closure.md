@@ -235,6 +235,10 @@ weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
   in every coarse pT bin (0.7275→0.7273, 0.8227→0.8229, 0.8156→0.8162, 0.8042→0.8026) and is flat in q*eta within stat in every
   fine bin. ⇒ the tag's gap location does not bias ε^nc; NOT the W source. Side observation: inside the barrel the fine-q*eta ε
   varies 0.5–0.85 within each 0.5-wide coarse turn-on bin (the coarse q*eta fits average this structure).
+  **Conclusion (user, 2026-10-20): the nominal procedure (gap cut on the PROBE only) is GOOD — a tag-side gap cut is
+  unnecessary.** ε^nc is a per-probe-muon efficiency and the tag only has to fire mu4; with the passSeparated (ΔR > 0.8)
+  requirement of the T&P measurement the tag's trigger RoI is decoupled from the probe, so the tag's detector location
+  cannot bias the probe efficiency — confirmed by the flat tag+probe/probe ratio. Keep the nominal, no change.
 
 ## Ruled Out
 - Tag-side detector-gap location in the data T&P single-muon ε (F10): ≤ 0.2 % effect.
