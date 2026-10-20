@@ -128,7 +128,18 @@ main peak; the shoulder (−1.5…−0.6) mean ≈ 25 TeV (reading of the plots;
 - User: check the plots, finalize cut 2 → then NTuple rerun (25, 26) and downstream.
 
 ## Latest Stage
-2026-10-13 17:01: **2026 revert DONE end to end.** Event-selection chain: cuts_alt(26) 14:04, cuts(26) 15:10 (±1.5 ns, 4 bad
+2026-10-20 — **USER DECISION: 2025 t^A lower edge −0.6 → −4 ns** (t^A upper +1.5; t^C ±1.5; 23/24/26 unchanged ±1.5).
+Physics reason (user): the off-centre t^A clusters correspond mainly to E^A ≈ 10 neutrons, i.e. the HIGH-GAIN readout range
+(cf. the 2026-10-15 t^A-vs-E^A diagnosis: blob ⟨E^A⟩ ≈ 10 TeV) → suspected ZDC HG/LG time miscalibration on side A (HG time
+misaligned with LG time); these are mostly good events. TEMPORARY until the Pb+Pb 2025 ZDC reprocessing.
+Plan: (1) `PbPbZdcTimeCut(25)` a_lo = −4.0; docs; (2) back up the −0.6 cuts files → `pbpb_2025/pre_cut2_alo_m4_20261020/`;
+rerun 2025 event selection from cut 2: cuts(25) then cuts_alt(25) SERIALLY (OOM lesson; event_level not needed — cut 1 is
+independent of cut 2), check the file window = (−4, 1.5, −1.5, 1.5); then the 4 FCal comparisons (include 2025);
+(3) pbpb25 NTuple rerun (nominal `_mindR_0_02` + trig-eff `_res_cut_v2`) via `pipelines/run_ntuple_rerun_20261013.sh pbpb25`
+with CUTS_AFTER, after backing up the −0.6 NTuples. Driver `pipelines/run_evsel25_alo_m4_ntuple_20261020.sh`.
+Downstream (RDF, trig-eff, crossx/R_AA, data QA) for 2025 becomes STALE — not requested.
+
+(previous) 2026-10-13 17:01: **2026 revert DONE end to end.** Event-selection chain: cuts_alt(26) 14:04, cuts(26) 15:10 (±1.5 ns, 4 bad
 runs), FCal comparisons 16:20/16:33. pbpb26 NTuples rerun (user): Condor clusters 22 (trig-eff) + 23 (nominal), 7/7 procs exit 0
 each. The driver `run_ntuple_rerun_20261013.sh` died at its validation step with a bash syntax error because another session
 committed an edit to the script (1d5e044, +pbpb23 case; pbpb26 unchanged) at 16:35 while it ran (bash reads scripts incrementally).

@@ -127,8 +127,10 @@ inline double PbPbEvSelEvalCut(const TGraph* g, double x) {
 // ---- Cut 2: ZDC time window, per year and per side (single source) ---------
 // Pass iff a_lo < t^A < a_hi AND c_lo < t^C < c_hi  (t^A = zdc_ZdcTime[1], t^C = zdc_ZdcTime[0]; strict, like the
 // old |t| < 1.5).  A fixed constant, not fitted.  Default +-1.5 ns on both sides.
-// USER DECISION 2026-10-12 (PROVISIONAL, being finalized from the event-selection plots):
-//   2025: t^A lower edge -0.6 ns (removes the t^A ~ -1.4 ns shoulder);
+// USER DECISIONS:
+//   2025: t^A lower edge -4 ns (2026-10-20; was -0.6 ns from 2026-10-12).  The off-centre t^A clusters (-1.4 ns shoulder,
+//         -3 ns blob) are mainly E^A ~ 10 neutrons = side-A HIGH-GAIN readout -> suspected HG/LG time miscalibration,
+//         mostly good events.  TEMPORARY until the Pb+Pb 2025 ZDC reprocessing;
 //   2026: +-1.5 ns.  (A +0.8 ns t^A upper edge was used 2026-10-12/13 and REVERTED by the user 2026-10-13: the t^A in [1,2] ns
 //         cluster is essentially runs 522200 + 522041, which are dropped by PbPbBadRuns(26) (D8).)
 // Both clusters sit at nominal vertex z (not main-satellite collisions).
@@ -141,7 +143,7 @@ inline PbPbZdcTimeWindow PbPbZdcTimeCut(int run_year) {
     const int yr = run_year % 2000;
     PbPbZdcTimeWindow w{-1.5, 1.5, -1.5, 1.5};
     if (yr == 23 || yr == 24) return w;
-    if (yr == 25) { w.a_lo = -0.6; return w; }
+    if (yr == 25) { w.a_lo = -4.0; return w; }
     if (yr == 26) return w;   // +0.8 ns upper edge (2026-10-12) REVERTED 2026-10-13: dropping 522200/522041 (D8) removes the cluster
     throw std::runtime_error("PbPbZdcTimeCut: no ZDC time window defined for Pb+Pb year " + std::to_string(yr));
 }

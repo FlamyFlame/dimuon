@@ -10,7 +10,7 @@
 // Output per cut: standalone canvas, 5-panel pass canvas, 5-panel fail canvas.
 // Additionally: 5-panel no-cuts canvas, per-cut survival rate plot (centrality 0-79).
 //
-//   Cut 2 window per year/side from PbPbZdcTimeCut() (2025: t^A > -0.6 ns, 2026: t^A < 0.8 ns, 2026-10-12)
+//   Cut 2 window per year/side from PbPbZdcTimeCut() (2025: t^A > -4 ns since 2026-10-20; else +-1.5)
 // Usage:
 //   .L plot_pbpb_event_sel_cuts.cxx+
 //   plot_pbpb_event_sel_cuts(24)   // run_year = 23, 24, 25 or 26
