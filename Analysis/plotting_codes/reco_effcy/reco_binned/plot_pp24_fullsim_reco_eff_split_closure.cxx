@@ -137,7 +137,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
             return h; };
         TH2D *tn = g("truth_nom"), *cn = g("corr_coarse3D_m_nom"), *tr = g("truth_rw"), *cr = g("corr_coarse3D_m_rw");
         const int nx = v.x.size() - 1, np = v.panel.size() - 1;
-        const int ncol = (int)std::floor(std::sqrt((double)np)), nrow = (np + ncol - 1) / ncol;
+        const int ncol = np <= 3 ? np : (int)std::ceil(std::sqrt((double)np)), nrow = (np + ncol - 1) / ncol;   // ncols >= nrows
 
         // ---- per-variant closure plots
         for (int var = 0; var < 2; ++var) {
@@ -234,7 +234,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
     const int kRes = 2;   // canvas pixels x kRes (aspect kept); pixel-sized line widths / markers scaled with it
     for (const auto& v : views) {
         const int nx = v.x.size() - 1, np = v.panel.size() - 1;
-        const int ncol = (int)std::floor(std::sqrt((double)np)), nrow = (np + ncol - 1) / ncol;
+        const int ncol = np <= 3 ? np : (int)std::ceil(std::sqrt((double)np)), nrow = (np + ncol - 1) / ncol;   // ncols >= nrows
         auto g = [&](const std::string& s) {
             auto* h = (TH2D*)f->Get(("h_" + v.name + "_" + s).c_str());
             if (!h) throw std::runtime_error("missing h_" + v.name + "_" + s);
