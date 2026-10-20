@@ -76,6 +76,12 @@ For each item, state PASS or FAIL with specific evidence.
    - (c) Appropriate size (not too small to read, not too large causing overlap/cropping)
    - State which specific axis label or title has the issue and what the problem is.
 
+6b. **Subplot grid layout (user rule)**: a canvas divided into N subplots must have
+    #columns >= #rows, both as close to sqrt(N) as possible: ncols = ceil(sqrt(N)),
+    nrows = ceil(N / ncols). Exception: N <= 3 → 1 row, ncols = N. Check the code's
+    Divide()/subplots() call, not only the PNG. A taller-than-wide grid (nrows > ncols,
+    e.g. ncols = floor(sqrt(N))) or a 2x2 grid for N = 3 → FAIL (WARNING).
+
 7. **Plot output directory**: plots must be saved under the designated plot area for the sample type:
    - Data: `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/`
    - Pythia truth: `/usatlas/u/yuhanguo/usatlasdata/pythia_truth_full_sample/plots/`
@@ -119,7 +125,7 @@ CRITICAL: physics-results criteria C1, C2, C3 (unphysical discontinuity, shape/
 magnitude violation, Run 2 inconsistency) — always; plus items 1, 2, 7, 12
 (missing/empty plots, wrong output location, unconstrained fits), and item 3b when the
 canvas states a WRONG number or points the audience at a file/code (both mislead the reader)
-WARNING: items 3, 4, 5, 6, 8, 9, 10, 11, 13, 14, 15 and the remaining 3b cases
+WARNING: items 3, 4, 5, 6, 6b, 8, 9, 10, 11, 13, 14, 15 and the remaining 3b cases
 (readability, style, directory, fit quality)
 
 ## Anti-patterns to catch
