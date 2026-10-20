@@ -154,7 +154,72 @@ weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
     dependence of up to ~6 % in the gap cells under a data-like prior, cut to <= ~2-3 % by a 0.25 eta^pair binning; dR as the
     third axis behaves like m in eta^pair and closes the dR edges.
 
+- **F9 (SF lead step 1, exact decomposition, Tight, 2026-10-19).** New `fill_pp24_data_sf_decomposition.C` (subclass of
+  RDFBasedHistFillingPP, == smoothness filler mechanism: crossx selection/WP/w_trig/w_reco exactly) adds
+  w_reco_noSF = w_reco x <SF1SF2>_cell (R_sf/R of `pair_reco_sf_cells_pp24_full.root`, Eval fallback) ->
+  `dimuon_data/pp_2024/pair_eta_smoothness/pair_eta_sf_decomposition_pp24_2mu4.root`; table `table_pp24_sf_decomposition.cxx`
+  (Pythia truth `_nogap` x 1e3 / data per coarse eta^pair cell, pT-integrated + 8 coarse pT bins).
+  - Reproduction check vs the crossx file: 596 bins differ by 0.2-1 %, integral 0.99836 = (509 919/516 646 pairs) x
+    (400.412/395.836 lumi): the crossx file (10-13 13:01) is the OLD-GRL deliverable (frozen NTuples); the current data
+    NTuple (10-13 00:41) already drops run 488456 LB 84-220 (new GRL, `pp24_grl_v144_lumi_lb_exclusion.md`). Not a W effect.
+    The decomposition below mixes old-GRL stages (crossx file) with new-GRL noSF rows; the noSF/SF comparison is
+    internally consistent within the new file (same pairs).
+  - MC/data, 9-150 GeV, cells [-2.2,-2]...[2,2.2] (max/min):
+    trig+recoSF (= crossx nominal) 1.272/1.168/1.244/1.381/1.317/1.363/1.214/1.161/1.313 (1.189) -- reproduces F1;
+    trig+recoNoSF 1.427/1.360/1.367/1.460/1.392/1.442/1.354/1.361/1.435 (1.078);
+    data-weighted <SF1SF2> 0.896/0.861/0.911/0.948/0.949/0.948/0.899/0.855/0.919 (= MC F3 values).
+  - Contrast max/min SF -> noSF per pT bin: 9-12.8 1.227 -> 1.152; 12.8-18 1.188 -> 1.103; 18-26 1.148 -> 1.101;
+    26-37 1.148 -> 1.114; 37-52 1.172 -> 1.155; above: stat-dominated.
+  - ⇒ the eta dependence of the SF product explains roughly half (pT-integrated ~60 %) of the W; a residual W of ~±4 %
+    (peaks at [+-1,+-0.5] and the edge cells, dips at [+-2,+-1.5] and [+-1.5,+-1]) remains WITHOUT SFs, present in every
+    pT bin <= 37 GeV. F3's eyeballed numbers confirmed exactly.
+
+- **F10 (SF lead step 2, SF-source audit, 2026-10-19; subagent scratch `_sub_sf_source_audit_1.md` merged here).**
+  - Config: skim `SkimCode/run_pythia_fullsim_full_sample/TrigRates_CA.py:241-252` (AthAnalysis 25.2.89),
+    `CP::MuonEfficiencyScaleFactors` Medium + Tight, `CalibrationRelease = 250418_Preliminary_r24run3`, RECO SF only (no
+    iso/TTVA), calibrated `Muons`; SF evaluated in `SkimCode/source/HFtrigValidation/src/TrigRates.cxx:1318-1340` only if
+    quality <= WP; `pass_tight` uses the same quality bit -> WP consistent.
+  - **MISCONFIGURATION (proven): the MC carries the 2022-period SFs.** No PileupReweightingTool / RandomRunNumber in the
+    skim -> tool uses run 999999 (`MuonEfficiencyScaleFactors.cxx:247-259`, warning says "most recent period") -> no period
+    matches -> `CollectionContainer::retrieve` (`EffiCollection.cxx:453-457`) returns the FIRST period of a list sorted by
+    ascending firstRun (`:436-438`) = **2022** [423433,440613] (periods in the files: 2022, 2023, 2024 [472344,486894]).
+    Log evidence `SkimCode/run_pythia_fullsim_HIJING_overlay/test_r17662/athena_r17662.log:180-191` (499 warnings).
+    Independent check (orchestrator): 145 612 / 145 612 Tight muons with 5 < pT < 10 GeV in
+    `muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_mc_trig_full.root` have eff_sf_tight == SF_2022 of
+    `GroupData/MuonEfficiencyCorrections/250418_Preliminary_r24run3/Reco_Tight_JPsi.root` (|diff| < 1e-5), 0 == SF_2024.
+  - Physics: 2022 = NSW commissioning (KB `physics/detector/atlas_run3_muon_performance.md:93-97`: endcap data/MC < 1 in
+    2022, recovered from 2023). Tight SF 1.3 < |eta| < 2.0, 2022 vs 2024 (J/psi file, pT 5-6/6-7.5/7.5-10, >= 10 Z file):
+    0.906/0.927/0.929/~0.947 vs 0.964/0.985/0.996/~0.966; barrel unchanged (~0.97/0.98). Per-muon 2022 SF < 0.95 exactly
+    in 1.3 < |eta| < 2.0 -> pair product 0.86-0.89 in the eta^pair [+-2,+-1.5] cells.
+  - Per eta^pair cell <SF1SF2> 2024/2022 (APPROX selection: reco_match, pair_pass_tight, pT > 9, |eta^pair| < 2.2; no mass
+    window / gap cuts; 2022 lookup reproduces F3 to ~1 %): 1.104/1.086/1.020/0.996/0.995/1.000/1.028/1.100/1.076.
+    Estimated MC/data with 2024 SFs (nominal x ratio): 1.40/1.27/1.27/1.38/1.31/1.36/1.25/1.28/1.41 (max/min 1.13 vs 1.19)
+    -> the SF part of the W goes; the residual W of F9 (peaks [+-1,+-0.5] and edges, dips [+-1.5,+-1]) stays.
+  - Other: J/psi SF file starts at 5 GeV (HistHandler.cxx:210-214 -> OutOfValidityRange below; not our setting); run3
+    releases switch J/psi -> Z at 10 GeV (`MuonEfficiencyScaleFactors.cxx:168-173`); NTP stores 1 for unfilled SF at
+    `PythiaFullSimExtras.c:384-394` (the `fill_pp24_fullsim_pair_reco_sf_cells.C` header cites stale lines 358-361); the
+    tool's eta binning is used directly (only pT < 5 muons re-binned in 0.1 eta). pp-ref runs (~488xxx) are AFTER the 2024
+    period LastRun 486894 -> no period formally covers pp-ref; SFs are 13.6 TeV high-mu, release "Preliminary".
+  - No double counting: the region-B SF in `PairTrigEffCrossxEvaluator.h:208-210` is a TRIGGER SF (data T&P single-mu
+    trigger eff / MC trigger eff, on offline-reconstructed probes); eff_sf_* enters the data correction only via eps^{reco,SF}.
+  - Fix options (USER DECISION, not applied): (a) set RandomRunNumber (a 2024 run / PRW config) in the skim and re-skim;
+    (b) recompute SFs offline from stored muon pT/eta/phi with the SF_2024 histograms (same lookup as the tool: JPsi
+    (pT, eta) for 5 <= pT < 10, Z (phi, eta) for pT >= 10) -> no re-skim. Ask MCP which period for 2024 pp-ref.
+    Blast radius: eps^{reco,SF} -> pp24 crossx, MC/data comparison, Pb+Pb placeholder (anchored to pp24 eps^{reco,SF})
+    -> Pb+Pb crossx and R_AA (cancels in R_AA to first order). Same tool config in the overlay skims (r17662 log).
+
+- **F10 (tag-side gap cut in the data T&P mu4 efficiency, Tight, 2026-10-19).** `plotting_codes/trig_effcy/tag_gap_study/
+  fill_pp24_tp_tag_gap_variants.C` (subclass of RDFBasedHistFillingPP, FillHistogramsDimuTrigGivenMu4 selection verbatim + tag
+  gap cut) → `dimuon_data/pp_2024/trig_eff_tag_gap_study/tp_tag_gap_variants_pp24_single_mu4.root`; plots
+  `plots/pp_trigger_efficiency/mu4/tag_gap_study/tp_eff_vs_qeta_{pt_integrated,in_pt_bins}_tag_gap_variants.png` (q*eta =
+  `eta_bins_trig_effcy`, pT = `single_mu_pt_coarse_bins`). Reproduction: probe-only variant vs nominal T&P file (09-09) den/num
+  ×1.0008 (input ntuple reprocessed 10-13; ≤3 % per fine bin). Tag gap cut removes 5.7 % of T&P pairs; ε changes by ≤ 0.2 %
+  in every coarse pT bin (0.7275→0.7273, 0.8227→0.8229, 0.8156→0.8162, 0.8042→0.8026) and is flat in q*eta within stat in every
+  fine bin. ⇒ the tag's gap location does not bias ε^nc; NOT the W source. Side observation: inside the barrel the fine-q*eta ε
+  varies 0.5–0.85 within each 0.5-wide coarse turn-on bin (the coarse q*eta fits average this structure).
+
 ## Ruled Out
+- Tag-side detector-gap location in the data T&P single-muon ε (F10): ≤ 0.2 % effect.
 - Choice of eps^reco procedure (fine eta^pair 3D/2D, dR instead of m) as the W source (F8): all close identically in coarse eta^pair.
 - Coarse η^pair averaging of ε^reco as the W source (F4): no W in the split closure with either prior; prior effect ≤ 5 %, confined
   to the gap cells.
@@ -162,6 +227,22 @@ weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
 - (S2) stale Pb+Pb reco placeholder in R_AA.
 
 ## Latest Stage
+- **2026-10-19 (c) — DONE (F10). PLAN was: data T&P single-muon mu4 efficiency with the gap cut on TAG AND PROBE (user request).**
+  Nominal (round 8) = probe-only gap cut (`RDFBasedHistFillingPP::FillHistogramsDimuTrigGivenMu4`, `apply_fiducial_gap_cut`).
+  Variant = also reject pairs whose TAG (the mu4-passing muon) has q*eta in `ParamsSet::single_mu_fiducial_gap_cuts`.
+  Diagnosis filler `plotting_codes/trig_effcy/tag_gap_study/fill_pp24_tp_tag_gap_variants.C` = subclass of
+  RDFBasedHistFillingPP (trigger_mode 1, Tight; same df_ss/df_op, tight filter, tag/probe assignment both orderings, probe
+  defs, probe gap cut, `passSeparated`, den = tag passes mu4, num = + pass2mu4) — both variants in ONE event loop on the
+  current ntuple `muon_pairs_pp_2024_single_mu4_mindR_0_02_res_cut_v2.root` (10-13, new GRL; nominal file is 09-09 old-GRL
+  → reproduction check of the probe-only variant vs `histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid.root`,
+  differences must be GRL-sized). Axes: q*eta = `eta_bins_trig_effcy` (the T&P fine axis), pT = `ParamsSet::single_mu_pt_coarse_bins`
+  {4.5,8,14,25,100} (4 log-like bins; canonical, not re-invented). Charges summed (q*eta folds them), SS+OS summed as nominal.
+  Plots (diagnosis, no /review-plot): ε vs q*eta pT-integrated (1 PNG) and per pT bin (1 PNG, 4 subplots), both variants overlaid,
+  → `dimuon_data/plots/pp_trigger_efficiency/mu4/tag_gap_study/`. "pair eta dependence" in the request read as q*eta (single-muon ε).
+- 2026-10-19: user: RESUME the SF lead ("Postponed: SF lead" steps 1-2). PLAN: (a) locate where <SF1 SF2> enters the pp
+  crossx correction (reco weight ε^{reco,SF}, and the 2mu4 hybrid trigger weight) and the SF source map/WP/eta variable;
+  (b) exact per-coarse-cell (η^pair, coarse pT) corrected pp data with/without the SF factor and with/without the trigger
+  factor vs MC truth (no eyeballing); (c) audit SF application. Via /review-investigation. IN PROGRESS.
 - 2026-10-19: user: postpone SF (written above); run Task 2' (Sub-step 3: P1 fine3D_m, P2 fine2D, P3 coarse3D_dR closures).
   Files: `fill_pp24_fullsim_reco_eff_split_closure.C` (generalised to procedures P0-P3, same output file),
   `plot_pp24_fullsim_reco_eff_split_closure.cxx` (+ procedures/ plots). DONE (F8); /review-analysis-code PASS iter 1 (INFO only). Note: TWO fine eta^pair axes coexist by design — 0.1
