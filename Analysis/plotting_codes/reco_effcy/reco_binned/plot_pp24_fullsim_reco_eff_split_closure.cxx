@@ -13,10 +13,12 @@
 // Errors = RMS over the Poisson bootstrap replicas (x bins 2..N of the filler's TH2D).
 // Usage: root -l -b -q 'plot_pp24_fullsim_reco_eff_split_closure.cxx+(true)'
 // =================================================================================================
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <TCanvas.h>
@@ -82,6 +84,21 @@ std::vector<double> Vec(TFile* f, const char* n)
     if (!v) throw std::runtime_error(std::string("missing ") + n);
     return std::vector<double>(v->GetMatrixArray(), v->GetMatrixArray() + v->GetNrows());
 }
+
+// y range of the pair-eta ratio pads: 0.9-1.1, widened (to the next 0.05 beyond a 0.02 margin) only on the side
+// where a central value leaves it; empty bins (value 0) ignored
+std::pair<double, double> EtaRatioRange(const std::vector<Series>& rs)
+{
+    double lo = 0.9, hi = 1.1;
+    for (const auto& s : rs)
+        for (double x : s.v) {
+            if (x <= 0) continue;
+            if (x > hi - 0.02) hi = std::max(hi, std::ceil((x + 0.02) / 0.05) * 0.05);
+            if (x < lo + 0.02) lo = std::min(lo, std::floor((x - 0.02) / 0.05) * 0.05);
+        }
+    return {lo, hi};
+}
+bool IsEtaView(const std::string& v) { return v == "eta_in_pt" || v == "etafine_in_pt"; }
 
 std::string Range(double lo, double hi, const char* var, const char* unit)
 {
@@ -160,7 +177,8 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
                 }
                 bot->cd(); bot->SetLogx(v.logx); bot->SetGridy();
                 hr->SetMarkerStyle(20); hr->SetMarkerSize(0.7); hr->SetLineColor(kRed + 1); hr->SetMarkerColor(kRed + 1);
-                hr->SetMinimum(0.8); hr->SetMaximum(1.2);
+                if (IsEtaView(v.name)) { const auto yr = EtaRatioRange({sr}); hr->SetMinimum(yr.first); hr->SetMaximum(yr.second); }
+                else { hr->SetMinimum(0.8); hr->SetMaximum(1.2); }
                 hr->GetYaxis()->SetTitle("corrected / truth"); hr->GetYaxis()->SetNdivisions(505);
                 hr->GetYaxis()->SetTitleSize(0.11); hr->GetYaxis()->SetTitleOffset(0.62); hr->GetYaxis()->SetLabelSize(0.10);
                 hr->GetXaxis()->SetTitle(v.xt.c_str()); hr->GetXaxis()->SetTitleSize(0.12); hr->GetXaxis()->SetLabelSize(0.10);
@@ -185,7 +203,8 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
             ha->SetLineColor(kBlue + 1); ha->SetMarkerColor(kBlue + 1); ha->SetMarkerStyle(20); ha->SetMarkerSize(0.7);
             hb->SetLineColor(kRed + 1);  hb->SetMarkerColor(kRed + 1);  hb->SetMarkerStyle(21); hb->SetMarkerSize(0.7);
             hd->SetLineColor(kBlack);    hd->SetLineWidth(2);
-            ha->SetMinimum(0.8); ha->SetMaximum(1.25);
+            if (IsEtaView(v.name)) { const auto yr = EtaRatioRange({a, b, d}); ha->SetMinimum(yr.first); ha->SetMaximum(yr.second); }
+            else { ha->SetMinimum(0.8); ha->SetMaximum(1.25); }
             ha->GetYaxis()->SetTitle("ratio"); ha->GetXaxis()->SetTitle(v.xt.c_str());
             ha->GetXaxis()->SetTitleSize(0.05); ha->GetYaxis()->SetTitleSize(0.05);
             ha->Draw("E1"); hb->Draw("E1 same"); hd->Draw("hist same");
@@ -212,6 +231,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
         {"fine2D",      "#varepsilon(p_{T}, #eta^{pair} fine)", kGreen + 2, 22},
         {"coarse3D_dR", "#varepsilon(p_{T}, #eta^{pair} coarse, #DeltaR_{#mu#mu})", kMagenta + 1, 33}};
     const int npr = procs.size();
+    const int kRes = 2;   // canvas pixels x kRes (aspect kept); pixel-sized line widths / markers scaled with it
     for (const auto& v : views) {
         const int nx = v.x.size() - 1, np = v.panel.size() - 1;
         const int ncol = (int)std::floor(std::sqrt((double)np)), nrow = (np + ncol - 1) / ncol;
@@ -222,7 +242,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
         for (int var = 0; var < 2; ++var) {
             const std::string prior = var ? "rw" : "nom";
             TH2D* t = g("truth_" + prior);
-            TCanvas cv("cv3", "", 420 * ncol, 400 * nrow);
+            TCanvas cv("cv3", "", kRes * 420 * ncol, kRes * 400 * nrow);
             cv.Divide(ncol, nrow);
             std::vector<TObject*> keep;
             for (int p = 0; p < np; ++p) {
@@ -233,7 +253,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
                 TH1D* ht = MakeHist(Form("pht_%s_%d_%d", v.name.c_str(), var, p), v.x, Extract(t, nullptr, p * nx, nx), v.per_width);
                 keep.push_back(ht);
                 top->cd(); top->SetLogx(v.logx); top->SetLogy(v.logx);
-                ht->SetLineColor(kBlack); ht->SetLineWidth(2);
+                ht->SetLineColor(kBlack); ht->SetLineWidth(2 * kRes);
                 const double ymax = ht->GetBinContent(ht->GetMaximumBin());
                 ht->SetMaximum(v.logx ? (p == 0 ? ymax * 3e3 : ymax * 30) : (p == 0 ? ymax * 2.3 : ymax * 1.6));   // panel 0 holds the legend
                 if (v.logx) ht->SetMinimum(ymax * 1e-6); else ht->SetMinimum(0);
@@ -242,14 +262,19 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
                 ht->Draw("hist");
                 bot->cd(); bot->SetLogx(v.logx); bot->SetGridy();
                 auto* fr = new TH1D(Form("pfr_%s_%d_%d", v.name.c_str(), var, p), "", nx, v.x.data()); keep.push_back(fr);
-                // views finer than the coarse cells: the coarse procedures' within-cell non-closure reaches 0.6 / 1.4
-                const bool wide = (v.name == "etafine_in_pt" || v.name == "dr_in_pt");
-                fr->SetMinimum(wide ? 0.5 : 0.85); fr->SetMaximum(wide ? 1.5 : 1.15);
+                // dR view: the m-based procedures' kinematic-edge non-closure needs the wide range
+                const bool wide = (v.name == "dr_in_pt");
+                if (IsEtaView(v.name)) {
+                    std::vector<Series> rs;
+                    for (const auto& pr : procs) rs.push_back(Extract(g("corr_" + pr.name + "_" + prior), t, p * nx, nx));
+                    const auto yr = EtaRatioRange(rs);
+                    fr->SetMinimum(yr.first); fr->SetMaximum(yr.second);
+                } else { fr->SetMinimum(wide ? 0.5 : 0.85); fr->SetMaximum(wide ? 1.5 : 1.15); }
                 fr->GetYaxis()->SetTitle("corrected / truth"); fr->GetYaxis()->SetNdivisions(505);
                 fr->GetYaxis()->SetTitleSize(0.09); fr->GetYaxis()->SetTitleOffset(0.75); fr->GetYaxis()->SetLabelSize(0.085);
                 fr->GetXaxis()->SetTitle(v.xt.c_str()); fr->GetXaxis()->SetTitleSize(0.10); fr->GetXaxis()->SetLabelSize(0.085);
                 fr->Draw("AXIS");
-                auto* l1 = new TLine(v.x.front(), 1, v.x.back(), 1); l1->SetLineStyle(2); l1->Draw(); keep.push_back(l1);
+                auto* l1 = new TLine(v.x.front(), 1, v.x.back(), 1); l1->SetLineStyle(2); l1->SetLineWidth(kRes); l1->Draw(); keep.push_back(l1);
                 TLegend* lg = nullptr;
                 if (p == 0) { lg = new TLegend(0.19, 0.50, 0.93, 0.80); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.042); keep.push_back(lg); }
                 if (lg) lg->AddEntry(ht, "truth (half B)", "l");
@@ -258,7 +283,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
                     TH1D* hc = MakeHist(Form("phc_%s_%d_%d_%d", v.name.c_str(), var, p, k), v.x, Extract(c, nullptr, p * nx, nx), v.per_width);
                     keep.push_back(hc);
                     hc->SetLineColor(procs[k].color); hc->SetMarkerColor(procs[k].color);
-                    hc->SetMarkerStyle(procs[k].marker); hc->SetMarkerSize(0.6);
+                    hc->SetMarkerStyle(procs[k].marker); hc->SetMarkerSize(0.6 * kRes);
                     top->cd(); hc->Draw("P same");
                     // ratio as a graph, horizontally staggered inside the bin so the 4 series do not overlap
                     const Series r = Extract(c, t, p * nx, nx);
@@ -271,7 +296,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
                         gr->SetPoint(i, x, r.v[i]); gr->SetPointError(i, 0, r.e[i]);
                     }
                     gr->SetLineColor(procs[k].color); gr->SetMarkerColor(procs[k].color);
-                    gr->SetMarkerStyle(procs[k].marker); gr->SetMarkerSize(0.6);
+                    gr->SetMarkerStyle(procs[k].marker); gr->SetMarkerSize(0.6 * kRes); gr->SetLineWidth(kRes);
                     bot->cd(); gr->Draw("P same");
                     if (lg) lg->AddEntry(hc, procs[k].label.c_str(), "p");
                 }
