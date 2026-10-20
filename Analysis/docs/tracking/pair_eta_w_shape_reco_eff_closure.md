@@ -154,27 +154,39 @@ weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
     dependence of up to ~6 % in the gap cells under a data-like prior, cut to <= ~2-3 % by a 0.25 eta^pair binning; dR as the
     third axis behaves like m in eta^pair and closes the dR edges.
 
-- **F9 (SF lead step 1, exact decomposition, Tight, 2026-10-19).** New `fill_pp24_data_sf_decomposition.C` (subclass of
-  RDFBasedHistFillingPP, == smoothness filler mechanism: crossx selection/WP/w_trig/w_reco exactly) adds
-  w_reco_noSF = w_reco x <SF1SF2>_cell (R_sf/R of `pair_reco_sf_cells_pp24_full.root`, Eval fallback) ->
-  `dimuon_data/pp_2024/pair_eta_smoothness/pair_eta_sf_decomposition_pp24_2mu4.root`; table `table_pp24_sf_decomposition.cxx`
-  (Pythia truth `_nogap` x 1e3 / data per coarse eta^pair cell, pT-integrated + 8 coarse pT bins).
-  - Reproduction check vs the crossx file: 596 bins differ by 0.2-1 %, integral 0.99836 = (509 919/516 646 pairs) x
-    (400.412/395.836 lumi): the crossx file (10-13 13:01) is the OLD-GRL deliverable (frozen NTuples); the current data
-    NTuple (10-13 00:41) already drops run 488456 LB 84-220 (new GRL, `pp24_grl_v144_lumi_lb_exclusion.md`). Not a W effect.
-    The decomposition below mixes old-GRL stages (crossx file) with new-GRL noSF rows; the noSF/SF comparison is
-    internally consistent within the new file (same pairs).
+- **F9 (SF lead step 1, exact decomposition, Tight, 2026-10-19; amended after review iter 1).** New
+  `fill_pp24_data_sf_decomposition.C` (subclass of RDFBasedHistFillingPP, == smoothness-filler mechanism: crossx selection /
+  WP / w_trig / w_reco / lumi exactly) books every stage in ONE run on the crossx axes: raw, reco(SF), trig, trig+reco(SF),
+  trig+reco(noSF), reco(noSF), with w_reco_noSF = w_reco x <SF1SF2>_cell (R_sf/R of `pair_reco_sf_cells_pp24_full.root`,
+  same pre-D7 numerator as the crossx eps^{reco,SF} -> eps^{reco,SF}/eps^{reco} = R_sf/R exactly (reviewer: max diff 0);
+  Eval fallback) -> `dimuon_data/pp_2024/pair_eta_smoothness/pair_eta_sf_decomposition_pp24_2mu4.root`; table
+  `table_pp24_sf_decomposition.cxx` (Pythia truth `_nogap` x 1e3 / data per coarse eta^pair cell, 9-150 GeV + 8 coarse pT bins).
+  - vs the crossx deliverable (`histograms_real_pairs_pp_2024_2mu4_nominal.root`, 10-13 13:01, OLD-GRL frozen NTuples):
+    current NTuple (10-13 00:41) drops run 488456 LB 84-220 (509 919 vs 516 646 pairs; lumi 395.836 vs 400.412 pb^-1), and
+    the bin-level differences already exist at the RAW stage (weight x lumi, no efficiency): raw 57 / trig 54 / trig+reco 53
+    of 596 bins differ by > 1.2 % (max |r-1| 100 % in sparse high-pT bins). Raw: 49 of the 57 go DOWN = removing run 488456
+    LB 84-220 from sparse bins (6738 pairs lost in the bin-level sum vs a total difference of 6727 = 516 646 - 509 919; the run-488456 pair count itself was not counted independently); 8 bins gain ONE pair each (e.g. pT 62-74,
+    eta^pair [-1,-0.9]: 4 -> 5, +26 %) = kinematic migration in the 10-13 reprocessing; the data weight is 1 (integer counts),
+    so no per-pair weight change; integrals 0.99838/0.99837/0.99836 = (509 919/516 646) x (400.412/395.836) = 0.998388
+    (removal + lumi) -- the trigger-efficiency inputs are not involved (reviewer iter 3). Per coarse eta^pair cell (9-150 GeV) this run / deliverable = 0.99864/0.99861/0.99947/0.99843/0.99821/
+    0.99787/0.99755/0.99845/0.99893 (spread 0.19 %) -> irrelevant for the W. All table rows below are from the ONE new run.
   - MC/data, 9-150 GeV, cells [-2.2,-2]...[2,2.2] (max/min):
-    trig+recoSF (= crossx nominal) 1.272/1.168/1.244/1.381/1.317/1.363/1.214/1.161/1.313 (1.189) -- reproduces F1;
+    trig+recoSF 1.274/1.170/1.245/1.383/1.320/1.366/1.217/1.162/1.315 (1.190) -- = F1 within 0.25 %;
     trig+recoNoSF 1.427/1.360/1.367/1.460/1.392/1.442/1.354/1.361/1.435 (1.078);
     data-weighted <SF1SF2> 0.896/0.861/0.911/0.948/0.949/0.948/0.899/0.855/0.919 (= MC F3 values).
-  - Contrast max/min SF -> noSF per pT bin: 9-12.8 1.227 -> 1.152; 12.8-18 1.188 -> 1.103; 18-26 1.148 -> 1.101;
-    26-37 1.148 -> 1.114; 37-52 1.172 -> 1.155; above: stat-dominated.
-  - ⇒ the eta dependence of the SF product explains roughly half (pT-integrated ~60 %) of the W; a residual W of ~±4 %
-    (peaks at [+-1,+-0.5] and the edge cells, dips at [+-2,+-1.5] and [+-1.5,+-1]) remains WITHOUT SFs, present in every
-    pT bin <= 37 GeV. F3's eyeballed numbers confirmed exactly.
+  - max/min with SF -> without SF per pT bin: 9-12.8 1.225 -> 1.152; 12.8-18 1.189 -> 1.103; 18-26 1.151 -> 1.101;
+    26-37 1.153 -> 1.114; 37-52 1.181 -> 1.155; above: stat-dominated. Share of (max/min - 1) removed by the SF:
+    32/46/33/25/14 % per pT bin, 59 % pT-integrated.
+  - ⇒ the eta dependence of the SF product explains ~1/4-1/2 of the W per pT bin <= 37 GeV (14 % at 37-52 GeV; ~60 %
+    pT-integrated). Residual WITHOUT
+    SFs, robust part: mean MC/data of the |eta^pair| < 1 cells over the 1 < |eta^pair| < 2 cells = 1.049/1.064/1.041/1.021
+    in the pT bins 9-12.8/12.8-18/18-26/26-37 GeV (with SF 1.135/1.137/1.112/1.092; pT-integrated 1.052 vs 1.132): the
+    central cells stay 2-6 % high in every pT bin <= 37 GeV (26-37 GeV only ~2 sigma). The edge-cell rise (edge/forward 1.123 at 9-12.8 GeV, 1.052
+    pT-integrated; 1.005/0.984/0.948 at 12.8-37 GeV) and hence the full W shape is seen only pT-integrated and at 9-12.8 GeV.
+    Amplitude without SFs: max/min 1.152/1.103/1.101/1.114 per pT bin <= 37 GeV (+-5-7 %), 1.078 (+-4 %) pT-integrated.
+    F3's eyeballed numbers confirmed. (Ratios: table_pp24_sf_decomposition.cxx output, cells grouped as stated.)
 
-- **F10 (SF lead step 2, SF-source audit, 2026-10-19; subagent scratch `_sub_sf_source_audit_1.md` merged here).**
+- **F11 (SF lead step 2, SF-source audit, 2026-10-19; subagent scratch `_sub_sf_source_audit_1.md` merged here).**
   - Config: skim `SkimCode/run_pythia_fullsim_full_sample/TrigRates_CA.py:241-252` (AthAnalysis 25.2.89),
     `CP::MuonEfficiencyScaleFactors` Medium + Tight, `CalibrationRelease = 250418_Preliminary_r24run3`, RECO SF only (no
     iso/TTVA), calibrated `Muons`; SF evaluated in `SkimCode/source/HFtrigValidation/src/TrigRates.cxx:1318-1340` only if
@@ -189,12 +201,18 @@ weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
     `GroupData/MuonEfficiencyCorrections/250418_Preliminary_r24run3/Reco_Tight_JPsi.root` (|diff| < 1e-5), 0 == SF_2024.
   - Physics: 2022 = NSW commissioning (KB `physics/detector/atlas_run3_muon_performance.md:93-97`: endcap data/MC < 1 in
     2022, recovered from 2023). Tight SF 1.3 < |eta| < 2.0, 2022 vs 2024 (J/psi file, pT 5-6/6-7.5/7.5-10, >= 10 Z file):
-    0.906/0.927/0.929/~0.947 vs 0.964/0.985/0.996/~0.966; barrel unchanged (~0.97/0.98). Per-muon 2022 SF < 0.95 exactly
-    in 1.3 < |eta| < 2.0 -> pair product 0.86-0.89 in the eta^pair [+-2,+-1.5] cells.
-  - Per eta^pair cell <SF1SF2> 2024/2022 (APPROX selection: reco_match, pair_pass_tight, pT > 9, |eta^pair| < 2.2; no mass
-    window / gap cuts; 2022 lookup reproduces F3 to ~1 %): 1.104/1.086/1.020/0.996/0.995/1.000/1.028/1.100/1.076.
-    Estimated MC/data with 2024 SFs (nominal x ratio): 1.40/1.27/1.27/1.38/1.31/1.36/1.25/1.28/1.41 (max/min 1.13 vs 1.19)
-    -> the SF part of the W goes; the residual W of F9 (peaks [+-1,+-0.5] and edges, dips [+-1.5,+-1]) stays.
+    0.906/0.927/0.929/~0.947 vs 0.963/0.985/0.996/~0.966; barrel unchanged (~0.97/0.98). J/psi map pT 5-6 GeV, other
+    regions (2022 -> 2024): -2 < eta < -1.3 0.918 -> 0.956; -2.5 < eta < -2 0.906 -> 1.000; 2 < eta < 2.5 0.944 -> 1.012
+    (edge cells); 1.05 < eta < 1.3 moves the OTHER way 0.977 -> 0.939. Per-muon 2022 SF < 0.95 exactly in 1.3 < |eta| < 2.0
+    -> pair product 0.86-0.89 in the eta^pair [+-2,+-1.5] cells.
+  - Per eta^pair cell <SF1SF2> 2024/2022 with the FULL reco signal selection (reviewer re-evaluation; its 2022 lookup
+    reproduces the data-weighted <SF1SF2> to <= 0.001; pT < 5 -> [5,6) bin, pT >= 10 -> Z map):
+    1.111/1.096/1.032/0.995/0.997/0.999/1.044/1.115/1.078 (the subagent's approximate-selection values were within 1.6 %).
+    Estimated MC/data with 2024 SFs (nominal x ratio): 1.414/1.280/1.284/1.374/1.313/1.361/1.267/1.295/1.416 (max/min 1.117
+    vs 1.19) -> the SF-induced part of the W goes; the residual of F9 (central |eta^pair| < 1 cells
+    2-6 % above 1 < |eta^pair| < 2 in every pT bin <= 37 GeV; full W incl. edge rise only pT-integrated / 9-12.8 GeV) stays.
+  - (F9 exactness caveat: w_reco_noSF = w_reco x <SF1SF2> is exact except for pairs floored at kMinEff or where the
+    fallback level differs (R > 0 vs eps > 0); negligible -- trig+recoSF reproduces the deliverable to <= 0.25 % per cell.)
   - Other: J/psi SF file starts at 5 GeV (HistHandler.cxx:210-214 -> OutOfValidityRange below; not our setting); run3
     releases switch J/psi -> Z at 10 GeV (`MuonEfficiencyScaleFactors.cxx:168-173`); NTP stores 1 for unfilled SF at
     `PythiaFullSimExtras.c:384-394` (the `fill_pp24_fullsim_pair_reco_sf_cells.C` header cites stale lines 358-361); the
@@ -227,6 +245,10 @@ weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
 - (S2) stale Pb+Pb reco placeholder in R_AA.
 
 ## Latest Stage
+- 2026-10-19: SF lead RESUMED and DONE (F9, F11; /review-investigation APPROVED iter 5). Conclusion: the MC reco SFs are the
+  2022-period SFs (skim sets no RandomRunNumber) -> endcap 1.3<|eta|<2 SFs too low -> ~1/4-1/2 of the pp MC/data W; a
+  residual (central cells 2-6 % high vs 1<|eta^pair|<2) remains without SFs. NEXT = USER DECISION: SF fix (re-skim with a
+  2024 RandomRunNumber, or offline 2024-SF recomputation; ask MCP which period covers pp-ref) and the residual-W follow-up.
 - **2026-10-19 (c) — DONE (F10). PLAN was: data T&P single-muon mu4 efficiency with the gap cut on TAG AND PROBE (user request).**
   Nominal (round 8) = probe-only gap cut (`RDFBasedHistFillingPP::FillHistogramsDimuTrigGivenMu4`, `apply_fiducial_gap_cut`).
   Variant = also reject pairs whose TAG (the mu4-passing muon) has q*eta in `ParamsSet::single_mu_fiducial_gap_cuts`.
