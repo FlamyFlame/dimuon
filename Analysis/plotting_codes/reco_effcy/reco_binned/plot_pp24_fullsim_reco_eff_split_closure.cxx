@@ -11,7 +11,10 @@
 //            (coarse3D_m, fine3D_m, fine2D, coarse3D_dR) + the 4 corrected/truth ratios; all 5 views
 // Views: pt_in_eta (pair pT in coarse eta^pair panels), eta_in_pt, m_in_pt, etafine_in_pt, dr_in_pt (coarse pair-pT panels).
 // Errors = RMS over the Poisson bootstrap replicas (x bins 2..N of the filler's TH2D).
+//   strict_same_sample/ (strict_same_sample = true): eps and closure on the SAME full sample, MC prior only,
+//            views pt_in_eta, eta_in_pt, m_in_pt (exactly 1 in the cell-aligned views by construction)
 // Usage: root -l -b -q 'plot_pp24_fullsim_reco_eff_split_closure.cxx+(true)'
+//        root -l -b -q 'plot_pp24_fullsim_reco_eff_split_closure.cxx+(true,true)'   // strict same-sample
 // =================================================================================================
 #include <algorithm>
 #include <cmath>
@@ -106,18 +109,21 @@ std::string Range(double lo, double hi, const char* var, const char* unit)
 }
 }  // namespace
 
-void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
+void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true, bool strict_same_sample = false)
 {
     gROOT->SetBatch(true);
     gStyle->SetOptStat(0);
     const std::string wp = tight_WP ? "tight" : "medium";
     const std::string sample_dir = FullSimSampleInputDir(FullSimSampleType::pp, false);
-    const std::string in = FullSimRecoEffDir(sample_dir) + "closure/pair_reco_eff_split_closure_pp24_full_" + wp + "WP.root";
+    const std::string in = FullSimRecoEffDir(sample_dir) + "closure/pair_reco_eff_split_closure_pp24_full_" + wp + "WP"
+                         + (strict_same_sample ? "_strict_same_sample" : "") + ".root";
     std::unique_ptr<TFile> f(TFile::Open(in.c_str(), "READ"));
     if (!f || f->IsZombie()) throw std::runtime_error("cannot open " + in);
     const std::string pdir = GetPairRecoEffSample("pp_full").PlotDir(wp, "reco_binned") + "closure/";
-    for (const char* sd : {"split_nominal", "split_reweighted", "comparison", "procedures/split_nominal", "procedures/split_reweighted"})
-        gSystem->mkdir((pdir + sd).c_str(), true);
+    if (strict_same_sample) gSystem->mkdir((pdir + "strict_same_sample").c_str(), true);
+    else
+        for (const char* sd : {"split_nominal", "split_reweighted", "comparison", "procedures/split_nominal", "procedures/split_reweighted"})
+            gSystem->mkdir((pdir + sd).c_str(), true);
 
     const auto ept = Vec(f.get(), "edges_pt"), eeta = Vec(f.get(), "edges_eta"), em = Vec(f.get(), "edges_m"),
                ept150 = Vec(f.get(), "edges_pt150"), eetaF = Vec(f.get(), "edges_eta_fine"), edr = Vec(f.get(), "edges_dr");
@@ -140,9 +146,9 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
         const int ncol = np <= 3 ? np : (int)std::ceil(std::sqrt((double)np)), nrow = (np + ncol - 1) / ncol;   // ncols >= nrows
 
         // ---- per-variant closure plots
-        for (int var = 0; var < 2; ++var) {
+        for (int var = 0; var < (strict_same_sample ? 1 : 2); ++var) {   // strict: MC prior only
             TH2D *t = var ? tr : tn, *c = var ? cr : cn;
-            const std::string sub = var ? "split_reweighted" : "split_nominal";
+            const std::string sub = strict_same_sample ? "strict_same_sample" : var ? "split_reweighted" : "split_nominal";
             TCanvas cv("cv", "", 420 * ncol, 400 * nrow);
             cv.Divide(ncol, nrow);
             std::vector<TObject*> keep;
@@ -169,8 +175,8 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
                 lt.DrawLatex(0.20, 0.83, Range(v.panel[p], v.panel[p + 1], v.pvar.c_str(), v.punit.c_str()).c_str());
                 if (p == 0) {
                     auto* lg = new TLegend(0.45, 0.62, 0.93, 0.82); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.05);
-                    lg->AddEntry(ht, "truth (half B)", "l");
-                    lg->AddEntry(hc, "reco #times 1/#varepsilon_{A}", "pe");
+                    lg->AddEntry(ht, strict_same_sample ? "truth (full sample)" : "truth (half B)", "l");
+                    lg->AddEntry(hc, strict_same_sample ? "reco #times 1/#varepsilon (same sample)" : "reco #times 1/#varepsilon_{A}", "pe");
                     lg->Draw(); keep.push_back(lg);
                     lt.SetTextSize(0.045);
                     lt.DrawLatex(0.20, 0.06, var ? "Pythia pp24, data-like #eta^{pair} prior in cell" : "Pythia pp24, MC prior");
@@ -188,6 +194,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
             cv.SaveAs((pdir + sub + "/closure_" + v.name + "_" + wp + "WP.png").c_str());
             for (auto* o : keep) delete o;
         }
+        if (strict_same_sample) continue;
 
         // ---- comparison: both closure ratios + reweighted/nominal
         TCanvas cv("cv2", "", 420 * ncol, 400 * nrow);
@@ -223,6 +230,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
         for (auto* o : keep) delete o;
     }
 
+    if (strict_same_sample) return;   // the procedure comparison is a split-sample study
     // ---- procedures: truth + the 4 corrected series, 4 ratios (same half A / half B for every procedure)
     struct Pr { std::string name, label; int color, marker; };
     const std::vector<Pr> procs = {

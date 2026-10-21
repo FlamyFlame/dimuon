@@ -240,6 +240,37 @@ weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
   requirement of the T&P measurement the tag's trigger RoI is decoupled from the probe, so the tag's detector location
   cannot bias the probe efficiency — confirmed by the flat tag+probe/probe ratio. Keep the nominal, no change.
 
+- **F12 (2026-10-20, T1: SF DIRECTION AUDIT — CORRECT).** Chain: skim `TrigRates.cxx:1318-1340`
+  `getEfficiencyScaleFactor` (= ε_data/ε_MC, per reco muon; zeroed on a non-Ok code) → NTP `PythiaFullSimExtras.c:391-394`
+  (≤0 → 1) → `fill_pp24_fullsim_pair_reco_sf_cells.C` fills the R (numerator) leg with w·SF1·SF2 (T unweighted) →
+  `build_pp24_fullsim_pair_reco_eff_reco_binned.C(true)` → ε^{reco,SF} = Σ_R w SF1SF2 / N[T] = ε_MC·⟨SF1SF2⟩ →
+  `RDFBasedHistFillingPP.cxx:421-426` w_reco = 1/ε^{reco,SF} on data. I.e. the MC efficiency is MULTIPLIED by the SF
+  (correct; dividing would be the wrong way). Numeric (Tight, `pair_reco_sf_cells_pp24_full.root`): ⟨SF1SF2⟩ over R =
+  R_sf/R = 0.9148 (over R∧T 0.9150); ε^{reco,SF} = 0.541527 vs the D7 ε^reco 0.584097 → ratio 0.927 = 0.9148 × 1.0134, the
+  1.0134 = R/(R∧T) out-of-T feed-in of the PRE-D7 numerator ε^{reco,SF} still uses (Context line 15; reviewer-corrected).
+  SF < 1 → smaller ε → larger data correction. Only the period (2022 instead of 2024, F11) is wrong.
+- **F13 (2026-10-20, T2: SF kinematics + q·η plot).** SF variables (tool): per reco muon, SIGNED η × pT (J/ψ map,
+  5 ≤ pT < 10 GeV) or η × φ (Z map, pT ≥ 10 GeV); pT < 5 GeV → our nearest-valid [5,6) GeV SF at η (D5). NO charge, NO
+  pair variable; pair-pT dependence enters only through the muon pT. New diagnosis macro
+  `plotting_codes/reco_effcy/reco_binned/plot_pp24_fullsim_muon_reco_sf_vs_qeta.C` (R-leg muons of the SF-cells filler,
+  applied SF incl. substitution, x = q·η on `makeEtaTrigEffcyBinning(1)`, μ+/μ−) →
+  `pythia_fullsim_full_sample/plots/pp24_reco_effcy_plots/tight/signal_region/all_os/reco_binned/sf_diagnosis/
+  sf_vs_qeta_in_{pair_pt,mu_pt}_tightWP.png`. Read off: barrel |qη| < 1.05 ≈ 0.97–0.98; endcap 1.3 < |qη| < 2.0
+  0.91–0.93 at pT^pair < 18 GeV rising to ≈ 0.94 above 26 GeV (muon pT 4.5–8: 0.915, 14–25: 0.945); 2.0–2.4 0.93–0.98;
+  [1.05,1.3] 0.98–0.99. (Panels: muons with pT^μ ≥ 100 GeV / pairs with pT^pair ≥ 150 GeV fall outside the axis.) μ+ vs μ− differ only where the map is η-asymmetric (e.g. qη ∈ [1.05,1.3], [−2.4,−2]) — mirror
+  of SF(η), not a charge dependence.
+- **F14 (2026-10-20, T3: STRICT same-sample closure).** `fill_pp24_fullsim_reco_eff_split_closure.C(true,true)` +
+  `plot_..._split_closure.cxx(true,true)` (new `strict_same_sample` switch: ε and closure on the SAME full sample, MC prior,
+  nominal coarse3D_m) → `reco_eff/closure/pair_reco_eff_split_closure_pp24_full_tightWP_strict_same_sample.root`, plots
+  `.../reco_binned/closure/strict_same_sample/closure_{eta_in_pt,m_in_pt,pt_in_eta}_tightWP.png`. 4 050 148 pairs, inclusive
+  ε 0.584097 (= production product). η^pair | pT: corrected/truth = 1 to ≲ 1e-13 in every cell of pT bins 1–7 (m | pT
+  likewise; MT summation order) — FLAT. Only exception 105.5–150 GeV: η^pair cells [−2.2,−2] / [2,2.2] = 0.4 / 0.5 and m bins 0 / 2 = 0.991 /
+  0.988, all from 3 (pT,η,m) cells with 1–2 truth pairs and ZERO reco pairs (ε = 0 → truth unrecoverable; negligible).
+  pT_bins_150 view (2 sub-bins per coarse cell, not cell-aligned): lowest coarse cell 0.90–0.94 / 1.04–1.07 (the within-cell
+  pT turn-on of F4), higher sub-bins 0.94–1.05, low-stat high-pT edge sub-bins 0–1.85; coarse-cell sums close to 9e-15
+  except the zero-reco cells. Bootstrap RMS ~0 below 74 GeV; 0.8 % at 74–105.5 GeV × [−2.2,−2]; at 105.5–150 GeV 2.6–5.3 % in the closing 1 < |η^pair| < 2 cells (~0 for |η^pair| < 1),
+  22 % / 40 % in the two zero-reco cells, ≤ 1.2 % in m (each replica rebuilds its own ε → low-stat 3D cells fall back; plotter convention: replica with truth 0 → r = 0).
+
 ## Ruled Out
 - Tag-side detector-gap location in the data T&P single-muon ε (F10): ≤ 0.2 % effect.
 - Choice of eps^reco procedure (fine eta^pair 3D/2D, dR instead of m) as the W source (F8): all close identically in coarse eta^pair.
@@ -249,6 +280,19 @@ weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
 - (S2) stale Pb+Pb reco placeholder in R_AA.
 
 ## Latest Stage
+- **2026-10-20 — PLAN (user, 3 tasks; 2022→2024 SF fix stays a later TO-DO):**
+  (T1) audit the DIRECTION of the reco-SF application: SF = ε_data/ε_MC must MULTIPLY the MC efficiency
+  (ε^{reco,SF} = Σ_R w·SF1SF2 / Σ_T w; data weight 1/ε^{reco,SF}) — trace the SF from the NTP branch
+  (eff_sf_tight) through `fill_pp24_fullsim_pair_reco_sf_cells.C` / the evaluator into the crossx weight.
+  (T2) state the SF kinematic variables (tool: per-muon signed η, pT (J/ψ map 5–10 GeV) / φ (Z map ≥ 10 GeV); no
+  charge, no pair variable) and plot the APPLIED per-muon SF (eff_sf_tight, = SF_2022) vs q·η on the fine T&P axis
+  `eta_bins_trig_effcy`, panels = coarse pair-pT bins (`pair_pt_coarse_bins`) + pT-integrated, series μ+/μ−; reco
+  signal-selected Tight muons of the pp24 fullsim full-sample pair ntuple (ntuple-processing output), MC weight.
+  (T3) strict closure: ε^reco from the FULL sample, closure on the SAME full sample, MC prior (no reweight), nominal
+  coarse3D_m procedure; view η^pair | coarse pT (+ pT | η^pair). Expected exactly 1 (algebraic identity) — diagnosis plot.
+  Diagnosis plots → no /review-plot; code changes → /review-analysis-code.
+  **DONE 2026-10-20 (F12–F14; /review-analysis-code APPROVED iter 4).** T1: SF applied the CORRECT way (multiplies ε_MC);
+  T3: strict closure flat to ≲1e-13 in every pT bin except zero-reco cells at 105–150 GeV. NEXT (user TO-DO): 2022→2024 SF fix.
 - 2026-10-19: SF lead RESUMED and DONE (F9, F11; /review-investigation APPROVED iter 5). Conclusion: the MC reco SFs are the
   2022-period SFs (skim sets no RandomRunNumber) -> endcap 1.3<|eta|<2 SFs too low -> ~1/4-1/2 of the pp MC/data W; a
   residual (central cells 2-6 % high vs 1<|eta^pair|<2) remains without SFs. NEXT = USER DECISION: SF fix (re-skim with a

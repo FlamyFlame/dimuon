@@ -41,8 +41,15 @@
 //                             "dr_in_pt"   dR (dr_bins_edges_for_reco_effcy) in coarse pair-pT panels.
 // Output TH2D (replica, flat bin): h_<view>_truth_<prior>, h_<view>_corr_<procedure>_<prior>, prior = nom | rw.
 //
+// STRICT same-sample mode (strict_same_sample = true; user 2026-10-20, sanity check): NO split -- "half A" and
+// "half B" are both the FULL sample, so eps and the closure sample are identical. In every view whose bins are
+// unions of eps cells (eta_in_pt, m_in_pt for coarse3D_m) corrected/truth = 1 by construction, up to the Eval
+// fallback (cells with R > 0 but T = 0, or T > 0 but R = 0) and the kMinEff floor; the bootstrap RMS is ~0 except in
+// low-statistics cells where a replica's 3D cell falls back (each replica rebuilds its own eps). Output file suffix _strict_same_sample. Only the MC prior (nom) is meaningful there.
+//
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
 //   root -l -b -q 'fill_pp24_fullsim_reco_eff_split_closure.C+(true)'
+//   root -l -b -q 'fill_pp24_fullsim_reco_eff_split_closure.C+(true,true)'   // strict same-sample
 // =================================================================================================
 #include <cmath>
 #include <cstdint>
@@ -122,7 +129,7 @@ std::vector<std::vector<double>> g_w;              // [pt group][fine eta bin], 
 std::vector<int> g_group;                          // coarse pT bin -> group
 }  // namespace
 
-void fill_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
+void fill_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true, bool strict_same_sample = false)
 {
     using EV = PairRecoEffRecoBinnedEvaluator;
     const std::string wp = tight_WP ? "tight" : "medium";
@@ -158,7 +165,8 @@ void fill_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
     const std::string sample_dir = FullSimSampleInputDir(FullSimSampleType::pp, /*is_test_sample=*/false);
     const std::string in_file  = sample_dir + "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_full.root";
     const std::string out_dir  = FullSimRecoEffDir(sample_dir) + "closure/";
-    const std::string out_file = out_dir + "pair_reco_eff_split_closure_pp24_full_" + wp + "WP.root";
+    const std::string out_file = out_dir + "pair_reco_eff_split_closure_pp24_full_" + wp + "WP"
+                               + (strict_same_sample ? "_strict_same_sample" : "") + ".root";
     gSystem->mkdir(out_dir.c_str(), true);
 
     ROOT::EnableImplicitMT();
@@ -219,8 +227,8 @@ void fill_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
     }
 
     // ================= pass 1: eps_A cells (per replica), half-B fine reco/truth for the reweighting
-    auto dA = dfp.Filter("half == 0");
-    auto dB = dfp.Filter("half == 1");
+    auto dA = strict_same_sample ? dfp.Filter("true") : dfp.Filter("half == 0");
+    auto dB = strict_same_sample ? dfp.Filter("true") : dfp.Filter("half == 1");
     std::vector<ROOT::RDF::RResultPtr<TH2D>> hA_T, hA_R;
     std::vector<ROOT::RDF::RResultPtr<ULong64_t>> nT_out, nR_out;   // inT / inR pairs outside the procedure's cells
     for (const auto& P : g_proc) {
@@ -240,8 +248,9 @@ void fill_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
     auto nA = dA.Count(), nB = dB.Count();
     std::cout << "[pass 1] running ...\n";
     std::cout << "[pass 1] pairs half A " << *nA << ", half B " << *nB << "\n";
-    if (*nA < 0.45 * (*nA + *nB) || *nB < 0.45 * (*nA + *nB))
-        throw std::runtime_error("event split is not ~50/50: the event hash does not vary");
+    if (strict_same_sample ? (*nA != *nB) : (*nA < 0.45 * (*nA + *nB) || *nB < 0.45 * (*nA + *nB)))
+        throw std::runtime_error(strict_same_sample ? "strict mode: eps and closure samples differ in size"
+                                                    : "event split is not ~50/50: the event hash does not vary");
 
     // ---- eps_A per procedure and replica, mirroring PairRecoEffRecoBinnedEvaluator::Eval (3D -> 2D -> inclusive)
     g_eps3.assign(nproc, {}); g_eps2.assign(nproc, {}); g_epsI.assign(nproc, std::vector<double>(kNRep, 0.));
@@ -372,7 +381,12 @@ void fill_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true)
     TNamed("input", in_file.c_str()).Write();
     TNamed("data_reweight_input", SmoothnessDataFile(true).c_str()).Write();
     TNamed("working_point", wp.c_str()).Write();
-    TNamed("definition", "Split closure: half = ev_hash(m1.ev_num,weight)&1; eps_A = N[R]/N[T] per procedure (coarse3D_m = canonical "
+    TNamed("mode", strict_same_sample ? "strict_same_sample: eps and closure on the SAME full sample (no split)"
+                                      : "split: eps from half 0, closure on half 1").Write();
+    TNamed("definition", strict_same_sample ? "STRICT same-sample closure: eps = N[R]/N[T] per procedure from the FULL sample, closure on "
+                         "the SAME full sample (no split; only the nom prior meaningful); T = inT, R = pair_pass_<wp> && pass_signal_reco && inT (D7); "
+                         "3D->2D->inclusive fallback, floor kMinEff; corr = sum_R weight/eps; x = replica (0 nominal, 1..50 Poisson bootstrap)"
+                         : "Split closure: half = ev_hash(m1.ev_num,weight)&1; eps_A = N[R]/N[T] per procedure (coarse3D_m = canonical "
                          "cells; fine3D_m, fine2D = fine eta^pair <= 0.25; coarse3D_dR = dR third axis) from half 0 (3D->2D->inclusive fallback, floor kMinEff); truth = sum_{T in half 1} w*weight (truth coords), "
                          "corr = sum_{R in half 1} w*weight/eps_A (reco coords); T = inT, R = pair_pass_<wp> && pass_signal_reco && inT "
                          "(D7); nom: w=1; rw: w = D_k/R_{B,k} (fine truth eta^pair, pT groups, cell-normalised); x = replica "

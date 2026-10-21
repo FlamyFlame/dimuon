@@ -8,8 +8,8 @@
 //   eps^{reco,SF}_j = sum_{R_j} w * SF_1 * SF_2 / N[T_j]       SF_i = m_i.eff_sf_<wp>
 //
 // SF below the tool's validity (D5, user 2026-10-13: "nearest valid SF"): the skim zeroes the SF when the
-// MuonEfficiencyScaleFactors tool returns a non-Ok code (TrigRates.cxx:1322-1341) and the NTP then stores 1
-// (PythiaFullSimExtras.c:358-361). This happens for EVERY muon with pT < 5 GeV and for no muon above.
+// MuonEfficiencyScaleFactors tool returns a non-Ok code (TrigRates.cxx:1318-1340) and the NTP then stores 1
+// (PythiaFullSimExtras.c:391-394). This happens for EVERY muon with pT < 5 GeV and for no muon above.
 // Such a muon gets the SF of the nearest valid pT slice, [5, 6) GeV, at its eta: the MC-weighted mean
 // filled SF of WP-passing R-pair muons in that slice, in eta bins of kSfEtaBinWidth (a lookup granularity,
 // not a result binning). SF = 1 is kept as the systematic variation (h_*_sf1_<wp> histograms).
