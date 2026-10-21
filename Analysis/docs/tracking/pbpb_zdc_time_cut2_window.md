@@ -71,6 +71,30 @@ checks the event-selection plots to finalize cut 2 before it is propagated to th
   anyway (the standard chain order gives the same file).
 - Docs: `docs/data_analysis.md` cut table; memory `project_pbpb_event_selection`.
 
+### 2026-10-20 — 2025 t^A > −4 ns: event selection + NTuples DONE
+- Driver `pipelines/run_evsel25_alo_m4_ntuple_20261020.sh` (log `pipelines/logs/evsel25_alo_m4_ntuple_20261020.log`, sub-logs
+  `logs/evsel25_alo_m4_20261020/`): cuts(25) 54 min, cuts_alt(25) 52 min; both files carry (−4, 1.5) × (−1.5, 1.5); 4 FCal
+  comparisons OK. Backups of the −0.6 ns cuts files / plots / NTuples in `pre_cut2_alo_m4_20261020/`.
+- Survival (HLT_mu4, centrality 0–79, nominal): C1 99.70 %, **C2 99.97 %** (−0.6 ns: 88.82 %; ±1.5: 97.88 %), C3 99.84 %,
+  C4 99.97 %, C5 99.92 %; cumulative after C5 **99.40 %** (258 152 143 / 259 703 970; −0.6: 88.30 %; ±1.5: 97.33 %).
+- pbpb25 NTuples: Condor 35 (trig-eff) + 36 (nominal), 7/7 exit 0 each; run/LB exclusion check clean (42 runs). OS pairs:
+  nominal `_mindR_0_02` 769 540 → **897 277 (×1.166)**, trig-eff `_res_cut_v2` 1 412 765 → **1 655 619 (×1.172)**. Pair gain >
+  event gain (×1.126): the recovered events carry more pairs per event than average (more central on average) — consistent
+  with the low-E^A t^A clusters; not investigated further.
+- Next: `YEARS=25 SKIP_CONDOR=1 pipelines/run_pbpb_all.sh` (log `pipelines/logs/run_pbpb_all_25_alo_m4_20261020.log`).
+
+### 2026-10-20 — pbpb25 trig-eff + crossx rerun DONE
+- `YEARS=25 SKIP_CONDOR=1 pipelines/run_pbpb_all.sh` 21:58–22:23, rc 0 (logs `pipelines/{trigeff,trigeff_medium,crossx}_3241702.log`,
+  master `pipelines/logs/run_pbpb_all_25_alo_m4_20261020.log`). Fresh: `pbpb_2025/histograms_real_pairs_pbpb_2025_single_mu4_coarse_q_eta_bin_qeta_fid{,_medium_wp}.root`,
+  `trg_effcy_pT_fitting_to_fermi_plus_log/single_mu_effcy_pT_fit{,_medium_wp}.root`, trig-eff plots (`plots/pbpb_trigger_efficiency/mu4/{no_corr,pT_fitting}/pbpb25*`),
+  `histograms_real_pairs_pbpb_2025_single_mu4_no_trg_plots_nominal.root` (fresh + signal-region histogram filled), combined crossx
+  `plots/single_b_analysis/pbpb_23_24_25_26_combined{,_pt_120}/{counts,TAA_weighted}`, `sanity/per_year_yield_consistency.png`,
+  `plots/sanity_check_crossx`. Re-hadd OS pairs unchanged (897 277). Harmless pre-existing `ROOT_prompt … expected expression` in the
+  crossx-pipeline hadd entry-count print (cosmetic).
+- Per-year yield consistency (signal-region OS pairs / nb⁻¹): 2025 is still the lowest year in every centrality class, ≈3–6 %
+  below the lumi-weighted mean (0–5 %: 2023 6745, 2024 6081, 2025 5929, 2026 6371). Not investigated.
+- STALE for 2025 (not requested): R_AA, data-QA per-run yield plots, template-fit inputs from 2025 data.
+
 ## Results & Observations
 **Cut-2 preview (2026-10-13 00:00)** — scratch RDF macro `cut2_preview.cxx` (HLT_mu4, good run/LB, cut 1 from the pre-change
 file, same t^A–t^C binning as the derivation) → `plots/single_b_analysis/event_selection/pbpb_20{25,26}/cut2_window_preview/`
@@ -128,7 +152,10 @@ main peak; the shoulder (−1.5…−0.6) mean ≈ 25 TeV (reading of the plots;
 - User: check the plots, finalize cut 2 → then NTuple rerun (25, 26) and downstream.
 
 ## Latest Stage
-2026-10-20 — **USER DECISION: 2025 t^A lower edge −0.6 → −4 ns** (t^A upper +1.5; t^C ±1.5; 23/24/26 unchanged ±1.5).
+2026-10-20 22:30: 2025 t^A > −4 ns propagated: event selection, pbpb25 NTuples, trig-eff (Tight+Medium), crossx RDF(25) + combined
+crossx plots DONE (Progress Log). Open: R_AA / data QA for 2025 stale (not requested); revisit after the 2025 ZDC reprocessing.
+
+(previous) 2026-10-20 — **USER DECISION: 2025 t^A lower edge −0.6 → −4 ns** (t^A upper +1.5; t^C ±1.5; 23/24/26 unchanged ±1.5).
 Physics reason (user): the off-centre t^A clusters correspond mainly to E^A ≈ 10 neutrons, i.e. the HIGH-GAIN readout range
 (cf. the 2026-10-15 t^A-vs-E^A diagnosis: blob ⟨E^A⟩ ≈ 10 TeV) → suspected ZDC HG/LG time miscalibration on side A (HG time
 misaligned with LG time); these are mostly good events. TEMPORARY until the Pb+Pb 2025 ZDC reprocessing.
@@ -138,6 +165,10 @@ independent of cut 2), check the file window = (−4, 1.5, −1.5, 1.5); then th
 (3) pbpb25 NTuple rerun (nominal `_mindR_0_02` + trig-eff `_res_cut_v2`) via `pipelines/run_ntuple_rerun_20261013.sh pbpb25`
 with CUTS_AFTER, after backing up the −0.6 NTuples. Driver `pipelines/run_evsel25_alo_m4_ntuple_20261020.sh`.
 Downstream (RDF, trig-eff, crossx/R_AA, data QA) for 2025 becomes STALE — not requested.
+**Extension (user 2026-10-20):** after the NTuples, rerun pbpb25 RDF hist filling + crossx; user chose to ALSO rerun the 2025
+data trig-eff first (crossx consumes the T&P turn-on fits): `YEARS=25 SKIP_CONDOR=1 pipelines/run_pbpb_all.sh` = trig-eff
+RDF (fine q·η) + Tight fits + plots → Medium-WP T&P + fits → crossx RDF(25) → combined crossx plots (all years on disk) +
+trig-corr sanity + per-year yield consistency. R_AA and data QA stay stale (not requested).
 
 (previous) 2026-10-13 17:01: **2026 revert DONE end to end.** Event-selection chain: cuts_alt(26) 14:04, cuts(26) 15:10 (±1.5 ns, 4 bad
 runs), FCal comparisons 16:20/16:33. pbpb26 NTuples rerun (user): Condor clusters 22 (trig-eff) + 23 (nominal), 7/7 procs exit 0
