@@ -2,6 +2,7 @@
 - **Reading PDFs:** the Read tool and WebFetch CANNOT read PDF content here (no poppler; WebFetch returns binary/abstract-only). Use `gs -sDEVICE=txtwrite` to extract text. See `.claude/kb/gotchas/reading_pdfs.md`.
 - Read `/usatlas/u/yuhanguo/workarea/dimuon_codes/Analysis/README.md` and `/usatlas/u/yuhanguo/workarea/dimuon_codes/Analysis/docs/` for analysis context (class hierarchy, pipelines, sample types)
 - For any analysis change: always update and maintain the relevant documentation in those files
+- **Subagent waits:** never block a subagent on a long wait (Condor/grid, long ROOT run, downloads); the main agent owns the wait (per the Long jobs rule) and spawns a fresh subagent for the follow-up, so no subagent idles past its 5m prompt-cache TTL.
 
 ## Binnings (BLOCKING — pair pT and pair η above all)
 
