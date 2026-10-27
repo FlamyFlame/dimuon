@@ -32,6 +32,8 @@
 //     ratio-only views: eps reco-binned / eps truth-binned (= with / without bin migration) = N[R_S] / N[T_S and R],
 //     same cells and errors as the ratio pad; frame 0.9-1.1, widened per panel only where a point leaves it (cap 0.5-1.5,
 //     arrows beyond).
+//   migration_ratio/pair_pt_in_pair_eta_bins_reco_over_truth_y0p8_1p2_<wp>WP.png
+//     same figure with the y frame FIXED to 0.8-1.2 in every panel (points beyond: arrows at the frame edge).
 //
 // Sample: PlotPairRecoEffRecoBinned(const PairRecoEffSample&, bool tight_WP) is the shared core
 // (../pair_reco_eff_sample_cfg.h); the pp24 entry point runs it on "pp_full" with the unchanged paths
@@ -284,8 +286,10 @@ void Draw(const Fig& F, const std::string& header, const std::string& wp_text)
     c.SaveAs(F.path.c_str());
 }
 
-// Ratio-only figure of F (same panels/cells as the ratio pad of Draw), saved to path.
-void DrawRatio(const Fig& F, const std::string& path, const std::string& header, const std::string& wp_text)
+// Ratio-only figure of F (same panels/cells as the ratio pad of Draw), saved to path. fixed_lo < fixed_hi: y frame
+// fixed to [fixed_lo, fixed_hi] in every panel instead of the per-panel widening.
+void DrawRatio(const Fig& F, const std::string& path, const std::string& header, const std::string& wp_text,
+               double fixed_lo = 0, double fixed_hi = 0)
 {
     const int np = F.panels.size();
     const int ncol = (np <= 3) ? np : (int)std::ceil(std::sqrt((double)np));
@@ -332,8 +336,9 @@ void DrawRatio(const Fig& F, const std::string& path, const std::string& header,
         }
         // widen only where needed, with 10 % headroom of the span, capped
         const double pad = 0.1 * (hi - lo);
-        const double rlo = (lo < 0.9) ? std::max(cap_lo, lo - pad) : 0.9;
-        const double rhi = (hi > 1.1) ? std::min(cap_hi, hi + pad) : 1.1;
+        const bool fixed = fixed_lo < fixed_hi;
+        const double rlo = fixed ? fixed_lo : (lo < 0.9) ? std::max(cap_lo, lo - pad) : 0.9;
+        const double rhi = fixed ? fixed_hi : (hi > 1.1) ? std::min(cap_hi, hi + pad) : 1.1;
         auto* fr = new TH1D(Form("frr%d", p), "", (int)F.xedges.size() - 1, F.xedges.data());
         fr->SetDirectory(nullptr); fr->SetStats(0);
         fr->GetYaxis()->SetRangeUser(rlo, rhi);
@@ -503,6 +508,10 @@ void PlotPairRecoEffRecoBinned(const PairRecoEffSample& S, bool tight_WP)
         std::string base = gSystem->BaseName(F.path.c_str());
         base.replace(base.rfind("_" + wp + "WP.png"), std::string::npos, "_reco_over_truth_" + wp + "WP.png");
         DrawRatio(F, outdir + "migration_ratio/" + base, header, wp_text);
+        if (base.rfind("pair_pt_in_pair_eta_bins", 0) == 0) {   // fixed-range variant (user 2026-10-27)
+            base.replace(base.rfind("_" + wp + "WP.png"), std::string::npos, "_y0p8_1p2_" + wp + "WP.png");
+            DrawRatio(F, outdir + "migration_ratio/" + base, header, wp_text, 0.8, 1.2);
+        }
     }
     tab.close();
     std::cout << "[done] " << figs.size() << " figures -> " << outdir << std::endl;

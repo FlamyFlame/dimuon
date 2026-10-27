@@ -197,6 +197,8 @@ merged range (fine gap-hole bins have N[R_k] ≈ 0 per bin). Evaluated from the 
   Result (Tight): ratio within ±2.4 % of 1 in every cell below 52 GeV (mostly ±1 %); inclusive 1 exactly; larger excursions only at
   N_eff ≲ 150 in the top pT bins (e.g. 74–105 GeV [−1.5,−1] 0.836 ± 0.053: heavy-weight low-pT-hat events, C at N_eff ≈ 10).
   /review-plot APPROVED it.2 (`.claude/logs/review-plot-20261027-192059-reco-truth-migration-ratio.md`).
+  Add-on (user 2026-10-27): fixed-y variant `migration_ratio/pair_pt_in_pair_eta_bins_reco_over_truth_y0p8_1p2_<wp>WP.png` (y 0.8–1.2
+  in every panel, off-scale points as arrows: 105–150 GeV [−2.2,−2] 0.667 and [1,1.5] 1.245); original figure unchanged.
 
 ## Results & Observations
 ### R1 — reco-binned ε^reco (Tight; Medium in brackets) — PRE-D7 numbers (feed-in in the numerator); D7 values in the step-6 log
