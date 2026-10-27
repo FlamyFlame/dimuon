@@ -17,15 +17,21 @@
 //                 (reco_binned_cells.h) equals the binomial normal approximation for B = 0, exceeds it for
 //                 B > 0, but vanishes for B = D = 0 (e.g. 1/1 cells). Each side = max(propagated error,
 //                 Wilson error at N_eff[T_S] with eps capped at 1), so it is never zero at the boundary.
-//   ratio pad     reco-binned / truth-binned = N[R_S] / N[T_S and R] (the N[T_S] cancels); linear propagation
-//                 over the disjoint pieces A, B and C = N[T_S and R] - A. Points beyond the 0.5-1.5 frame
-//                 are marked by arrows at the frame edge.
+//   ratio pad     reco-binned / truth-binned = N[R_S] / N[T_S and R] (the N[T_S] cancels) = (1 - c)/(1 - b) with
+//                 b = B/N[R_S] (migration in), c = C/N[T_S and R] (migration out), C = N[T_S and R] - A. Each side =
+//                 max(linear propagation over the disjoint A, B, C; Wilson intervals of b at N_eff[R_S] and of c at
+//                 N_eff[T_S and R] in quadrature), so an empty B or C (no migration seen in few events) is not
+//                 error-free. Points beyond the frame are marked by arrows at the frame edge.
 //
 // Figures (dir .../plots/pp24_reco_effcy_plots/<wp>/signal_region/all_os/reco_binned/):
 //   vs_pair_eta/pair_eta_in_pair_pt_bins_<wp>WP.png   (m-integrated)
 //   vs_pair_pt/pair_pt_in_pair_eta_bins_<wp>WP.png    (m-integrated)
 //   vs_minv/minv_in_pair_pt_bins_<wp>WP.png           (eta^pair-integrated)
 //   reco_binned_values_<wp>WP.txt
+//   migration_ratio/{pair_eta_in_pair_pt_bins,pair_pt_in_pair_eta_bins,minv_in_pair_pt_bins}_reco_over_truth_<wp>WP.png
+//     ratio-only views: eps reco-binned / eps truth-binned (= with / without bin migration) = N[R_S] / N[T_S and R],
+//     same cells and errors as the ratio pad; frame 0.9-1.1, widened per panel only where a point leaves it (cap 0.5-1.5,
+//     arrows beyond).
 //
 // Sample: PlotPairRecoEffRecoBinned(const PairRecoEffSample&, bool tight_WP) is the shared core
 // (../pair_reco_eff_sample_cfg.h); the pp24 entry point runs it on "pp_full" with the unchanged paths
@@ -48,8 +54,8 @@
 #include <TCanvas.h>
 #include <TFile.h>
 #include <TArrow.h>
+#include <TAxis.h>
 #include <TGraphAsymmErrors.h>
-#include <TGraphErrors.h>
 #include <TH1D.h>
 #include <TH3D.h>
 #include <TLatex.h>
@@ -118,17 +124,25 @@ double S2TR(const MigrationCells& C, const std::vector<int>& cells)
     for (int k : cells) s += std::pow(C.TR->GetBinError(k + 1), 2);
     return s;
 }
-// reco-binned / truth-binned = N[R_S] / N[T_S and R]; {value, error, defined}
-struct RatioPt { double v = 0, e = 0; bool ok = false; };
+// reco-binned / truth-binned = N[R_S] / N[T_S and R]; {value, lower, upper error, defined}; see the header comment.
+struct RatioPt { double v = 0, elo = 0, ehi = 0; bool ok = false; };
 RatioPt RecoOverTruth(const CellRatio& r, double s2TR)
 {
     RatioPt q;
-    if (r.nTR <= 0) return q;
+    if (r.nTR <= 0 || r.nR <= 0) return q;
     const double A = r.nA, B = r.nR - r.nA, Cc = r.nTR - r.nA, den = A + Cc;
     const double s2B = std::max(0.0, r.s2R - r.s2A), s2C = std::max(0.0, s2TR - r.s2A);
     const double dA = (Cc - B) / (den * den), dB = 1.0 / den, dC = -(A + B) / (den * den);
     q.v = r.nR / r.nTR;
-    q.e = std::sqrt(dA * dA * r.s2A + dB * dB * s2B + dC * dC * s2C);
+    const double elin = std::sqrt(dA * dA * r.s2A + dB * dB * s2B + dC * dC * s2C);
+    // r = (1 - c)/(1 - b): r rises with b and falls with c
+    const double b = B / r.nR, c = Cc / r.nTR;
+    const auto wb = WilsonErr(b, s2B + r.s2A > 0 ? r.nR * r.nR / r.s2R : 0.);
+    const auto wc = WilsonErr(c, s2TR > 0 ? r.nTR * r.nTR / s2TR : 0.);
+    const double ew_hi = (b < 1 && c < 1) ? q.v * std::hypot(wb.second / (1 - b), wc.first / (1 - c)) : 0.;
+    const double ew_lo = (b < 1 && c < 1) ? q.v * std::hypot(wb.first / (1 - b), wc.second / (1 - c)) : 0.;
+    q.elo = std::max(elin, ew_lo);
+    q.ehi = std::max(elin, ew_hi);
     q.ok = true;
     return q;
 }
@@ -144,7 +158,7 @@ double XPos(const Fig& F, int b, int s)
 void Draw(const Fig& F, const std::string& header, const std::string& wp_text)
 {
     const int np = F.panels.size();
-    const int ncol = (np <= 3) ? np : (int)std::ceil(std::sqrt((double)np));   // nrows >= ncols
+    const int ncol = (np <= 3) ? np : (int)std::ceil(std::sqrt((double)np));   // ncols >= nrows
     const int nrow = (int)std::ceil((double)np / ncol);
     const int hstrip = 150, hpanel = 450;
     const double fsplit = 0.30;   // ratio-pad fraction of each panel
@@ -242,7 +256,7 @@ void Draw(const Fig& F, const std::string& header, const std::string& wp_text)
         fb->Draw("AXIS");
         TLine* l1 = new TLine(F.xedges.front(), 1.0, F.xedges.back(), 1.0);
         l1->SetLineStyle(2); l1->SetLineColor(kGray + 1); l1->Draw();
-        auto* gratio = new TGraphErrors();
+        auto* gratio = new TGraphAsymmErrors();
         for (size_t b = 0; b < F.panels[p].pts.size(); ++b) {
             const CellRatio& r = F.panels[p].pts[b];
             if (!r.truth_measured || (r.nR <= 0 && r.nTR <= 0)) continue;   // no pair reconstructed: nothing to compare
@@ -251,7 +265,7 @@ void Draw(const Fig& F, const std::string& header, const std::string& wp_text)
             if (q.ok && q.v >= rlo && q.v <= rhi) {
                 const int n = gratio->GetN();
                 gratio->SetPoint(n, x, q.v);
-                gratio->SetPointError(n, 0.0, q.e);
+                gratio->SetPointError(n, 0.0, 0.0, q.elo, q.ehi);
             } else {   // off-scale (or N[T_S and R] = 0): arrow at the frame edge, pointing out
                 const bool up = !q.ok || q.v > rhi;
                 const double y0 = up ? rhi - 0.40 * (rhi - rlo) : rlo + 0.40 * (rhi - rlo);
@@ -270,6 +284,93 @@ void Draw(const Fig& F, const std::string& header, const std::string& wp_text)
     c.SaveAs(F.path.c_str());
 }
 
+// Ratio-only figure of F (same panels/cells as the ratio pad of Draw), saved to path.
+void DrawRatio(const Fig& F, const std::string& path, const std::string& header, const std::string& wp_text)
+{
+    const int np = F.panels.size();
+    const int ncol = (np <= 3) ? np : (int)std::ceil(std::sqrt((double)np));
+    const int nrow = (int)std::ceil((double)np / ncol);
+    const int hstrip = 150, hpanel = 380;
+    const double cap_lo = 0.5, cap_hi = 1.5;
+    TCanvas c("c_ratio", "", 430 * ncol, hpanel * nrow + hstrip);
+    const double fh = (double)hstrip / ((double)hpanel * nrow + hstrip);
+    TPad* head = new TPad("head", "", 0.0, 1.0 - fh, 1.0, 1.0);
+    TPad* body = new TPad("body", "", 0.0, 0.0, 1.0, 1.0 - fh);
+    head->SetFillStyle(0); body->SetFillStyle(0);
+    head->Draw(); body->Draw();
+
+    head->cd();
+    const double sz = (ncol <= 2 ? 0.20 : 0.24) * 110.0 / hstrip;
+    {
+        TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(sz);
+        double y = 0.80;
+        t.DrawLatex(0.02, y, header.c_str());
+        t.SetTextAlign(31); t.DrawLatex(0.98, y, wp_text.c_str()); t.SetTextAlign(11);
+        y -= 1.35 * sz;
+        t.DrawLatex(0.02, y, "All opposite-sign pairs, truth signal region; N_{reco} incl. detector-gap cuts");
+        y -= 1.35 * sz;
+        t.DrawLatex(0.02, y, F.extra.c_str());
+        y -= 1.35 * sz;
+        t.DrawLatex(0.02, y, "#varepsilon_{reco-binned} / #varepsilon_{truth-binned} = N_{reco}(reco bin) / N_{reco}(truth bin)");
+    }
+    body->cd();
+    body->Divide(ncol, nrow);
+    for (int p = 0; p < np; ++p) {
+        body->cd(p + 1);
+        gPad->SetLeftMargin(0.16); gPad->SetRightMargin(0.04); gPad->SetTopMargin(0.10); gPad->SetBottomMargin(0.15);
+        gPad->SetTicks(1, 1); gPad->SetLogx(F.logx);
+        struct Pt { double x, v, elo, ehi; bool ok; };
+        std::vector<Pt> pts;
+        double lo = 0.9, hi = 1.1;
+        for (size_t b = 0; b < F.panels[p].pts.size(); ++b) {
+            const CellRatio& r = F.panels[p].pts[b];
+            if (!r.truth_measured || (r.nR <= 0 && r.nTR <= 0)) continue;   // no pair reconstructed: nothing to compare
+            const RatioPt q = RecoOverTruth(r, F.panels[p].s2TR[b]);
+            const double x = F.logx ? std::sqrt(F.xedges[b] * F.xedges[b + 1]) : 0.5 * (F.xedges[b] + F.xedges[b + 1]);
+            pts.push_back({x, q.v, q.elo, q.ehi, q.ok});
+            if (q.ok) { lo = std::min(lo, q.v - q.elo); hi = std::max(hi, q.v + q.ehi); }
+        }
+        // widen only where needed, with 10 % headroom of the span, capped
+        const double pad = 0.1 * (hi - lo);
+        const double rlo = (lo < 0.9) ? std::max(cap_lo, lo - pad) : 0.9;
+        const double rhi = (hi > 1.1) ? std::min(cap_hi, hi + pad) : 1.1;
+        auto* fr = new TH1D(Form("frr%d", p), "", (int)F.xedges.size() - 1, F.xedges.data());
+        fr->SetDirectory(nullptr); fr->SetStats(0);
+        fr->GetYaxis()->SetRangeUser(rlo, rhi);
+        fr->GetYaxis()->SetTitle("#varepsilon_{reco-binned} / #varepsilon_{truth-binned}");
+        fr->GetXaxis()->SetTitle(F.xtitle.c_str());
+        for (TAxis* a : {fr->GetXaxis(), fr->GetYaxis()}) { a->SetTitleSize(0.050); a->SetLabelSize(0.045); }
+        fr->GetYaxis()->SetTitleOffset(1.55); fr->GetXaxis()->SetTitleOffset(1.2);
+        fr->GetYaxis()->SetNdivisions(505);
+        fr->GetXaxis()->SetNoExponent(); fr->GetXaxis()->SetMoreLogLabels(F.logx);
+        fr->Draw("AXIS");
+        TLine* l1 = new TLine(F.xedges.front(), 1.0, F.xedges.back(), 1.0);
+        l1->SetLineStyle(2); l1->SetLineColor(kGray + 1); l1->Draw();
+        auto* g = new TGraphAsymmErrors();
+        for (const Pt& q : pts) {
+            if (q.ok && q.v >= rlo && q.v <= rhi) {
+                const int n = g->GetN();
+                g->SetPoint(n, q.x, q.v);
+                g->SetPointError(n, 0.0, 0.0, q.elo, q.ehi);
+            } else {   // off-scale (or N[T_S and R] = 0): arrow at the frame edge, pointing out
+                const bool up = !q.ok || q.v > rhi;
+                const double y0 = up ? rhi - 0.30 * (rhi - rlo) : rlo + 0.30 * (rhi - rlo);
+                const double y1 = up ? rhi - 0.02 * (rhi - rlo) : rlo + 0.02 * (rhi - rlo);
+                auto* ar = new TArrow(q.x, y0, q.x, y1, 0.02, "|>");
+                ar->SetLineColor(kBlack); ar->SetFillColor(kBlack); ar->SetLineWidth(2);
+                ar->Draw();
+            }
+        }
+        g->SetMarkerStyle(20); g->SetMarkerSize(1.0);
+        g->SetMarkerColor(kBlack); g->SetLineColor(kBlack); g->SetLineWidth(2);
+        if (g->GetN() > 0) g->Draw("P SAME");
+        TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.050);
+        t.DrawLatex(0.19, 0.925, F.panels[p].label.c_str());
+    }
+    gSystem->mkdir(gSystem->DirName(path.c_str()), kTRUE);
+    c.SaveAs(path.c_str());
+}
+
 void Table(std::ofstream& tab, const Fig& F)
 {
     tab << "\n### " << gSystem->BaseName(F.path.c_str()) << "  (x = " << Ascii(F.xtitle) << "; " << Ascii(F.extra) << ")\n";
@@ -281,7 +382,7 @@ void Table(std::ofstream& tab, const Fig& F)
             const RatioPt q = RecoOverTruth(r, P.s2TR[b]);
             const std::string sr = r.measured ? std::string(Form("%.4f -%.4f +%.4f", r.eps, er.first, er.second)) : std::string("-");
             const std::string st = r.truth_measured ? std::string(Form("%.4f -%.4f +%.4f", r.eps_truth, et.first, et.second)) : std::string("-");
-            const std::string sq = q.ok ? std::string(Form("%.4f+-%.4f", q.v, q.e)) : std::string("-");
+            const std::string sq = q.ok ? std::string(Form("%.4f -%.4f +%.4f", q.v, q.elo, q.ehi)) : std::string("-");
             tab << Form("    [%g,%g]  reco-binned ", F.xedges[b], F.xedges[b + 1]) << sr << "   truth-binned " << st
                 << "   reco/truth " << sq
                 << Form("   N[R]=%.4g N[TR]=%.4g N[T]=%.4g A=%.4g Neff[T]=%.0f\n", r.nR, r.nTR, r.nT, r.nA, r.NeffT());
@@ -390,13 +491,19 @@ void PlotPairRecoEffRecoBinned(const PairRecoEffSample& S, bool tight_WP)
     tab << "Reco-binned pair reco efficiency eps^reco_S = N[R_S](reco; truth in T, D7) / N[T_S](truth) (" << S.text_table << ", " << wp_text
         << ", all truth OS pairs), ratio of summed counts over each cell set S; truth-binned eps = N[T_S and R](truth)/N[T_S].\n"
         << "Errors: value -lower +upper (68 %); truth-binned = Wilson score with N_eff[T]; reco-binned = per side max(linear "
-           "propagation, Wilson at N_eff[T] with eps capped at 1); reco/truth = N[R]/N[TR], linear propagation.\n"
+           "propagation, Wilson at N_eff[T] with eps capped at 1); reco/truth = N[R]/N[TR], per side max(linear propagation, Wilson of the migration-in/out fractions).\n"
         << "Input " << mig_path << "\nProduct " << prod_path << "\n"
         << Form("Inclusive: reco-binned %.5f -%.5f +%.5f, truth-binned %.5f -%.5f +%.5f (N[R]=%.5g, N[T]=%.5g, A=%.5g)\n",
                 ri.eps, AsymErr(ri, 0).first, AsymErr(ri, 0).second, ri.eps_truth, AsymErr(ri, 1).first,
                 AsymErr(ri, 1).second, ri.nR, ri.nT, ri.nA)
         << "3D cells with eps^reco > 1 (not capped): " << n_gt1 << "\n";
-    for (const auto& F : figs) { Draw(F, header, wp_text); Table(tab, F); }
+    for (const auto& F : figs) {
+        Draw(F, header, wp_text);
+        Table(tab, F);
+        std::string base = gSystem->BaseName(F.path.c_str());
+        base.replace(base.rfind("_" + wp + "WP.png"), std::string::npos, "_reco_over_truth_" + wp + "WP.png");
+        DrawRatio(F, outdir + "migration_ratio/" + base, header, wp_text);
+    }
     tab.close();
     std::cout << "[done] " << figs.size() << " figures -> " << outdir << std::endl;
 }

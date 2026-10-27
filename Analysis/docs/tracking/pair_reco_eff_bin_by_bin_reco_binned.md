@@ -122,6 +122,7 @@ merged range (fine gap-hole bins have N[R_k] ≈ 0 per bin). Evaluated from the 
 | 4 | IntNote reco section | all | /review-note | DONE; APPROVED it.4 (`.claude/logs/review-note-20261013-002420-reco-eff-bin-by-bin.md`) |
 | 5 | Docs, INDEX, commit | — | — | DONE 2026-10-13 |
 | 6 | D7 numerator (truth in T): product + evaluator marker, plots, MC closure (R∧T), data test, §3d syst rerun | §2, §3a–d | /review-analysis-code + /review-plot | DONE; both APPROVED it.1 (2026-10-13) |
+| 8 | Ratio figures ε^reco-binned/ε^truth-binned (migration_ratio/) | §3b | /review-plot | DONE 2026-10-27; APPROVED it.2 |
 | 7 | D7 in IntNote + analysis_overview + template-fit docs (decision record) | §2 | /review-note | DONE; note APPROVED it.3 (`.claude/logs/review-note-20261013-165550-reco-eff-d7-numerator.md`) |
 
 ## Progress Log
@@ -184,6 +185,19 @@ merged range (fine gap-hole bins have N[R_k] ≈ 0 per bin). Evaluated from the 
   generated-binned), PHbox: D7 not in the crossx (+1.3 % on propagation; no-SF reference 7.1 % lower), application with pp24
   SF weighting, syst table regenerated, 7 figures synced (incl. the crossx stages figure, old GRL). /review-note APPROVED it.3.
 
+- **Step 8 (2026-10-27, user: ratio "with / without bin migration" = ε^reco-binned/ε^truth-binned for η^pair in pT bins, m in pT bins,
+  pT in η^pair bins, same binning/layout, new subdir).** `plot_pp24_fullsim_pair_reco_eff_reco_binned.cxx`: new `DrawRatio` (shared core,
+  so the overlay entry produces them too) → `<wp>/signal_region/all_os/reco_binned/migration_ratio/{pair_eta_in_pair_pt_bins,
+  pair_pt_in_pair_eta_bins,minv_in_pair_pt_bins}_reco_over_truth_<wp>WP.png` (pp24 Tight + Medium). Ratio = N[R_S]/N[T_S∧R] =
+  (1−c)/(1−b) (b migration-in fraction of R_S, c migration-out fraction of T_S∧R); same cells as the ε figures. Errors (also in the
+  ratio pad of the ε figures and the values txt): per side max(linear propagation, Wilson of b at N_eff[R_S] ⊕ Wilson of c at
+  N_eff[T_S∧R]) — /review-plot it.1 found the linear propagation gives zero/too-small errors when B or C is empty (e.g. 74–105 GeV,
+  [−2.2,−2]: ±0.016 → −0.075/+0.084; N_eff 2 cell 105–150 GeV [2,2.2]: 1 ± 0 → ±0.5). All cells drawn. Frame 0.9–1.1, widened per
+  panel only where needed (cap 0.5–1.5). The ε figures were regenerated too (now carry the ratio pad added 2026-10-16 for the overlay).
+  Result (Tight): ratio within ±2.4 % of 1 in every cell below 52 GeV (mostly ±1 %); inclusive 1 exactly; larger excursions only at
+  N_eff ≲ 150 in the top pT bins (e.g. 74–105 GeV [−1.5,−1] 0.836 ± 0.053: heavy-weight low-pT-hat events, C at N_eff ≈ 10).
+  /review-plot APPROVED it.2 (`.claude/logs/review-plot-20261027-192059-reco-truth-migration-ratio.md`).
+
 ## Results & Observations
 ### R1 — reco-binned ε^reco (Tight; Medium in brackets) — PRE-D7 numbers (feed-in in the numerator); D7 values in the step-6 log
 Inclusive 0.5919 ± 0.0006 (0.6436) vs truth-binned 0.5841 (0.6351); 282/288 cells measured (6 empty: pT 105–150,
@@ -233,7 +247,7 @@ edge 0.966/0.964, [∓2,∓1.5] 1.022/1.017, [∓1.5,∓1] 1.017/1.031, [∓1,�
 - Single-muon-threshold feed-in (§4.4).
 
 ## Latest Stage
-**2026-10-13 (later): Steps 6–7 DONE (D7; code/plot reviews APPROVED it.1, IntNote APPROVED it.3).** Open: Remaining Work (D7 crossx propagation after the pbpb26 ntuple rerun; template-fit fake component). NOT touched: crossx
+**2026-10-27: Step 8 DONE (migration-ratio figures, /review-plot APPROVED it.2).** Before that: **2026-10-13 (later): Steps 6–7 DONE (D7; code/plot reviews APPROVED it.1, IntNote APPROVED it.3).** Open: Remaining Work (D7 crossx propagation after the pbpb26 ntuple rerun; template-fit fake component). NOT touched: crossx
 code, SF cells/product, Pb+Pb placeholder, crossx outputs (D7 not propagated, user).
 
 ## Appendix — merged subagent scratch doc `_sub_reco_binned_1.md` (verbatim)
