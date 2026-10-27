@@ -270,6 +270,22 @@ weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
   pT turn-on of F4), higher sub-bins 0.94–1.05, low-stat high-pT edge sub-bins 0–1.85; coarse-cell sums close to 9e-15
   except the zero-reco cells. Bootstrap RMS ~0 below 74 GeV; 0.8 % at 74–105.5 GeV × [−2.2,−2]; at 105.5–150 GeV 2.6–5.3 % in the closing 1 < |η^pair| < 2 cells (~0 for |η^pair| < 1),
   22 % / 40 % in the two zero-reco cells, ≤ 1.2 % in m (each replica rebuilds its own ε → low-stat 3D cells fall back; plotter convention: replica with truth 0 → r = 0).
+- **F15 (2026-10-27, SF_2024 working assumption + SF diagnosis with gap-window muons).** No release covers the pp-ref runs
+  488210–488589 (every Run-3 reco release's 2024 period ends at 486894; open-ended periods exist only in Run 2 / early-2022
+  releases); newest reco release `251211_Preliminary_r24run3` = 250418 for Reco_{Tight,Medium}_{JPsi,Z} (md5). User: SF_2024 =
+  working assumption, offline (roadmap Q2.7, REVISIT with MCP). NEW `Utilities/MuonRecoSFMap.h` (J/ψ map pT < 10 GeV with pT < 5
+  clamped into [5,6); Z map (φ, η) ≥ 10 GeV): with period 2022 it reproduces the stored `eff_sf_tight` in all pT ≥ 5 GeV muons
+  (4.87M Tight / 5.30M Medium, both legs, max |Δ| = 0) — no re-skim needed. `plot_pp24_fullsim_muon_reco_sf_vs_qeta.C(tight, period)` now keeps the q·η
+  gap-window muons (selection = `sig_reco_nogap`, |η^pair| < 2.2 kept; the 2022 plots of F13 had excluded them) → `.../reco_binned/sf_diagnosis/
+  {2022,2024}/sf_vs_qeta_in_{pair_pt,mu_pt}_tightWP.png` (old top-level F13 PNGs deleted). Map values (Tight; η edges −2.5,−2,
+  −1.3,−1.05,−0.1,0.1,1.05,1.3,2,2.5): J/ψ [5,6) 2022: 0.906 0.918 1.003 0.975 0.984 0.971 0.977 0.906 0.944 → 2024: 1.000 0.956
+  0.966 0.966 0.975 0.969 0.939 0.963 1.012; Z φ-avg 2022: 0.969 0.945 0.982 0.986 0.974 0.984 0.984 0.947 0.970 → 2024: 0.984
+  0.972 0.987 0.982 0.980 0.982 0.988 0.966 0.981. Reading: every step in SF(q·η) sits on a map η edge (the maps are 9-bin
+  piecewise constant in η), i.e. at or next to the gap windows. 2024 removes the big 2022 features — the 1.3<|η|<2 endcap dip
+  (2022 J/ψ 0.906–0.918 / Z 0.945, ~6–7 % below barrel → 2024 0.956–0.963 / 0.966–0.972, 1–2 %) and the 2022 crack bin
+  |η|<0.1 (J/ψ 1.034 at 6–7.5 GeV) — but keeps smaller steps: |η| > 2 is ABOVE the barrel in 2024 for the J/ψ map (0.990–1.035 vs barrel
+  0.964–0.983, up to +6 %; Z ≈ barrel), and the J/ψ 1.05<η<1.3 bin is 0.939 at 5–6 GeV (−3 %, η > 0 only). 2022 J/ψ also jumps by up to 10 % between
+  adjacent pT columns (e.g. −2.5<η<−2: 0.906 → 0.997); 2024 ≤ 3.5 %.
 
 ## Ruled Out
 - Tag-side detector-gap location in the data T&P single-muon ε (F10): ≤ 0.2 % effect.
@@ -280,6 +296,22 @@ weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
 - (S2) stale Pb+Pb reco placeholder in R_AA.
 
 ## Latest Stage
+- **2026-10-27 — PLAN (user): SF_2024 = WORKING ASSUMPTION; replot the SF diagnosis first (NOT yet crossx / R_AA).**
+  Facts (checked 2026-10-27): newest reco-SF release `251211_Preliminary_r24run3` (Reco_{Tight,Medium}_{JPsi,Z} md5-identical
+  to the skim's `250418_Preliminary_r24run3`); periods 2022 [423433,440613], 2023 [448996,461002], 2024 [472344,486894];
+  pp-ref runs 488210–488589 lie in NO period (tool would again fall back to 2022) → no release covers pp-ref; SF_2024 adopted
+  offline as the working assumption (user), to be revisited with MCP (roadmap Q2.7). No re-skim: the offline map lookup
+  with the stored m.pt/eta/phi reproduced the stored eff_sf_tight in 400k/400k muons (2022 maps; switch at 10 GeV).
+  Steps: (1) NEW `Utilities/MuonRecoSFMap.h` — loads SF_<period> of Reco_<WP>_{JPsi,Z}.root (one release/period constant),
+  Eval(pT, η, φ): pT < 10 → J/ψ map (η, pT), pT < 5 clamped into [5,6) (= D5 substitution); pT ≥ 10 → Z map (φ, η); throws
+  outside the map. (2) `plot_pp24_fullsim_muon_reco_sf_vs_qeta.C`: period switch 2022 (= stored eff_sf + sf_lookup, as
+  applied now) / 2024 (map); output suffix `_sf2022` / `_sf2024`; **selection = the SF-cells no-gap R leg `sig_reco_nogap`** (user: include
+  the q·η gap-window muons, otherwise the discontinuity check is misleading; |η^pair| < 2.2 KEPT — reviewer iter 1: the user
+  asked only for the gap windows); gap windows shaded from
+  `ParamsSet::single_mu_fiducial_gap_cuts`. (3) Compare 2022 vs 2024 at the map edges / gap windows. Diagnosis plots → no
+  /review-plot; code → /review-analysis-code. (4) Roadmap Q2.7 + status ledger: SF_2024 working assumption, REVISIT.
+  **DONE 2026-10-27 (F15; /review-analysis-code APPROVED iter 2).** NEXT: propagate SF_2024 to ε^{reco,SF} → pp crossx → R_AA
+  (user go-ahead pending).
 - **2026-10-20 — PLAN (user, 3 tasks; 2022→2024 SF fix stays a later TO-DO):**
   (T1) audit the DIRECTION of the reco-SF application: SF = ε_data/ε_MC must MULTIPLY the MC efficiency
   (ε^{reco,SF} = Σ_R w·SF1SF2 / Σ_T w; data weight 1/ε^{reco,SF}) — trace the SF from the NTP branch

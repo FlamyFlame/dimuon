@@ -1,19 +1,24 @@
 // =================================================================================================
 // plot_pp24_fullsim_muon_reco_sf_vs_qeta.C
 //
-// Diagnosis plot (docs/tracking/pair_eta_w_shape_reco_eff_closure.md, 2026-10-20 T2): the APPLIED per-muon
-// reco scale factor SF_i of eps^{reco,SF} = sum_{R} w SF_1 SF_2 / N[T] versus q*eta.
-//   SF source: skim CP::MuonEfficiencyScaleFactors, per reco muon, evaluated in (pT, signed eta) [J/psi map,
-//   5 <= pT < 10 GeV] or (phi, signed eta) [Z map, pT >= 10 GeV]; no charge or pair dependence. Currently the
-//   2022-period SFs (no RandomRunNumber in the skim; F11). pT < 5 GeV -> the nearest valid [5,6) GeV SF at
-//   the muon eta, read from sf_lookup_<wp> of pair_reco_sf_cells_pp24_full.root (exactly as applied).
-// Muons: both legs of the R pairs of fill_pp24_fullsim_pair_reco_sf_cells.C (same input tree, same strings):
-//   pair_pass_<wp> && reco signal cuts incl. gap cuts; MC weight `weight`.
+// Diagnosis plot (docs/tracking/pair_eta_w_shape_reco_eff_closure.md, 2026-10-20 T2 / 2026-10-27 F15): the
+// per-muon reco scale factor SF_i of eps^{reco,SF} = sum_{R} w SF_1 SF_2 / N[T] versus q*eta, for the SF period
+// `sf_period` (2022 = what the skim stored, eff_sf_<wp>; 2024 = the working assumption, user 2026-10-27).
+//   SF source: Utilities/MuonRecoSFMap.h = the MCP maps of CP::MuonEfficiencyScaleFactors, per reco muon, in
+//   (pT, signed eta) [J/psi map, 5 <= pT < 10 GeV] or (phi, signed eta) [Z map, pT >= 10 GeV]; no charge or pair
+//   dependence; pT < 5 GeV -> the [5,6) GeV J/psi SF at the muon eta. With period 2022 this reproduces the stored
+//   eff_sf_<wp> exactly for pT >= 5 GeV (all 4.87M Tight / 5.30M Medium WP-passing reco-matched muons of the tree); for pT < 5 GeV the applied sf_lookup (0.1-wide eta
+//   averages) differs only in the eta bins straddling a map edge.
+// Muons: both legs of the no-gap R pairs of fill_pp24_fullsim_pair_reco_sf_cells.C (sig_reco_nogap: the R leg
+//   WITHOUT the single-muon q*eta gap windows, |eta^pair| < 2.2 kept): the gap-window muons are KEPT
+//   (user 2026-10-27: the SF must be seen across the gap regions for a discontinuity check). I.e.
+//   pair_pass_<wp> && both reco-matched && reco mass window && reco pair-pT cut && |eta^pair| < 2.2; MC weight `weight`.
+//   Gap windows (ParamsSet::single_mu_fiducial_gap_cuts) shaded.
 // Plots (x = q*eta on the T&P fine axis ParamsSet::makeEtaTrigEffcyBinning(1); series mu+ / mu-):
-//   sf_vs_qeta_in_pair_pt_<wp>WP.png : pT^pair-integrated + pair_pt_coarse_bins panels (reco pair pT)
-//   sf_vs_qeta_in_mu_pt_<wp>WP.png   : single_mu_pt_coarse_bins panels (muon pT)
+//   sf_diagnosis/<period>/sf_vs_qeta_in_pair_pt_<wp>WP.png : pT^pair-integrated + pair_pt_coarse_bins panels (reco pair pT)
+//   sf_diagnosis/<period>/sf_vs_qeta_in_mu_pt_<wp>WP.png   : single_mu_pt_coarse_bins panels (muon pT)
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
-//   root -l -b -q 'plot_pp24_fullsim_muon_reco_sf_vs_qeta.C+(true)'
+//   root -l -b -q 'plot_pp24_fullsim_muon_reco_sf_vs_qeta.C+(true, 2024)'
 // =================================================================================================
 #include <algorithm>
 #include <cmath>
@@ -28,6 +33,7 @@
 #include <TLatex.h>
 #include <TLegend.h>
 #include <TLine.h>
+#include <TBox.h>
 #include <TProfile.h>
 #include <TROOT.h>
 #include <TStyle.h>
@@ -35,14 +41,10 @@
 
 #include "../../../MuonObjectsParamsAndHelpers/ParamsSet.h"
 #include "../../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
-#include "../../../RDFBasedHistFilling/RDFBasedHistFillingPythia.h"
 #include "../pair_reco_eff_sample_cfg.h"
+#include "../../../Utilities/MuonRecoSFMap.h"
 
-namespace {
-constexpr double kSfValidPtMin = 5.0;   // == fill_pp24_fullsim_pair_reco_sf_cells.C
-}
-
-void plot_pp24_fullsim_muon_reco_sf_vs_qeta(bool tight_WP = true)
+void plot_pp24_fullsim_muon_reco_sf_vs_qeta(bool tight_WP = true, int sf_period = 2024)
 {
     gROOT->SetBatch(true);
     gStyle->SetOptStat(0);
@@ -53,33 +55,23 @@ void plot_pp24_fullsim_muon_reco_sf_vs_qeta(bool tight_WP = true)
 
     const std::string sample_dir = FullSimSampleInputDir(FullSimSampleType::pp, /*is_test_sample=*/false);
     const std::string in_file  = sample_dir + "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_mc_trig_full.root";
-    const std::string sf_cells = FullSimRecoEffDir(sample_dir) + "pair_reco_sf_cells_pp24_full.root";
-    const std::string pdir = GetPairRecoEffSample("pp_full").PlotDir(wp, "reco_binned") + "sf_diagnosis/";
+    if (sf_period != 2022 && sf_period != 2024) throw std::runtime_error("sf_period must be 2022 or 2024");
+    const std::string pdir = GetPairRecoEffSample("pp_full").PlotDir(wp, "reco_binned") + "sf_diagnosis/"
+                           + std::to_string(sf_period) + "/";
     gSystem->mkdir(pdir.c_str(), true);
 
-    std::unique_ptr<TFile> fl(TFile::Open(sf_cells.c_str(), "READ"));
-    if (!fl || fl->IsZombie()) throw std::runtime_error("cannot open " + sf_cells);
-    auto* lk = dynamic_cast<TProfile*>(fl->Get(("sf_lookup_" + wp).c_str()));
-    if (!lk) throw std::runtime_error("no sf_lookup_" + wp + " in " + sf_cells);
-    std::shared_ptr<TProfile> lookup(static_cast<TProfile*>(lk->Clone()));
-    lookup->SetDirectory(nullptr);
-    auto sf_applied = [lookup](float pt, float eta, float sf) {   // == sf_fix of the SF-cells filler
-        if (sf != 1.f || pt >= kSfValidPtMin) return (double)sf;
-        const int b = std::min(std::max(lookup->FindFixBin(eta), 1), lookup->GetNbinsX());
-        if (!(lookup->GetBinEntries(b) > 0))
-            throw std::runtime_error("nearest-valid SF lookup: no filled [5,6) GeV muon at eta " + std::to_string(eta));
-        return lookup->GetBinContent(b);
-    };
+    auto sfmap = std::make_shared<const MuonRecoSFMap>(tight_WP, std::to_string(sf_period));
+    auto sf_of = [sfmap](float pt, float eta, float phi) { return sfmap->Eval(pt, eta, phi); };
 
     ROOT::EnableImplicitMT();
     ROOT::RDataFrame df0("muon_pair_tree_sign2", in_file);
-    // same strings as fill_pp24_fullsim_pair_reco_sf_cells.C (R leg)
+    // == sig_reco_nogap of fill_pp24_fullsim_pair_reco_sf_cells.C (R leg without the single-muon gap windows)
     const std::string sig_reco = "(m1.reco_match && m2.reco_match) ? (" + ParamsSet::SignalMinvCutExpr("minv")
                                + " && " + ParamsSet::SignalPairPtCutExpr("pair_pt") + " && "
-                               + RDFBasedHistFillingPythiaFullsim::RecoGapCutExpr() + ") : false";
+                               + ParamsSet::PairFiducialEtaCutExpr("pair_eta") + ") : false";
     auto dR = df0.Filter("pair_pass_" + wp + " && (" + sig_reco + ")");
 
-    // per leg: q*eta, charge, muon pT, applied SF
+    // per leg: q*eta, charge, muon pT, SF_<period>
     struct Panel { std::string name, col; double lo, hi; };
     std::vector<Panel> panels_pair{{"pairpt_all", "pair_pt", ppt.front(), ppt.back()}};
     for (size_t i = 0; i + 1 < ppt.size(); ++i) panels_pair.push_back({Form("pairpt%zu", i), "pair_pt", ppt[i], ppt[i + 1]});
@@ -92,7 +84,7 @@ void plot_pp24_fullsim_muon_reco_sf_vs_qeta(bool tight_WP = true)
         const std::string m = "m" + std::to_string(leg);
         auto dl = dR.Define("mu_q", m + ".charge").Define("mu_pt", m + ".pt")
                     .Define("mu_qeta", "(double)(" + m + ".charge * " + m + ".eta)")
-                    .Define("mu_sf", sf_applied, {m + ".pt", m + ".eta", m + ".eff_sf_" + wp});
+                    .Define("mu_sf", sf_of, {m + ".pt", m + ".eta", m + ".phi"});
         for (int set = 0; set < 2; ++set) {
             const auto& P = set == 0 ? panels_pair : panels_mu;
             res[set].resize(P.size(), std::vector<std::vector<ROOT::RDF::RResultPtr<TProfile>>>(2));
@@ -130,19 +122,27 @@ void plot_pp24_fullsim_muon_reco_sf_vs_qeta(bool tight_WP = true)
             h[0]->GetXaxis()->SetTitle("q #eta");
             h[0]->GetYaxis()->SetTitle(Form("#LT SF_{reco} #GT (%s)", tight_WP ? "Tight" : "Medium"));
             h[0]->GetXaxis()->SetTitleSize(0.05); h[0]->GetYaxis()->SetTitleSize(0.05);
-            // markers only: SF is a deterministic lookup, the bin mean is the quantity (no stat. error bar)
-            h[0]->Draw("P"); h[1]->Draw("P same");
+            // markers only ("HIST P"): SF is a deterministic lookup, the bin mean is the quantity (the TProfile spread
+            // error of a sparse bin is meaningless here)
+            h[0]->Draw("HIST P");
+            TBox* gap = nullptr;
+            for (const auto& w : ParamsSet::single_mu_fiducial_gap_cuts) {   // gap-cut windows (muons kept here)
+                gap = new TBox(w.first, h[0]->GetMinimum(), w.second, h[0]->GetMaximum());
+                gap->SetFillColorAlpha(kGray, 0.45); gap->SetLineWidth(0); gap->Draw(); keep.push_back(gap);
+            }
+            h[0]->Draw("HIST P same"); h[1]->Draw("HIST P same");
             auto* l1 = new TLine(qeta.front(), 1, qeta.back(), 1); l1->SetLineStyle(2); l1->Draw(); keep.push_back(l1);
             TLatex lt; lt.SetNDC(); lt.SetTextSize(0.05);
             const char* var = set == 0 ? "p_{T}^{pair}" : "p_{T}^{#mu}";
             lt.DrawLatex(0.19, 0.84, Form("%.4g < %s < %.4g GeV", P[p].lo, var, P[p].hi));
             if (p == 0) {
-                auto* lg = new TLegend(0.19, 0.16, 0.60, 0.30); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.045);
+                auto* lg = new TLegend(0.19, 0.16, 0.60, 0.36); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.045);
                 lg->AddEntry(h[0], "#mu^{+}", "p");
                 lg->AddEntry(h[1], "#mu^{-}", "p");
+                lg->AddEntry(gap, "gap-cut window", "f");
                 lg->Draw(); keep.push_back(lg);
                 lt.SetTextSize(0.042);
-                lt.DrawLatex(0.19, 0.78, "Pythia pp24 fullsim, applied SF (2022 period)");
+                lt.DrawLatex(0.19, 0.78, Form("Pythia pp24 fullsim, SF_{%d}", sf_period));
             }
         }
         const std::string out = pdir + (set == 0 ? "sf_vs_qeta_in_pair_pt_" : "sf_vs_qeta_in_mu_pt_") + wp + "WP.png";

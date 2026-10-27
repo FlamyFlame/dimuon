@@ -136,6 +136,14 @@ confirmed.**
 7. **MCP recommendations for Run 3 HI muons** (scale factors, reco-eff
    uncertainties): which release/recommendation applies, or do we go
    fully MC-driven?
+   **WORKING ASSUMPTION 2026-10-27 (user) — REVISIT WITH MCP:** muon reco SFs = **`SF_2024`** of
+   `GroupData/MuonEfficiencyCorrections/251211_Preliminary_r24run3/Reco_<WP>_{JPsi,Z}.root` (identical to the
+   skim's `250418_Preliminary_r24run3` for Tight/Medium), applied OFFLINE from the stored muon (pT, η, φ)
+   (`Utilities/MuonRecoSFMap.h`). Why it must be revisited: (i) the pp24 reference runs 488210–488589 lie in NO
+   period of any release (2024 period ends at run 486894), so no recommendation formally covers them; (ii) the
+   skim-stored `eff_sf_*` are the 2022-period SFs (no RandomRunNumber → tool's first period), which is what the
+   crossx still uses until the offline SF_2024 is propagated. Ask MCP which period/set applies to the 2024 pp
+   reference run (and to the Pb+Pb runs). Details: `docs/tracking/pair_eta_w_shape_reco_eff_closure.md` F11/F15.
 8. **Muon working point for the note's nominal** — RESOLVED 2026-07-07: **nominal = TIGHT**,
    Medium as the systematic (like Run 2). Implementation: `docs/tracking/tight_wp_default_change.md`.
    **WP systematic reference (READ THIS for the WP uncertainty term): `docs/muon_wp_registry.md`** —
@@ -219,7 +227,7 @@ keeps the chain runnable end-to-end.
 | Δp/p significance + template fit (purity) | Signal templates need fullsim/overlay true muons; bkg templates need π/K-enriched MC (Run 2 used jetjet JZ slices — Run 3 equivalent not identified) **and code does not exist yet** | Build the framework now (task 07) on test fullsim samples; quote purity as placeholder |
 | dR trigger-correlation correction (final) | ~~Unbiased trigger decision in MC → needs fullsim overlay with trigger sim~~ **PREREQUISITE SATISFIED 2026-07-10** — the Run-3 fullsim AODs (r16578 pp; r17618/r17662 overlay) all ran trigger simulation, and the `_July2026` re-skim carries the trigger decisions + per-leg 2mu4 matching branches, with **all events kept** (no trigger-OR filter). See `mc_trigger_info_skim.md` (CLOSED). | Dummy no longer needed. Build the correction in `mc_trigger_efficiency.md`; carry the ~20% MC over-efficiency of the **second** muon leg (L1 RoI × HLT) as a systematic — measured `f(2mu4\|mu4)` MC/data = 1.23 vs `f(mu4_mu4noL1\|mu4)` = 1.02. **MEASURED 2026-07-10 on the test samples** (`mc_trigger_efficiency.md`): pp ε_ΔR^2mu4 plateau 0.963 (≈1 ✓), small-ΔR suppression 0.77–0.84 below 0.2; overlay ε_ΔR^cross plateau 0.864 (flat systematic → **plateau-normalize before use**), small-ΔR enhancement ~2.2× rel. plateau. Remaining before application: plateau normalization + full-stat MC rerun |
 | Final R_AA normalization | 2025 lumi + T_AA (Q2.1/2.3) | Keep placeholder = 2023 values, flagged |
-| MCP scale factors | Run 3 HI recommendations (Q2.7) | Omit (pure MC-driven) with note |
+| MCP scale factors | Run 3 HI recommendations (Q2.7) | ~~Omit~~ **2026-10-27: SF_2024 (251211 release) as working assumption, REVISIT with MCP (Q2.7)** |
 
 **Note on sequencing:** Bug #1/#2 fixes (task 03) and the Δp/p framework
 (task 07) are *code* work we can do now; only the *final numbers* await
@@ -328,3 +336,4 @@ Immediately startable in parallel: **04, 07** (and **09** for note text).
 | 2026-06-21 | **OS−SS marked PROVISIONAL; background program expanded (step 16)** | Clarified that the crossx/R_AA `OS − SS` (task_06) removes combinatoric ONLY and leaves correlated-physics bkg `(1−k)·G`; it is a first-look baby-step. Step 16 expanded from Δp/p-only to the full program: Δp/p fake purity + correlated-physics **minv template fit** (mixed-event combinatoric, **SS-anchored G normalization** via k=G_SS/G_OS) + **signal acceptance** applied to the fitted yield. Correction ordering fixed: origin-blind eff+unfolding BEFORE the fit; acceptance AFTER. Tracked in `low_mass_dimuon_template_fit.md` (scope-extended same day). **Planning only — awaiting user approval to implement.** **[ORDERING SUPERSEDED 2026-07-01: minv fit at RECO, after trigger-eff but BEFORE reco-eff/unfolding; reco-eff+unfolding correct N_S AFTER the fit — see 2026-07-01 row.]** |
 | 2026-06-22 | **ΔR>0.05 signal cut REMOVED** (interim nominal) | Removed from all active signal-region/pass_signal/template/cutflow defs (PP/PbPb/PythiaTruth×2/Powheg/fullsim/overlay) + ΔR diagnostic 2D-axis floors 0.05→0.0. Reran data crossx pp+pbpb 23/24/25 + pythia truth; replotted crossx/R_AA/acceptance/cutflow. `/review-analysis-code` + `/review-plot` PASS. Truth acceptance flattened (α 0.38→0.72 at pT>100; ΔR-collimation loss gone); data inclusive ~unchanged, high-pT +13–27%. Was a data-trigger-eff stats workaround; dR trig corr moving to MC. Tracking `remove_dr_cut_signal_selection.md`; impact map `signal_selection_change_impact.md` (new repo doc). |
 | 2026-06-19 | **PbPb 2023 lumi GRL correction + b-hadron-run subtraction** | 1.02426→1.17576 nb⁻¹ (correct-GRL v120 total 1.18365 nb⁻¹ minus the two b-hadron runs 461674+462964, both already excluded at event level via PbPbBadRuns). PbPbBaseClass.h (6 factors) + PbPbSampledLumi.h case 23 + docs (metadata, lumi README, datasets.tex, roadmap, status); 2023 crossx refilled. `/review-analysis-code` PASS. Combined R_AA × 0.967 (ΣL 4.475→4.626 nb⁻¹). Tracking `raa_from_rdf_crossx.md`. |
+| 2026-10-27 | **Muon reco SFs: SF_2024 = WORKING ASSUMPTION (REVISIT, Q2.7)** | Stored skim SFs are 2022-period; no release covers pp-ref runs 488210–488589; user adopts SF_2024 of `251211_Preliminary_r24run3`, applied offline. SF diagnosis replotted first; crossx/R_AA propagation pending. Tracking `pair_eta_w_shape_reco_eff_closure.md`. |
