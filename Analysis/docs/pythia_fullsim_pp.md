@@ -158,6 +158,21 @@ category subdirs: `signed/` (1D SS/OS), `single_b_op_compr/`, `2d/`, `distr/`
 (reco_distr macro), and `ranged/`. Det-resp plots stay in `_det_resp_plots/`
 (not subdivided). See `docs/pythia_fullsim_overlay.md` for the full scheme.
 
+## MC trigger efficiency: reco- vs truth-binned (2026-10-27)
+
+One switch, `MCTRIGEFF_BINNING` (`Utilities/MCTrigEffBinningSpace.h`), sets the binning space of the
+whole pp MC trigger-efficiency chain (Step-1 singles fill + fit, Step-3 fill + plateau + ΔR fits,
+single-value pair efficiency, closure):
+- unset / `reco` (nominal): binned and evaluated in reco pT, q·η, ΔR, pair pT, η^pair, m.
+- `truth`: the same in truth quantities (`truth_pt`, `truth_charge·truth_eta`, `truth_dr`,
+  `truth_pair_pt/eta`, `truth_minv`). Selections stay reco, except the forward low-pT veto, which is
+  defined on the binning variables. Products are named `*_truthbin*` and stamped. Loaders refuse a
+  product from the other space, and the pp crossx refuses truth (data has no truth).
+  Steps 2 and 4, sanity, corrected-MC, overlay and `_nogapcut` are reco-only and throw in truth space.
+Driver: `pipelines/run_mc_trigeff_truth_binned.sh` (truth chain + truth-vs-reco overlay figures,
+`plotting_codes/trig_effcy/mc_based/plot_mc_trig_eff_truth_vs_reco.cxx` →
+`plots/pp_trigger_efficiency/mc_based_truth_binned/`). Tracking: `docs/tracking/mc_trigeff_truth_binned.md`.
+
 ## Differences from overlay analysis
 
 | Aspect | PP fullsim | Overlay fullsim |
