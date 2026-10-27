@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "../MuonObjectsParamsAndHelpers/ParamsSet.h"
+#include "MCTrigEffBinningSpace.h"
+#include "../RDFBasedHistFilling/CommonEffcyConfig.h"
 
 // =================================================================================================
 // THE MC trigger-efficiency PAIR selection (docs/tracking/mc_trigger_efficiency.md §3.0, §3.5),
@@ -110,6 +112,16 @@ inline std::string ForwardLowPtVeto()
            "(m2_pt > 7 || m2_charge * m2_eta > -2)";
 }
 
+// Both legs' BINNING q*eta inside the fitted single-muon q*eta range (MCTrigEffBinningSpace.h
+// EvalDomainPair). A no-op in reco space after the gap cut; in truth space it drops the pairs whose
+// truth q*eta has migrated out of the range the turn-ons exist on.
+inline std::string EvalDomain()
+{
+    static const CommonEffcyConfig cfg{};
+    return MCTrigEffBinning::EvalDomainPair(cfg.q_eta_proj_ranges_coarse_incl_gap.front().first,
+                                            cfg.q_eta_proj_ranges_coarse_incl_gap.back().second);
+}
+
 inline std::string FiducialGapCut()
 {
     return ParamsSet::FiducialGapCutExpr("m1_charge * m1_eta") + " && "
@@ -119,6 +131,10 @@ inline std::string FiducialGapCut()
 
 // The complete Step-3 pair selection. `apply_gap_cut` mirrors the MCTRIGEFF_NO_GAPCUT escape hatch
 // of the fill macro (nominal: ON).
+// REQUIRES the binning-space columns (MCTrigEffBinning::DefinePairColumns): the forward low-pT
+// veto and the evaluation-domain requirement are defined on the BINNING variables (reco in reco
+// space -- byte-equivalent to ForwardLowPtVeto() -- truth in truth space; user, 2026-10-27).
+// Everything else here is a RECO selection in both spaces.
 inline std::string Step3PairSelection(bool apply_gap_cut = true)
 {
     // `pair_wp` (NOT m1_wp && m2_wp): the pair flag additionally carries the pp SAME-VERTEX
@@ -127,8 +143,8 @@ inline std::string Step3PairSelection(bool apply_gap_cut = true)
     std::string sel = "pair_wp && "
                       "m1_pt > 4.5 && fabs(m1_eta) < 2.4 && "
                       "m2_pt > 4.5 && fabs(m2_eta) < 2.4 && " + TruthFiducial()
-                    + " && " + ForwardLowPtVeto();
-    if (apply_gap_cut) sel += " && " + FiducialGapCut();
+                    + " && " + MCTrigEffBinning::ForwardLowPtVetoPair();
+    if (apply_gap_cut) sel += " && " + FiducialGapCut() + " && " + EvalDomain();
     return sel;
 }
 

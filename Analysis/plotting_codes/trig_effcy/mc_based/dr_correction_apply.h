@@ -189,6 +189,7 @@ struct DrCorrectionEvaluator {
             throw std::runtime_error("DrCorrectionEvaluator: cannot open " + fit_path +
                                      " -- run fit_dr_corrections with plateau mode '"
                                      + plateau_mode + "' and sign '" + sign + "' first");
+        MCTrigEffBinning::CheckStamp(ff, "DrCorrectionEvaluator fit file");
 
         auto* ok = dynamic_cast<TH2D*>(ff->Get("h_step3_fit_ok"));
         if (!ok)

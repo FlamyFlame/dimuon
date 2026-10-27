@@ -730,6 +730,7 @@ void WritePlateauRootFile(const std::string& path, bool recreate, int step, cons
                 "systematic window dR in [%.2f,%.2f]; source=plot_mc_trig_eff.cxx",
                 sample.c_str(), wp_text.c_str(), quantity.c_str(),
                 kPlateauLo, kPlateauHi, kPlateauSystLo, kPlateauSystHi)).Write();
+    MCTrigEffBinning::WriteStamp(f);
     f->Close();
     if (prev) prev->cd();
     std::cout << "  wrote plateau map " << tag << " -> " << path << std::endl;
@@ -764,6 +765,12 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
 
     TFile* fmc   = OpenFile(DrCorrHistFile(id, use_tight_wp));
     TFile* fmc3  = OpenFile(DrCorrHistFile(id, use_tight_wp, MCTrigEffPairPt::FileSuffix() + "_step3"));
+    // BINNING SPACE (MCTrigEffBinningSpace.h). In TRUTH space only Step 3 runs: Steps 1/2 and the
+    // sanity check here are MC-vs-DATA comparisons, and a truth-binned MC efficiency has no data
+    // analogue -- drawing it against the reco-binned data would be exactly the mixing the switch
+    // exists to prevent. The truth-vs-reco comparison figures are plot_mc_trig_eff_truth_vs_reco.cxx.
+    const bool truth_bin = MCTrigEffBinning::IsTruth();
+    MCTrigEffBinning::CheckStamp(fmc3, "plot_mc_trig_eff Step-3 histograms");
     TFile* ffit  = OpenFile(DrCorrSinglesFitFile(id, use_tight_wp));
     TFile* fdata = OpenFile(cfg.data_file);
 
@@ -788,6 +795,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
     const std::string data_leg = cfg.data_text +
                                  ", tag-and-probe P(2mu4 | mu4 tag, #DeltaR > 0.8)";
 
+    if (!truth_bin) {   // Steps 1, 2 + sanity: MC vs data, reco space only (see truth_bin above)
     // ================================================================
     // Step 1 (§3.1): data vs MC singles efficiency
     // ================================================================
@@ -1478,6 +1486,8 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             fsan->Close();
         }
     }
+
+    }   // !truth_bin
 
     // ================================================================
     // Step 3 (§3.3): eps_dR(dR) = inverse-weighted num / denom

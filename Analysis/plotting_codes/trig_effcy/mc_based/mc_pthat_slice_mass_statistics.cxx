@@ -715,7 +715,8 @@ void mc_pthat_slice_mass_statistics(const std::string& sample = "pp_full",
             // (memory: reference_root_swallows_rdf_exceptions).
             MCTrigEffPairSel::RequirePairWpColumn(rdf_store.back()->GetColumnNames(), pair_wp_col,
                                                   pair_file + ":" + ktree);
-            ROOT::RDF::RNode d = *rdf_store.back();
+            MCTrigEffBinning::RequireReco("mc_pthat_slice_mass_statistics (reco Step-3 population)");
+            ROOT::RDF::RNode d = MCTrigEffBinning::DefinePairColumns(*rdf_store.back());
             d = d.Alias("pair_wp", pair_wp_col)
                  .Alias("m1_pt", "m1.pt").Alias("m1_eta", "m1.eta").Alias("m1_charge", "m1.charge")
                  .Alias("m1_wp", "m1." + wp_col)

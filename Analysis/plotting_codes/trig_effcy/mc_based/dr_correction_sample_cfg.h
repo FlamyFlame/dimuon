@@ -24,6 +24,7 @@
 #include <string>
 #include <vector>
 #include "../../../Utilities/MCTrigEffPairPtBinning.h"
+#include "../../../Utilities/MCTrigEffBinningSpace.h"
 #include "../../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 #include "../../../MuonObjectsParamsAndHelpers/PbPbBaseClass.h"   // centrality bin edges (ctr_bin)
 
@@ -89,7 +90,9 @@ inline bool DrCorrBaselineConsistent(double C, double measured_plateau) {
 }
 
 inline std::string DrCorrOutTag(bool use_tight_wp) {
-    return MCTrigEffPairPt::FileSuffix() + std::string(use_tight_wp ? "" : "_medium");
+    // Binning-space token LAST: mc_based_truth_binned/truth_binned_only (MCTrigEffBinningSpace.h).
+    return MCTrigEffPairPt::FileSuffix() + std::string(use_tight_wp ? "" : "_medium")
+         + MCTrigEffBinning::PlotTreeSuffix();
 }
 
 // `overlay_year` (user, 2026-09-16): which HIJING-overlay TEST production the "overlay" key
@@ -227,7 +230,8 @@ inline std::string DrCorrHistFile(const DrCorrSample& s, bool use_tight_wp,
                                   const std::string& variant = "")
 {
     return FullSimMCTrigEffHistsDir(s.sample_dir) + "mc_trig_eff_hists_" + s.mc_label
-         + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + variant + ".root";
+         + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffBinning::FileSuffix()
+         + variant + ".root";
 }
 
 // The MC single-muon turn-on fit file (FitMCSinglesEffcy), `corr_suffix` = "" | "_corrected" |
@@ -235,7 +239,8 @@ inline std::string DrCorrHistFile(const DrCorrSample& s, bool use_tight_wp,
 inline std::string DrCorrSinglesFitFile(const DrCorrSample& s, bool use_tight_wp,
                                         const std::string& corr_suffix = "")
 {
-    return FullSimMCSinglesFitFile(s.sample_dir, s.mc_label + s.ctr_file_suffix, corr_suffix, DrCorrWpSuffix(use_tight_wp));
+    return FullSimMCSinglesFitFile(s.sample_dir, s.mc_label + s.ctr_file_suffix, corr_suffix,
+                                   DrCorrWpSuffix(use_tight_wp) + MCTrigEffBinning::FileSuffix());
 }
 
 // The MC closure output (FillMCTrigEffClosure); `variant` = the plateau-mode / binning tokens
@@ -244,7 +249,8 @@ inline std::string DrCorrClosureFile(const DrCorrSample& s, bool use_tight_wp,
                                      const std::string& variant = "")
 {
     return FullSimMCTrigEffClosureDir(s.sample_dir) + "mc_trig_eff_closure_" + s.mc_label
-         + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + variant + ".root";
+         + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffBinning::FileSuffix()
+         + variant + ".root";
 }
 
 // The single-value pair trigger efficiency map (FillMCTrigEffPairEff) is named by
@@ -302,7 +308,8 @@ inline std::string DrCorrPlateauFile(const DrCorrSample& s, bool use_tight_wp)
     // plateau map -- and, more importantly, keeps the fit stage's cell-count consistency guard
     // from silently pairing an 8-bin plateau file with 4-bin histograms.
     return FullSimMCTrigEffDrCorrDir(s.sample_dir) + "dr_correction_plateaus_" + s.mc_label
-         + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffPairPt::FileSuffix() + ".root";
+         + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffBinning::FileSuffix()
+         + MCTrigEffPairPt::FileSuffix() + ".root";
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -412,8 +419,8 @@ inline std::string DrCorrFitFile(const DrCorrSample& s, bool use_tight_wp, int s
 {
     DrCorrSignText(sign);                             // validates the token
     return FullSimMCTrigEffDrCorrDir(s.sample_dir) + "dr_correction_fits_" + s.mc_label
-         + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffPairPt::FileSuffix()
-         + "_step" + std::to_string(step) + "_" + method
+         + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffBinning::FileSuffix()
+         + MCTrigEffPairPt::FileSuffix() + "_step" + std::to_string(step) + "_" + method
          + "_" + sign + DrCorrPlateauModeTag(plateau_mode) + ".root";
 }
 

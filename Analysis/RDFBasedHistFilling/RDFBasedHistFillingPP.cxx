@@ -355,6 +355,9 @@ void RDFBasedHistFillingPP::OpenPairEfficiencyInputs()
 {
     // Both corrections come from the SAME pp24 fullsim FULL production, so the directory is taken
     // from the one place that names it (dr_correction_sample_cfg.h) instead of being retyped.
+    // The trigger weight is applied to DATA: it must be the reco-binned efficiency (a truth-binned
+    // one would be evaluated at reco quantities -- MCTrigEffBinningSpace.h).
+    MCTrigEffBinning::RequireReco("RDFBasedHistFillingPP (pp crossx trigger weight)");
     const DrCorrSample mc = GetDrCorrSample("pp_full", isTight);
 
     // The maps are WP-SPECIFIC (Tight and Medium are different files). Caching them on "already

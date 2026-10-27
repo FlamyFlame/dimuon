@@ -235,6 +235,7 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
         std::cerr << "FitMCSinglesEffcy: cannot open " << infile_name << std::endl;
         return;
     }
+    MCTrigEffBinning::CheckStamp(fin, "FitMCSinglesEffcy input");   // throws on a mixed space
     TFile* fout = TFile::Open(outfile_name.c_str(), "RECREATE");
     if (!fout || fout->IsZombie()) {
         std::cerr << "FitMCSinglesEffcy: cannot open output " << outfile_name << std::endl;
@@ -335,6 +336,7 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
         }
     }
 
+    MCTrigEffBinning::WriteStamp(fout);
     fout->Close();
     fin->Close();
     std::cout << "FitMCSinglesEffcy: " << n_fits << " fits, " << n_failed << " failed. Output: "

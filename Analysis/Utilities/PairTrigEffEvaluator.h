@@ -187,7 +187,8 @@ inline std::string HistName(const std::string& quantity, const std::string& sign
 inline std::string FileName(const std::string& sample_dir, const std::string& mc_label,
                             const std::string& wp_suffix)
 {
-    return FullSimMCTrigEffPairEffDir(sample_dir) + "pair_trig_eff_" + mc_label + wp_suffix + ".root";
+    return FullSimMCTrigEffPairEffDir(sample_dir) + "pair_trig_eff_" + mc_label + wp_suffix
+         + MCTrigEffBinning::FileSuffix() + ".root";
 }
 
 // ---------------------------------------------------------------------------- the cell axes
@@ -325,6 +326,7 @@ public:
         if (!f || f->IsZombie())
             throw std::runtime_error("PairTrigEffEvaluator: cannot open " + file
                 + " -- run FillMCTrigEffPairEff first");
+        MCTrigEffBinning::CheckStamp(f, "PairTrigEffEvaluator");
         // BOTH quantities are loaded, whichever one Eval() returns. The delivery gate must be the
         // SAME predicate for the pure and the calibrated form: `den_paireff_<window>`, the coverage
         // denominator the closure books, is built once per window, so a cell that one form

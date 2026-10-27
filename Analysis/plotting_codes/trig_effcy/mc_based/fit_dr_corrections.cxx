@@ -433,6 +433,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
 
     // ---------------------------------------------------------------- 1. plateaus (ROOT file)
     TFile* fpl = OpenRead(plateau_path);
+    MCTrigEffBinning::CheckStamp(fpl, "fit_dr_corrections plateau file");
     TH2D* hplat = GetObj<TH2D>(fpl, "h_" + ptag + "_plateau");
     TH2D* hpnb  = GetObj<TH2D>(fpl, "h_" + ptag + "_plateau_nbins");
     TH1D* hpinc = GetObj<TH1D>(fpl, "h_" + ptag + "_plateau_inclusive");
@@ -468,6 +469,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     // own axis and -- in the merged mode -- the plateau map itself has to be re-measured on the
     // merged cells before anything can be guarded or reported.
     TFile* fh = OpenRead(hist_path);
+    MCTrigEffBinning::CheckStamp(fh, "fit_dr_corrections Step histograms");
     // Staleness: the plateau file is produced BY the histograms, so it must be at least as new.
     // (A plot_mc_trig_eff run that predates a hist refill would normalize the new curves by the
     // old plateaus -- the exact silent-wrong-result this ROOT-file hand-off exists to prevent.)
@@ -1433,6 +1435,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 hist_path.c_str(), S.h_prefix.c_str(),
                 violations.empty() ? "PASS" : "reported, not enforced"))
         .Write();
+    MCTrigEffBinning::WriteStamp(fout);
     fout->Close();
     fh->Close();
 

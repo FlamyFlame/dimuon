@@ -149,7 +149,7 @@ void FillMCTrigEffPairEff(const std::string& sample = "pp_full", bool use_tight_
     // inside the loop made the provenance stamp record whichever sign happened to run last.
     const std::string base_sel_text = MCTrigEffPairSel::Step3PairSelection(true);
     const std::string cell_sel_text =
-        Form("pair_pt >= %.10g && pair_pt < %.10g && abs_pair_eta < %.10g",
+        Form("b_pair_pt >= %.10g && b_pair_pt < %.10g && abs_pair_eta < %.10g",
              pt_edges.front(), pt_edges.back(), eta_edges.back());
 
     // PAIR-level WP flag: pair_pass_X = m1.pass_X && m2.pass_X && ip_pair_ok, i.e. both per-muon
@@ -170,6 +170,9 @@ void FillMCTrigEffPairEff(const std::string& sample = "pp_full", bool use_tight_
              .Alias("m2_pt", "m2.pt").Alias("m2_eta", "m2.eta").Alias("m2_charge", "m2.charge")
              .Alias("m2_wp", "m2." + wp_col)
              .Alias("m2_truth_pt", "m2.truth_pt").Alias("m2_truth_eta", "m2.truth_eta");
+        // Binning-space columns (MCTrigEffBinningSpace.h): the cells (b_pair_pt, |b_pair_eta|) and
+        // the eps_MC lookup (b1_*, b2_*). The mass window below is a SELECTION and stays reco.
+        d = MCTrigEffBinning::DefinePairColumns(d);
 
         // EXACTLY the sample the dR correction is measured on -- that is what makes the closure a
         // comparison of two PROCEDURES rather than of two samples.
@@ -178,16 +181,16 @@ void FillMCTrigEffPairEff(const std::string& sample = "pp_full", bool use_tight_
         // Inside the cell grid. The |eta^pair| axis is the sign-independent FOLD, so the cut is on
         // |pair_eta|; applying the folded bounds to the SIGNED branch would silently drop every
         // negative-eta pair (the bug mc_trigeff_dr_binning_approaches.md D11 records).
-        d = d.Define("abs_pair_eta", "fabs(pair_eta)");
+        d = d.Define("abs_pair_eta", "fabs(b_pair_eta)");
         d = d.Filter(cell_sel_text, "pair inside the cell grid");
 
         // The trigger decision and the two single-muon efficiencies, evaluated ONCE on the firing
         // node before the mass-window split (every window is a subset of the same node).
         ROOT::RDF::RNode dn = d.Filter("pass2mu4", "pair fires 2mu4");
         dn = dn.Define("epsmc1", [ev = eps_mc](float pt, float eta, int q) { return ev->Eval(pt, eta, q); },
-                       {"m1_pt", "m1_eta", "m1_charge"})
+                       {"b1_pt", "b1_eta", "b1_charge"})
                .Define("epsmc2", [ev = eps_mc](float pt, float eta, int q) { return ev->Eval(pt, eta, q); },
-                       {"m2_pt", "m2_eta", "m2_charge"})
+                       {"b2_pt", "b2_eta", "b2_charge"})
                .Define("epsprod", "epsmc1 * epsmc2")
                // The two numerator weights, and the A/B sums their CONDITIONAL (binomial-correct)
                // errors need. Numerator and denominator are not independent -- the numerator is a
@@ -210,25 +213,25 @@ void FillMCTrigEffPairEff(const std::string& sample = "pp_full", bool use_tight_
             auto N = [&](const char* q) { return PairTrigEff::HistName(q, S.token, W.token); };
 
             books.emplace(N("den"),  d_all .Histo2D(model(N("den"),  "#Sigma w"),
-                                                    "pair_pt", "abs_pair_eta", "weight"));
+                                                    "b_pair_pt", "abs_pair_eta", "weight"));
             books.emplace(N("num"),  d_pass.Histo2D(model(N("num"),  "#Sigma w"),
-                                                    "pair_pt", "abs_pair_eta", "weight"));
+                                                    "b_pair_pt", "abs_pair_eta", "weight"));
             books.emplace(N("numk"), d_pass.Histo2D(model(N("numk"), "#Sigma w/#varepsilon_{1}#varepsilon_{2}"),
-                                                    "pair_pt", "abs_pair_eta", "w_k"));
+                                                    "b_pair_pt", "abs_pair_eta", "w_k"));
             books.emplace(N("Aeps"), d_pass.Histo2D(model(N("Aeps"), "#Sigma a^{2}"),
-                                                    "pair_pt", "abs_pair_eta", "A_eps"));
+                                                    "b_pair_pt", "abs_pair_eta", "A_eps"));
             books.emplace(N("Beps"), d_pass.Histo2D(model(N("Beps"), "#Sigma a^{2}p"),
-                                                    "pair_pt", "abs_pair_eta", "B_eps"));
+                                                    "b_pair_pt", "abs_pair_eta", "B_eps"));
             books.emplace(N("Ak"),   d_pass.Histo2D(model(N("Ak"),   "#Sigma a^{2}"),
-                                                    "pair_pt", "abs_pair_eta", "A_k"));
+                                                    "b_pair_pt", "abs_pair_eta", "A_k"));
             books.emplace(N("Bk"),   d_pass.Histo2D(model(N("Bk"),   "#Sigma a^{2}p"),
-                                                    "pair_pt", "abs_pair_eta", "B_k"));
+                                                    "b_pair_pt", "abs_pair_eta", "B_k"));
             // RAW (UNWEIGHTED) counts -- the statistical reach the weighted numbers hide. Never
             // omitted: a cell can carry a smooth-looking efficiency and a handful of pairs.
             books.emplace(N("nraw"),     d_all .Histo2D(model(N("nraw"),     "pairs"),
-                                                        "pair_pt", "abs_pair_eta"));
+                                                        "b_pair_pt", "abs_pair_eta"));
             books.emplace(N("nrawpass"), d_pass.Histo2D(model(N("nrawpass"), "pairs"),
-                                                        "pair_pt", "abs_pair_eta"));
+                                                        "b_pair_pt", "abs_pair_eta"));
             counts.emplace(sw + "_all",  d_all .Count());
             counts.emplace(sw + "_pass", d_pass.Count());
         }
@@ -338,6 +341,7 @@ void FillMCTrigEffPairEff(const std::string& sample = "pp_full", bool use_tight_
     TFile fout(out_name.c_str(), "RECREATE");
     if (fout.IsZombie()) throw std::runtime_error("FillMCTrigEffPairEff: cannot open " + out_name);
     for (auto& kv : H) kv.second->Write(kv.first.c_str());
+    MCTrigEffBinning::WriteStamp(&fout);
 
     std::string wins;
     for (const auto& W : PairTrigEff::Windows())

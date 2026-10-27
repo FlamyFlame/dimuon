@@ -125,6 +125,7 @@ using namespace std;
 #include "../Utilities/MCTrigEffPlateauWindow.h"
 #include "../Utilities/MCTrigEffPairPtBinning.h"
 #include "../Utilities/MCTrigEffPairSelection.h"
+#include "../Utilities/MCTrigEffBinningSpace.h"
 #include "../Utilities/proj_range_to_suffix.cxx"
 #include "CommonEffcyConfig.h"
 #include "../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
@@ -343,6 +344,7 @@ struct MCEffEvaluator {
         if (!f || f->IsZombie())
             throw std::runtime_error("MCEffEvaluator: cannot open MC fit file " + fit_file +
                                      " (run FitMCSinglesEffcy first)");
+        MCTrigEffBinning::CheckStamp(f, "MCEffEvaluator singles fits");
         TIter next(f->GetListOfKeys());
         TKey* key;
         while ((key = static_cast<TKey*>(next()))) {
@@ -605,6 +607,18 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                                     "statistics) is a Step-3 addition; it needs do_step3 = true");
 
     const SampleConfig cfg = GetSampleConfig(sample, use_tight_wp, overlay_year, ctr_bin);
+
+    // BINNING SPACE (MCTrigEffBinningSpace.h; docs/tracking/mc_trigeff_truth_binned.md). Steps 1
+    // and 3 are binned/evaluated in the binning-space columns. TRUTH space is defined for the pp
+    // 2mu4 deliverables only: everything else is a reco-binned study and refuses truth space
+    // rather than silently producing a half-truth, half-reco file.
+    const bool truth_bin = MCTrigEffBinning::IsTruth();
+    if (truth_bin && (cfg.is_overlay || do_step4 || do_sanity || corrected_mc || book_kn_stats ||
+                      gSystem->Getenv("MCTRIGEFF_NO_GAPCUT")))
+        throw std::invalid_argument("FillMCTrigEffHists: MCTRIGEFF_BINNING=truth is defined for the pp "
+                                    "Step 1 / Step 3 deliverables only (no overlay, Step 4, sanity, "
+                                    "corrected MC, kn statistics or _nogapcut)");
+    std::cout << "FillMCTrigEffHists: binning space = " << MCTrigEffBinning::Describe() << std::endl;
     const Binnings bins = MakeBinnings();
     // WP config (registry: Analysis/docs/muon_wp_registry.md): TIGHT nominal, Medium
     // reachable for the WP systematic. Medium outputs carry the _medium_wp suffix.
@@ -647,14 +661,12 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     // TRUTH FIDUCIAL (round 7, DEFAULT -- see header). Applied on TOP of the data-like reco
     // cuts, to the muon itself and, for pairs, to BOTH legs (the pair is two muons that each
     // satisfy the analysis muon definition). Column names differ per tree: bare on the
-    // single-muon tree, lg_/ot_ aliases on the pair trees, m1_/m2_ aliases in Step 3.
-    // Threshold 4 -> 4.5 GeV (D4): kTruthFidPair MUST stay byte-equivalent to
-    // MCTrigEffPairSel::TruthFiducial(), and all three variants MUST carry the same number.
+    // single-muon tree, lg_/ot_ aliases on the pair trees; Step 3 uses
+    // MCTrigEffPairSel::TruthFiducial() (inside Step3PairSelection). Threshold 4 -> 4.5 GeV (D4):
+    // all three variants MUST carry the same number.
     const std::string kTruthFidSingle = "truth_pt > 4.5 && fabs(truth_eta) < 2.4";
     const std::string kTruthFidLeg    = "lg_truth_pt > 4.5 && fabs(lg_truth_eta) < 2.4 && "
                                         "ot_truth_pt > 4.5 && fabs(ot_truth_eta) < 2.4";
-    const std::string kTruthFidPair   = "m1_truth_pt > 4.5 && fabs(m1_truth_eta) < 2.4 && "
-                                        "m2_truth_pt > 4.5 && fabs(m2_truth_eta) < 2.4";
 
     // Truth-reco pT-match threshold for the round-7 SANITY CHECK (do_sanity only; it is NOT
     // part of the nominal selection). Value + justification: mc_trigger_efficiency.md §3.5.
@@ -680,12 +692,12 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     // it would erase the very effect it exists to display. A PAIR is kept only if BOTH legs pass.
     // (Kept byte-identical to the nominal macro: the corrected-MC study is only meaningful if the
     //  corrected and the original ΔR corrections are measured on EXACTLY the same sample.)
-    const bool kVetoFwdLowPt = true;
+    constexpr bool kVetoFwdLowPt = true;
     const std::string kFwdVetoSingle = "(pt > 7 || charge * eta > -2)";
     const std::string kFwdVetoLeg    = "(lg_pt > 7 || lg_charge * lg_eta > -2) && "
                                        "(ot_pt > 7 || ot_charge * ot_eta > -2)";
-    const std::string kFwdVetoPair   = "(m1_pt > 7 || m1_charge * m1_eta > -2) && "
-                                       "(m2_pt > 7 || m2_charge * m2_eta > -2)";
+    // The PAIR form (Step 3) lives in MCTrigEffPairSel::Step3PairSelection, on the binning-space
+    // columns (MCTrigEffBinning::ForwardLowPtVetoPair): reco in reco space, truth in truth space.
     (void)kFwdVetoSingle;   // defined for symmetry with the nominal macro; Step 1 is UNvetoed
 
     // ---- q*eta FIDUCIAL GAP CUT (round 8, user; ParamsSet::single_mu_fiducial_gap_cuts) -------
@@ -721,11 +733,9 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     const std::string kGapLeg    = ParamsSet::FiducialGapCutExpr("lg_charge * lg_eta") + " && "
                                  + ParamsSet::FiducialGapCutExpr("ot_charge * ot_eta") + " && "
                                  + ParamsSet::PairFiducialEtaCutExpr("pair_eta");
-    // MIRROR NOTICE honoured 2026-09-07: the m1_/m2_ pair form is no longer built inline here,
-    // it comes from Utilities/MCTrigEffPairSelection.h -- the header this file was the original
-    // of -- so the two constructions cannot drift. kGapSingle and kGapLeg stay inline: the header
-    // has no single-muon or lg_/ot_ leg-alias variant.
-    const std::string kGapPair   = MCTrigEffPairSel::FiducialGapCut();
+    // MIRROR NOTICE honoured 2026-09-07: the m1_/m2_ pair form (Step 3) is not built here, it is
+    // MCTrigEffPairSel::FiducialGapCut() inside Step3PairSelection, so the two constructions cannot
+    // drift. kGapSingle and kGapLeg stay inline: the header has no single-muon or lg_/ot_ variant.
 
     // common selection = data-side muon definition (nominal WP + fiducial) + truth fiducial.
     // STEP 1 IS THE ONE PLACE THAT KEEPS THE PER-MUON FLAG: it is a single-muon map, there is no
@@ -1043,29 +1053,31 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         // =====================================================================
         rdf_store.emplace_back(std::make_unique<ROOT::RDataFrame>("muon_tree", cfg.singles_file));
         ROOT::RDF::RNode ds = *rdf_store.back();
-        ds = ds.Define("q_eta", "(float)(charge * eta)")
+        ds = ds.Define("q_eta", "(float)(charge * eta)")   // RECO q*eta: the gap cut (a selection)
                .Define("w", "(double)ev_weight")
                .Filter(sel_single_full, "singles selection");
+        // Binning columns: the muon sign split, pT, eta, phi and q*eta of every Step-1 histogram.
+        ds = MCTrigEffBinning::DefineSingleColumns(ds);
 
         for (const auto& [chg, chg_cut] : charges) {
-            auto dc = ds.Filter(chg == "muplus" ? "charge > 0" : "charge < 0", chg);
+            auto dc = ds.Filter(chg == "muplus" ? "bin_charge > 0" : "bin_charge < 0", chg);
             auto book_singles = [&](ROOT::RDF::RNode node, const std::string& nd,
                                     const std::string& wcol) {
                 acc1D.add("h_mc_pt_" + nd + "_" + chg,
                     node.Histo1D({uniq("h_mc_pt_" + nd + "_" + chg).c_str(), ";p_{T} [GeV];entries",
-                                  static_cast<int>(bins.pt.size()) - 1, bins.pt.data()}, "pt", wcol));
+                                  static_cast<int>(bins.pt.size()) - 1, bins.pt.data()}, "bin_pt", wcol));
                 acc1D.add("h_mc_eta_" + nd + "_" + chg,
                     node.Histo1D({uniq("h_mc_eta_" + nd + "_" + chg).c_str(), ";#eta;entries",
-                                  static_cast<int>(bins.eta.size()) - 1, bins.eta.data()}, "eta", wcol));
+                                  static_cast<int>(bins.eta.size()) - 1, bins.eta.data()}, "bin_eta", wcol));
                 acc1D.add("h_mc_phi_" + nd + "_" + chg,
                     node.Histo1D({uniq("h_mc_phi_" + nd + "_" + chg).c_str(), ";#phi;entries",
-                                  static_cast<int>(bins.phi.size()) - 1, bins.phi.data()}, "phi", wcol));
+                                  static_cast<int>(bins.phi.size()) - 1, bins.phi.data()}, "bin_phi", wcol));
                 acc2D.add("h_mc_pt_vs_q_eta_" + nd + "_" + chg,
                     node.Histo2D({uniq("h_mc_pt_vs_q_eta_" + nd + "_" + chg).c_str(),
                                   ";q#eta;p_{T} [GeV]",
                                   static_cast<int>(bins.q_eta.size()) - 1, bins.q_eta.data(),
                                   static_cast<int>(bins.pt.size()) - 1, bins.pt.data()},
-                                 "q_eta", "pt", wcol));
+                                 "bin_q_eta", "bin_pt", wcol));
             };
             book_singles(dc, "denom", "w");                          // NO trigger requirement (§4)
             if (!corrected_mc) {
@@ -1112,8 +1124,10 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         // part of the corrected-MC study, and filling it here would put unweighted Step-2 hists
         // into a file whose name says "corrected".
         // =====================================================================
+        // Also SKIPPED in truth space: Step 2 is a reco-binned factorization cross-check, not part
+        // of the truth-binned deliverables (mc_trigeff_truth_binned.md D1).
         const std::vector<std::string> step2_trees =
-            corrected_mc ? std::vector<std::string>{} : pair_trees;
+            (corrected_mc || truth_bin) ? std::vector<std::string>{} : pair_trees;
         for (const auto& tree : step2_trees) {
             rdf_store.emplace_back(std::make_unique<ROOT::RDataFrame>(tree, cfg.pair_file));
             MCTrigEffPairSel::RequirePairWpColumn(rdf_store.back()->GetColumnNames(), pair_wp_col,
@@ -1184,15 +1198,12 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                    .Alias("m2_wp", "m2." + wp_col).Alias("m2_passmu4", "m2.passmu4")
                    .Alias("m2_truth_pt", "m2.truth_pt").Alias("m2_truth_eta", "m2.truth_eta");
 
-            // Mirrors MCTrigEffPairSel::Step3PairSelection() -- `pair_wp` (pair-level flag, incl.
-            // the pp same-vertex requirement) and pT > 4.5 on both legs.
-            std::string sel = "pair_wp && "
-                              "m1_pt > 4.5 && fabs(m1_eta) < 2.4 && "
-                              "m2_pt > 4.5 && fabs(m2_eta) < 2.4 && " + kTruthFidPair;
-            if (kVetoFwdLowPt) sel += " && " + kFwdVetoPair;   // Step 3 (round-7 forward veto)
-            // Step 3 builds its OWN selection string and does NOT go through sel_pair_full, so the
-            // gap cut has to be repeated here -- the one place it is easy to leave out.
-            if (kApplyGapCut)  sel += " && " + kGapPair;
+            dp = MCTrigEffBinning::DefinePairColumns(dp);
+            // THE shared Step-3 selection (MCTrigEffPairSelection.h): `pair_wp`, reco pT/eta, truth
+            // fiducial, the round-7 forward veto (binning-space columns), the gap cut + pair-level
+            // window and the evaluation domain. kVetoFwdLowPt is always on (it is part of it).
+            static_assert(kVetoFwdLowPt, "the shared Step-3 selection carries the forward veto");
+            std::string sel = MCTrigEffPairSel::Step3PairSelection(kApplyGapCut);
             if (cfg.is_overlay) sel += " && " + cfg.ctr_cut("avg_centrality");
             dp = dp.Filter(sel, tree + " step3 selection");
 
@@ -1208,11 +1219,11 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                 acc1D.add(hp + "zoom_" + nd,
                     node.Histo1D({uniq(hp + "zoom_" + nd).c_str(), ";#DeltaR;entries",
                                   static_cast<int>(bins.dr_zoom.size()) - 1, bins.dr_zoom.data()},
-                                 "dr", wcol));
+                                 "b_dr", wcol));
                 acc1D.add(hp + "full_" + nd,
                     node.Histo1D({uniq(hp + "full_" + nd).c_str(), ";#DeltaR;entries",
                                   static_cast<int>(bins.dr_full.size()) - 1, bins.dr_full.data()},
-                                 "dr", wcol));
+                                 "b_dr", wcol));
                 // NOTE (round 7): the separate dR x FINE-pair-pT 2D that used to live here was
                 // REMOVED. It was binned on pT_bins_120 (then 15 log bins 8-120; 16 log bins 9-120 since 2026-09-08) and the Step-3
                 // pair-pT slices panel grouped it as 8-13.8/13.8-23.6/23.6-40.6/40.6-120 --
@@ -1228,14 +1239,14 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                                   static_cast<int>(bins.dr_zoom.size()) - 1, bins.dr_zoom.data(),
                                   static_cast<int>(bins.pair_pt_coarse.size()) - 1, bins.pair_pt_coarse.data(),
                                   static_cast<int>(bins.pair_eta_coarse.size()) - 1, bins.pair_eta_coarse.data()},
-                                 "dr", "pair_pt", "pair_eta", wcol));
+                                 "b_dr", "b_pair_pt", "b_pair_eta", wcol));
                 acc3D.add(hp + "full_vs_pt_eta_" + nd,
                     node.Histo3D({uniq(hp + "full_vs_pt_eta_" + nd).c_str(),
                                   ";#DeltaR;p_{T}^{pair} [GeV];#eta^{pair}",
                                   static_cast<int>(bins.dr_full.size()) - 1, bins.dr_full.data(),
                                   static_cast<int>(bins.pair_pt_coarse.size()) - 1, bins.pair_pt_coarse.data(),
                                   static_cast<int>(bins.pair_eta_coarse.size()) - 1, bins.pair_eta_coarse.data()},
-                                 "dr", "pair_pt", "pair_eta", wcol));
+                                 "b_dr", "b_pair_pt", "b_pair_eta", wcol));
               }
             };
 
@@ -1260,19 +1271,19 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                                    ";p_{T}^{pair} [GeV];#eta^{pair};muon pairs",
                                    static_cast<int>(bins.pair_pt_coarse.size()) - 1, bins.pair_pt_coarse.data(),
                                    static_cast<int>(bins.pair_eta_coarse.size()) - 1, bins.pair_eta_coarse.data()},
-                                  "pair_pt", "pair_eta"));
+                                  "b_pair_pt", "b_pair_eta"));
                 acc2D.add("h_mc_pairsumw_vs_pt_eta_" + std::string(sp, 0, 2),
                     dstat.Histo2D({uniq("h_mc_pairsumw_vs_pt_eta_" + sp).c_str(),
                                    ";p_{T}^{pair} [GeV];#eta^{pair};#sigma [nb]",
                                    static_cast<int>(bins.pair_pt_coarse.size()) - 1, bins.pair_pt_coarse.data(),
                                    static_cast<int>(bins.pair_eta_coarse.size()) - 1, bins.pair_eta_coarse.data()},
-                                  "pair_pt", "pair_eta", "weight"));
+                                  "b_pair_pt", "b_pair_eta", "weight"));
                 acc2D.add("h_mc_pairsumw2_vs_pt_eta_" + std::string(sp, 0, 2),
                     dstat.Histo2D({uniq("h_mc_pairsumw2_vs_pt_eta_" + sp).c_str(),
                                    ";p_{T}^{pair} [GeV];#eta^{pair};#Sigma w^{2} [nb^{2}]",
                                    static_cast<int>(bins.pair_pt_coarse.size()) - 1, bins.pair_pt_coarse.data(),
                                    static_cast<int>(bins.pair_eta_coarse.size()) - 1, bins.pair_eta_coarse.data()},
-                                  "pair_pt", "pair_eta", "w2_pair"));
+                                  "b_pair_pt", "b_pair_eta", "w2_pair"));
             }
 
             // numerator: trigger condition, weight = MC weight * SF1*SF2 / (eps1 * eps2)
@@ -1299,8 +1310,8 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
             };
             ROOT::RDF::RNode dn =
                 add_pair_eps(add_pair_eps(dp.Filter(trig_cond, tree + " step3 trigger"),
-                                          "1", "m1_pt", "m1_eta", "m1_charge"),
-                             "2", "m2_pt", "m2_eta", "m2_charge")
+                                          "1", "b1_pt", "b1_eta", "b1_charge"),
+                             "2", "b2_pt", "b2_eta", "b2_charge")
                     .Define("w_inv", "weight * sf1 * sf2 / (eps1 * eps2)");
             book_step3(dn, "num", "w_inv");
 
@@ -1359,12 +1370,9 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                            .Alias("m2_pt", "m2.pt").Alias("m2_eta", "m2.eta").Alias("m2_charge", "m2.charge")
                            .Alias("m2_wp", "m2." + wp_col).Alias("m2_passmu4", "m2.passmu4")
                            .Alias("m2_truth_pt", "m2.truth_pt").Alias("m2_truth_eta", "m2.truth_eta");
-                    // Byte-identical to the Step-3 string above (same population, one pT-hat slice)
-                    std::string ksel = "pair_wp && "
-                                       "m1_pt > 4.5 && fabs(m1_eta) < 2.4 && "
-                                       "m2_pt > 4.5 && fabs(m2_eta) < 2.4 && " + kTruthFidPair;
-                    if (kVetoFwdLowPt) ksel += " && " + kFwdVetoPair;
-                    if (kApplyGapCut)  ksel += " && " + kGapPair;
+                    // Identical to the Step-3 string above (same population, one pT-hat slice)
+                    dk = MCTrigEffBinning::DefinePairColumns(dk);
+                    std::string ksel = MCTrigEffPairSel::Step3PairSelection(kApplyGapCut);
                     if (cfg.is_overlay) ksel += " && " + cfg.ctr_cut("avg_centrality");
                     dk = dk.Filter(ksel, ktree + " step3 selection (kn-split statistics)")
                            .Define("w2_pair_kn", "weight * weight");
@@ -1375,19 +1383,19 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                                     ";p_{T}^{pair} [GeV];#eta^{pair};muon pairs",
                                     static_cast<int>(bins.pair_pt_coarse.size()) - 1, bins.pair_pt_coarse.data(),
                                     static_cast<int>(bins.pair_eta_coarse.size()) - 1, bins.pair_eta_coarse.data()},
-                                   "pair_pt", "pair_eta"));
+                                   "b_pair_pt", "b_pair_eta"));
                     acc2D.add("h_mc_pairsumw_vs_pt_eta_" + ktag,
                         dk.Histo2D({uniq("h_mc_pairsumw_vs_pt_eta_" + ktag).c_str(),
                                     ";p_{T}^{pair} [GeV];#eta^{pair};#sigma [nb]",
                                     static_cast<int>(bins.pair_pt_coarse.size()) - 1, bins.pair_pt_coarse.data(),
                                     static_cast<int>(bins.pair_eta_coarse.size()) - 1, bins.pair_eta_coarse.data()},
-                                   "pair_pt", "pair_eta", "weight"));
+                                   "b_pair_pt", "b_pair_eta", "weight"));
                     acc2D.add("h_mc_pairsumw2_vs_pt_eta_" + ktag,
                         dk.Histo2D({uniq("h_mc_pairsumw2_vs_pt_eta_" + ktag).c_str(),
                                     ";p_{T}^{pair} [GeV];#eta^{pair};#Sigma w^{2} [nb^{2}]",
                                     static_cast<int>(bins.pair_pt_coarse.size()) - 1, bins.pair_pt_coarse.data(),
                                     static_cast<int>(bins.pair_eta_coarse.size()) - 1, bins.pair_eta_coarse.data()},
-                                   "pair_pt", "pair_eta", "w2_pair_kn"));
+                                   "b_pair_pt", "b_pair_eta", "w2_pair_kn"));
                 }
             }
         }
@@ -1420,6 +1428,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     for (auto& kv : hists1D) kv.second->Write(kv.first.c_str());
     for (auto& kv : hists2D) kv.second->Write(kv.first.c_str());
     for (auto& kv : hists3D) kv.second->Write(kv.first.c_str());
+    MCTrigEffBinning::WriteStamp(&fout);
     fout.Close();
     std::cout << "FillMCTrigEffHists: wrote " << hists1D.size() << " TH1D + "
               << hists2D.size() << " TH2D + " << hists3D.size() << " TH3D to " << out_name << std::endl;

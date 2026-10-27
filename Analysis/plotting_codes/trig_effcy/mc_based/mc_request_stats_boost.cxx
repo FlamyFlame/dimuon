@@ -227,7 +227,8 @@ void mc_request_stats_boost(const char* new_dir, const char* out_dir, bool use_t
             MCTrigEffPairSel::RequirePairWpColumn(keep.back()->GetColumnNames(), wp_col, ref_file + ":" + tree);
             ROOT::RDF::RNode base = *keep.back();
             // reco Step-3 (exactly as mc_pthat_slice_mass_statistics.cxx)
-            ROOT::RDF::RNode reco = base.Alias("pair_wp", wp_col)
+            MCTrigEffBinning::RequireReco("mc_request_stats_boost (reco Step-3 population)");
+            ROOT::RDF::RNode reco = MCTrigEffBinning::DefinePairColumns(base).Alias("pair_wp", wp_col)
                 .Alias("m1_pt", "m1.pt").Alias("m1_eta", "m1.eta").Alias("m1_charge", "m1.charge")
                 .Alias("m1_truth_pt", "m1.truth_pt").Alias("m1_truth_eta", "m1.truth_eta")
                 .Alias("m2_pt", "m2.pt").Alias("m2_eta", "m2.eta").Alias("m2_charge", "m2.charge")

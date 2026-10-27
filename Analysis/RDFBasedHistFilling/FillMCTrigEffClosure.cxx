@@ -358,9 +358,16 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
 
     // ---------------------------------------------------------------- efficiency lookups
     // Heap: the lambdas below are captured by LAZY RDF nodes and must outlive the booking scope.
-    auto* eps_data = new SingleMuEffEvaluator();
-    eps_data->Load(SingleMuEffEvaluator::Src::kDataTagAndProbe,
-                   SubstWP(kDataPPFitTmpl, wp_suf), "");   // pp: no centrality token
+    // TRUTH binning space (MCTrigEffBinningSpace.h): the data diagnostic does NOT exist there --
+    // data has no truth to evaluate eps^nc at -- so it is neither loaded nor booked.
+    const bool truth_bin = MCTrigEffBinning::IsTruth();
+    std::cout << "  binning   : " << MCTrigEffBinning::Describe() << std::endl;
+    SingleMuEffEvaluator* eps_data = nullptr;
+    if (!truth_bin) {
+        eps_data = new SingleMuEffEvaluator();
+        eps_data->Load(SingleMuEffEvaluator::Src::kDataTagAndProbe,
+                       SubstWP(kDataPPFitTmpl, wp_suf), "");   // pp: no centrality token
+    }
     // eps_MC -- the APPLIED efficiency since round 2 (doc D4); eps^nc_data above is the
     // DIAGNOSTIC numerator. SAME struct for both, hence the same clamp/cap/floor guards -- a guard
     // difference between the two would show up in their ratio as if it were physics.
@@ -491,6 +498,9 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
          .Alias("m2_pt", "m2.pt").Alias("m2_eta", "m2.eta").Alias("m2_charge", "m2.charge")
          .Alias("m2_wp", "m2." + wp_col)
          .Alias("m2_truth_pt", "m2.truth_pt").Alias("m2_truth_eta", "m2.truth_eta");
+    // Binning-space columns: every efficiency lookup and every histogram axis below reads b_* /
+    // b1_* / b2_*; the selections (base selection, signal cuts) stay reco.
+    d = MCTrigEffBinning::DefinePairColumns(d);
 
     // EXACTLY the sample the dR correction was measured on (doc §3.1 / D3).
     const std::string base_sel = MCTrigEffPairSel::Step3PairSelection(true);
@@ -517,8 +527,8 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     const double eta_filt_lo = eta_folded ? -eta_hi : eta_lo;
     const double eta_filt_hi = eta_hi;   // upper bound is the same in both spaces (eta_hi = eta_max)
     auto d_all_pt = d;                       // kept only to count what the cell window removes
-    d = d.Filter(Form("pair_pt >= %.10g && pair_pt < %.10g && "
-                      "pair_eta >= %.10g && pair_eta < %.10g",
+    d = d.Filter(Form("b_pair_pt >= %.10g && b_pair_pt < %.10g && "
+                      "b_pair_eta >= %.10g && b_pair_eta < %.10g",
                       pt_lo, pt_hi, eta_filt_lo, eta_filt_hi),
                  "pair pT and pair eta inside the correction cells");
 
@@ -531,21 +541,22 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // Evaluated ONCE, on the triggered node, before the version split ("signal" is a subset of
     // "all_os", so splitting first would evaluate every efficiency twice).
     ROOT::RDF::RNode dn = d.Filter("pass2mu4", "pair passes 2mu4");
-    dn = dn.Define("eps1", [ev = eps_data](float pt, float eta, int q) { return ev->Eval(pt, eta, q); },
-                   {"m1_pt", "m1_eta", "m1_charge"})
-           .Define("eps2", [ev = eps_data](float pt, float eta, int q) { return ev->Eval(pt, eta, q); },
-                   {"m2_pt", "m2_eta", "m2_charge"})
-           .Define("epsmc1", [ev = eps_mc](float pt, float eta, int q) { return ev->Eval(pt, eta, q); },
-                   {"m1_pt", "m1_eta", "m1_charge"})
+    if (eps_data)
+        dn = dn.Define("eps1", [ev = eps_data](float pt, float eta, int q) { return ev->Eval(pt, eta, q); },
+                       {"b1_pt", "b1_eta", "b1_charge"})
+               .Define("eps2", [ev = eps_data](float pt, float eta, int q) { return ev->Eval(pt, eta, q); },
+                       {"b2_pt", "b2_eta", "b2_charge"});
+    dn = dn.Define("epsmc1", [ev = eps_mc](float pt, float eta, int q) { return ev->Eval(pt, eta, q); },
+                   {"b1_pt", "b1_eta", "b1_charge"})
            .Define("epsmc2", [ev = eps_mc](float pt, float eta, int q) { return ev->Eval(pt, eta, q); },
-                   {"m2_pt", "m2_eta", "m2_charge"});
+                   {"b2_pt", "b2_eta", "b2_charge"});
     for (const auto& S : series) {
         const std::string k = S.key;
         dn = dn.Define("edr_" + k,
                        [ev = S.eval](float dr, float ppt, float peta) {
                            return ev(dr, ppt, peta);
                        },
-                       {"dr", "pair_pt", "pair_eta"})
+                       {"b_dr", "b_pair_pt", "b_pair_eta"})
                // p = the per-pair trigger probability the correction predicts; w = its inverse,
                // times the MC weight. NOTHING else enters -- no reco efficiency, no acceptance.
                // p is consumed as a Bernoulli probability by the conditional error
@@ -556,12 +567,13 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                .Define("pgt1_" + k, "p_" + k + " > 1.0 ? 1.0 : 0.0")
                .Define("w_" + k,  "weight / p_" + k)
                .Define("wA_" + k, "w_" + k + " * w_" + k)
-               .Define("wB_" + k, "w_" + k + " * w_" + k + " * p_" + k)
-               // eps^nc_data DIAGNOSTIC (header comment): identical in every respect except which
-               // single-muon efficiency goes into the weight, so the ratio of the two numerators
-               // is <r_1 r_2> and nothing else.
-               .Define("pdata_" + k, "eps1 * eps2 * edr_" + k)
-               .Define("wdata_" + k, "weight / pdata_" + k);
+               .Define("wB_" + k, "w_" + k + " * w_" + k + " * p_" + k);
+        // eps^nc_data DIAGNOSTIC (header comment): identical in every respect except which
+        // single-muon efficiency goes into the weight, so the ratio of the two numerators
+        // is <r_1 r_2> and nothing else. Reco space only.
+        if (eps_data)
+            dn = dn.Define("pdata_" + k, "eps1 * eps2 * edr_" + k)
+                   .Define("wdata_" + k, "weight / pdata_" + k);
     }
     // The single-value series. `pe_<k>` is the measured cell value or -1 where the cell carries no
     // number (below the delivered pair-pT range, or empty): such a pair gets weight 0 rather than
@@ -573,7 +585,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                        [ev = P.ev](float ppt, float peta) {
                            return ev->Covered(ppt, peta) ? ev->Eval(ppt, peta) : -1.0;
                        },
-                       {"pair_pt", "pair_eta"})
+                       {"b_pair_pt", "b_pair_eta"})
                // p = the per-pair trigger probability THIS procedure predicts; w = its inverse
                // times the MC weight. The measured number REPLACES the whole product -- there is no
                // single-muon efficiency in this weight at all, which is the point of the procedure.
@@ -597,8 +609,8 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                                      float pt1, float eta1, int q1, float pt2, float eta2, int q2) {
                            return ev->Eval(dr, ppt, peta, e1, e2, pt1, eta1, q1, pt2, eta2, q2);
                        },
-                       {"dr", "pair_pt", "pair_eta", "epsmc1", "epsmc2",
-                        "m1_pt", "m1_eta", "m1_charge", "m2_pt", "m2_eta", "m2_charge"})
+                       {"b_dr", "b_pair_pt", "b_pair_eta", "epsmc1", "epsmc2",
+                        "b1_pt", "b1_eta", "b1_charge", "b2_pt", "b2_eta", "b2_charge"})
                .Define("w_" + k,  "weight / p_" + k)
                .Define("wA_" + k, "w_" + k + " * w_" + k)
                .Define("wB_" + k, "w_" + k + " * w_" + k + " * p_" + k);
@@ -620,7 +632,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                            [ev = pe](float ppt, float peta, double wgt) {
                                return ev->Covered(ppt, peta) ? wgt : 0.0;
                            },
-                           {"pair_pt", "pair_eta", "weight"});
+                           {"b_pair_pt", "b_pair_eta", "weight"});
     }
     // Only the version the single-value series are booked for; an all-OS coverage denominator
     // would never be read (kPairEffVersion == "signal") and would invite the mistake of pairing it
@@ -647,11 +659,11 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     for (const auto& v : kVersions) {
         const std::string pre = "h_closure_" + v + "_";
         books.emplace(pre + "den",
-                      versions.at(v).Histo2D(model(pre + "den"), "pair_pt", "pair_eta", "weight"));
+                      versions.at(v).Histo2D(model(pre + "den"), "b_pair_pt", "b_pair_eta", "weight"));
         // Uncorrected triggered yield: not a plotted series, but it is what makes the closure
         // interpretable (how big a correction is being asked for in this bin).
         books.emplace(pre + "numraw",
-                      trig_versions.at(v).Histo2D(model(pre + "numraw"), "pair_pt", "pair_eta",
+                      trig_versions.at(v).Histo2D(model(pre + "numraw"), "b_pair_pt", "b_pair_eta",
                                                   "weight"));
         // NAMED BY WHICH SINGLE-MUON EFFICIENCY WENT INTO THE WEIGHT. Round 2 swapped the two
         // roles (doc D4), and a name that only said "num" would mean different things in files
@@ -660,35 +672,36 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
             const std::string k = S.key;
             books.emplace(pre + "num_epsmc_" + k,
                           trig_versions.at(v).Histo2D(model(pre + "num_epsmc_" + k),
-                                                      "pair_pt", "pair_eta", "w_" + k));
+                                                      "b_pair_pt", "b_pair_eta", "w_" + k));
             books.emplace(pre + "numA_epsmc_" + k,
                           trig_versions.at(v).Histo2D(model(pre + "numA_epsmc_" + k),
-                                                      "pair_pt", "pair_eta", "wA_" + k));
+                                                      "b_pair_pt", "b_pair_eta", "wA_" + k));
             books.emplace(pre + "numB_epsmc_" + k,
                           trig_versions.at(v).Histo2D(model(pre + "numB_epsmc_" + k),
-                                                      "pair_pt", "pair_eta", "wB_" + k));
-            books.emplace(pre + "num_epsdata_" + k,
-                          trig_versions.at(v).Histo2D(model(pre + "num_epsdata_" + k),
-                                                      "pair_pt", "pair_eta", "wdata_" + k));
+                                                      "b_pair_pt", "b_pair_eta", "wB_" + k));
+            if (eps_data)
+                books.emplace(pre + "num_epsdata_" + k,
+                              trig_versions.at(v).Histo2D(model(pre + "num_epsdata_" + k),
+                                                          "b_pair_pt", "b_pair_eta", "wdata_" + k));
         }
         if (v == kPairEffVersion) {
             for (const auto& P : pair_series) {
                 const std::string k = P.key;
                 books.emplace(pre + "num_" + k,
                               trig_versions.at(v).Histo2D(model(pre + "num_" + k),
-                                                          "pair_pt", "pair_eta", "w_" + k));
+                                                          "b_pair_pt", "b_pair_eta", "w_" + k));
                 books.emplace(pre + "numA_" + k,
                               trig_versions.at(v).Histo2D(model(pre + "numA_" + k),
-                                                          "pair_pt", "pair_eta", "wA_" + k));
+                                                          "b_pair_pt", "b_pair_eta", "wA_" + k));
                 books.emplace(pre + "numB_" + k,
                               trig_versions.at(v).Histo2D(model(pre + "numB_" + k),
-                                                          "pair_pt", "pair_eta", "wB_" + k));
+                                                          "b_pair_pt", "b_pair_eta", "wB_" + k));
             }
             for (const auto& WM : kPairCells) {
                 const std::string ct = WM.first + PairTrigEff::Mode(WM.second).suffix;
                 books.emplace(pre + "den_paireff_" + ct,
                               cov_versions.at(v).Histo2D(model(pre + "den_paireff_" + ct),
-                                                         "pair_pt", "pair_eta", "wcov_" + ct));
+                                                         "b_pair_pt", "b_pair_eta", "wcov_" + ct));
             }
         }
     }
@@ -698,7 +711,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
         for (const std::string& c : {std::string("num_epsmc_"), std::string("numA_epsmc_"), std::string("numB_epsmc_")}) {
             const std::string col = (c == "num_epsmc_") ? "w_" + k : (c == "numA_epsmc_") ? "wA_" + k : "wB_" + k;
             books.emplace(pre + c + k,
-                          trig_versions.at(kPairEffVersion).Histo2D(model(pre + c + k), "pair_pt", "pair_eta", col));
+                          trig_versions.at(kPairEffVersion).Histo2D(model(pre + c + k), "b_pair_pt", "b_pair_eta", col));
         }
     }
     // MASS VIEW (pair_eta_w_shape_reco_eff_closure.md, user 2026-10-15): the same closure on
@@ -718,16 +731,16 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
         for (const auto& S : series) mkeys.push_back(S.key);
         if (book_hybrid) mkeys.push_back(kCrossxHybridKey);
         books.emplace(pre + "den",
-                      versions.at(vm).Histo2D(model_m(pre + "den"), "pair_pt", "minv", "weight"));
+                      versions.at(vm).Histo2D(model_m(pre + "den"), "b_pair_pt", "b_minv", "weight"));
         books.emplace(pre + "numraw",
-                      trig_versions.at(vm).Histo2D(model_m(pre + "numraw"), "pair_pt", "minv", "weight"));
+                      trig_versions.at(vm).Histo2D(model_m(pre + "numraw"), "b_pair_pt", "b_minv", "weight"));
         for (const auto& k : mkeys) {
             books.emplace(pre + "num_epsmc_" + k,
-                          trig_versions.at(vm).Histo2D(model_m(pre + "num_epsmc_" + k), "pair_pt", "minv", "w_" + k));
+                          trig_versions.at(vm).Histo2D(model_m(pre + "num_epsmc_" + k), "b_pair_pt", "b_minv", "w_" + k));
             books.emplace(pre + "numA_epsmc_" + k,
-                          trig_versions.at(vm).Histo2D(model_m(pre + "numA_epsmc_" + k), "pair_pt", "minv", "wA_" + k));
+                          trig_versions.at(vm).Histo2D(model_m(pre + "numA_epsmc_" + k), "b_pair_pt", "b_minv", "wA_" + k));
             books.emplace(pre + "numB_epsmc_" + k,
-                          trig_versions.at(vm).Histo2D(model_m(pre + "numB_epsmc_" + k), "pair_pt", "minv", "wB_" + k));
+                          trig_versions.at(vm).Histo2D(model_m(pre + "numB_epsmc_" + k), "b_pair_pt", "b_minv", "wB_" + k));
         }
     }
     auto n_sel     = d_all_pt.Count();
@@ -766,7 +779,10 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     const std::string eps_prov =
         " | eps_MC file (APPLIED, num_epsmc_*): "
       + stamp(DrCorrSinglesFitFile(cfg, use_tight_wp))
-      + " | eps^nc_data file (DIAGNOSTIC, num_epsdata_*): " + stamp(SubstWP(kDataPPFitTmpl, wp_suf));
+      + (eps_data ? " | eps^nc_data file (DIAGNOSTIC, num_epsdata_*): "
+                    + stamp(SubstWP(kDataPPFitTmpl, wp_suf))
+                  : std::string(" | no eps^nc_data diagnostic (truth binning space)"))
+      + " | binning space: " + MCTrigEffBinning::Describe();
     TNamed("provenance",
            Form("MC closure of the pp 2mu4 trigger correction "
                 "(docs/tracking/mc_trigeff_dr_binning_approaches.md; machinery: mc_trig_eff_closure.md)"
@@ -792,6 +808,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                 MCTrigEffPairSel::SingleBSignalCutsReco().c_str(),
                 eps_prov.c_str(), dr_prov.c_str()))
         .Write();
+    MCTrigEffBinning::WriteStamp(&fout);
     fout.Close();
 
     std::cout << "\nFillMCTrigEffClosure: wrote " << books.size() << " TH2D to " << out_name
@@ -799,7 +816,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
 
     // ---------------------------------------------------------------- guard statistics
     eps_mc->PrintStats(cfg.mc_label);
-    eps_data->PrintStats(cfg.mc_label);
+    if (eps_data) eps_data->PrintStats(cfg.mc_label);
     for (const auto& S : series)
         std::cout << "  predicted per-pair probability p = eps_MC(1)*eps_MC(2)*eps_dR > 1 in "
                   << (long long)*n_pgt1.at(S.key) << " triggered pairs (" << S.key
@@ -830,10 +847,12 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                   << " : uncorrected 2mu4 / all = " << (den > 0 ? raw / den : -1.);
         for (const auto& S : series)
             std::cout << " | corrected(" << S.key << ")/all = "
-                      << (den > 0 ? books.at(pre + "num_epsmc_" + S.key)->Integral() / den : -1.)
-                      << " [eps^nc_data diagnostic "
-                      << (den > 0 ? books.at(pre + "num_epsdata_" + S.key)->Integral() / den : -1.)
-                      << "]";
+                      << (den > 0 ? books.at(pre + "num_epsmc_" + S.key)->Integral() / den : -1.);
+        if (eps_data)
+            for (const auto& S : series)
+                std::cout << " [eps^nc_data diagnostic (" << S.key << ") "
+                          << (den > 0 ? books.at(pre + "num_epsdata_" + S.key)->Integral() / den : -1.)
+                          << "]";
         if (v == kPairEffVersion)
             for (const auto& P : pair_series)
                 std::cout << "\n            single-value " << P.key << ": corrected/all = "
@@ -855,7 +874,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
               << "  " << std::setw(16) << std::left << "eta^pair"
               << std::setw(18) << "eps_MC (applied)" << std::setw(16) << "eps^nc data"
               << "ratio = <r_1*r_2>" << std::endl;
-    {
+    if (eps_data) {
         const std::string pre = "h_closure_all_os_";
         auto* hd = books.at(pre + "den").GetPtr();
         auto* hm = books.at(pre + "num_epsmc_" + series.front().key).GetPtr();

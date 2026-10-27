@@ -16,6 +16,7 @@
 
 #include "../RDFBasedHistFilling/CommonEffcyConfig.h"
 #include "proj_range_to_suffix.cxx"
+#include "MCTrigEffBinningSpace.h"
 
 // =================================================================================================
 // The single-muon mu4 efficiency eps(pT, q*eta), from EITHER of the two fitted turn-on sets the
@@ -72,6 +73,9 @@ struct SingleMuEffEvaluator {
         TFile* ff = TFile::Open(fit_file.c_str(), "READ");
         if (!ff || ff->IsZombie())
             throw std::runtime_error("SingleMuEffEvaluator: cannot open " + fit_file);
+        // Binning space (MCTrigEffBinningSpace.h): a data tag-and-probe file has no stamp = reco,
+        // so a truth-binned job refuses it -- data has no truth to evaluate it at.
+        MCTrigEffBinning::CheckStamp(ff, "SingleMuEffEvaluator(" + name + ")");
         TIter next(ff->GetListOfKeys());
         TKey* key;
         while ((key = static_cast<TKey*>(next())))
