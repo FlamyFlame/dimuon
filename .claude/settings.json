@@ -1,4 +1,3 @@
 {
-  "idleCompaction": false,
-  "subagentPromptCacheTtl": "1h"
+  "idleCompaction": false
 }
