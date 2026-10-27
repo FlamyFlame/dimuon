@@ -352,6 +352,23 @@ cell-by-cell projection returns 0 there; the reference OS shape has 10³-level s
   pTH70_125 SS 93.4/5.2/1.2/0.15/0 % vs OS 78.3/14.1/6.5/1.0/0.07 %; pTH125_300 SS 77.4/14.2/6.3/1.9/0.28 % vs OS
   59.9/17.3/14.9/6.5/1.4 %.
 
+- **2026-10-27, follow-up 6 PLAN — release migration 23.6.68 → AthGeneration,23.6.70 (user).** The MR is in
+  23.6.70 → plain `asetup AthGeneration,23.6.70`, no acm/local patch. Released filter vs our patch: header
+  identical; `.cxx` differs in ONE line (`pdgId1*pdgId2 < 0` → `MC::charge(pdgId1)*MC::charge(pdgId2) < 0`),
+  identical for muon pairs (±13) → physics unchanged, no 1 k test (user). Deliverable: new bundle
+  `~/usatlasdata/evgen_high_pT_additional_test/for_production_AthGeneration_23.6.70/<physicsShort>/` (parallel
+  to `for_production/` = 23.6.68, untouched) = JO + control (real copy) + ONE `log.generate` per config from a
+  23.6.70 job with maxEvents = `evgenConfig.nEventsPerJob` (7 condor jobs, one per config). Checks: EVNT filter
+  check (`local_test/check_evnt_filter.py`), ε and CPU/event vs R6 → confirm or revise nEventsPerJob
+  (~30–50 CPU-h target). JO physics content unchanged; control-file comments updated for the release.
+- **2026-10-27, follow-up 6 progress.** Control-file comments only (RequireSameCharge "needs AthGeneration >=
+  23.6.70"; no code/physics change). Local smoke test 23.6.70 (SS pTH125_300 pT20, 2 evts, seed 777): rc 0,
+  Pythia 8.317 + EvtGen 2.2.1 (same as 23.6.68), filter summary prints `RequireSameCharge: True`,
+  ε = 2/4720, EVNT check 2/2 SS pass. Condor cluster 37 (schedd attsub06), 7 jobs, seeds 2101–2107,
+  maxEvents = nEventsPerJob, scripts `condor_23.6.70/{run_gen_condor.sh,submit.sub}`, outputs
+  `~/usatlasdata/evgen_high_pT_additional_test/release_23.6.70_jobs/<cfg>/` (log.generate, EVNT, jobReport).
+  Expected ~30–53 h each.
+
 ## Results & Observations
 
 ### R2 — Cost of one generated (unfiltered) event
@@ -507,6 +524,9 @@ pTH125_300, this VM); per accepted event ≈ t₀ / ε.
   outside the 4 reference tables, not requested.
 
 ## Latest Stage
+**2026-10-27 follow-up 6 (IN PROGRESS):** migration bundle for AthGeneration,23.6.70 — plan in Progress Log;
+7 condor Gen_tf jobs (`condor_23.6.70/`), outputs `~/usatlasdata/evgen_high_pT_additional_test/release_23.6.70_jobs/`.
+
 DONE (2026-09-29; follow-ups 2026-10-02 … 10-06 DONE: D10 tables; production bundle of 7 configs; R8/R9; D11 /
 D11 REVISED tables for the final request; SS/OS slope plot). Open for the user: submit the MR; send the bundle.
 PENDING user decision (2026-10-06): extend the OS |η^pair| shape split to the SS 52–74 bin as well. Computed, NOT

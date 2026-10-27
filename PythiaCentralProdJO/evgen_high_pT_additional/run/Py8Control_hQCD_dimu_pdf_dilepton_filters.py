@@ -55,8 +55,8 @@ filtSeq.xAODMultiMuonFilter.NMuons = 2
 # the event, since with AllowSameCharge=True the pair condition is
 # |pdgId1| == |pdgId2|.
 #
-# RequireSameCharge is the new property (see athena_patch/); it needs a
-# release that contains the patched filter.
+# RequireSameCharge is the new property (GeneratorFilters MR, released in
+# AthGeneration 23.6.70); it needs AthGeneration >= 23.6.70.
 # ---------------------------------------------------------------
 include('GeneratorFilters/xAODDiLeptonMassFilter_Common.py')
 filtSeq.xAODDiLeptonMassFilter.TruthParticleContainerKey = "TruthMuons"
@@ -69,6 +69,6 @@ filtSeq.xAODDiLeptonMassFilter.AllowElecMu       = False
 filtSeq.xAODDiLeptonMassFilter.AllowSameCharge   = True
 
 if PairSameSign:
-    # only set when needed, so the sign-independent samples still run in a
-    # release that does not yet have the patched filter
+    # only set when needed, so the sign-independent samples also run in a
+    # release older than 23.6.70
     filtSeq.xAODDiLeptonMassFilter.RequireSameCharge = True

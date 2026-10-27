@@ -1,0 +1,20 @@
+# 7 configs x 1 job, AthGeneration,23.6.70, maxEvents = nEventsPerJob (release-migration production logs).
+# Submit from condor_23.6.70/ :  condor_submit submit.sub
+OUT            = /usatlas/u/yuhanguo/usatlasdata/evgen_high_pT_additional_test/release_23.6.70_jobs
+universe       = vanilla
+executable     = run_gen_condor.sh
+arguments      = $(cfg) $(seed) $(OUT)/$(cfg)
+output         = $(OUT)/logs/$(cfg).out
+error          = $(OUT)/logs/$(cfg).err
+log            = $(OUT)/logs/condor.log
+request_memory = 4GB
+getenv         = False
+queue cfg, seed from (
+  run_sign_indep_pT70_125         2101
+  run_sign_indep_pT125_300        2102
+  run_same_sign_pT24_40           2103
+  run_same_sign_pT40_70           2104
+  run_same_sign_pT70_125          2105
+  run_same_sign_pT125_300         2106
+  run_same_sign_pT125_300_pT50    2107
+)
