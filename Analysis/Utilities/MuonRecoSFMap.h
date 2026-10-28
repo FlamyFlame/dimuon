@@ -4,6 +4,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include <TFile.h>
 #include <TH2.h>
@@ -36,7 +37,13 @@ public:
                               + kRelease + "/Reco_" + (tight_WP ? "Tight" : "Medium");
         jpsi_ = Load(dir + "_JPsi.root", "SF_" + period);
         z_    = Load(dir + "_Z.root",    "SF_" + period);
+        const std::vector<double> ej = Edges(*jpsi_->GetYaxis()), ez = Edges(*z_->GetYaxis());
+        if (ej != ez) throw std::runtime_error("MuonRecoSFMap: J/psi and Z maps have different eta edges");
+        eta_edges_ = ej;
     }
+
+    // The maps' signed-eta bin edges (shared by both maps): the SF is constant in eta inside each bin.
+    const std::vector<double>& EtaEdges() const { return eta_edges_; }
 
     double Eval(double pt, double eta, double phi) const
     {
@@ -50,6 +57,14 @@ public:
 
 private:
     std::unique_ptr<TH2> jpsi_, z_;
+    std::vector<double> eta_edges_;
+
+    static std::vector<double> Edges(const TAxis& a)
+    {
+        std::vector<double> e;
+        for (int i = 1; i <= a.GetNbins() + 1; ++i) e.push_back(a.GetBinLowEdge(i));
+        return e;
+    }
 
     static std::unique_ptr<TH2> Load(const std::string& file, const std::string& name)
     {

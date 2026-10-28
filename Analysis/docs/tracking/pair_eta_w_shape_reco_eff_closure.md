@@ -296,6 +296,15 @@ weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
 - (S2) stale Pb+Pb reco placeholder in R_AA.
 
 ## Latest Stage
+- **2026-10-27 (b) — PLAN (user): SF-motivated q·η binning for the SF diagnosis plots.** The F15 plots used the T&P trigger
+  axis `makeEtaTrigEffcyBinning(1)` (not SF-motivated). The SF is piecewise constant in signed η on the MCP maps' 9 η bins
+  (edges ±2.5, ±2, ±1.3, ±1.05, ±0.1; identical for J/ψ and Z maps; symmetric, so the same edges in q·η = ±η): it can only
+  change at those edges. New axis = the map's own η edges, read from the histogram via `MuonRecoSFMap::EtaEdges()` (throws if
+  J/ψ and Z edges differ; never retyped); drawn as step histograms (μ+ solid, μ− dashed); gap windows still shaded. Both
+  periods rerun. Code → /review-analysis-code; diagnosis → no /review-plot.
+  **DONE 2026-10-27 (/review-analysis-code PASS iter 1; reviewer reproduced the 4.5–8 GeV panel from the map × pT mix to
+  ~0.001).** Same PNG paths (`sf_diagnosis/{2022,2024}/`). 2022: one clean endcap step 1.3<|qη|<2 (0.91–0.95). 2024: dip gone;
+  |qη| > 2 above barrel and a −3 % [1.05,1.3] bin (μ+ at +qη, μ− at −qη; η > 0 only) at low pT, both fading by pT^pair ≈ 18 GeV.
 - **2026-10-27 — PLAN (user): SF_2024 = WORKING ASSUMPTION; replot the SF diagnosis first (NOT yet crossx / R_AA).**
   Facts (checked 2026-10-27): newest reco-SF release `251211_Preliminary_r24run3` (Reco_{Tight,Medium}_{JPsi,Z} md5-identical
   to the skim's `250418_Preliminary_r24run3`); periods 2022 [423433,440613], 2023 [448996,461002], 2024 [472344,486894];

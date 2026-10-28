@@ -14,7 +14,9 @@
 //   (user 2026-10-27: the SF must be seen across the gap regions for a discontinuity check). I.e.
 //   pair_pass_<wp> && both reco-matched && reco mass window && reco pair-pT cut && |eta^pair| < 2.2; MC weight `weight`.
 //   Gap windows (ParamsSet::single_mu_fiducial_gap_cuts) shaded.
-// Plots (x = q*eta on the T&P fine axis ParamsSet::makeEtaTrigEffcyBinning(1); series mu+ / mu-):
+// Plots (x = q*eta on the SF maps' own eta bins, MuonRecoSFMap::EtaEdges(): the SF is constant in eta inside each map
+//   bin and symmetric edges make them q*eta edges too, so the SF can only change at these edges; step histograms,
+//   series mu+ / mu-):
 //   sf_diagnosis/<period>/sf_vs_qeta_in_pair_pt_<wp>WP.png : pT^pair-integrated + pair_pt_coarse_bins panels (reco pair pT)
 //   sf_diagnosis/<period>/sf_vs_qeta_in_mu_pt_<wp>WP.png   : single_mu_pt_coarse_bins panels (muon pT)
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
@@ -50,7 +52,6 @@ void plot_pp24_fullsim_muon_reco_sf_vs_qeta(bool tight_WP = true, int sf_period 
     gStyle->SetOptStat(0);
     const std::string wp = tight_WP ? "tight" : "medium";
     static const ParamsSet pms{};
-    const std::vector<double> qeta = ParamsSet::makeEtaTrigEffcyBinning(1);
     const std::vector<double> ppt = pms.pair_pt_coarse_bins, mpt = pms.single_mu_pt_coarse_bins;
 
     const std::string sample_dir = FullSimSampleInputDir(FullSimSampleType::pp, /*is_test_sample=*/false);
@@ -62,6 +63,9 @@ void plot_pp24_fullsim_muon_reco_sf_vs_qeta(bool tight_WP = true, int sf_period 
 
     auto sfmap = std::make_shared<const MuonRecoSFMap>(tight_WP, std::to_string(sf_period));
     auto sf_of = [sfmap](float pt, float eta, float phi) { return sfmap->Eval(pt, eta, phi); };
+    const std::vector<double> qeta = sfmap->EtaEdges();
+    for (size_t i = 0; i < qeta.size(); ++i)   // q*eta = +-eta: the map edges are q*eta edges only if symmetric
+        if (std::fabs(qeta[i] + qeta[qeta.size() - 1 - i]) > 1e-6) throw std::runtime_error("SF map eta edges not symmetric");
 
     ROOT::EnableImplicitMT();
     ROOT::RDataFrame df0("muon_pair_tree_sign2", in_file);
@@ -115,30 +119,30 @@ void plot_pp24_fullsim_muon_reco_sf_vs_qeta(bool tight_WP = true, int sf_period 
                 h[s]->Add(res[set][p][s][1].GetPtr());
                 keep.push_back(h[s]);
             }
-            h[0]->SetLineColor(kRed + 1);  h[0]->SetMarkerColor(kRed + 1);  h[0]->SetMarkerStyle(20);
-            h[1]->SetLineColor(kBlue + 1); h[1]->SetMarkerColor(kBlue + 1); h[1]->SetMarkerStyle(24);
-            for (auto* x : h) x->SetMarkerSize(0.45);
+            h[0]->SetLineColor(kRed + 1);  h[0]->SetLineStyle(1);
+            h[1]->SetLineColor(kBlue + 1); h[1]->SetLineStyle(2);
+            for (auto* x : h) x->SetLineWidth(2);
             h[0]->SetMinimum(0.80); h[0]->SetMaximum(1.10);
             h[0]->GetXaxis()->SetTitle("q #eta");
             h[0]->GetYaxis()->SetTitle(Form("#LT SF_{reco} #GT (%s)", tight_WP ? "Tight" : "Medium"));
             h[0]->GetXaxis()->SetTitleSize(0.05); h[0]->GetYaxis()->SetTitleSize(0.05);
-            // markers only ("HIST P"): SF is a deterministic lookup, the bin mean is the quantity (the TProfile spread
+            // step histogram ("HIST"): SF is a deterministic lookup, the bin mean is the quantity (the TProfile spread
             // error of a sparse bin is meaningless here)
-            h[0]->Draw("HIST P");
+            h[0]->Draw("HIST");
             TBox* gap = nullptr;
             for (const auto& w : ParamsSet::single_mu_fiducial_gap_cuts) {   // gap-cut windows (muons kept here)
                 gap = new TBox(w.first, h[0]->GetMinimum(), w.second, h[0]->GetMaximum());
                 gap->SetFillColorAlpha(kGray, 0.45); gap->SetLineWidth(0); gap->Draw(); keep.push_back(gap);
             }
-            h[0]->Draw("HIST P same"); h[1]->Draw("HIST P same");
+            h[0]->Draw("HIST same"); h[1]->Draw("HIST same");
             auto* l1 = new TLine(qeta.front(), 1, qeta.back(), 1); l1->SetLineStyle(2); l1->Draw(); keep.push_back(l1);
             TLatex lt; lt.SetNDC(); lt.SetTextSize(0.05);
             const char* var = set == 0 ? "p_{T}^{pair}" : "p_{T}^{#mu}";
             lt.DrawLatex(0.19, 0.84, Form("%.4g < %s < %.4g GeV", P[p].lo, var, P[p].hi));
             if (p == 0) {
                 auto* lg = new TLegend(0.19, 0.16, 0.60, 0.36); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.045);
-                lg->AddEntry(h[0], "#mu^{+}", "p");
-                lg->AddEntry(h[1], "#mu^{-}", "p");
+                lg->AddEntry(h[0], "#mu^{+}", "l");
+                lg->AddEntry(h[1], "#mu^{-}", "l");
                 lg->AddEntry(gap, "gap-cut window", "f");
                 lg->Draw(); keep.push_back(lg);
                 lt.SetTextSize(0.042);
