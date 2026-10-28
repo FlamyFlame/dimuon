@@ -368,6 +368,12 @@ cell-by-cell projection returns 0 there; the reference OS shape has 10³-level s
   maxEvents = nEventsPerJob, scripts `condor_23.6.70/{run_gen_condor.sh,submit.sub}`, outputs
   `~/usatlasdata/evgen_high_pT_additional_test/release_23.6.70_jobs/<cfg>/` (log.generate, EVNT, jobReport).
   Expected ~30–53 h each.
+- **2026-10-28, follow-up 6: small run-test jobs (user: reply to production tonight; ε need not be precise).**
+  Cluster 37 kept running (user). Added condor cluster 38 = 15 jobs, maxEvents << nEventsPerJob (~3 CPU-h
+  mean; SI70 20, SI125 75, SS24 6, SS40 1 ×3 seeds, SS70 12, SS125 30, SS125 pT50 4; 2 seeds otherwise, seeds
+  3101–3307), `condor_23.6.70/submit_small.sub` (worker takes optional maxEvents arg), outputs
+  `~/usatlasdata/evgen_high_pT_additional_test/release_23.6.70_small/<cfg>_s<seed>/`. Bundle log = first
+  successful seed per config (log maxEvents ≠ JO nEventsPerJob — user accepted).
 
 ## Results & Observations
 

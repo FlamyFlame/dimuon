@@ -1,0 +1,29 @@
+# Release-migration RUN TEST: 7 configs, maxEvents << nEventsPerJob (~3 CPU-h per job), 2-3 seeds per config;
+# only checks that the JOs run and finish on AthGeneration,23.6.70 (epsilon not precise).
+# Submit from condor_23.6.70/ :  condor_submit submit_small.sub
+OUT            = /usatlas/u/yuhanguo/usatlasdata/evgen_high_pT_additional_test/release_23.6.70_small
+universe       = vanilla
+executable     = run_gen_condor.sh
+arguments      = $(cfg) $(seed) $(OUT)/$(cfg)_s$(seed) $(nev)
+output         = $(OUT)/logs/$(cfg)_s$(seed).out
+error          = $(OUT)/logs/$(cfg)_s$(seed).err
+log            = $(OUT)/logs/condor.log
+request_memory = 4GB
+getenv         = False
+queue cfg, seed, nev from (
+  run_sign_indep_pT70_125         3101  20
+  run_sign_indep_pT70_125         3201  20
+  run_sign_indep_pT125_300        3102  75
+  run_sign_indep_pT125_300        3202  75
+  run_same_sign_pT24_40           3103   6
+  run_same_sign_pT24_40           3203   6
+  run_same_sign_pT40_70           3104   1
+  run_same_sign_pT40_70           3204   1
+  run_same_sign_pT40_70           3304   1
+  run_same_sign_pT70_125          3105  12
+  run_same_sign_pT70_125          3205  12
+  run_same_sign_pT125_300         3106  30
+  run_same_sign_pT125_300         3206  30
+  run_same_sign_pT125_300_pT50    3107   4
+  run_same_sign_pT125_300_pT50    3207   4
+)
