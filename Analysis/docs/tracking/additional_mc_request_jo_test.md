@@ -374,6 +374,13 @@ cell-by-cell projection returns 0 there; the reference OS shape has 10³-level s
   3101–3307), `condor_23.6.70/submit_small.sub` (worker takes optional maxEvents arg), outputs
   `~/usatlasdata/evgen_high_pT_additional_test/release_23.6.70_small/<cfg>_s<seed>/`. Bundle log = first
   successful seed per config (log maxEvents ≠ JO nEventsPerJob — user accepted).
+- **2026-10-28 14:27, first results.** (a) Cluster 37 SS125_300 pT50 (50 evts = nEventsPerJob): Gen_tf OK
+  (jobReport exitCode 0, athena "successful run"), ε = 2.03e-5 (50/2 468 634; 23.6.68 combined 1.47e-5 ± 12 %,
+  ~1.7σ), 23.3 CPU-h = 34 ms/generated (23.6.68: 35 local / 41 grid), wall 25.3 h, RSS 1.1 GB, EVNT check 50/50.
+  Wrapper rc=127 is an ARTIFACT: `run_gen_condor.sh` was edited (maxEvents arg) while cluster 37 ran it, bash
+  resumed at a shifted offset after Gen_tf and overwrote `gen_tf.out` → all cluster-37 DONE rc values are
+  unreliable; success judged by jobReport exitCode. (b) Cluster 38 SS40_70 s3204: 1 evt, OK, EVNT check 1/1
+  (ε 1/582 = lucky draw). Both logs copied to `for_production_AthGeneration_23.6.70/`.
 
 ## Results & Observations
 
