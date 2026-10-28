@@ -381,6 +381,13 @@ cell-by-cell projection returns 0 there; the reference OS shape has 10³-level s
   resumed at a shifted offset after Gen_tf and overwrote `gen_tf.out` → all cluster-37 DONE rc values are
   unreliable; success judged by jobReport exitCode. (b) Cluster 38 SS40_70 s3204: 1 evt, OK, EVNT check 1/1
   (ε 1/582 = lucky draw). Both logs copied to `for_production_AthGeneration_23.6.70/`.
+- **2026-10-28 18:45, follow-up 6 DONE.** Every config has ≥1 successful 23.6.70 job (13 jobs OK, 0 failed; jobReport
+  exitCode 0, athena "successful run"). Bundle `for_production_AthGeneration_23.6.70/` complete (JO + control + 1
+  log each); log = seed with ε closest to 23.6.68, each EVNT check 0 failing: SI70_125 s3101 20 ev ε 5.4e-5 (4.3e-5);
+  SI125_300 s3102 75 ev 2.89e-4 (2.7e-4); SS24_40 s3203 6 ev 2.9e-5 (1.4e-5); SS40_70 s3304 1 ev 3.0e-6 (4.0e-6);
+  SS70_125 s3205 12 ev 2.7e-5 (3.2e-5); SS125_300 s3206 30 ev 1.49e-4 (1.25e-4); SS125_300 pT50 = cluster-37 full
+  job 50 ev 2.03e-5 (1.47e-5). All ε within Poisson of 23.6.68 (few events; not a precision check). nEventsPerJob
+  unchanged. Cluster 37 (6 long jobs) + 3 redundant cluster-38 jobs left running, unmonitored (user: don't kill).
 
 ## Results & Observations
 
@@ -537,7 +544,7 @@ pTH125_300, this VM); per accepted event ≈ t₀ / ε.
   outside the 4 reference tables, not requested.
 
 ## Latest Stage
-**2026-10-27 follow-up 6 (IN PROGRESS):** migration bundle for AthGeneration,23.6.70 — plan in Progress Log;
+**2026-10-28 follow-up 6 DONE:** migration bundle for AthGeneration,23.6.70 — plan in Progress Log;
 7 condor Gen_tf jobs (`condor_23.6.70/`), outputs `~/usatlasdata/evgen_high_pT_additional_test/release_23.6.70_jobs/`.
 
 DONE (2026-09-29; follow-ups 2026-10-02 … 10-06 DONE: D10 tables; production bundle of 7 configs; R8/R9; D11 /
