@@ -25,6 +25,8 @@ and the production configuration (pinned vertex z, HIJING impact-parameter inter
 year — chaining several z / b points is a physics decision (b intervals carry different cross-section fractions) to be taken when they exist, not a glob. Full naming rule + skim side:
 `SkimCode/README.md` "Overlay NTUP naming".
 
+**Vertex-z weight (Pb+Pb 2024 FULL production, user decision 2026-10-29):** the production is UNIFORM over the 5 z points; when combining them, apply a per-event weight w_z = f_z / (N_z/N) per beam × slice × b group, f_z = 0.08 : 0.23 : 0.38 : 0.23 : 0.08 for z = −71.2 / −28.5 / −4.8 / 18.9 / 61.6 mm (Gaussian μ = −4.8, σ = 47.4 mm). Not implemented yet — `docs/placeholder.md` item 12.
+
 **Current limitation:** All paths point to test samples. Both test samples have 6 NTUP files (one per pT-hat slice, ~10k events each, pp beam only): pbpb23 (r17618) and, since
 2026-10-15, pbpb24 (r17913; the temporary `allow_missing_slices = (year == 24)` of the single-slice period is deleted — a missing slice is fatal again). When full overlay samples become
 available, update `FullSimSampleType.h` paths and the Condor `.sub` file queue count.
