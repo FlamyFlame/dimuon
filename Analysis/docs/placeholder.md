@@ -10,7 +10,7 @@ status source; this file is the consolidated quick index.
 A symlink to this file exists in the IntNote repo (`IntNotes/placeholder.md`) so
 the note writer always has the disclosure list at hand.
 
-Last updated: 2026-10-13 (item 6: Pb+Pb 2026 D8 + datasets chapter). Previous: 2026-09-18. (Item 3: pp ε_reco now contains the gap acceptance, R_AA mixed-fiducial;
+Last updated: 2026-10-29 (item 11: Pb+Pb 2025 ZDC t^A > −4 ns, revisit after ZDC reprocessing). Previous: 2026-10-13 (item 6: Pb+Pb 2026 D8 + datasets chapter), 2026-09-18. (Item 3: pp ε_reco now contains the gap acceptance, R_AA mixed-fiducial;
 item 7: the pp24 hybrid trigger weight. See `docs/tracking/intnote_trig_reco_eff_update_2026_09.md`
 and `docs/tracking/pair_reco_eff_gap_acceptance.md` for the code evidence.)
 
@@ -30,6 +30,7 @@ and `docs/tracking/pair_reco_eff_gap_acceptance.md` for the code evidence.)
 | 8 | **Detector response / unfolding** | PbPb + pp | test-sample shapes | Full Pythia fullsim (pp24 + overlay) | unfolding inputs | Q4 |
 | 9 | **Δp/p significance + template-fit purity** | PbPb + pp | **DEFERRED** (2026-06-22) — not built; fake-muon purity treated as ~flat (Run 2 dimuon note >98%) for the preliminary chain | **Future TODO needing MC:** signal/bkg Δp/p templates from fullsim + a π/K-enriched MC (Run 3 equivalent not yet identified). Build the fake fit (at RECO level — Δp/p is intrinsically reco) once that MC exists | (to be built) | Q4; tracking `low_mass_dimuon_template_fit.md` §3a |
 | 10 | **MCP scale factors** | MC | omitted (pure MC-driven) | Run 3 HI MCP recommendation | — | Q2.7 |
+| 11 | **Pb+Pb 2025 ZDC time cut (event-selection cut 2), loosened t^A lower edge** | PbPb 2025 | t^A > **−4 ns** (upper +1.5; t^C ±1.5; 2023/24/26 stay ±1.5) — user decision 2026-10-20 (was −0.6 ns from 2026-10-12). The off-centre t^A clusters (−1.4 ns shoulder, −3 ns blob) are mainly E^A ≈ 10 neutrons = side-A ZDC **high-gain** readout → suspected **HG/LG timing miscalibration**; mostly good events | **REVISIT after the Pb+Pb 2025 ZDC reprocessing**: restore the symmetric ±1.5 ns window if the reprocessed HG/LG times align, then rerun the 2025 chain (evsel → NTuples → trig-eff → crossx → R_AA) | `NTupleProcessingCode/PbPbEventSelConfig.h` `PbPbZdcTimeCut(25)`; `docs/data_analysis.md` cut 2; tracking `pbpb_zdc_time_cut2_window.md` | Q4 |
 
 ---
 
@@ -137,4 +138,4 @@ efficiency-derived result as placeholder/preliminary.
 
 ---
 
-For items 4–10 see roadmap §Q2 / §Q4 for the dummy strategy and current status.
+For items 4–11 see roadmap §Q2 / §Q4 for the dummy strategy and current status.
