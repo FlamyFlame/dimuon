@@ -388,6 +388,14 @@ cell-by-cell projection returns 0 there; the reference OS shape has 10³-level s
   SS70_125 s3205 12 ev 2.7e-5 (3.2e-5); SS125_300 s3206 30 ev 1.49e-4 (1.25e-4); SS125_300 pT50 = cluster-37 full
   job 50 ev 2.03e-5 (1.47e-5). All ε within Poisson of 23.6.68 (few events; not a precision check). nEventsPerJob
   unchanged. Cluster 37 (6 long jobs) + 3 redundant cluster-38 jobs left running, unmonitored (user: don't kill).
+- **2026-10-30, MR review (mcjoboptions !4631, Draft, ewelina, ATLHI-666, DSIDs 803329–803335).** Public API only
+  (discussions / GitLab Duo comments / job traces = 401, need login). Control file byte-identical to our 23.6.70
+  bundle (803330–35 symlink to 803329's); PDF line = `LHAPDF6:NNPDF23_lo_as_0119_qed` as in reference 803015
+  (= the A14 NNPDF23LO default; must NOT become the nNNPDF30 A208 nuclear PDF). Contact LOWERED nEventsPerJob:
+  SS125pT50 50→20, SI125 1000→500, SS125 500→200, SS40 20→5, SI70 200→50, SS24 100→50, SS70 200→50.
+  Pipeline 16203517 FAILED: only `run_athena_803332` (SS40_70) failed (55 s, script_failure; its log.generate.short
+  "estimated CPU for CI job = 3.48 hrs" = our 1-event s3304 log; others 0.14–0.51 h); logParser 803332 skipped;
+  803334/803335 have NO CI jobs in the child pipeline 16203551. Root cause not readable without the trace.
 
 ## Results & Observations
 
