@@ -192,8 +192,15 @@ Pythia fullsim every 3D cell with N_eff ≥ 100 has bin-by-bin efficiency ≥ 0.
 (`docs/tracking/pair_bin_migration_bin_by_bin_feasibility.md` R1–R3). The 3D variables are
 **(pair p_T, η^pair, m_μμ)** — **m_μμ replaces ΔR** as the third axis (285/288 cells populated vs
 144/288 for ΔR, which is kinematically tied to p_T via ΔR ≳ 2m/p_T; ε varies smoothly, ≈4–5 %,
-across the 4 uniform mass bins; out-of-range feed-in ≈2× smaller). The reconstruction-efficiency and
-migration corrections are then ONE factor per RECO cell j:
+across the 4 uniform mass bins; out-of-range feed-in ≈2× smaller). **Pair-p_T axis (user 2026-10-30,
+`docs/tracking/pair_reco_eff_fine_low_pt_interp.md`): `ParamsSet::pair_pt_reco_effcy_bins`** = the 8 coarse log bins
+with 9–12.79 and 12.79–18.18 GeV split ×4 and 18.18–25.85 GeV ×2 (15 bins; every new bin has the statistics of a
+coarse 18–52 GeV bin), because ε^reco(p_T) is steep at low p_T and the coarse cells mis-corrected their halves by
+−8 %/+5 % in the crossx p_T binning; and in every APPLICATION ε^reco is **linearly interpolated in ln p_T** between
+per-cell nodes (N[R]-weighted mean ln reco p_T) of the same (η^pair, m) slice, constant beyond the outermost nodes.
+So far in the MC-only pp24 product only (the crossx SF product, Pb+Pb placeholder and HIJING overlay stay on
+`pair_pt_coarse_bins`, cell-wise). The reconstruction-efficiency and
+migration corrections are then ONE factor per RECO cell j (interpolated in p_T as above):
 
 ```
 N^T_j = Σ_{data pairs in reco cell j} w_trig / ε^reco_j ,   ε^reco_j = N[R_j] / N[T_j] = 1/C_j
