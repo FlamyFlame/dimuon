@@ -74,6 +74,13 @@ void fill_pp24_fullsim_pair_eta_smoothness_closure()
 
     s_ev_tight = new EV();  s_ev_tight->Load(RecoBinnedProductFile(), true);
     s_ev_medium = new EV(); s_ev_medium->Load(RecoBinnedProductFile(), false);
+    RequireCoarseCellWiseProduct(*s_ev_tight, "fill_pp24_fullsim_pair_eta_smoothness_closure");   // before any output
+    {   // and the migration file it closes against must be on the coarse cells too
+        std::unique_ptr<TFile> fmg(TFile::Open(mig_file.c_str(), "READ"));
+        auto* tb = fmg ? dynamic_cast<TNamed*>(fmg->Get("pair_pt_binning")) : nullptr;
+        if (!fmg || (tb && std::string(tb->GetTitle()) != "pair_pt_coarse_bins"))
+            throw std::runtime_error("smoothness closure: migration file " + mig_file + " missing or not on pair_pt_coarse_bins");
+    }
 
     ROOT::EnableImplicitMT();
     ROOT::RDataFrame df0("muon_pair_tree_sign2", in_file);

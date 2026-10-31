@@ -268,8 +268,13 @@ std::pair<double, int> CellChi2(const TH1D* d, const TH1D* t, int f, int l)
 
 }  // namespace
 
-void plot_pp24_pair_eta_smoothness(bool tight_WP = true, bool coarse_eta = false)
+// product_path: the reco-binned product (default RecoBinnedProductFile(); must be coarse and cell-wise).
+void plot_pp24_pair_eta_smoothness(bool tight_WP = true, bool coarse_eta = false, std::string product_path = "")
 {
+    if (product_path.empty()) product_path = RecoBinnedProductFile();
+    PairRecoEffRecoBinnedEvaluator ev;   // loaded and checked FIRST: nothing may be written for a refused product
+    ev.Load(product_path, tight_WP);
+    RequireCoarseCellWiseProduct(ev, "plot_pp24_pair_eta_smoothness");   // ip below indexes coarse pT cells
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
     const std::string wp = tight_WP ? "tight" : "medium";
@@ -298,9 +303,9 @@ void plot_pp24_pair_eta_smoothness(bool tight_WP = true, bool coarse_eta = false
     std::ofstream tab(coarse_eta ? std::string("/dev/null") : outdir + "smoothness_values_" + wp + "WP.txt");
     std::ofstream ctab(coarse_eta ? outdir + "coarse_eta_values_" + wp + "WP.txt" : std::string("/dev/null"));
     ctab << "Coarse eta^pair view, pp24 2mu4 data, " << wp_text << ". Data: " << SmoothnessDataFile(tight_WP)
-         << "\nMC: " << SmoothnessMCFile() << "\nYields per coarse cell (integrated, not per unit eta).\n";
+         << "\nMC: " << SmoothnessMCFile() << "\nReco-binned product (unmeasured-cell flags): " << product_path << "\nYields per coarse cell (integrated, not per unit eta).\n";
     tab << "eta^pair smoothness test, pp24 2mu4 data, " << wp_text << ". Data: " << SmoothnessDataFile(tight_WP)
-        << "\nMC: " << SmoothnessMCFile() << "\nFine binning pair_eta_fine_smoothness (0.1); coarse cell edges:";
+        << "\nMC: " << SmoothnessMCFile() << "\nReco-binned product (unmeasured-cell flags): " << product_path << "\nFine binning pair_eta_fine_smoothness (0.1); coarse cell edges:";
     for (double e : coarse) tab << " " << e;
     tab << "\nr = data(trig + reco-binned) / MC truth shape (normalised to the data integral of the panel).\n"
         << "Boundary pulls = step of r across each interior coarse boundary / sigma; reference = rms of the same pull for\n"
@@ -310,8 +315,6 @@ void plot_pp24_pair_eta_smoothness(bool tight_WP = true, bool coarse_eta = false
     double max_closure_dev = 0, max_closure_dev_incl = 0;
     double chi2_rb_tot = 0, chi2_tb_tot = 0, chi2_mc_tot = 0, chi2_dr_tot = 0; int ndf_rb_tot = 0, ndf_tb_tot = 0, ndf_mc_tot = 0, ndf_dr_tot = 0;
     double max_closure_dev_unmeas = 0;
-    PairRecoEffRecoBinnedEvaluator ev;
-    ev.Load(RecoBinnedProductFile(), tight_WP);
     for (size_t p = 0; p < tags.size(); ++p) {
         const std::string& tg = tags[p];
         TH1D* d_rb  = Get(fd.get(), "h_pair_eta_fine_trig_reco_rb" + tg);

@@ -134,6 +134,7 @@ protected:
 
 void fill_pp24_data_pair_eta_smoothness(bool tight_WP = true)
 {
+    RequireCoarseCellWiseProduct("fill_pp24_data_pair_eta_smoothness");   // before the output is (re)created
     const std::string out = SmoothnessDataFile(tight_WP);
     if (!gSystem->AccessPathName(out.c_str()))
         std::cout << "[smoothness] NOTE: overwriting this test's own previous output " << out << std::endl;

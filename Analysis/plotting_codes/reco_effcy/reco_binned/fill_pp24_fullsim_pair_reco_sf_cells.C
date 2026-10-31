@@ -105,6 +105,14 @@ void fill_pp24_fullsim_pair_reco_sf_cells()
     const std::string reco_dir = FullSimRecoEffDir(sample_dir);
     const std::string mig_file = reco_dir + "pair_bin_migration_pp24_full.root";
     const std::string out_file = reco_dir + "pair_reco_sf_cells_pp24_full.root";
+    {   // these cells are on the COARSE pT axis: refuse a migration file on another axis BEFORE the output is recreated
+        std::unique_ptr<TFile> fmg(TFile::Open(mig_file.c_str(), "READ"));
+        if (!fmg || fmg->IsZombie()) throw std::runtime_error("cannot open " + mig_file);
+        auto* tb = dynamic_cast<TNamed*>(fmg->Get("pair_pt_binning"));
+        if (tb && std::string(tb->GetTitle()) != "pair_pt_coarse_bins")
+            throw std::runtime_error("SF cells: migration file is on '" + std::string(tb->GetTitle()) + "', these cells on "
+                "pair_pt_coarse_bins -- move them at the crossx propagation (docs/tracking/pair_reco_eff_fine_low_pt_interp.md)");
+    }
 
     ROOT::EnableImplicitMT();
     ROOT::RDataFrame df0("muon_pair_tree_sign2", in_file);

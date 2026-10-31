@@ -52,4 +52,22 @@ inline std::string RecoBinnedProductFile()
          + "pair_reco_eff_reco_binned_pp24_full.root";
 }
 
+// The smoothness test / within-cell systematic (pair_reco_eff_bin_by_bin_reco_binned.md §3c-d) is defined on the COARSE pT
+// cells with cell-wise eps. Since 2026-10-30 the MC-only product is on pair_pt_reco_effcy_bins + ln-pT interpolation
+// (docs/tracking/pair_reco_eff_fine_low_pt_interp.md, MC-only scope D3), so these macros REFUSE it (before any output is
+// written) instead of silently changing meaning; the coarse product is in reco_eff/backup/coarse_pt_20261030/.
+inline void RequireCoarseCellWiseProduct(const PairRecoEffRecoBinnedEvaluator& ev, const std::string& who)
+{
+    if (ev.pt_binning != "pair_pt_coarse_bins" || ev.interp_pt)
+        throw std::runtime_error(who + ": the reco-binned product " + ev.path + " is on '" + ev.pt_binning + "'"
+            + (ev.interp_pt ? " with pT interpolation" : "") + " -- this test needs the coarse cell-wise product "
+            "(port it first; docs/tracking/pair_reco_eff_fine_low_pt_interp.md Remaining Work)");
+}
+inline void RequireCoarseCellWiseProduct(const std::string& who)
+{
+    PairRecoEffRecoBinnedEvaluator ev;
+    ev.Load(RecoBinnedProductFile(), true);
+    RequireCoarseCellWiseProduct(ev, who);
+}
+
 #endif
