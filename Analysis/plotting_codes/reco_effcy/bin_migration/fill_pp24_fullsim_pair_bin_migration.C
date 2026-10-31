@@ -9,7 +9,9 @@
 //         `df_op_weighted` (RDFBasedHistFillingBaseClass::CreateBaseRDFsBaseCommon, no extra filter).
 // Cuts  : the SAME expression builders as RDFBasedHistFillingPythiaFullsim.cxx
 //         (ParamsSet::SignalMinvCutExpr / SignalPairPtCutExpr, RDFBasedHistFillingPythiaFullsim::RecoGapCutExpr).
-// Axes  : ParamsSet::pair_pt_coarse_bins, CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap,
+// Axes  : pair pT = PairRecoEffSample::pt_edges (pp_full: ParamsSet::pair_pt_reco_effcy_bins, finer low-pT bins,
+//         docs/tracking/pair_reco_eff_fine_low_pt_interp.md; overlay: ParamsSet::pair_pt_coarse_bins),
+//         CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap,
 //         ParamsSet::SignalMinvRecoEffcyBins(), CommonEffcyConfig::dr_bins_edges_for_reco_effcy.
 //
 //   T = truth signal region (mass window, pair pT) with truth (pT, eta^pair, m) inside the axes
@@ -24,8 +26,11 @@
 //   h_<x>_R_<wp>       N[R]        vs reco x  (truth anywhere)
 //   h_<x>_Rout_<wp>    N[R and !T] vs reco x  (feed-in from outside the measured range)
 // 3D cells are flattened as (i_pt * N_eta + i_eta) * N_z + i_z, 0-based.
+//   h_cell_minv_TRlnpt_<wp>  sum w * ln(RECO pair pT) of T and R pairs vs RECO cell_minv (= the numerator population
+//                            N[R_j] = sum_i M_ij): / N[R_j] = the pair-pT interpolation node of the reco-binned eps
+// TNamed "pair_pt_binning" = PairRecoEffSample::pt_binning_name.
 //
-// Closure: N[T] and N[T and R] in cell_dr / cell_minv are compared with the RDF-class 3D
+// Closure: N[T] and N[T and R] in cell_dr / cell_minv (summed onto the coarse pT axis) are compared with the RDF-class 3D
 // `h_truth_{dr,minv}_effcy_vs_truth_pair_eta_coarse_vs_truth_pair_pt_coarse_op{_pass_signal_truth,
 // _pass_<wp>_and_signal_truth_and_reco}` cell by cell; the macro THROWS on a mismatch.
 //
@@ -68,12 +73,11 @@ struct Axes {
     std::vector<double> pt, eta, minv, dr;
 };
 
-Axes CanonicalAxes()
+Axes CanonicalAxes(const PairRecoEffSample& S)
 {
-    static const ParamsSet pms{};
     static const CommonEffcyConfig cfg{};
     Axes a;
-    a.pt = pms.pair_pt_coarse_bins;
+    a.pt = S.pt_edges;
     a.eta.push_back(cfg.pair_eta_proj_ranges_coarse_incl_gap.front().first);
     for (const auto& r : cfg.pair_eta_proj_ranges_coarse_incl_gap) a.eta.push_back(r.second);
     a.minv = ParamsSet::SignalMinvRecoEffcyBins();
@@ -92,31 +96,11 @@ struct BinIdx {
     }
 };
 
-void CompareCells(TFile* fh, const TH1D* mine, const std::string& name3d, const std::string& what)
-{
-    auto* h = dynamic_cast<TH3D*>(fh->Get(name3d.c_str()));
-    if (!h) throw std::runtime_error("closure: missing " + name3d);
-    const int nx = h->GetNbinsX(), ny = h->GetNbinsY(), nz = h->GetNbinsZ();
-    if (nx * ny * nz != mine->GetNbinsX())
-        throw std::runtime_error("closure: cell count differs for " + what);
-    double max_rel = 0.0;
-    for (int ix = 1; ix <= nx; ++ix)
-        for (int iy = 1; iy <= ny; ++iy)
-            for (int iz = 1; iz <= nz; ++iz) {
-                const int k = ((ix - 1) * ny + (iy - 1)) * nz + (iz - 1);
-                const double a = h->GetBinContent(ix, iy, iz), b = mine->GetBinContent(k + 1);
-                if (a == 0.0 && b == 0.0) continue;
-                max_rel = std::max(max_rel, std::fabs(a - b) / std::max(std::fabs(a), std::fabs(b)));
-            }
-    std::cout << "[closure] " << what << " vs " << name3d << ": max |rel diff| = " << max_rel << "\n";
-    if (max_rel > 1e-6) throw std::runtime_error("closure FAILED for " + what);
-}
-
 } // namespace
 
 void FillPairBinMigration(const PairRecoEffSample& S)
 {
-    const Axes A = CanonicalAxes();
+    const Axes A = CanonicalAxes(S);
     const int npt = A.pt.size() - 1, neta = A.eta.size() - 1, nm = A.minv.size() - 1,
               ndr = A.dr.size() - 1;
     const int ncell_m = npt * neta * nm, ncell_dr = npt * neta * ndr;
@@ -163,7 +147,8 @@ void FillPairBinMigration(const PairRecoEffSample& S)
         .Define("r_cell_dr",   Form("(r_pt >= 0 && r_eta >= 0 && r_dr >= 0) ? (r_pt * %d + r_eta) * %d + r_dr : -1", neta, ndr))
         // index columns as doubles (+0.5 -> bin centre) for the cell histograms
         .Define("t_cell_minv_d", "t_cell_minv + 0.5").Define("r_cell_minv_d", "r_cell_minv + 0.5")
-        .Define("t_cell_dr_d",   "t_cell_dr + 0.5").Define("r_cell_dr_d",   "r_cell_dr + 0.5");
+        .Define("t_cell_dr_d",   "t_cell_dr + 0.5").Define("r_cell_dr_d",   "r_cell_dr + 0.5")
+        .Define("w_lnpt_reco", "weight * std::log(double(pair_pt))");   // interpolation-node sums (reco pT)
 
     struct Var {
         std::string key, tcol, rcol;
@@ -207,6 +192,7 @@ void FillPairBinMigration(const PairRecoEffSample& S)
             h1.push_back(dR.Histo1D(model1(v, "h_" + v.key + "_R_" + wp), v.rcol, "weight"));
             h1.push_back(dRo.Histo1D(model1(v, "h_" + v.key + "_Rout_" + wp), v.rcol, "weight"));
         }
+        h1.push_back(dTR.Histo1D(model1(vars[4], "h_cell_minv_TRlnpt_" + wp), "r_cell_minv_d", "w_lnpt_reco"));
     }
     // Bookkeeping: T pairs outside the dR axis (must be 0: dR is kinematically bounded) and
     // Tight-selected reco pairs outside the (pT, eta, m) axes.
@@ -226,6 +212,7 @@ void FillPairBinMigration(const PairRecoEffSample& S)
            "(only reco pT > top edge occurs) is in the overflow (underflow for the cell-index histograms) = migrated out; category = all truth OS "
            "pairs (_op); docs/tracking/pair_bin_migration_bin_by_bin_feasibility.md").Write();
     TNamed("input", in_file.c_str()).Write();
+    TNamed("pair_pt_binning", S.pt_binning_name.c_str()).Write();
     if (S.is_overlay)
         TNamed("centrality", Form("FCal centrality %d-%d %%: avg_centrality in [%d, %d) on every leg (T, R, M)",
                                   S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
@@ -245,11 +232,13 @@ void FillPairBinMigration(const PairRecoEffSample& S)
         return h;
     };
     const std::string b3 = "_vs_truth_pair_eta_coarse_vs_truth_pair_pt_coarse_op" + S.ctr_tag;
-    CompareCells(&fh, get("h_cell_dr_T"),   "h_truth_dr_effcy" + b3 + "_pass_signal_truth",   "cell_dr T");
-    CompareCells(&fh, get("h_cell_minv_T"), "h_truth_minv_effcy" + b3 + "_pass_signal_truth", "cell_minv T");
+    auto cmp = [&](const std::string& mine, const std::string& name3d, const std::string& what, int nz) {
+        CompareCellsSummedToTH3(&fh, get(mine), name3d, what, A.pt, neta, nz); };
+    cmp("h_cell_dr_T",   "h_truth_dr_effcy" + b3 + "_pass_signal_truth",   "cell_dr T", ndr);
+    cmp("h_cell_minv_T", "h_truth_minv_effcy" + b3 + "_pass_signal_truth", "cell_minv T", nm);
     for (const std::string wp : {"tight", "medium"}) {
-        CompareCells(&fh, get("h_cell_dr_TR_" + wp),   "h_truth_dr_effcy" + b3 + "_pass_" + wp + "_and_signal_truth_and_reco",   "cell_dr TR " + wp);
-        CompareCells(&fh, get("h_cell_minv_TR_" + wp), "h_truth_minv_effcy" + b3 + "_pass_" + wp + "_and_signal_truth_and_reco", "cell_minv TR " + wp);
+        cmp("h_cell_dr_TR_" + wp,   "h_truth_dr_effcy" + b3 + "_pass_" + wp + "_and_signal_truth_and_reco",   "cell_dr TR " + wp, ndr);
+        cmp("h_cell_minv_TR_" + wp, "h_truth_minv_effcy" + b3 + "_pass_" + wp + "_and_signal_truth_and_reco", "cell_minv TR " + wp, nm);
     }
     std::cout << "[done] " << out_file << "\n";
 }

@@ -19,6 +19,12 @@
 //   eps_reco_binned_inclusive_<wp>            TParameter<double> (+ _err)
 //   h_NR_<wp>, h_NT (TH3D, Sum w^2 kept), h_NA_<wp> (TH3D diagonal M_jj), h_NF_<wp> (out-of-T feed-in, info)
 //   + definition marker (PairRecoEffRecoBinnedDefinition) and the input path.
+//   PAIR-pT AXIS = PairRecoEffSample::pt_edges (pp_full: ParamsSet::pair_pt_reco_effcy_bins, finer low-pT bins;
+//   overlay: pair_pt_coarse_bins), TNamed "pair_pt_binning"; must equal the migration file's.
+//   pp_full ONLY (docs/tracking/pair_reco_eff_fine_low_pt_interp.md D2/D3): pair-pT interpolation nodes
+//   h_lnpt_node_<wp> (TH3D) / h_lnpt_node_<wp>_minv_integrated (TH2D) = sum_R w ln(reco pT) / N[R] per cell (R = the
+//   numerator population sum_i M_ij) + the PairRecoEffRecoBinnedDefinition::InterpKey marker -> the evaluator
+//   interpolates in ln pT. The eps cell values are unchanged by this.
 //
 // SF mode (with_sf = true; docs/tracking/crossx_raa_reco_binned_propagation_20261013.md §2, §3b):
 //   input  reco_eff/pair_reco_sf_cells_pp24_full.root (fill_pp24_fullsim_pair_reco_sf_cells.C; its unweighted
@@ -61,28 +67,6 @@
 #include "reco_binned_cells.h"
 #include "../pair_reco_eff_sample_cfg.h"
 
-namespace {
-
-void CompareCells(TFile* fh, const TH1D* mine, const std::string& name3d)
-{
-    auto* h = dynamic_cast<TH3D*>(fh->Get(name3d.c_str()));
-    if (!h) throw std::runtime_error("closure: missing " + name3d);
-    const int nx = h->GetNbinsX(), ny = h->GetNbinsY(), nz = h->GetNbinsZ();
-    if (nx * ny * nz != mine->GetNbinsX()) throw std::runtime_error("closure: cell count differs for " + name3d);
-    double max_rel = 0;
-    for (int ix = 1; ix <= nx; ++ix)
-        for (int iy = 1; iy <= ny; ++iy)
-            for (int iz = 1; iz <= nz; ++iz) {
-                const int k = ((ix - 1) * ny + (iy - 1)) * nz + (iz - 1);
-                const double a = h->GetBinContent(ix, iy, iz), b = mine->GetBinContent(k + 1);
-                if (a == 0 && b == 0) continue;
-                max_rel = std::max(max_rel, std::fabs(a - b) / std::max(std::fabs(a), std::fabs(b)));
-            }
-    std::cout << "[closure] " << mine->GetName() << " vs " << name3d << ": max |rel diff| = " << max_rel << "\n";
-    if (max_rel > 1e-6) throw std::runtime_error("closure FAILED: " + std::string(mine->GetName()));
-}
-
-}  // namespace
 
 void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
 {
@@ -94,7 +78,8 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
                                  "PairRecoEffRecoBinnedDefinition::ValueSF together with it -- "
                                  "docs/tracking/pair_reco_eff_bin_by_bin_reco_binned.md D7");
     using EV = PairRecoEffRecoBinnedEvaluator;
-    const std::vector<double> ept = EV::PtEdges(), eeta = EV::EtaEdges(), em = EV::MinvEdges();
+    const std::vector<double> ept = S.pt_edges, eeta = EV::EtaEdges(), em = EV::MinvEdges();
+    const bool write_nodes = (S.key == "pp_full");   // D3: interpolation for the pp24 MC-only product only
     const int npt = ept.size() - 1, neta = eeta.size() - 1, nm = em.size() - 1;
 
     const std::string reco_dir   = S.reco_dir;
@@ -139,6 +124,12 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
         if (!h) throw std::runtime_error("missing " + n);
         return h->GetXaxis();
     };
+    {   // the cell file's pair-pT binning must be the sample's (absent = written before 2026-10-30 = coarse)
+        auto* tb = dynamic_cast<TNamed*>(fin->Get("pair_pt_binning"));
+        const std::string b = tb ? tb->GetTitle() : "pair_pt_coarse_bins";
+        if (b != S.pt_binning_name)
+            throw std::runtime_error("cell file pair_pt_binning '" + b + "' != sample's '" + S.pt_binning_name + "' -- refill it");
+    }
     EV::CheckAxis(axis_of("h_pair_pt_T"),  ept,  "pair-pT",  in_path);
     if (!with_sf) {   // the SF cells file carries only the pT axis histogram (cells are re-verified there)
         EV::CheckAxis(axis_of("h_pair_eta_T"), eeta, "pair-eta", in_path);
@@ -148,10 +139,14 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
         std::unique_ptr<TFile> fh(TFile::Open(hist_path.c_str(), "READ"));
         if (!fh || fh->IsZombie()) throw std::runtime_error("cannot open " + hist_path);
         const std::string b3 = "h_truth_minv_effcy_vs_truth_pair_eta_coarse_vs_truth_pair_pt_coarse_op" + S.ctr_tag;
-        CompareCells(fh.get(), (TH1D*)fin->Get("h_cell_minv_T"), b3 + "_pass_signal_truth");
+        auto cell = [&](const std::string& n) {
+            auto* h = dynamic_cast<TH1D*>(fin->Get(n.c_str()));
+            if (!h) throw std::runtime_error("missing " + n + " in " + in_path);
+            return h; };
+        CompareCellsSummedToTH3(fh.get(), cell("h_cell_minv_T"), b3 + "_pass_signal_truth", "h_cell_minv_T", ept, neta, nm);
         for (const std::string wp : {"tight", "medium"})   // unweighted TR (present in both input files)
-            CompareCells(fh.get(), (TH1D*)fin->Get(("h_cell_minv_TR_" + wp).c_str()),
-                         b3 + "_pass_" + wp + "_and_signal_truth_and_reco");
+            CompareCellsSummedToTH3(fh.get(), cell("h_cell_minv_TR_" + wp), b3 + "_pass_" + wp + "_and_signal_truth_and_reco",
+                                    "h_cell_minv_TR_" + wp, ept, neta, nm);
     }
 
     TFile fout(out_path.c_str(), "RECREATE");
@@ -191,6 +186,11 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
         TH3D* hNA  = make3("h_NA_" + wp, "M_{jj} = N[T_{j} #wedge R_{j}]" + ax3);
         TH3D* hNT  = make3("h_NT", "N[T_{j}] (truth cell)" + ax3);
         TH2D* h2   = make2("h_eps_reco_binned_" + wp + "_minv_integrated", ";p_{T}^{pair} [GeV];#eta^{pair}");
+        TH3D* hU   = make3("h_lnpt_node_" + wp, "pair-p_{T} interpolation node <ln p_{T}^{reco}>_{R_{j}}" + ax3);
+        TH2D* hU2  = make2("h_lnpt_node_" + wp + "_minv_integrated", ";p_{T}^{pair} [GeV];#eta^{pair}");
+        TH1D* hLn  = write_nodes ? dynamic_cast<TH1D*>(fin->Get(("h_cell_minv_TRlnpt_" + wp).c_str())) : nullptr;
+        if (write_nodes && (!hLn || hLn->GetNbinsX() != npt * neta * nm))
+            throw std::runtime_error("missing/mis-sized h_cell_minv_TRlnpt_" + wp + " in " + in_path + " -- refill the migration file");
         int n_gt1 = 0, n_meas = 0, n_unmeas_T = 0, n_unmeas_R = 0;
         double max_eps = 0, min_eps = 1e9;
         for (int i = 0; i < npt; ++i)
@@ -214,6 +214,16 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
                 }
                 const CellRatio r2 = RatioOverCells(C, CellsIn(C, i, i, j, j, 0, nm - 1));
                 if (r2.measured) { h2->SetBinContent(i + 1, j + 1, r2.eps); h2->SetBinError(i + 1, j + 1, r2.err); }
+                if (write_nodes) {   // node = sum_R w ln pT / N[R] (R = sum_i M_ij), 3D and m-integrated
+                    double sl = 0, sr = 0;
+                    for (int k = 0; k < nm; ++k) {
+                        const int c = C.Cell(i, j, k);
+                        const double l = hLn->GetBinContent(c + 1), nr = hNR->GetBinContent(i + 1, j + 1, k + 1);
+                        if (nr > 0) hU->SetBinContent(i + 1, j + 1, k + 1, l / nr);
+                        sl += l; sr += nr;
+                    }
+                    if (sr > 0) hU2->SetBinContent(i + 1, j + 1, sl / sr);
+                }
             }
         std::vector<int> all;
         for (int c = 0; c < npt * neta * nm; ++c) all.push_back(c);
@@ -226,6 +236,7 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
 
         fout.cd();
         heps->Write(); h2->Write(); hNR->Write(); hNA->Write(); hNF->Write();
+        if (write_nodes) { hU->Write(); hU2->Write(); }
         if (!wrote_T) { hNT->Write(); wrote_T = true; }
         TParameter<double>(("eps_reco_binned_inclusive_" + wp).c_str(), ri.eps).Write();
         TParameter<double>(("eps_reco_binned_inclusive_" + wp + "_err").c_str(), ri.err).Write();
@@ -240,6 +251,8 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
     TNamed(PairRecoEffRecoBinnedDefinition::Key(),
            with_sf ? PairRecoEffRecoBinnedDefinition::ValueSF() : PairRecoEffRecoBinnedDefinition::Value()).Write();
     TNamed("input", in_path.c_str()).Write();
+    TNamed("pair_pt_binning", S.pt_binning_name.c_str()).Write();
+    if (write_nodes) TNamed(PairRecoEffRecoBinnedDefinition::InterpKey(), PairRecoEffRecoBinnedDefinition::InterpValue()).Write();
     if (S.is_overlay)
         TNamed("centrality", Form("FCal centrality %d-%d %%: avg_centrality in [%d, %d)",
                                   S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
@@ -248,7 +261,10 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
     // Read-back through the evaluator: marker + canonical axes + a lookup.
     PairRecoEffRecoBinnedEvaluator ev;
     ev.Load(out_path, true, with_sf);
-    std::cout << "[readback] eps(20 GeV, 0.0, 1.5 GeV) = " << ev.Eval(20.0, 0.0, 1.5) << "\n[done] " << out_path << "\n";
+    std::cout << "[readback] eps(20 GeV, 0.0, 1.5 GeV) = " << ev.Eval(20.0, 0.0, 1.5) << "\n";
+    for (double pt : {9.0, 9.5, 10.0, 11.0, 12.0, 13.0, 16.0, 20.0, 30.0, 45.0, 60.0, 90.0, 140.0})
+        std::cout << Form("[readback] eps(%5.1f GeV, eta 0.0, m 1.5) = %.4f\n", pt, ev.Eval(pt, 0.0, 1.5));
+    std::cout << "[done] " << out_path << "\n";
 }
 
 void build_pp24_fullsim_pair_reco_eff_reco_binned(bool with_sf = false)

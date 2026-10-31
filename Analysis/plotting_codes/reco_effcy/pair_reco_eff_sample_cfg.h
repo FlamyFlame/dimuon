@@ -29,10 +29,19 @@
 //   hist_file  the RDF hist-filling file used for the closure / truth-binned legs, instead of the
 //              sample's flat histograms_pythia_fullsim_* file -- for a test refill written elsewhere.
 // =================================================================================================
+#include <algorithm>
+#include <cmath>
+#include <iostream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
+#include <TFile.h>
+#include <TH1D.h>
+#include <TH3D.h>
 #include <TString.h>
+
+#include "../../MuonObjectsParamsAndHelpers/ParamsSet.h"
 
 #include "../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 // DrCorrPairRecoEffFile: the ONE truth-binned name; GetDrCorrCtrBin: the FCal centrality bins of
@@ -58,6 +67,12 @@ struct PairRecoEffSample {
     std::string text_bin_migration;   // bin-migration plot header
     std::string text_truth_binned;    // truth-binned plot header (", <category>" appended by the plotter)
     std::string text_table;           // value-table sample description
+    // PAIR-pT axis of the 3D (pT, eta^pair, m) migration cells / reco-binned product
+    // (docs/tracking/pair_reco_eff_fine_low_pt_interp.md D1/D4): "pp_full" = ParamsSet::pair_pt_reco_effcy_bins
+    // (finer low-pT bins), every other sample = ParamsSet::pair_pt_coarse_bins. Written into the products as
+    // the TNamed "pair_pt_binning" = pt_binning_name.
+    std::vector<double> pt_edges;
+    std::string pt_binning_name;      // "pair_pt_reco_effcy_bins" | "pair_pt_coarse_bins"
 
     std::string MigrationFile() const  { return reco_dir + "pair_bin_migration_" + product_label + ".root"; }
     std::string RecoBinnedFile() const { return reco_dir + "pair_reco_eff_reco_binned_" + product_label + ".root"; }
@@ -122,6 +137,12 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
     } else {
         throw std::runtime_error("GetPairRecoEffSample: sample must be 'pp', 'pp_full' or 'overlay', got '" + key + "'");
     }
+    {
+        static const ParamsSet pms{};
+        const bool fine = (key == "pp_full");
+        s.pt_edges = fine ? pms.pair_pt_reco_effcy_bins : pms.pair_pt_coarse_bins;
+        s.pt_binning_name = fine ? "pair_pt_reco_effcy_bins" : "pair_pt_coarse_bins";
+    }
     const std::string od = (!out_dir.empty() && out_dir.back() != '/') ? out_dir + "/" : out_dir;
     s.reco_dir = od.empty() ? FullSimRecoEffDir(s.sample_dir) : od + "reco_eff/";
     s.plots_root = od.empty() ? FullSimPlotsDir(s.sample_dir) : od + "plots/";
@@ -132,6 +153,47 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
     if (!s.is_overlay && out_dir.empty() && s.TruthBinnedFile() != DrCorrPairRecoEffFile(GetDrCorrSample(key, true)))
         throw std::runtime_error("GetPairRecoEffSample: truth-binned file name differs from DrCorrPairRecoEffFile");
     return s;
+}
+
+// Closure of a (pT, eta, z) cell-index histogram (flat index (i_pt * neta + i_eta) * nz + i_z, 0-based, on the pT axis
+// `pt_edges`) against an RDF-class TH3D on the COARSE pT axis: the fine cells are summed onto the coarse ones (every coarse
+// edge must be an edge of pt_edges -- THROWS otherwise). Identical to a cell-by-cell comparison when pt_edges is coarse.
+inline void CompareCellsSummedToTH3(TFile* fh, const TH1D* mine, const std::string& name3d, const std::string& what,
+                                    const std::vector<double>& pt_edges, int neta, int nz)
+{
+    auto* h = dynamic_cast<TH3D*>(fh->Get(name3d.c_str()));
+    if (!h) throw std::runtime_error("closure: missing " + name3d);
+    const int nx = h->GetNbinsX(), ny = h->GetNbinsY(), nzz = h->GetNbinsZ();
+    const int npt = (int)pt_edges.size() - 1;
+    if (ny != neta || nzz != nz || npt * neta * nz != mine->GetNbinsX())
+        throw std::runtime_error("closure: cell layout differs for " + what);
+    std::vector<int> to_coarse(npt, -1);   // fine pT bin -> coarse pT bin of h
+    for (int i = 0; i < npt; ++i) {
+        const double c = std::sqrt(pt_edges[i] * pt_edges[i + 1]);
+        const int ix = h->GetXaxis()->FindFixBin(c);
+        if (ix < 1 || ix > nx) throw std::runtime_error("closure: pT bin outside the RDF-class axis for " + what);
+        if (pt_edges[i] < h->GetXaxis()->GetBinLowEdge(ix) - 1e-6 || pt_edges[i + 1] > h->GetXaxis()->GetBinUpEdge(ix) + 1e-6)
+            throw std::runtime_error("closure: pT bin straddles an RDF-class pT edge for " + what);
+        to_coarse[i] = ix - 1;
+    }
+    for (int ix = 1; ix <= nx + 1; ++ix)   // every coarse edge must be a fine edge
+        if (std::none_of(pt_edges.begin(), pt_edges.end(), [&](double e) { return std::fabs(e - h->GetXaxis()->GetBinLowEdge(ix)) < 1e-5; }))
+            throw std::runtime_error("closure: RDF-class pT edge is not an edge of the cell axis for " + what);
+    std::vector<double> sum((size_t)nx * ny * nz, 0.0);
+    for (int i = 0; i < npt; ++i)
+        for (int j = 0; j < neta; ++j)
+            for (int k = 0; k < nz; ++k)
+                sum[((size_t)to_coarse[i] * ny + j) * nz + k] += mine->GetBinContent((i * neta + j) * nz + k + 1);
+    double max_rel = 0.0;
+    for (int ix = 1; ix <= nx; ++ix)
+        for (int iy = 1; iy <= ny; ++iy)
+            for (int iz = 1; iz <= nz; ++iz) {
+                const double a = h->GetBinContent(ix, iy, iz), b = sum[((size_t)(ix - 1) * ny + (iy - 1)) * nz + (iz - 1)];
+                if (a == 0.0 && b == 0.0) continue;
+                max_rel = std::max(max_rel, std::fabs(a - b) / std::max(std::fabs(a), std::fabs(b)));
+            }
+    std::cout << "[closure] " << what << " (summed onto the coarse pT axis) vs " << name3d << ": max |rel diff| = " << max_rel << "\n";
+    if (max_rel > 1e-6) throw std::runtime_error("closure FAILED for " + what);
 }
 
 #endif

@@ -402,7 +402,7 @@ void PlotPairRecoEffRecoBinned(const PairRecoEffSample& S, bool tight_WP)
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
     using EV = PairRecoEffRecoBinnedEvaluator;
-    const std::vector<double> ept = EV::PtEdges(), eeta = EV::EtaEdges(), em = EV::MinvEdges();
+    const std::vector<double> ept = S.pt_edges, eeta = EV::EtaEdges(), em = EV::MinvEdges();   // sample's pT axis
     const int npt = ept.size() - 1, neta = eeta.size() - 1, nm = em.size() - 1;
     const std::string wp = tight_WP ? "tight" : "medium";
     const std::string wp_text = tight_WP ? "Tight muons" : "Medium muons";
@@ -419,6 +419,8 @@ void PlotPairRecoEffRecoBinned(const PairRecoEffSample& S, bool tight_WP)
     // Cross-check against the applied product (marker, axes, every cell).
     PairRecoEffRecoBinnedEvaluator ev;
     ev.Load(prod_path, tight_WP);
+    if (ev.pt_binning != S.pt_binning_name)
+        throw std::runtime_error("product pT binning '" + ev.pt_binning + "' != sample's '" + S.pt_binning_name + "'");
     if (S.is_overlay) {   // migration file and product must both be the SAME centrality bin
         const std::string want = Form("FCal centrality %d-%d %%", S.ctr_lo, S.ctr_hi);
         std::unique_ptr<TFile> fp(TFile::Open(prod_path.c_str(), "READ"));

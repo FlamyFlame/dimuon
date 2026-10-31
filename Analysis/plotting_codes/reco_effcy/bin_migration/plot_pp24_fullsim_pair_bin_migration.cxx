@@ -83,12 +83,11 @@ struct Axes {
     std::vector<double> pt, eta, minv, dr;
 };
 
-Axes CanonicalAxes()
+Axes CanonicalAxes(const PairRecoEffSample& S)   // pair pT = the sample's axis (pp_full: pair_pt_reco_effcy_bins)
 {
-    static const ParamsSet pms{};
     static const CommonEffcyConfig cfg{};
     Axes a;
-    a.pt = pms.pair_pt_coarse_bins;
+    a.pt = S.pt_edges;
     a.eta.push_back(cfg.pair_eta_proj_ranges_coarse_incl_gap.front().first);
     for (const auto& r : cfg.pair_eta_proj_ranges_coarse_incl_gap) a.eta.push_back(r.second);
     a.minv = ParamsSet::SignalMinvRecoEffcyBins();
@@ -206,7 +205,7 @@ std::string RangeLabel(const VarInfo& v, int i)
     const double lo = v.edges[i], hi = v.edges[i + 1];
     auto f = [&](double x) {
         char b[32];
-        snprintf(b, sizeof b, v.key == "minv" ? "%.3f" : "%.1f", std::fabs(x));
+        snprintf(b, sizeof b, v.key == "minv" ? "%.3f" : "%.4g", std::fabs(x));   // %.4g = the reco_binned plotter's labels
         return std::string(x < -1e-9 ? "#minus" : "") + b;
     };
     return "[" + f(lo) + ", " + f(hi) + ")";
@@ -215,7 +214,7 @@ std::string RangeLabel(const VarInfo& v, int i)
 std::string RangeText(const VarInfo& v, int i, const std::string& unit)
 {
     char b[96];
-    snprintf(b, sizeof b, v.key == "minv" ? "%.3f < %s < %.3f%s" : "%.1f < %s < %.1f%s",
+    snprintf(b, sizeof b, v.key == "minv" ? "%.3f < %s < %.3f%s" : "%.4g < %s < %.4g%s",
              v.edges[i], v.title.c_str(), v.edges[i + 1], unit.c_str());
     return b;
 }
@@ -317,17 +316,27 @@ void DrawResponse(TFile& f, const VarInfo& v, const std::string& wp, const std::
     }
     TCanvas c("cresp", "", 900, 820);
     c.SetLeftMargin(0.19); c.SetBottomMargin(0.17); c.SetRightMargin(0.14); c.SetTopMargin(0.08);
-    gStyle->SetPaintTextFormat(".3g");
+    // Cell text: with many bins (n > 12, e.g. the 15-bin reco-eff pT axis) ".3g" of tiny off-diagonal values overlaps its
+    // neighbours -> two decimals, and cells that would print as 0.00 left blank (colour still drawn).
+    const bool dense = n > 12;
+    gStyle->SetPaintTextFormat(dense ? ".2f" : ".3g");
+    TH2D Ptxt(P);
+    Ptxt.SetDirectory(nullptr);
+    if (dense)
+        for (int i = 1; i <= n; ++i)
+            for (int j = 1; j <= n; ++j)
+                if (Ptxt.GetBinContent(i, j) < 0.005) Ptxt.SetBinContent(i, j, 0.);
     P.SetStats(0);
     P.SetMinimum(0.0); P.SetMaximum(1.0);
-    P.SetMarkerSize(n > 8 ? 0.85 : 1.1);
+    Ptxt.SetMarkerSize(dense ? 0.7 : (n > 8 ? 0.85 : 1.1));
     P.GetXaxis()->SetTitle((v.title_truth + v.unit).c_str());
     P.GetYaxis()->SetTitle((v.title_reco + v.unit).c_str());
     P.GetXaxis()->SetTitleOffset(1.75); P.GetYaxis()->SetTitleOffset(2.3);
     P.GetXaxis()->SetLabelSize(0.028); P.GetYaxis()->SetLabelSize(0.028);
     P.GetZaxis()->SetTitle("P(reco bin | truth bin, selected)");
     P.GetZaxis()->SetTitleOffset(1.3);
-    P.Draw("COLZ TEXT");
+    P.Draw("COLZ");
+    Ptxt.Draw("TEXT SAME");   // zero cells are not printed
     Header(0.19, 0.94, 0.028, wp_text);
     gSystem->mkdir(gSystem->DirName(path.c_str()), kTRUE);
     c.SaveAs(path.c_str());
@@ -546,7 +555,12 @@ void PlotPairBinMigration(const PairRecoEffSample& S, bool tight_WP, bool draw_d
             throw std::runtime_error(in_file + ": centrality TNamed missing/different, expected '" + want + "'");
     }
 
-    const Axes A = CanonicalAxes();
+    {   // the migration file's pT binning must be the sample's (absent = before 2026-10-30 = coarse)
+        auto* tb = dynamic_cast<TNamed*>(f.Get("pair_pt_binning"));
+        const std::string b = tb ? tb->GetTitle() : "pair_pt_coarse_bins";
+        if (b != S.pt_binning_name) throw std::runtime_error(in_file + ": pair_pt_binning '" + b + "' != sample's '" + S.pt_binning_name + "'");
+    }
+    const Axes A = CanonicalAxes(S);
     const VarInfo vpt  {"pair_pt",  "p_{T}^{pair}", " [GeV]", "p_{T}^{pair,truth}", "p_{T}^{pair,reco}", A.pt,   true};
     const VarInfo veta {"pair_eta", "#eta^{pair}",  "",       "#eta^{pair,truth}",  "#eta^{pair,reco}",  A.eta,  false};
     const VarInfo vm   {"minv",     "m_{#mu#mu}",   " [GeV]", "m_{#mu#mu}^{truth}", "m_{#mu#mu}^{reco}", A.minv, false};

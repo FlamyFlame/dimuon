@@ -135,6 +135,19 @@ public:
     static const int N_COARSE_PAIR_PT_BINS_4BIN = 4;
     std::vector<double> pair_pt_coarse_bins_4bin;
 
+    // ---- pp24 3D PAIR RECO-EFFICIENCY pair-pT axis (opt-in, suffixed; NOT a second default) ----
+    // pair_pt_coarse_bins with its lowest coarse cells split into equal-log sub-bins (user
+    // 2026-10-30, docs/tracking/pair_reco_eff_fine_low_pt_interp.md): cell k -> RECO_EFFCY_PAIR_PT_SPLIT[k]
+    // sub-bins, cells beyond the list unchanged. PHYSICS: eps_reco(pT) is steep at low pair pT (reco
+    // pT > 9 threshold + migration), and the strict closure in the pT_bins_150 view showed the
+    // 9-12.79 GeV cell over/under-correcting its two halves (-8 % / +5 %); low pT has the statistics to
+    // resolve it. Split chosen so every sub-bin's N_eff(T) lies between those of coarse cells 3 and 4
+    // (smallest 3D (pT, eta^pair, m) cell N_eff 249). Every coarse edge (and every pT_bins_150 edge
+    // below 25.85 GeV) is an edge of this axis. Read ONLY by the pp24 MC-only reco-eff chain
+    // (PairRecoEffSample "pp_full"); the SF product / crossx / overlay stay on pair_pt_coarse_bins.
+    static constexpr int RECO_EFFCY_PAIR_PT_SPLIT[3] = {4, 4, 2};
+    std::vector<double> pair_pt_reco_effcy_bins;  // filled in the constructor from pair_pt_coarse_bins
+
     // ---- NOMINAL COARSE single-muon pT binning (SINGLE SOURCE OF TRUTH) ----
     // Coarse binning in SINGLE-MUON pT (GeV), ~half the pair_pt_coarse_bins scale (each muon
     // carries ~half the pair pT); starts at the pt>4.5 GeV single-muon cut; last bin open-ended
@@ -905,6 +918,15 @@ ParamsSet::ParamsSet(){
     // at indices 0, 2, 4, 6, 8 -- every 4-bin edge is also an 8-bin edge, which is what
     // makes the comparison a clean merge rather than a re-binning).
     fillLogBinningArray(pair_pt_coarse_bins_4bin, N_COARSE_PAIR_PT_BINS_4BIN, 9.0, 150.0);
+    // pp24 reco-eff axis: coarse cells split in equal log steps (see the declaration).
+    pair_pt_reco_effcy_bins = {pair_pt_coarse_bins.front()};
+    for (int k = 0; k < N_COARSE_PAIR_PT_BINS; ++k) {
+        const int nsplit = sizeof(RECO_EFFCY_PAIR_PT_SPLIT) / sizeof(RECO_EFFCY_PAIR_PT_SPLIT[0]);
+        const int n = k < nsplit ? RECO_EFFCY_PAIR_PT_SPLIT[k] : 1;
+        const double lo = pair_pt_coarse_bins[k], hi = pair_pt_coarse_bins[k + 1];
+        for (int j = 1; j < n; ++j) pair_pt_reco_effcy_bins.push_back(lo * std::pow(hi / lo, double(j) / n));
+        pair_pt_reco_effcy_bins.push_back(hi);
+    }
 
     // NOMINAL COARSE single-muon pT binning (single source of truth; see the declaration above).
     // 4 bins: [4.5,8), [8,14), [14,25), [25,100]. ~half the pair_pt_coarse_bins scale; starts at
