@@ -13,7 +13,12 @@
 // Errors = RMS over the Poisson bootstrap replicas (x bins 2..N of the filler's TH2D).
 //   strict_same_sample/ (strict_same_sample = true): eps and closure on the SAME full sample, MC prior only,
 //            views pt_in_eta, eta_in_pt, m_in_pt (exactly 1 in the cell-aligned views by construction)
+//   ptfine = true (pair-pT study, docs/tracking/pair_reco_eff_fine_low_pt_interp.md §3e): input *_ptfine.root, plots
+//            under closure/pt_fine_interp/ (same sub-dirs); nominal = ptfine3D_m_interp (finer low-pT bins + ln-pT
+//            interpolation); procedures/ overlays coarse3D_m, ptfine3D_m, ptfine3D_m_interp; extra view ptfine_in_eta.
 // Usage: root -l -b -q 'plot_pp24_fullsim_reco_eff_split_closure.cxx+(true)'
+//        root -l -b -q 'plot_pp24_fullsim_reco_eff_split_closure.cxx+(true,false,true)'   // pair-pT study, split
+//        root -l -b -q 'plot_pp24_fullsim_reco_eff_split_closure.cxx+(true,true,true)'    // pair-pT study, strict
 //        root -l -b -q 'plot_pp24_fullsim_reco_eff_split_closure.cxx+(true,true)'   // strict same-sample
 // =================================================================================================
 #include <algorithm>
@@ -109,31 +114,34 @@ std::string Range(double lo, double hi, const char* var, const char* unit)
 }
 }  // namespace
 
-void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true, bool strict_same_sample = false)
+void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true, bool strict_same_sample = false, bool ptfine = false)
 {
     gROOT->SetBatch(true);
     gStyle->SetOptStat(0);
     const std::string wp = tight_WP ? "tight" : "medium";
     const std::string sample_dir = FullSimSampleInputDir(FullSimSampleType::pp, false);
     const std::string in = FullSimRecoEffDir(sample_dir) + "closure/pair_reco_eff_split_closure_pp24_full_" + wp + "WP"
-                         + (strict_same_sample ? "_strict_same_sample" : "") + ".root";
+                         + (strict_same_sample ? "_strict_same_sample" : "") + (ptfine ? "_ptfine" : "") + ".root";
     std::unique_ptr<TFile> f(TFile::Open(in.c_str(), "READ"));
     if (!f || f->IsZombie()) throw std::runtime_error("cannot open " + in);
-    const std::string pdir = GetPairRecoEffSample("pp_full").PlotDir(wp, "reco_binned") + "closure/";
+    const std::string pdir = GetPairRecoEffSample("pp_full").PlotDir(wp, "reco_binned") + "closure/" + (ptfine ? "pt_fine_interp/" : "");
+    const std::string nominal = ptfine ? "ptfine3D_m_interp" : "coarse3D_m";
     if (strict_same_sample) gSystem->mkdir((pdir + "strict_same_sample").c_str(), true);
     else
         for (const char* sd : {"split_nominal", "split_reweighted", "comparison", "procedures/split_nominal", "procedures/split_reweighted"})
             gSystem->mkdir((pdir + sd).c_str(), true);
+    if (strict_same_sample && ptfine) gSystem->mkdir((pdir + "procedures/strict_same_sample").c_str(), true);
 
     const auto ept = Vec(f.get(), "edges_pt"), eeta = Vec(f.get(), "edges_eta"), em = Vec(f.get(), "edges_m"),
                ept150 = Vec(f.get(), "edges_pt150"), eetaF = Vec(f.get(), "edges_eta_fine"), edr = Vec(f.get(), "edges_dr");
     struct V { std::string name; std::vector<double> x, panel; std::string xt, pvar, punit; bool logx, per_width; };
-    const std::vector<V> views = {
+    std::vector<V> views = {
         {"pt_in_eta", ept150, eeta, "p_{T}^{pair} [GeV]", "#eta^{pair}", "", true, true},
         {"eta_in_pt", eeta, ept, "#eta^{pair}", "p_{T}^{pair}", " GeV", false, true},
         {"m_in_pt", em, ept, "m_{#mu#mu} [GeV]", "p_{T}^{pair}", " GeV", false, true},
         {"etafine_in_pt", eetaF, ept, "#eta^{pair}", "p_{T}^{pair}", " GeV", false, true},
         {"dr_in_pt", edr, ept, "#DeltaR_{#mu#mu}", "p_{T}^{pair}", " GeV", false, true}};
+    if (ptfine) views.push_back({"ptfine_in_eta", Vec(f.get(), "edges_pt_reco_effcy"), eeta, "p_{T}^{pair} [GeV]", "#eta^{pair}", "", true, true});
 
     for (const auto& v : views) {
         if (v.name == "etafine_in_pt" || v.name == "dr_in_pt") continue;   // procedures/ only
@@ -141,7 +149,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true, bool strict_
             auto* h = (TH2D*)f->Get(("h_" + v.name + "_" + s).c_str());
             if (!h) throw std::runtime_error("missing h_" + v.name + "_" + s);
             return h; };
-        TH2D *tn = g("truth_nom"), *cn = g("corr_coarse3D_m_nom"), *tr = g("truth_rw"), *cr = g("corr_coarse3D_m_rw");
+        TH2D *tn = g("truth_nom"), *cn = g(("corr_" + nominal + "_nom").c_str()), *tr = g("truth_rw"), *cr = g(("corr_" + nominal + "_rw").c_str());
         const int nx = v.x.size() - 1, np = v.panel.size() - 1;
         const int ncol = np <= 3 ? np : (int)std::ceil(std::sqrt((double)np)), nrow = (np + ncol - 1) / ncol;   // ncols >= nrows
 
@@ -230,10 +238,14 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true, bool strict_
         for (auto* o : keep) delete o;
     }
 
-    if (strict_same_sample) return;   // the procedure comparison is a split-sample study
-    // ---- procedures: truth + the 4 corrected series, 4 ratios (same half A / half B for every procedure)
+    if (strict_same_sample && !ptfine) return;   // the legacy procedure comparison is a split-sample study
+    // ---- procedures: truth + the corrected series, their ratios (same half A / half B for every procedure)
     struct Pr { std::string name, label; int color, marker; };
-    const std::vector<Pr> procs = {
+    const std::vector<Pr> procs = ptfine ? std::vector<Pr>{
+        {"coarse3D_m",        Form("%d coarse p_{T} bins, cell-wise", (int)ept.size() - 1), kRed + 1, 20},
+        {"ptfine3D_m",        Form("%d p_{T} bins (finer low p_{T}), cell-wise", (int)Vec(f.get(), "edges_pt_reco_effcy").size() - 1), kBlue + 1, 21},
+        {"ptfine3D_m_interp", Form("%d p_{T} bins, interpolated in ln p_{T}", (int)Vec(f.get(), "edges_pt_reco_effcy").size() - 1), kGreen + 2, 22}}
+      : std::vector<Pr>{
         {"coarse3D_m",  "#varepsilon(p_{T}, #eta^{pair} coarse, m_{#mu#mu})", kRed + 1, 20},
         {"fine3D_m",    "#varepsilon(p_{T}, #eta^{pair} fine, m_{#mu#mu})", kBlue + 1, 21},
         {"fine2D",      "#varepsilon(p_{T}, #eta^{pair} fine)", kGreen + 2, 22},
@@ -247,7 +259,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true, bool strict_
             auto* h = (TH2D*)f->Get(("h_" + v.name + "_" + s).c_str());
             if (!h) throw std::runtime_error("missing h_" + v.name + "_" + s);
             return h; };
-        for (int var = 0; var < 2; ++var) {
+        for (int var = 0; var < (strict_same_sample ? 1 : 2); ++var) {
             const std::string prior = var ? "rw" : "nom";
             TH2D* t = g("truth_" + prior);
             TCanvas cv("cv3", "", kRes * 420 * ncol, kRes * 400 * nrow);
@@ -285,7 +297,7 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true, bool strict_
                 auto* l1 = new TLine(v.x.front(), 1, v.x.back(), 1); l1->SetLineStyle(2); l1->SetLineWidth(kRes); l1->Draw(); keep.push_back(l1);
                 TLegend* lg = nullptr;
                 if (p == 0) { lg = new TLegend(0.19, 0.50, 0.93, 0.80); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.042); keep.push_back(lg); }
-                if (lg) lg->AddEntry(ht, "truth (half B)", "l");
+                if (lg) lg->AddEntry(ht, strict_same_sample ? "truth (full sample)" : "truth (half B)", "l");
                 for (int k = 0; k < npr; ++k) {
                     TH2D* c = g("corr_" + procs[k].name + "_" + prior);
                     TH1D* hc = MakeHist(Form("phc_%s_%d_%d_%d", v.name.c_str(), var, p, k), v.x, Extract(c, nullptr, p * nx, nx), v.per_width);
@@ -317,7 +329,8 @@ void plot_pp24_fullsim_reco_eff_split_closure(bool tight_WP = true, bool strict_
                     lt.DrawLatex(0.20, 0.06, var ? "Pythia pp24, data-like #eta^{pair} prior in cell" : "Pythia pp24, MC prior");
                 }
             }
-            cv.SaveAs((pdir + "procedures/" + (var ? "split_reweighted" : "split_nominal") + "/closure_" + v.name + "_" + wp + "WP.png").c_str());
+            const std::string psub = strict_same_sample ? "strict_same_sample" : var ? "split_reweighted" : "split_nominal";
+            cv.SaveAs((pdir + "procedures/" + psub + "/closure_" + v.name + "_" + wp + "WP.png").c_str());
             for (auto* o : keep) delete o;
         }
     }
