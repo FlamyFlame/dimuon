@@ -18,6 +18,8 @@
 //
 // Outputs (PNG only) in OutputDir():
 //   pair_pt_over_b_hadron_pt.png            R = pT/pT(b) for pair, leading muon, subleading muon  (central, signal)
+//   pair_pt_vs_b_hadron_pt_with_profile.png   2D + mean pair pT per b-hadron pT bin (TProfile)
+//   pair_pt_over_b_hadron_pt_in_b_hadron_pt_bins.png  R_pair in 4 log b-hadron pT bins, 9-150 GeV (unit area)
 //   pair_pt_vs_b_hadron_pt.png              2D (b-hadron pT, pair pT) (central, signal)
 //   sanity_sample_pair_pt_over_b_hadron_pt.png   pp24 fullsim truth vs central truth (unit area)
 //   sanity_cuts_pair_pt_over_b_hadron_pt.png     from_same_b only vs truth signal selection (unit area)
@@ -29,11 +31,14 @@
 #include <TLegend.h>
 #include <TLatex.h>
 #include <TLine.h>
+#include <TProfile.h>
 #include <TPad.h>
 #include <TStyle.h>
 #include <TSystem.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <stdexcept>
 #include <string>
 
 #include "../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
@@ -107,7 +112,20 @@ void Header(const char* l1, const char* l2, double x, double y) {
     t.DrawLatex(x, y, l1);
     if (l2) t.DrawLatex(x, y - 0.045, l2);
 }
-std::string Mean(const char* name, double m) { return Form("%s, #LTR#GT = %.3f", name, m); }
+// explicit truth signal selection, from ParamsSet (never retyped)
+std::string SelPairText() {
+    return Form("p_{T}^{pair} > %g GeV, |#eta^{pair}| < %g, %g < m_{#mu#mu} < %g GeV", ParamsSet::signal_pair_pt_min,
+                ParamsSet::pair_eta_fiducial_max, ParamsSet::signal_minv_min, ParamsSet::signal_minv_max);
+}
+std::string SelMuText() {
+    return Form("Single-b opposite-sign #mu#mu, p_{T}^{#mu} > %g GeV, |#eta^{#mu}| < %g", ParamsSet::SINGLE_MU_PT_MIN, ParamsSet::SINGLE_MU_ETA_MAX);
+}
+void Header3(const char* l1, const std::string& l2, const std::string& l3, double x, double y) {
+    Header(l1, l2.c_str(), x, y);
+    TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(15);
+    t.DrawLatex(x, y - 0.09, l3.c_str());
+}
+std::string Mean(const char* name, double m) { return Form("%s,#kern[0.6]{#LTR#GT} = %.3f", name, m); }
 
 }  // namespace
 
@@ -137,6 +155,22 @@ void plot_pair_pt_proxy_b_hadron() {
     const int nb = (int) edges.size() - 1;
     auto h2 = df_c_sig.Histo2D({"h2_pair_vs_b", "", nb, edges.data(), nb, edges.data()}, "b_pt", "truth_pair_pt", "weight");
     auto w2_all = df_c_sig.Sum("weight");
+    // mean pair pT per b-hadron pT bin (same pT_bins_150 axis as the 2D)
+    auto prof = df_c_sig.Profile1D({"prof_pair_vs_b", "", nb, edges.data()}, "b_pt", "truth_pair_pt", "weight");
+    // R_pair in 4 logarithmic b-hadron pT bins over 9-150 GeV: ParamsSet::pair_pt_coarse_bins_4bin (user
+    // 2026-10-28), asserted to be every kStep-th edge of pT_bins_150 so the bins nest in the 2D axis.
+    const std::vector<double>& e4 = pms.pair_pt_coarse_bins_4bin;
+    const int kNbB = (int) e4.size() - 1, kStep = nb / kNbB;
+    if (kNbB * kStep != nb) throw std::runtime_error("pT_bins_150 does not split into the 4-bin grid");
+    for (int k = 0; k <= kNbB; k++)
+        if (std::fabs(e4[k] - edges[k * kStep]) > 1e-9 * edges[k * kStep]) throw std::runtime_error("4-bin edge mismatch");
+    std::vector<ROOT::RDF::RResultPtr<TH1D>> hRb;
+    std::vector<ROOT::RDF::RResultPtr<double>> swRb, swRRb;
+    for (int k = 0; k < kNbB; k++) {
+        auto dfk = df_c_sig.Filter(Form("b_pt >= %.10g && b_pt < %.10g", edges[k * kStep], edges[(k + 1) * kStep]));
+        hRb.push_back(dfk.Histo1D({Form("hRb%d", k), "", kNbinsR, kRmin, kRmax}, "R_pair", "weight"));
+        swRb.push_back(dfk.Sum("weight")); swRRb.push_back(dfk.Sum("wR_pair"));
+    }
 
     Finish(c_pair); Finish(c_m1); Finish(c_m2); Finish(f_pair); Finish(s_pair);
     TH2D* h2c = (TH2D*) h2->Clone("h2c");
@@ -158,19 +192,23 @@ void plot_pair_pt_proxy_b_hadron() {
         const double ymax = std::max({hp->GetMaximum(), h1->GetMaximum(), h2_->GetMaximum()});
 
         TCanvas c("c1", "c1", 700, 600);
-        c.SetLeftMargin(0.17); c.SetBottomMargin(0.13); c.SetRightMargin(0.05); c.SetTopMargin(0.13);
+        c.SetLeftMargin(0.17); c.SetBottomMargin(0.13); c.SetRightMargin(0.05); c.SetTopMargin(0.17);
         hp->GetXaxis()->SetTitle("R = p_{T} / p_{T}^{b hadron}"); hp->GetXaxis()->SetTitleOffset(1.2);
         hp->GetYaxis()->SetTitle("d#sigma / dR [nb]");
         hp->GetYaxis()->SetRangeUser(0., ymax * 1.4);
-        hp->Draw("E"); h1->Draw("E same"); h2_->Draw("E same");
-        TLegend leg(0.40, 0.62, 0.94, 0.88);
-        leg.SetBorderSize(0); leg.SetFillStyle(0); leg.SetTextFont(43); leg.SetTextSize(16);
-        leg.AddEntry(hp, Mean("pair p_{T}", c_pair.mean).c_str(), "ep");
-        leg.AddEntry(h1, Mean("leading #mu p_{T}", c_m1.mean).c_str(), "ep");
-        leg.AddEntry(h2_, Mean("subleading #mu p_{T}", c_m2.mean).c_str(), "ep");
-        leg.Draw();
-        Header("Pythia 8, #sqrt{s} = 5.36 TeV, truth level", "Single-b opposite-sign #mu#mu, signal selection", 0.17, 0.945);
-        c.SaveAs((OutputDir() + "pair_pt_over_b_hadron_pt.png").c_str());
+        {
+            c.Clear();
+            c.cd();
+            hp->Draw("E"); h1->Draw("E same"); h2_->Draw("E same");
+            TLegend leg(0.40, 0.58, 0.94, 0.81);
+            leg.SetBorderSize(0); leg.SetFillStyle(0); leg.SetTextFont(43); leg.SetTextSize(16);
+            leg.AddEntry(hp,  Mean("pair p_{T}", c_pair.mean).c_str(), "ep");
+            leg.AddEntry(h1,  Mean("leading #mu p_{T}", c_m1.mean).c_str(), "ep");
+            leg.AddEntry(h2_, Mean("subleading #mu p_{T}", c_m2.mean).c_str(), "ep");
+            leg.Draw();
+            Header3("Pythia 8, #sqrt{s} = 5.36 TeV, truth level", SelMuText(), SelPairText(), 0.17, 0.955);
+            c.SaveAs((OutputDir() + "pair_pt_over_b_hadron_pt.png").c_str());
+        }
     }
 
     // ===================== 2. 2D pair pT vs b-hadron pT =====================
@@ -185,17 +223,81 @@ void plot_pair_pt_proxy_b_hadron() {
         // log x/y: pT_bins_150 is log-binned. log z: d^2sigma/dpT dpT spans ~8 decades (steeply falling pT-hat
         // spectrum); linear z would show only the lowest-pT corner.
         c.SetLogx(); c.SetLogy(); c.SetLogz();
-        c.SetLeftMargin(0.16); c.SetBottomMargin(0.13); c.SetRightMargin(0.17); c.SetTopMargin(0.11);
+        c.SetLeftMargin(0.16); c.SetBottomMargin(0.13); c.SetRightMargin(0.17); c.SetTopMargin(0.155);
         h->GetXaxis()->SetTitle("p_{T}^{b hadron} [GeV]");
         h->GetYaxis()->SetTitle("p_{T}^{pair} [GeV]");
         h->GetZaxis()->SetTitle("d^{2}#sigma / (dp_{T}^{b hadron} dp_{T}^{pair}) [nb/GeV^{2}]");
         h->GetZaxis()->SetTitleOffset(1.5);
-        h->GetXaxis()->SetMoreLogLabels(); h->GetYaxis()->SetTitleOffset(1.4);
+        h->GetXaxis()->SetMoreLogLabels(); h->GetYaxis()->SetMoreLogLabels(); h->GetYaxis()->SetTitleOffset(1.4);
+        gStyle->SetPalette(kViridis);
         h->Draw("COLZ");
         TLine diag(edges.front(), edges.front(), edges.back(), edges.back());
         diag.SetLineStyle(2); diag.SetLineWidth(2); diag.Draw();
-        Header("Pythia 8, #sqrt{s} = 5.36 TeV, truth level", "Single-b opposite-sign #mu#mu, signal selection", 0.16, 0.945);
+        Header3("Pythia 8, #sqrt{s} = 5.36 TeV, truth level", SelMuText(), SelPairText(), 0.16, 0.955);
         c.SaveAs((OutputDir() + "pair_pt_vs_b_hadron_pt.png").c_str());
+    }
+
+    // ===================== 2b. 2D with the mean pair pT per b-hadron pT bin =====================
+    {
+        TH2D* h = (TH2D*) h2c->Clone("h2draw_prof");
+        h->Scale(1., "width");
+        double zmin = 1e300;
+        for (int i = 1; i <= h->GetNbinsX(); i++) for (int j = 1; j <= h->GetNbinsY(); j++)
+            if (h->GetBinContent(i, j) > 0) zmin = std::min(zmin, h->GetBinContent(i, j));
+        h->SetMinimum(0.5 * zmin);
+        TProfile* pr = (TProfile*) prof->Clone("prof_draw");
+        pr->SetErrorOption("s");   // error bars = standard deviation of pair pT in the bin
+        pr->SetMarkerStyle(20); pr->SetMarkerSize(1.1); pr->SetMarkerColor(kBlack); pr->SetLineColor(kBlack); pr->SetLineWidth(2);
+        TCanvas c("c2b", "c2b", 760, 650);
+        c.SetLogx(); c.SetLogy(); c.SetLogz();   // log x/y: pT_bins_150 is log-binned; log z: as in the plain 2D map (~8 decades)
+        c.SetLeftMargin(0.16); c.SetBottomMargin(0.13); c.SetRightMargin(0.17); c.SetTopMargin(0.155);
+        h->GetXaxis()->SetTitle("p_{T}^{b hadron} [GeV]");
+        h->GetYaxis()->SetTitle("p_{T}^{pair} [GeV]");
+        h->GetZaxis()->SetTitle("d^{2}#sigma / (dp_{T}^{b hadron} dp_{T}^{pair}) [nb/GeV^{2}]");
+        h->GetZaxis()->SetTitleOffset(1.5);
+        h->GetXaxis()->SetMoreLogLabels(); h->GetYaxis()->SetMoreLogLabels(); h->GetYaxis()->SetTitleOffset(1.4);
+        gStyle->SetPalette(kViridis);
+        h->Draw("COLZ");
+        TLine diag(edges.front(), edges.front(), edges.back(), edges.back());
+        diag.SetLineStyle(2); diag.SetLineWidth(2); diag.Draw();
+        pr->Draw("E1 same");
+        TLegend leg(0.19, 0.70, 0.55, 0.82);
+        leg.SetBorderSize(0); leg.SetFillColor(0); leg.SetFillStyle(1001); leg.SetTextFont(43); leg.SetTextSize(15);
+        leg.AddEntry(pr, "mean p_{T}^{pair} #pm std. dev.", "ep");
+        leg.AddEntry(&diag, "p_{T}^{pair} = p_{T}^{b hadron}", "l");
+        leg.Draw();
+        Header3("Pythia 8, #sqrt{s} = 5.36 TeV, truth level", SelMuText(), SelPairText(), 0.16, 0.955);
+        c.SaveAs((OutputDir() + "pair_pt_vs_b_hadron_pt_with_profile.png").c_str());
+    }
+
+    // ===================== 2c. R_pair in 4 logarithmic b-hadron pT bins =====================
+    {
+        const int cols[4] = {kBlack, kRed, kBlue, kGreen + 2};
+        const int mk[4]   = {20, 21, 22, 33};
+        std::vector<TH1D*> hs;
+        double ymax = 0;
+        for (int k = 0; k < kNbB; k++) {
+            TH1D* hk = (TH1D*) hRb[k]->Clone(Form("hRb_c%d", k));
+            hk->SetDirectory(nullptr);
+            UnitArea(hk);
+            Style(hk, cols[k], mk[k]);
+            ymax = std::max(ymax, hk->GetMaximum());
+            hs.push_back(hk);
+        }
+        TCanvas c("c2c", "c2c", 700, 600);
+        c.SetLeftMargin(0.17); c.SetBottomMargin(0.13); c.SetRightMargin(0.05); c.SetTopMargin(0.17);
+        hs[0]->GetXaxis()->SetTitle("R = p_{T}^{pair} / p_{T}^{b hadron}"); hs[0]->GetXaxis()->SetTitleOffset(1.2);
+        hs[0]->GetYaxis()->SetTitle("(1/#sigma) d#sigma / dR");
+        hs[0]->GetYaxis()->SetRangeUser(0., ymax * 1.5);
+        hs[0]->Draw("E");
+        for (int k = 1; k < kNbB; k++) hs[k]->Draw("E same");
+        TLegend leg(0.19, 0.57, 0.60, 0.82);
+        leg.SetBorderSize(0); leg.SetFillStyle(0); leg.SetTextFont(43); leg.SetTextSize(15);
+        for (int k = 0; k < kNbB; k++)
+            leg.AddEntry(hs[k], Form("%.1f < p_{T}^{b hadron} < %.1f GeV,#kern[0.6]{#LTR#GT} = %.3f", e4[k], e4[k + 1], *swRRb[k] / *swRb[k]), "ep");
+        leg.Draw();
+        Header3("Pythia 8, #sqrt{s} = 5.36 TeV, truth level", SelMuText(), SelPairText(), 0.17, 0.955);
+        c.SaveAs((OutputDir() + "pair_pt_over_b_hadron_pt_in_b_hadron_pt_bins.png").c_str());
     }
 
     // ===================== sanity plots: unit-area overlay + ratio pad =====================
