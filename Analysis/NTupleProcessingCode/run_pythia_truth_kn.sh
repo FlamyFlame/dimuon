@@ -16,6 +16,8 @@ kn=${1:-0}
 is_private=${2:-0}
 e_com=${3:-5.36}
 use_local=${4:-0}
+# Optional env PYTHIA_TRUTH_LOCAL_INPUT_DIR: read the central TRUTH0 NTUPs from this directory of
+# checksum-verified local copies instead of /pnfs (NFS-hang workaround; PythiaAlgCoreT.h). Default: unset = nominal.
 
 cd "$(dirname "$0")"
 
@@ -36,6 +38,7 @@ echo "Starting PythiaTruthAnalysis: kn=${kn}, is_private=${is_private}, batch_nu
 root -b -l << EOF
 	.L PythiaAnalysisClasses.h
 	PythiaTruthAnalysis pw($batch_num, (bool)$is_private, $e_com, (bool)$use_local);
+	pw.truth_centrprod_input_dir_override = "${PYTHIA_TRUTH_LOCAL_INPUT_DIR:-}";
 	pw.Run();
 	.q;
 EOF

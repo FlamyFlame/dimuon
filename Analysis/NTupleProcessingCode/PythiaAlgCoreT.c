@@ -362,9 +362,20 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputCentrProd_Pythia
     for (int ibeam = 0; ibeam < nBeamTypes; ibeam++) {
         if (only_pp_isospin && ibeam != 0) continue;
         TChain* ch = new TChain("HeavyIonD3PD", "HeavyIonD3PD");
-        std::string path = py_dir + "pythia_" + ecom_input_tag + "_" + beam_names.at(ibeam)
+        std::string in_dir = py_dir;
+        if (!truth_centrprod_input_dir_override.empty()) {
+            in_dir = truth_centrprod_input_dir_override;
+            if (in_dir.back() != '/') in_dir += "/";
+            // set after construction (run script); InitParams' input_dir print (before this) still shows /pnfs
+            std::cout << "InitInputCentrProd: LOCAL COPY input override, beam " << beam_names.at(ibeam)
+                      << ": " << in_dir << std::endl;
+        }
+        std::string path = in_dir + "pythia_" + ecom_input_tag + "_" + beam_names.at(ibeam)
             + "_hQCD_DiMu_pTH" + std::to_string(kin_lo) + "_" + std::to_string(kin_hi) + ".TRUTH0.NTUP.root";
         std::ifstream f(path);
+        if (!f.good() && !truth_centrprod_input_dir_override.empty())
+            throw std::runtime_error("InitInputCentrProd: truth_centrprod_input_dir_override is set but "
+                                     "the local copy is missing: " + path);
         if (!f.good()) {
             std::cerr << "InitInputCentrProd: WARNING - missing file (skipping): " << path << std::endl;
             delete ch;

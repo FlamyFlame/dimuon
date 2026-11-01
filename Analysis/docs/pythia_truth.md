@@ -103,6 +103,17 @@ cd ../RDFBasedHistFilling
 ./run_rdf_pythia_truth.sh nonprivate 5.36 nocuts
 ```
 
+## Central-truth inputs from a local copy (opt-in NFS-hang workaround)
+
+`PYTHIA_TRUTH_LOCAL_INPUT_DIR=<dir> ./run_pythia_truth_kn.sh <kn> 0 5.36` sets
+`PythiaAlgCoreT::truth_centrprod_input_dir_override`: the central TRUTH0 NTUPs of that slice are read from `<dir>`
+(same file names) instead of the `/pnfs` LGD symlink dir. Input path ONLY: AMI weights (evgen `ami_info_nPDF/`),
+selection, output names and output dir are unchanged; a missing copy THROWS. Use it when an NFS read of an LGD file
+hangs (2026-10-31: kn1 `pn_pTH14_24` hung 3 days, Condor cluster 39): `xrdcp` the slice's 4 beams from
+`root://dcgftp.usatlas.bnl.gov:1096/<readlink target>`, verify sizes + adler32 (`xrdfs ... query checksum` vs
+`xrdadler32 < file`), run the slice interactively (the Condor submit file has no `getenv`, so Condor jobs are always
+nominal), then `SKIP_CONDOR=1 pipelines/pipeline_pythia_truth.sh nonprivate_5p36`.
+
 ## External truth input: raw counts or production-weighted (opt-in modes)
 
 **Purpose.** Run the *identical* truth processing (same pair building, same `PassCuts` truth

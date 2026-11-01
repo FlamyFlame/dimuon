@@ -421,6 +421,15 @@ public:
     // Both flags are REQUIRED together: raw counts without the override would silently alter a
     // nominal run; the override without raw counts would weight a NEW dataset with the central
     // sample's AMI cross-sections (AMI rule, docs/ami_weights.md). Either case THROWS.
+    // ---- NOMINAL central-truth run, inputs from a LOCAL COPY (opt-in; default "" = nominal /pnfs dir) ----
+    // Directory holding byte-identical copies (same file names) of the central TRUTH0 NTUPs of the
+    // slice(s) being run, used INSTEAD of the /pnfs LGD symlink dir for the input path only. Reason:
+    // NFS reads of LGD files can hang indefinitely in D state (2026-10-31: kn1 pn pTH14_24 hung 3 days,
+    // Condor cluster 39); the copies are made over xrootd and checksum-verified by the caller. Same
+    // files -> identical events, N_beam and AMI weights (AMI never comes from the input dir); output
+    // names/dirs unchanged. A missing file THROWS in this mode (never a silently dropped beam).
+    std::string truth_centrprod_input_dir_override;
+
     std::string truth_input_override;
     std::string truth_output_dir_override;
     std::string truth_output_label;
