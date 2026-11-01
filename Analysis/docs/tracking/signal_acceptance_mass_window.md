@@ -410,6 +410,15 @@ BR(B → J/ψ X) ≈ 1.1 % × BR(J/ψ → μμ) ≈ 6 %, and the kinematic enhan
 the soft cascade muon); (b) whether B → J/ψ X → μμ should be part of the signal at all (PD3 counts
 it, since it is "single-b"). AWAITING USER.
 
+**R4 addendum (2026-10-28, from `intnote_truth_studies_full_story.md`; verified in code by two independent reviewers):**
+in the PYTHIA truth NTuple, B→J/ψX→μμ is NOT `from_same_b`: J/ψ daughters get `parent_group = resonance_decay`
+(`PythiaTruthExtras.c` ParentGrouping ~662) and `HFMuonPairAnalysis()` (which sets `from_same_b`) runs only when both
+muons are HF (~1590) → flavour = resonances. Only 0.252 of 4.468 nb at 3.0<m<3.2 GeV is `from_same_b` = single-b
+CONTINUUM. So the "J/ψ [3.0,3.2] 3.1 %" of R1 is continuum, not B→J/ψ, and the 31 % (POWHEG, muons tagged `b_to_c`)
+vs 3.1 % (Pythia) gap of R4 is a TAGGING-CONVENTION difference between the two NTuple processors, not a generator
+branching-fraction difference. Question (b) of R4 (should B→J/ψ be signal?) is unchanged and still open; the two
+generators must be put on ONE convention before their A_sig are compared.
+
 ## Remaining Work
 - **PD4/PD9 implementation (NEXT, not started — user said no code yet):** (1) define + produce the
   private no-muon-p_T-filter Pythia truth sample (open items in PD9); (2) opt-in truth-NTuple flag
