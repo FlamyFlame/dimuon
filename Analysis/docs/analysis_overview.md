@@ -134,6 +134,13 @@ w⁻¹ = ε_trig^pair · ε_reco^pair(pair p_T, pair η, ΔR)
 
 - **ε_trig^pair** — *trigger* efficiency, built from the single-muon
   no-correlation efficiency ε^nc(p_T, q·η) measured in data:
+  - pp24 single-muon ε (data ε^nc AND MC ε_MC, 2026-10-31, `docs/tracking/mu4_low_pt_interp_dr_fine_pt.md`
+    §2, `Utilities/Mu4EffLowPtStitch.h`): linear interpolation of the fine-bin measured points for
+    p_T < 6 GeV (where the turn-on is steepest and the fit misses the points), the fitted turn-on
+    for p_T ≥ 8 GeV, linear blend in ln p_T between. Pb+Pb still uses the fit everywhere
+    (`docs/placeholder.md` item 14). A Step-3 ΔR correction on the fine low-p_T pair-p_T axis
+    (`pair_pt_reco_effcy_bins`, `_ptfine`) exists as a comparison; the crossx uses the coarse one
+    until the user decides;
   - PbPb single-mu4: inclusion–exclusion, ε_trig^pair = ε₁^nc + ε₂^nc − ε₁^nc·ε₂^nc;
   - pp24 2mu4 (HYBRID since 2026-09-17, `docs/tracking/pp24_trig_eff_hybrid_application.md`
     §2; `Utilities/PairTrigEffCrossxEvaluator.h`), over the canonical coarse pair-pT axis
