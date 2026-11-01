@@ -68,6 +68,7 @@
 #include "../Utilities/MCTrigEffPairSelection.h"
 #include "../Utilities/PairTrigEffEvaluator.h"
 #include "../Utilities/SingleMuEffEvaluator.h"
+#include "../Utilities/Mu4EffLowPtStitch.h"
 #include "../plotting_codes/trig_effcy/mc_based/dr_correction_ratio.h"
 #include "../plotting_codes/trig_effcy/mc_based/dr_correction_sample_cfg.h"
 #include "CommonEffcyConfig.h"
@@ -134,7 +135,12 @@ void FillMCTrigEffPairEff(const std::string& sample = "pp_full", bool use_tight_
     // the lambdas below are captured by LAZY RDF nodes and must outlive this scope.
     const std::string eps_mc_file = DrCorrSinglesFitFile(cfg, use_tight_wp);
     auto* eps_mc = new SingleMuEffEvaluator();
-    eps_mc->Load(SingleMuEffEvaluator::Src::kMCDirect, eps_mc_file);
+    // pp24 low-pT stitch in the reco space only (mu4_low_pt_interp_dr_fine_pt.md §2). The legacy
+    // fit-only switch is for the closure reference ONLY: this output has no variant name.
+    if (Mu4Stitch::FitOnlyEnv())
+        throw std::runtime_error("FillMCTrigEffPairEff: MCTRIGEFF_MU4_FIT_ONLY is set -- the output would "
+                                 "overwrite the nominal pair efficiency with the legacy eps form");
+    eps_mc->Load(SingleMuEffEvaluator::Src::kMCDirect, eps_mc_file, !MCTrigEffBinning::IsTruth());
 
     // ------------------------------------------------------------------ book, per sign x window
     std::map<std::string, ROOT::RDF::RResultPtr<TH2D>> books;
@@ -359,7 +365,7 @@ void FillMCTrigEffPairEff(const std::string& sample = "pp_full", bool use_tight_
                 " | pair file: %s | base selection: %s | cell selection: %s"
                 " | delivery gate: >= %d raw pairs and a value in (0, %g]"
                 " | NOT wired into the cross-section",
-                sample.c_str(), cfg.mc_label.c_str(), wp_text.c_str(), Stamp(eps_mc_file).c_str(),
+                sample.c_str(), cfg.mc_label.c_str(), wp_text.c_str(), (Stamp(eps_mc_file) + " [mu4 eps form " + Mu4Stitch::FormToken(eps_mc->low_pt_interp) + "]").c_str(),
                 npt, neta, DrGroupsDescribe(eta_grp, "|eta^pair|", "").c_str(), wins.c_str(),
                 npt, mpt[nmpt - 1], mpt[nmpt], PairTrigEff::FirstDeliveredPtEdge(),
                 Stamp(pair_file).c_str(),

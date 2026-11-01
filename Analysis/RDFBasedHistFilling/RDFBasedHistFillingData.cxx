@@ -3,6 +3,7 @@
 #include <TH2D.h>
 #include <TGraph.h>
 #include <TKey.h>
+#include "../Utilities/Mu4EffLowPtStitch.h"
 #include <cmath>
 #include <type_traits>
 
@@ -13,6 +14,11 @@ static QEtaBinning s_q_eta_proj_ranges;
 static bool        s_use_coarse_q_eta = true;
 
 static std::map<std::string, TF1*> s_effcy_pT_fit_map;
+// pp24 mu4 LOW-pT STITCH (docs/tracking/mu4_low_pt_interp_dr_fine_pt.md §2; Utilities/
+// Mu4EffLowPtStitch.h): the fitted graphs keyed by their TF1 name, and the switch. Set ONLY by the
+// pp loader (RDFBasedHistFillingPP::OpenEffcyPtFitFile); Pb+Pb keeps the pure fit (user 2026-10-31).
+static std::map<std::string, TGraph*> s_effcy_pT_graph_map;
+static bool s_mu4_low_pt_interp = false;
 static TFile* s_effcy_2D_hist_file = nullptr;
 static std::map<std::string, TH2D*> s_effcy_2D_hist_map;
 
@@ -712,6 +718,9 @@ float RDFBasedHistFillingData::EvaluateSingleMuonEffcyPtFitted(const std::string
             // formula extrapolates the plateau (the multiplicative log term can push
             // it slightly above 1, hence the min(.,1) cap; efficiency must be ≤ 1).
             double val = it->second->Eval(pt);
+            // pp24 low-pT stitch: points below 6 GeV, blended into the fit over 6-8 GeV.
+            if (s_mu4_low_pt_interp && pt < Mu4Stitch::kFitMinPt)
+                val = Mu4Stitch::Combine(s_effcy_pT_graph_map.at(key), pt, val);
             if (val > 1.0) val = 1.0;   // cap: efficiency ≤ 1
             if (val < 0.01) val = 0.01; // defensive floor (below-threshold extrapolation)
             return static_cast<float>(val);

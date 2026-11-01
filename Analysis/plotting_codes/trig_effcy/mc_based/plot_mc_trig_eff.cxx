@@ -66,6 +66,7 @@
 // and the names of the plateau / fit ROOT files. Shared with fit_dr_corrections.cxx and
 // plot_dr_correction_fits.cxx so the measurement and the fit can never drift apart.
 #include "dr_correction_sample_cfg.h"
+#include "../../../Utilities/Mu4EffLowPtStitch.h"
 #include "../../../RDFBasedHistFilling/CommonEffcyConfig.h"
 #include "../../../Utilities/proj_range_to_suffix.cxx"
 // The round-7 conditional ratio error + the (pair pT, pair eta) cell projection, shared with
@@ -2351,6 +2352,17 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             std::cout << "\n[Step 4] no " << step4_path << " -- skipping single-leg ΔR plots "
                       << "(run FillMCTrigEffHists do_step4=true first).\n";
         } else {
+            // Step 3 and Step 4 must be inverse-weighted with the SAME mu4 eps form, or the
+            // plateau file written below mixes the two (Mu4EffLowPtStitch.h).
+            {
+                std::unique_ptr<TFile> f3(TFile::Open(
+                    DrCorrHistFile(id, use_tight_wp, MCTrigEffPairPt::FileSuffix() + "_step3").c_str(), "READ"));
+                const std::string form3 = Mu4Stitch::ReadForm(f3 && !f3->IsZombie() ? f3.get() : nullptr);
+                const std::string form4 = Mu4Stitch::ReadForm(fmc4);
+                if (f3 && !f3->IsZombie() && form3 != form4)
+                    throw std::runtime_error("plot_mc_trig_eff: Step-3 mu4 eps form '" + form3 + "' != Step-4 '"
+                                             + form4 + "' (" + step4_path + ") -- refill Step 4");
+            }
             std::cout << "\n===== Step 4 (" << sample << ", " << wp_text << ") =====\n";
             const std::string dir4 = cfg.out_base + "step4_dr_correction_singles/" + wp_dir;
             gSystem->mkdir(dir4.c_str(), kTRUE);

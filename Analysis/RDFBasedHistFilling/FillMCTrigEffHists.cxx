@@ -114,6 +114,8 @@
 #include <TH2D.h>
 #include <TH3D.h>
 #include <TKey.h>
+#include <TGraph.h>
+#include <TNamed.h>
 #include <TString.h>
 #include <ROOT/RDataFrame.hxx>
 
@@ -126,6 +128,7 @@ using namespace std;
 #include "../Utilities/MCTrigEffPairPtBinning.h"
 #include "../Utilities/MCTrigEffPairSelection.h"
 #include "../Utilities/MCTrigEffBinningSpace.h"
+#include "../Utilities/Mu4EffLowPtStitch.h"
 #include "../Utilities/proj_range_to_suffix.cxx"
 #include "CommonEffcyConfig.h"
 #include "../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
@@ -331,15 +334,23 @@ struct HistAccumulator {
 // TF1 per (charge, fine q·η bin), 2D-ratio fallback for gap q·η. Differences mandated by the
 // task spec (pp_trig_eff_highpt_jump lesson): clamp the evaluation pt into the fit's
 // [xmin, xmax], floor eps at 0.02 (counted + printed), cap at 1.0.
+// LOW-pT STITCH (pp24, 2026-10-31; Utilities/Mu4EffLowPtStitch.h, docs/tracking/
+// mu4_low_pt_interp_dr_fine_pt.md §2): with `low_pt_interp` the value below 8 GeV is the
+// interpolation of the fitted graph's points (pure below 6 GeV, blended 6->8), the clamped TF1 at
+// and above. Same helper as SingleMuEffEvaluator, so Step 3 divides by exactly the eps_MC the
+// closure / the SF apply.
 struct MCEffEvaluator {
     std::map<std::string, TF1*> tf1_map;   // f_mc_pt_vs_q_eta_<muplus|muminus>_<lo>_TO_<hi>
+    std::map<std::string, TGraph*> graph_map; // the fitted points, keyed by the TF1 name
+    bool low_pt_interp = false;             // EFFECTIVE form
     std::map<std::string, TH2D*> ratio_map; // h_mc_pt_vs_q_eta_ratio_<muplus|muminus>
     CommonEffcyConfig cfg{};
     long long n_floor = 0;      // floor (0.02) firings
     long long n_fallback = 0;   // retired gap fallback; kept as a tripwire, must stay 0
     long long n_eval = 0;
 
-    void LoadFits(const std::string& fit_file) {
+    void LoadFits(const std::string& fit_file, bool want_low_pt_interp) {
+        low_pt_interp = Mu4Stitch::Effective(want_low_pt_interp);
         TFile* f = TFile::Open(fit_file.c_str(), "READ");
         if (!f || f->IsZombie())
             throw std::runtime_error("MCEffEvaluator: cannot open MC fit file " + fit_file +
@@ -365,6 +376,16 @@ struct MCEffEvaluator {
                   << ratio_map.size() << " fallback ratio TH2Ds from " << fit_file << std::endl;
         if (tf1_map.empty())
             throw std::runtime_error("MCEffEvaluator: no f_mc_pt_vs_q_eta_* TF1s in " + fit_file);
+        if (low_pt_interp) {
+            Mu4Stitch::CheckAxis();
+            for (const auto& kv : tf1_map) {
+                const std::string gname = Mu4Stitch::GraphNameOf(kv.first);
+                auto* g = dynamic_cast<TGraph*>(f->Get(gname.c_str()));
+                Mu4Stitch::CheckGraph(g, gname + " in " + fit_file);
+                graph_map[kv.first] = g;
+            }
+        }
+        std::cout << "MCEffEvaluator: mu4 eps form " << Mu4Stitch::FormToken(low_pt_interp) << std::endl;
     }
 
     // ROUND 8: the COARSE q·η binning is contiguous over [-2.4, 2.2) and the fiducial gap cut
@@ -391,6 +412,8 @@ struct MCEffEvaluator {
                 const double x = std::min(std::max(static_cast<double>(pt), it->second->GetXmin()),
                                           it->second->GetXmax());
                 val = it->second->Eval(x);
+                if (low_pt_interp && pt < Mu4Stitch::kFitMinPt)
+                    val = Mu4Stitch::Combine(graph_map.at(it->first), pt, val);
             }
         }
         if (val < 0.0)
@@ -596,6 +619,14 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     if ((int)do_step3 + (int)do_step4 + (int)do_sanity > 1)
         throw std::invalid_argument("FillMCTrigEffHists: do_step3, do_step4 and do_sanity are "
                                     "mutually exclusive (each writes its own output file)");
+    // mu4 eps form of the Step-3/4 inverse weights (mu4_low_pt_interp_dr_fine_pt.md §2): the
+    // pp24 low-pT stitch for the pp24 samples in the reco space; the HIJING overlay, noovl, the
+    // corrected-MC study and the truth-binned chain keep the pure fit (out of scope, user 2026-10-31).
+    // The legacy MCTRIGEFF_MU4_FIT_ONLY switch is for the closure reference ONLY: a fit-only
+    // Step-3/4 refill would overwrite the nominal product under the same name.
+    if (Mu4Stitch::FitOnlyEnv() && (do_step3 || do_step4))
+        throw std::invalid_argument("FillMCTrigEffHists: MCTRIGEFF_MU4_FIT_ONLY is set -- a Step-3/4 "
+                                    "fill would overwrite the nominal product with the legacy form");
     if (corrected_mc && do_sanity)
         throw std::invalid_argument("FillMCTrigEffHists: corrected_mc is not defined for the "
                                     "sanity mode (§3.5 compares MC variants, not MC to data)");
@@ -607,6 +638,8 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                                     "statistics) is a Step-3 addition; it needs do_step3 = true");
 
     const SampleConfig cfg = GetSampleConfig(sample, use_tight_wp, overlay_year, ctr_bin);
+    const bool mu4_stitch = (sample == "pp" || sample == "pp_full") && !corrected_mc
+                            && !MCTrigEffBinning::IsTruth();   // pp24 only: NOT noovl (Pb+Pb-conditions diagnostic)
 
     // BINNING SPACE (MCTrigEffBinningSpace.h; docs/tracking/mc_trigeff_truth_binned.md). Steps 1
     // and 3 are binned/evaluated in the binning-space columns. TRUTH space is defined for the pp
@@ -815,7 +848,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     DataEffEvaluator* data_eval   = nullptr;
     if (corrected_mc) {
         mc_eval_nom = new MCEffEvaluator();
-        mc_eval_nom->LoadFits(DrCorrSinglesFitFile(cfg.products, use_tight_wp));
+        mc_eval_nom->LoadFits(DrCorrSinglesFitFile(cfg.products, use_tight_wp), false); // study: fit only
         data_eval = new DataEffEvaluator();
         data_eval->Load(SubstWP(cfg.data_fit_file_tmpl, wp_suf),
                         SubstWP(cfg.data_hist_file_tmpl, wp_suf), cfg.data_ctr);
@@ -925,7 +958,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         // CORRECTED turn-ons (§3.3/§3.4 require the inverse weight to use the efficiency OF THE
         // SAMPLE BEING INVERSE-WEIGHTED, and the sample being weighted here is the corrected one).
         evaluator = new MCEffEvaluator();  // heap: must outlive the lazy RDF loops
-        evaluator->LoadFits(DrCorrSinglesFitFile(cfg.products, use_tight_wp, corr_suf));
+        evaluator->LoadFits(DrCorrSinglesFitFile(cfg.products, use_tight_wp, corr_suf), mu4_stitch);
 
         for (const auto& tree : pair_trees) {
             rdf_store.emplace_back(std::make_unique<ROOT::RDataFrame>(tree, cfg.pair_file));
@@ -1180,7 +1213,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         // Inverse-weight ε source: nominal ε_MC, or ε_corr (fits to the CORRECTED turn-ons) in
         // corrected mode -- §3.3 requires the ε of the sample being inverse-weighted.
         evaluator = new MCEffEvaluator();  // heap: must outlive the lazy RDF loops
-        evaluator->LoadFits(DrCorrSinglesFitFile(cfg.products, use_tight_wp, corr_suf));
+        evaluator->LoadFits(DrCorrSinglesFitFile(cfg.products, use_tight_wp, corr_suf), mu4_stitch);
 
         // pp: pair fires 2mu4; overlay (PbPb cross term): both legs mu4-matched
         const std::string trig_cond = cfg.is_overlay ? "m1_passmu4 && m2_passmu4" : "pass2mu4";
@@ -1429,6 +1462,8 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     for (auto& kv : hists2D) kv.second->Write(kv.first.c_str());
     for (auto& kv : hists3D) kv.second->Write(kv.first.c_str());
     MCTrigEffBinning::WriteStamp(&fout);
+    if (evaluator)   // the eps_MC form the Step-3/4 numerator was inverse-weighted with
+        TNamed(Mu4Stitch::FormKey(), Mu4Stitch::FormToken(evaluator->low_pt_interp).c_str()).Write();
     fout.Close();
     std::cout << "FillMCTrigEffHists: wrote " << hists1D.size() << " TH1D + "
               << hists2D.size() << " TH2D + " << hists3D.size() << " TH3D to " << out_name << std::endl;

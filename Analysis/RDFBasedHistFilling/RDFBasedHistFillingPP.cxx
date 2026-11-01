@@ -450,6 +450,22 @@ void RDFBasedHistFillingPP::OpenEffcyPtFitFile() {
         }
     }
     std::cout << "OpenEffcyPtFitFile: loaded " << s_effcy_pT_fit_map.size() << " TF1s from " << fit_path << std::endl;
+    // pp24 mu4 low-pT stitch (docs/tracking/mu4_low_pt_interp_dr_fine_pt.md §2): the fitted
+    // graphs are stored beside their TF1s by SingleMuEffcyPtTurnOnFitter; every TF1 needs one.
+    if (Mu4Stitch::FitOnlyEnv())
+        throw std::runtime_error("OpenEffcyPtFitFile: MCTRIGEFF_MU4_FIT_ONLY is set -- it is for the MC "
+                                 "closure reference only; the crossx outputs carry no variant name");
+    s_mu4_low_pt_interp = Mu4Stitch::Effective(true);
+    if (s_mu4_low_pt_interp) {
+        Mu4Stitch::CheckAxis();
+        for (const auto& kv : s_effcy_pT_fit_map) {
+            const std::string gname = Mu4Stitch::GraphNameOf(kv.first);
+            auto* g = dynamic_cast<TGraph*>(s_effcy_pT_fit_file->Get(gname.c_str()));
+            Mu4Stitch::CheckGraph(g, gname + " in " + fit_path);
+            s_effcy_pT_graph_map[kv.first] = g;
+        }
+    }
+    std::cout << "OpenEffcyPtFitFile: mu4 eps form " << Mu4Stitch::FormToken(s_mu4_low_pt_interp) << std::endl;
 
     std::string base_dir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_20" + std::to_string(run_year);
     std::string hist_path = base_dir + "/histograms_real_pairs_pp_20" + std::to_string(run_year) + "_single_mu4_coarse_q_eta_bin_qeta_fid" + wpsuf + ".root";

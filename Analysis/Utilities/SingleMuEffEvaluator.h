@@ -11,12 +11,14 @@
 
 #include <TF1.h>
 #include <TFile.h>
+#include <TGraph.h>
 #include <TKey.h>
 #include <TString.h>
 
 #include "../RDFBasedHistFilling/CommonEffcyConfig.h"
 #include "proj_range_to_suffix.cxx"
 #include "MCTrigEffBinningSpace.h"
+#include "Mu4EffLowPtStitch.h"
 
 // =================================================================================================
 // The single-muon mu4 efficiency eps(pT, q*eta), from EITHER of the two fitted turn-on sets the
@@ -43,6 +45,11 @@
 //     often it happened.
 // The function is evaluated CONTINUOUSLY at the muon's exact pT -- never resample-to-nearest.
 //
+// LOW-pT STITCH (pp24, 2026-10-31; Mu4EffLowPtStitch.h). With `low_pt_interp` the value below
+// 8 GeV is the interpolation of the fitted graph's points (pure below 6, blended 6->8), the TF1
+// (clamped as above) at and above 8. Guards apply after the stitch. Every caller states the form
+// explicitly; MCTRIGEFF_MU4_FIT_ONLY=1 forces the fit everywhere (legacy reference).
+//
 // NO 2D FALLBACK. Since 2026-08-04 the coarse q*eta binning is contiguous over [-2.4, 2.3) and the
 // fiducial gap cut removes q*eta > 2.3, so every surviving muon lands in a fitted bin. Reaching
 // the "no fitted turn-on" branch means the fits and the selection disagree -> THROW. A silent
@@ -59,15 +66,19 @@ struct SingleMuEffEvaluator {
     Src src = Src::kDataTagAndProbe;
     std::string name;                // what the printout calls this efficiency
     std::map<std::string, TF1*> tf1_map;
+    std::map<std::string, TGraph*> graph_map;   // the fitted points, keyed by the TF1 name
+    bool low_pt_interp = false;                 // EFFECTIVE form (after the legacy switch)
     std::string ctr;                 // "" (pp) or "_ctr0_5" (PbPb 0-5%, doc D2); data key only
     CommonEffcyConfig cfg{};
     // ATOMIC (2026-09-17): Eval() runs inside RDF lambdas under ImplicitMT (the crossx SF path);
     // a plain ++ lost ~0.4 % of the counts and made the "0 floored / 0 capped" guards untrustworthy.
     std::atomic<long long> n_floor{0}, n_cap{0}, n_eval{0};
 
-    void Load(Src source, const std::string& fit_file, const std::string& ctr_suffix = "")
+    void Load(Src source, const std::string& fit_file, bool want_low_pt_interp,
+              const std::string& ctr_suffix = "")
     {
         src  = source;
+        low_pt_interp = Mu4Stitch::Effective(want_low_pt_interp);
         ctr  = ctr_suffix;
         name = (src == Src::kDataTagAndProbe) ? "eps^nc (data tag-and-probe)" : "eps_MC";
         TFile* ff = TFile::Open(fit_file.c_str(), "READ");
@@ -83,8 +94,18 @@ struct SingleMuEffEvaluator {
                 tf1_map[key->GetName()] = static_cast<TF1*>(key->ReadObj());
         if (tf1_map.empty())
             throw std::runtime_error("SingleMuEffEvaluator: no TF1s in " + fit_file);
+        if (low_pt_interp) {
+            Mu4Stitch::CheckAxis();
+            for (const auto& kv : tf1_map) {
+                const std::string gname = Mu4Stitch::GraphNameOf(kv.first);
+                auto* g = dynamic_cast<TGraph*>(ff->Get(gname.c_str()));
+                Mu4Stitch::CheckGraph(g, gname + " in " + fit_file);
+                graph_map[kv.first] = g;
+            }
+        }
         std::cout << "SingleMuEffEvaluator [" << name << "]: loaded " << tf1_map.size()
-                  << " TF1s from " << fit_file << " (ctr=\"" << ctr << "\")" << std::endl;
+                  << " TF1s from " << fit_file << " (ctr=\"" << ctr << "\"), form "
+                  << Mu4Stitch::FormToken(low_pt_interp) << std::endl;
     }
 
     std::string FindQEtaSuffix(float q_eta) const
@@ -117,6 +138,8 @@ struct SingleMuEffEvaluator {
                 const double x = std::min(std::max(static_cast<double>(pt), it->second->GetXmin()),
                                           it->second->GetXmax());
                 val = it->second->Eval(x);
+                if (low_pt_interp && pt < Mu4Stitch::kFitMinPt)
+                    val = Mu4Stitch::Combine(graph_map.at(it->first), pt, val);
             }
         }
         if (val < 0.0)

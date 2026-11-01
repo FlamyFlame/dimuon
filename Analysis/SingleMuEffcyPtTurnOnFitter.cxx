@@ -418,6 +418,11 @@ private:
 
             // write fit function into output root file
             fit->Write();
+            // ...and the points it was fitted to, under the graph's own name (g_<rest> beside
+            // f_<rest>): the pp24 mu4 efficiency is applied as the INTERPOLATION of these points
+            // below 6 GeV (blended into the fit over 6-8 GeV; Utilities/Mu4EffLowPtStitch.h,
+            // docs/tracking/mu4_low_pt_interp_dr_fine_pt.md). Written BEFORE the drawing styles.
+            g->Write(gname.c_str());
 
             g->SetMarkerColor(kBlack);
             g->SetLineColor(kBlack);

@@ -150,6 +150,7 @@
 #include <TSystem.h>
 
 #include "dr_correction_sample_cfg.h"
+#include "../../../Utilities/Mu4EffLowPtStitch.h"
 #include "dr_correction_ratio.h"
 #include "dr_correction_plateau.h"
 #include "dr_correction_cell_groups.h"
@@ -1436,6 +1437,9 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 violations.empty() ? "PASS" : "reported, not enforced"))
         .Write();
     MCTrigEffBinning::WriteStamp(fout);
+    // the mu4 eps form the Step-3/4 numerator was inverse-weighted with travels with the fit, so
+    // a consumer can refuse a dR correction derived with another eps (Mu4EffLowPtStitch.h)
+    Mu4Stitch::CopyForm(fh, fout);
     fout->Close();
     fh->Close();
 
