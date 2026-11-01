@@ -539,7 +539,7 @@ void plot_mc_trig_eff_truth_vs_reco()
     gStyle->SetOptStat(0);
     gStyle->SetOptTitle(0);
     gErrorIgnoreLevel = kWarning;
-    if (MCTrigEffPairPt::UseFourBin())
+    if (MCTrigEffPairPt::UseFourBin() || MCTrigEffPairPt::UseFineLowPt())
         throw std::runtime_error("plot_mc_trig_eff_truth_vs_reco: the comparison is for the canonical 8-bin axis");
     const DrCorrSample cfg = GetDrCorrSample(kSample, kTight);
     // Its own tree beside mc_based (data area, absolute): the comparison belongs to neither space.

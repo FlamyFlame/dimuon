@@ -9,9 +9,15 @@
 #include <string>
 #include <vector>
 
+#include <memory>
+
 #include <TAxis.h>
+#include <TFile.h>
+#include <TSystem.h>
 
 #include "MCTrigEffPairPtBinning.h"
+#include "MCTrigEffBinningSpace.h"
+#include "Mu4EffLowPtStitch.h"
 #include "../MuonObjectsParamsAndHelpers/ParamsSet.h"
 #include "../RDFBasedHistFilling/CommonEffcyConfig.h"
 #include "../plotting_codes/trig_effcy/mc_based/dr_correction_apply.h"
@@ -61,6 +67,15 @@
 // CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap, and THROWS on any mismatch -- it never
 // silently rebins.
 //
+// FINE LOW-pT VARIANT (closure ONLY; docs/tracking/mu4_low_pt_interp_dr_fine_pt.md §3d). With
+// `fine_low_pt` the fit files are the `_ptfine` ones (MCTRIGEFF_PAIRPT_FINE must be set, since the
+// file names follow it) and the guard compares against ParamsSet::pair_pt_reco_effcy_bins.
+// Region A = the fine bins below the SAME split edge (coarse edge N-2); the polynomial-primary
+// cells are the fine bins whose PARENT coarse bin is named by DrCorrCrossxPolyPtBins (user
+// 2026-10-31: inherit the parent's form for the closure); a fine cell with neither its primary nor
+// `interp` accepted takes the PARENT coarse cell's delivered eps_dR (user 2026-10-31; route kParent).
+// The cross-section never passes it.
+//
 // The correction is defined for dR < 1 only (the fit domain) and is exactly 1 above; that, the dR
 // clamp into the stored TF1 range, and the floor/cap counters all come from DrCorrectionEvaluator
 // and are deliberately not duplicated.
@@ -72,7 +87,7 @@ struct DrCorrectionCrossxEvaluator {
     DrCorrectionEvaluator interp;    // DrCorrCrossxFallbackMethod()
     std::string mode, sign;
 
-    enum Route { kExpo = 0, kPoly = 1, kInterp = 2, kRegionB = -1 };
+    enum Route { kExpo = 0, kPoly = 1, kInterp = 2, kParent = 3, kRegionB = -1 };
     // Per-cell routing decided ONCE at load time; kRegionB marks the top two pair-pT bins, which
     // this struct does not serve.
     std::vector<std::vector<int>> route;
@@ -82,7 +97,12 @@ struct DrCorrectionCrossxEvaluator {
     // (RDFBasedHistFillingBaseClass.cxx). A plain ++ here is a data race -- harmless to the
     // returned value (every lookup is a const read of a histogram or TF1) but it would corrupt
     // exactly the census that tells us which curve each pair was corrected by.
-    std::atomic<long long> n_eval{0}, n_expo{0}, n_poly{0}, n_interp{0}, n_outside{0};
+    std::atomic<long long> n_eval{0}, n_expo{0}, n_poly{0}, n_interp{0}, n_outside{0}, n_parent{0};
+    // FINE GRID ONLY (closure, user 2026-10-31): a fine cell with neither its primary nor `interp`
+    // accepted takes its PARENT coarse cell's delivered eps_dR -- the coarse crossx evaluator,
+    // loaded on demand. On the coarse grid (the crossx) such a cell still throws.
+    std::unique_ptr<DrCorrectionCrossxEvaluator> parent;
+    int n_cells_parent = 0;
     // Per-CELL census, decided once at load time.
     int n_cells_expo = 0, n_cells_poly = 0, n_cells_interp = 0;   // as ROUTED
     int n_cells_poly_primary = 0;                                   // how many cells ASK for poly
@@ -90,10 +110,18 @@ struct DrCorrectionCrossxEvaluator {
     // The cell edges this correction is defined on, exposed so the caller can state them.
     std::vector<double> pt_cell_edges, eta_cell_edges;
 
-    void Load(const DrCorrSample& cfg, bool use_tight_wp)
+    bool fine_low_pt = false;
+
+    void Load(const DrCorrSample& cfg, bool use_tight_wp, bool fine_low_pt_in = false)
     {
         mode = DrCorrCrossxMode();
         sign = DrCorrCrossxSign();
+        fine_low_pt = fine_low_pt_in;
+        if (fine_low_pt != MCTrigEffPairPt::UseFineLowPt())
+            throw std::runtime_error(std::string("DrCorrectionCrossxEvaluator: fine_low_pt = ")
+                + (fine_low_pt ? "true" : "false") + " but MCTRIGEFF_PAIRPT_FINE is "
+                + (MCTrigEffPairPt::UseFineLowPt() ? "set" : "unset")
+                + " -- the fit-file names follow the environment, the guard follows the argument");
 
         // Each loader prints its OWN census over EVERY cell of its fit file, including the two
         // region-B pair-pT bins this struct never serves (there the folded-eta (`nocorr`) fit files do carry
@@ -105,27 +133,43 @@ struct DrCorrectionCrossxEvaluator {
 
         CheckSameGrid();
         CheckCanonicalBinning();
+        CheckMu4Form(cfg, use_tight_wp);
 
         const int npt  = expo.h_fit_ok->GetNbinsX();
         const int neta = expo.h_fit_ok->GetNbinsY();
-        if (npt < 3)
+        static const ParamsSet pms_split{};
+        const std::vector<double>& coarse = pms_split.pair_pt_coarse_bins;
+        const int n_coarse = (int)coarse.size() - 1;
+        if (n_coarse < 3)
             throw std::runtime_error("DrCorrectionCrossxEvaluator: the coarse pair-pT axis has "
-                                     + std::to_string(npt) + " bins; the hybrid needs at least 3 "
+                                     + std::to_string(n_coarse) + " bins; the hybrid needs at least 3 "
                                      "(region A = all but the last two)");
-        n_pt_region_a = npt - 2;
+        // Region A ends at the coarse split edge (N-2) on EITHER grid: on the coarse grid that is
+        // bin N-2, on the fine grid the fine edge equal to it (fine edges contain the coarse ones).
+        const double p_split = coarse[n_coarse - 2];
+        n_pt_region_a = -1;
+        for (int k = 0; k < (int)pt_cell_edges.size(); ++k)
+            if (std::fabs(pt_cell_edges[k] - p_split) < 1e-6) n_pt_region_a = k;
+        if (n_pt_region_a < 1)
+            throw std::runtime_error(Form("DrCorrectionCrossxEvaluator: the split edge %g GeV is not "
+                                          "an edge of the fit files' pair-pT axis", p_split));
         const TAxis* ax = expo.h_fit_ok->GetXaxis();
         const TAxis* ay = expo.h_fit_ok->GetYaxis();
 
-        // The poly-primary cells: named pair-pT bins x the LAST |eta| group. Validated against the
-        // axis they index (a bin index past region A would silently name nothing).
+        // The poly-primary cells: named COARSE pair-pT bins x the LAST |eta| group. Validated against
+        // the coarse region A (a bin index past it would silently name nothing). On the fine grid a
+        // cell inherits its PARENT coarse bin's choice.
         const std::vector<int>& poly_pt_bins = DrCorrCrossxPolyPtBins(sign);   // per SIGN series
         for (int b : poly_pt_bins)
-            if (b < 1 || b > n_pt_region_a)
+            if (b < 1 || b > n_coarse - 2)
                 throw std::runtime_error("DrCorrectionCrossxEvaluator: DrCorrCrossxPolyPtBins names "
                     "pair-pT bin " + std::to_string(b) + ", outside region A (1.."
-                    + std::to_string(n_pt_region_a) + ")");
+                    + std::to_string(n_coarse - 2) + ")");
+        TAxis coarse_ax(n_coarse, coarse.data());
+        auto parent_coarse_bin = [&](int iy) { return coarse_ax.FindFixBin(ax->GetBinCenter(iy)); };
         auto is_poly_primary = [&](int iy, int iz) {
-            return iz == neta && std::find(poly_pt_bins.begin(), poly_pt_bins.end(), iy) != poly_pt_bins.end();
+            const int pb = parent_coarse_bin(iy);
+            return iz == neta && std::find(poly_pt_bins.begin(), poly_pt_bins.end(), pb) != poly_pt_bins.end();
         };
         std::cout << "DrCorrectionCrossxEvaluator: polynomial-primary cells for the "
                   << DrCorrSignText(sign) << " series: " << poly_pt_bins.size()
@@ -152,13 +196,21 @@ struct DrCorrectionCrossxEvaluator {
                                               ay->GetBinLowEdge(iz), ay->GetBinUpEdge(iz));
                 if (primary.cells[iy - 1][iz - 1].HasCurve()) {
                     route[iy - 1][iz - 1] = want_poly ? kPoly : kExpo;
-                    if (want_poly) { ++n_cells_poly; std::cout << "  cell " << cell << ": POLYNOMIAL primary (user-named cell)" << std::endl; }
+                    if (want_poly) { ++n_cells_poly; std::cout << "  cell " << cell << ": POLYNOMIAL primary (user-named "
+                                                               << (fine_low_pt ? "PARENT coarse " : "") << "cell)" << std::endl; }
                     else             ++n_cells_expo;
                 } else if (interp.cells[iy - 1][iz - 1].HasCurve()) {
                     route[iy - 1][iz - 1] = kInterp;
                     ++n_cells_interp;
                     std::cout << "  ** cell " << cell << ": primary " << primary_name
                               << " REJECTED -> FALLBACK to " << DrCorrCrossxFallbackMethod() << std::endl;
+                } else if (fine_low_pt) {
+                    if (!parent) LoadParent(cfg, use_tight_wp);
+                    route[iy - 1][iz - 1] = kParent;
+                    ++n_cells_parent;
+                    std::cout << "  ** cell " << cell << ": primary " << primary_name << " AND "
+                              << DrCorrCrossxFallbackMethod() << " REJECTED -> the PARENT coarse cell's "
+                                 "eps_dR (fine-grid closure only)" << std::endl;
                 } else {
                     throw std::runtime_error("DrCorrectionCrossxEvaluator: region-A cell " + cell
                         + " has neither its primary (" + primary_name + ") nor the fallback ("
@@ -171,6 +223,7 @@ struct DrCorrectionCrossxEvaluator {
                   << n_cells_expo << " on " << DrCorrCrossxMethod() << ", " << n_cells_poly << " on "
                   << DrCorrCrossxPolyMethod() << " (" << n_cells_poly_primary << " asked for it), "
                   << n_cells_interp << " on the " << DrCorrCrossxFallbackMethod() << " fallback"
+                  << (fine_low_pt ? Form(", %d on the PARENT coarse cell", n_cells_parent) : "")
                   << std::endl;
         ReportDeliveredExtrema(neta);
     }
@@ -199,6 +252,7 @@ struct DrCorrectionCrossxEvaluator {
                 "Route the pair through PairTrigEffCrossxEvaluator.", pair_pt));
         if (r == kPoly)   { ++n_poly;   return poly  .Eval(dr, pair_pt, pair_eta); }
         if (r == kInterp) { ++n_interp; return interp.Eval(dr, pair_pt, pair_eta); }
+        if (r == kParent) { ++n_parent; return parent->Eval(dr, pair_pt, pair_eta); }
         ++n_expo;
         return expo.Eval(dr, pair_pt, pair_eta);
     }
@@ -211,12 +265,15 @@ struct DrCorrectionCrossxEvaluator {
                   << n_expo << " on " << DrCorrCrossxMethod() << " (" << pct(n_expo) << "%), "
                   << n_poly << " on " << DrCorrCrossxPolyMethod() << " (" << pct(n_poly) << "%), "
                   << n_interp << " on the " << DrCorrCrossxFallbackMethod() << " fallback ("
-                  << pct(n_interp) << "%), " << n_outside << " OUTSIDE the cell grid ("
+                  << pct(n_interp) << "%), " << n_parent << " on the PARENT coarse cell ("
+                  << pct(n_parent) << "%), " << n_outside << " OUTSIDE the cell grid ("
                   << pct(n_outside) << "%, eps_dR = 1; must be 0 -- the hybrid restricts region A "
                      "to the grid)" << std::endl;
         expo.PrintStats();
         if (n_poly   > 0) poly  .PrintStats();
         if (n_interp > 0) interp.PrintStats();
+        if (n_parent > 0 && parent) { std::cout << "  -- PARENT coarse evaluator (kParent route):" << std::endl;
+                                      parent->PrintStats(); }
     }
 
     // THE EXTREMUM OF WHAT THIS CASCADE ACTUALLY DELIVERS over every region-A cell and route.
@@ -235,6 +292,11 @@ struct DrCorrectionCrossxEvaluator {
         const auto se = expo.SnapshotCounters();
         const auto sp = poly.SnapshotCounters();
         const auto si = interp.SnapshotCounters();
+        // the kParent route evaluates through the parent's sub-evaluators: keep their census clean too
+        using Snap = DrCorrectionEvaluator::Counters;
+        Snap pe{}, pp{}, pi{};
+        if (parent) { pe = parent->expo.SnapshotCounters(); pp = parent->poly.SnapshotCounters();
+                      pi = parent->interp.SnapshotCounters(); }
         double lo = 1e300, hi = -1e300;
         int lo_y = 0, lo_z = 0, hi_y = 0, hi_z = 0; double hi_dr = 0.;
         const TAxis* ax = expo.h_fit_ok->GetXaxis();
@@ -257,6 +319,8 @@ struct DrCorrectionCrossxEvaluator {
         expo.RestoreCounters(se);
         poly.RestoreCounters(sp);
         interp.RestoreCounters(si);
+        if (parent) { parent->expo.RestoreCounters(pe); parent->poly.RestoreCounters(pp);
+                      parent->interp.RestoreCounters(pi); }
         if (hi > 1.0)
             std::cout << "  ** WARNING: a delivered eps_dR ABOVE 1. A 2mu4 close-by correction is "
                          "a LOSS, so eps_dR <= 1 is a physics requirement -- that cell is a fit "
@@ -276,7 +340,47 @@ private:
         const int r = route[iy - 1][iz - 1];
         if (r == kPoly)   return poly  .Eval(dr, pair_pt, pair_eta);
         if (r == kInterp) return interp.Eval(dr, pair_pt, pair_eta);
+        if (r == kParent) return parent->EvalNoCount(dr, pair_pt, pair_eta);
         return expo.Eval(dr, pair_pt, pair_eta);
+    }
+
+    // The coarse crossx evaluator, for the kParent route. Its fit files are named by the pair-pT
+    // variant in the ENVIRONMENT, so MCTRIGEFF_PAIRPT_FINE is lifted for the duration of its Load
+    // only (it reads nothing env-dependent afterwards) and restored, even if the Load throws.
+    void LoadParent(const DrCorrSample& cfg, bool use_tight_wp)
+    {
+        const char* v = gSystem->Getenv("MCTRIGEFF_PAIRPT_FINE");
+        const std::string saved = v ? v : "";
+        gSystem->Unsetenv("MCTRIGEFF_PAIRPT_FINE");
+        std::cout << "DrCorrectionCrossxEvaluator: loading the PARENT coarse evaluator --" << std::endl;
+        try {
+            parent = std::make_unique<DrCorrectionCrossxEvaluator>();
+            parent->Load(cfg, use_tight_wp, false);
+        } catch (...) {
+            gSystem->Setenv("MCTRIGEFF_PAIRPT_FINE", saved.c_str());
+            throw;
+        }
+        gSystem->Setenv("MCTRIGEFF_PAIRPT_FINE", saved.c_str());
+    }
+
+    // The dR correction must have been derived with the mu4 eps form the caller applies (pp24:
+    // the low-pT stitch, mu4_low_pt_interp_dr_fine_pt.md §2; truth space: the fit). A fit file
+    // without the stamp predates the stitch = fit only. Otherwise the weight mixes a stitched
+    // eps1*eps2 with a dR correction measured relative to fitted ones -- silently.
+    void CheckMu4Form(const DrCorrSample& cfg, bool use_tight_wp) const
+    {
+        const std::string want = Mu4Stitch::FormToken(Mu4Stitch::Effective(!MCTrigEffBinning::IsTruth()));
+        for (const char* m : {DrCorrCrossxMethod(), DrCorrCrossxPolyMethod(), DrCorrCrossxFallbackMethod()}) {
+            const std::string fp = DrCorrFitFile(cfg, use_tight_wp, 3, m, sign, mode);
+            std::unique_ptr<TFile> f(TFile::Open(fp.c_str(), "READ"));
+            if (!f || f->IsZombie())
+                throw std::runtime_error("DrCorrectionCrossxEvaluator: cannot open " + fp);
+            const std::string got = Mu4Stitch::ReadForm(f.get());
+            if (got != want)
+                throw std::runtime_error("DrCorrectionCrossxEvaluator: " + fp + " was derived with mu4 eps form '"
+                    + got + "' but the applied form is '" + want + "' -- refit Step 3 with the same form");
+        }
+        std::cout << "DrCorrectionCrossxEvaluator: mu4 eps form of the dR fits = " << want << std::endl;
     }
 
     void CheckSameGrid() const
@@ -306,7 +410,7 @@ private:
         // returns the 4-bin comparison variant when MCTRIGEFF_PAIRPT_4BIN is set in the
         // environment, and a trigger-efficiency STUDY's environment variable must never be able to
         // move the cross-section's binning guard.
-        std::vector<double> pt = pms.pair_pt_coarse_bins;
+        std::vector<double> pt = fine_low_pt ? pms.pair_pt_reco_effcy_bins : pms.pair_pt_coarse_bins;
         std::vector<double> eta;
         eta.push_back(cfg.pair_eta_proj_ranges_coarse_incl_gap.front().first);
         for (const auto& r : cfg.pair_eta_proj_ranges_coarse_incl_gap) eta.push_back(r.second);

@@ -132,6 +132,7 @@ using namespace std;
 #include "../Utilities/DrCorrectionCascadeEvaluator.h"
 #include "../Utilities/PairTrigEffEvaluator.h"
 #include "../Utilities/PairTrigEffCrossxEvaluator.h"
+#include "../Utilities/Mu4EffLowPtStitch.h"
 #include "CommonEffcyConfig.h"
 
 namespace MCTrigEffClosure {
@@ -362,17 +363,39 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // data has no truth to evaluate eps^nc at -- so it is neither loaded nor booked.
     const bool truth_bin = MCTrigEffBinning::IsTruth();
     std::cout << "  binning   : " << MCTrigEffBinning::Describe() << std::endl;
+    // mu4 eps form (mu4_low_pt_interp_dr_fine_pt.md §2): the pp24 low-pT stitch in the reco
+    // space; the truth-binned chain keeps the fit (out of that doc's scope).
+    const bool mu4_stitch = !truth_bin;
     SingleMuEffEvaluator* eps_data = nullptr;
     if (!truth_bin) {
         eps_data = new SingleMuEffEvaluator();
         eps_data->Load(SingleMuEffEvaluator::Src::kDataTagAndProbe,
-                       SubstWP(kDataPPFitTmpl, wp_suf), "");   // pp: no centrality token
+                       SubstWP(kDataPPFitTmpl, wp_suf), mu4_stitch, "");   // pp: no centrality token
     }
     // eps_MC -- the APPLIED efficiency since round 2 (doc D4); eps^nc_data above is the
     // DIAGNOSTIC numerator. SAME struct for both, hence the same clamp/cap/floor guards -- a guard
     // difference between the two would show up in their ratio as if it were physics.
     auto* eps_mc = new SingleMuEffEvaluator();
-    eps_mc->Load(SingleMuEffEvaluator::Src::kMCDirect, DrCorrSinglesFitFile(cfg, use_tight_wp));
+    eps_mc->Load(SingleMuEffEvaluator::Src::kMCDirect, DrCorrSinglesFitFile(cfg, use_tight_wp), mu4_stitch);
+    // The applied eps_MC must be the one the Step-3 numerator was inverse-weighted with, or the
+    // closure tests a dR correction against a different single-muon efficiency than it was
+    // derived for. The Step-3 file carries the form (absent = fit only, every product before
+    // 2026-10-31).
+    {
+        const std::string s3 = DrCorrHistFile(cfg, use_tight_wp, MCTrigEffPairPt::FileSuffix() + "_step3");
+        std::unique_ptr<TFile> f3(TFile::Open(s3.c_str(), "READ"));
+        if (!f3 || f3->IsZombie())
+            throw std::runtime_error("FillMCTrigEffClosure: cannot open the Step-3 histograms " + s3);
+        auto* tn = dynamic_cast<TNamed*>(f3->Get(Mu4Stitch::FormKey()));
+        const std::string s3_form = tn ? tn->GetTitle() : Mu4Stitch::FormToken(false);
+        const std::string ap_form = Mu4Stitch::FormToken(eps_mc->low_pt_interp);
+        if (s3_form != ap_form)
+            throw std::runtime_error("FillMCTrigEffClosure: the Step-3 dR inputs " + s3 + " were "
+                "inverse-weighted with mu4 eps form '" + s3_form + "' but this closure applies '"
+                + ap_form + "' -- refill Step 3 (stitched), or for the fit-only reference closure put the "
+                "backed-up products of mc_trig_eff/backup/mu4_fit_only_20261031/ in place");
+        std::cout << "  mu4 eps form: " << ap_form << " (matches " << s3 << ")" << std::endl;
+    }
 
     // ---- eps_dR: one SeriesEval per corrected numerator (doc §3.2) --------------------------
     // "nocorr_9eta"  -> the cascade PLUS one entry per parametric fit form, drawn as separate series.
@@ -602,7 +625,9 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     PairTrigEffCrossxEvaluator* hybrid = nullptr;
     if (book_hybrid) {
         hybrid = new PairTrigEffCrossxEvaluator();
-        hybrid->Load(cfg, use_tight_wp);
+        // The fine low-pT pair-pT variant is opt-in (MCTRIGEFF_PAIRPT_FINE); the crossx itself never
+        // passes it, so its binning guard stays on the canonical coarse axis.
+        hybrid->Load(cfg, use_tight_wp, MCTrigEffPairPt::UseFineLowPt());
         const std::string k = kCrossxHybridKey;
         dn = dn.Define("p_" + k,
                        [ev = hybrid](float dr, float ppt, float peta, double e1, double e2,
@@ -756,12 +781,16 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // ---------------------------------------------------------------- run + write
     // The mode token is part of the NAME: the two variants are different measurements on the same
     // sample, and a shared file name would let one overwrite the other silently.
+    // + the legacy mu4-form token (`_mu4fitonly` under MCTRIGEFF_MU4_FIT_ONLY), so the reference
+    // closure of mu4_low_pt_interp_dr_fine_pt.md can never overwrite the nominal one.
     const std::string out_name = DrCorrClosureFile(cfg, use_tight_wp,
-                                   MCTrigEffPairPt::FileSuffix() + DrCorrPlateauModeTag(plateau_mode));
+                                   MCTrigEffPairPt::FileSuffix() + DrCorrPlateauModeTag(plateau_mode)
+                                   + Mu4Stitch::ClosureFileSuffix());
     gSystem->mkdir(gSystem->DirName(out_name.c_str()), kTRUE);
     TFile fout(out_name.c_str(), "RECREATE");
     if (fout.IsZombie()) throw std::runtime_error("FillMCTrigEffClosure: cannot open " + out_name);
     for (auto& kv : books) kv.second->Write(kv.first.c_str());
+    TNamed(Mu4Stitch::FormKey(), Mu4Stitch::FormToken(eps_mc->low_pt_interp).c_str()).Write();
 
     // Provenance travels WITH the histograms: which eps went into the weight, which fit series and
     // plateau mode, and the selection strings -- so a consumer never has to guess.

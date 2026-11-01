@@ -116,6 +116,9 @@ STEP4_PMODE="corr"
 # ..._pt4bin... when MCTRIGEFF_PAIRPT_4BIN is set, and these artefact checks look the files up by
 # name. When they disagreed, a perfectly good 4-bin run was reported as 18 "missing fit files".
 PTBIN_SUF=""; [[ -n "${MCTRIGEFF_PAIRPT_4BIN:-}" ]] && PTBIN_SUF="_pt4bin"
+# fine low-pT variant (MCTrigEffPairPtBinning.h; docs/tracking/mu4_low_pt_interp_dr_fine_pt.md)
+[[ -n "${MCTRIGEFF_PAIRPT_FINE:-}" ]] && PTBIN_SUF="_ptfine"
+[[ -n "${MCTRIGEFF_PAIRPT_4BIN:-}" && -n "${MCTRIGEFF_PAIRPT_FINE:-}" ]] && { echo "MCTRIGEFF_PAIRPT_4BIN and _FINE both set" >&2; exit 1; }
 PTBIN_DIR=""   # retired: the pair-pT variant is in the top-level base now
 # Pair-pT binning token -- MUST match Utilities/MCTrigEffPairPtBinning.h::FileSuffix().
 # The C++ builds the real filenames; this shell only VALIDATES them, and a name built in two

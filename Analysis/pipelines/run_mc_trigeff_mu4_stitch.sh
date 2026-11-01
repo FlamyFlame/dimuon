@@ -1,0 +1,139 @@
+#!/bin/bash
+# =================================================================================================
+# pp24 MC 2mu4 trigger-efficiency chain (RECO-binned) with the low-pT-stitched mu4 eps
+# (docs/tracking/mu4_low_pt_interp_dr_fine_pt.md), on ONE pair-pT variant per run:
+#
+#   PTVAR=coarse  ParamsSet::pair_pt_coarse_bins (the nominal products, overwritten in place;
+#                 the fit-only originals are in <sample>/mc_trig_eff/backup/mu4_fit_only_20261031/)
+#   PTVAR=fine    ParamsSet::pair_pt_reco_effcy_bins via MCTRIGEFF_PAIRPT_FINE=1 -> `_ptfine`
+#                 products + mc_based_ptfine/ plots (never touches the coarse ones)
+#
+# Stages (pp_full, Tight):
+#   1  FillMCTrigEffHists Step 3      -> mc_trig_eff_hists_pp24_full<ptvar>_step3.root  (+ mu4_eff_form)
+#      (+ Step 4 on the coarse axis: same plateau file, same eps form)
+#   2  plot_mc_trig_eff               -> dr_correction_plateaus_pp24_full<ptvar>.root (+ Step 1-4 plots)
+#   3  fit_dr_corrections             -> dr_correction_fits_pp24_full<ptvar>_step3_<m>_<ss|os>_nocorr.root
+#   4  plot_dr_correction_fits        -> mc_based<ptvar>/step3_dr_fit/no_plateau_correction/<m>/{,dR0_2/}
+#   5  FillMCTrigEffPairEff (coarse)  -> pair_trig_eff_pp24_full.root (region B; no pair-pT variant)
+#   6  FillMCTrigEffClosure nocorr    -> mc_trig_eff_closure_pp24_full<ptvar>_nocorr.root
+#   7  closure plots                  -> mc_based<ptvar>/closure/no_plateau_correction/...
+# The crossx procedure only: no plateau correction, the 3-group |eta^pair| fold, expo / polyu /
+# interp (interp = the hybrid's fallback). Both sign series are fitted because the fit plotter
+# overlays them; the closure and the crossx use opposite sign.
+#
+# Usage:  PTVAR=coarse ./run_mc_trigeff_mu4_stitch.sh ;  PTVAR=fine ./run_mc_trigeff_mu4_stitch.sh
+#         FIRST_STAGE=6 PTVAR=fine ./run_mc_trigeff_mu4_stitch.sh
+# =================================================================================================
+set -o pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ANALYSIS_DIR="$(dirname "${SCRIPT_DIR}")"
+RDF_DIR="${ANALYSIS_DIR}/RDFBasedHistFilling"
+PLOT_DIR="${ANALYSIS_DIR}/plotting_codes/trig_effcy/mc_based"
+PTVAR="${PTVAR:?set PTVAR=coarse|fine}"
+FIRST_STAGE="${FIRST_STAGE:-1}"
+LOG_DIR="${LOG_DIR:-${SCRIPT_DIR}/logs_mu4_stitch_${PTVAR}}"
+mkdir -p "${LOG_DIR}"
+case "${PTVAR}" in
+    coarse) unset MCTRIGEFF_PAIRPT_FINE; PSUF="" ;;
+    fine)   export MCTRIGEFF_PAIRPT_FINE=1; PSUF="_ptfine" ;;
+    *) echo "PTVAR must be coarse|fine" >&2; exit 1 ;;
+esac
+unset MCTRIGEFF_PAIRPT_4BIN MCTRIGEFF_MU4_FIT_ONLY MCTRIGEFF_BINNING
+source "${SCRIPT_DIR}/fullsim_sample_layout.sh"
+MC_DIR="$(fullsim_sample_dir pp_full)"          # trailing slash
+TE="${MC_DIR}mc_trig_eff"
+
+log()  { echo "[$(date '+%F %T')] $*"; }
+fail() { echo "[$(date '+%F %T')] FAIL: $*" >&2; exit 1; }
+
+# ROOT swallows exceptions thrown inside an RDF loop and still exits 0: accept a product only if
+# it is NEWER than its stage start and carries a required key.
+check_artifact() {  # <file> <key> <t0> <what>
+    local f="$1" key="$2" t0="$3" what="$4"
+    [[ -f "$f" ]] || fail "${what}: ${f} was not produced"
+    (( $(stat -c %Y "$f") >= t0 )) || fail "${what}: ${f} is older than this stage -- the macro threw"
+    local r
+    r=$(root -l -b -q -e "TFile* f = TFile::Open(\"${f}\"); printf(\"%s\\n\", f->Get(\"${key}\") ? \"KEYOK\" : \"MISSINGKEY\");" 2>/dev/null | tail -1)
+    [[ "${r}" == "KEYOK" ]] || fail "${what}: ${f} lacks ${key}"
+    log "  OK ${what}: $(basename "${f}")"
+}
+check_form() {  # <file> -- the mu4 eps form stamp must be the stitched one
+    local r
+    r=$(root -l -b -q -e "TFile* f = TFile::Open(\"$1\"); auto* t = (TNamed*)f->Get(\"mu4_eff_form\"); printf(\"%s\\n\", t ? t->GetTitle() : \"nostamp\");" 2>/dev/null | tail -1)
+    [[ "${r}" == "${STITCH_FORM}" ]] || fail "$(basename "$1"): mu4_eff_form = '${r}', expected ${STITCH_FORM}"
+    log "  OK mu4_eff_form = ${r}"
+}
+
+source /usatlas/u/yuhanguo/setup.sh >/dev/null 2>&1
+command -v root >/dev/null 2>&1 || fail "root not on PATH"
+# the expected stamp, read from the header (never retyped)
+STITCH_FORM=$(root -l -b -q -e '#include "'"${ANALYSIS_DIR}"'/Utilities/Mu4EffLowPtStitch.h"' \
+              -e 'printf("FORM=%s\n", Mu4Stitch::FormToken(true).c_str());' 2>/dev/null | sed -n 's/^FORM=//p')
+[[ -n "${STITCH_FORM}" ]] || fail "could not read Mu4Stitch::FormToken(true)"
+log "expected mu4_eff_form = ${STITCH_FORM}"
+
+log "PTVAR=${PTVAR} (suffix '${PSUF}'), compiling"
+( cd "${RDF_DIR}" && for m in FillMCTrigEffHists FillMCTrigEffPairEff FillMCTrigEffClosure; do
+    root -l -b -q -e ".L ${m}.cxx+" >"${LOG_DIR}/compile_${m}.log" 2>&1 || exit 1; done ) || fail "compile (RDF)"
+( cd "${PLOT_DIR}" && for m in plot_mc_trig_eff fit_dr_corrections plot_dr_correction_fits plot_mc_trig_eff_closure plot_mc_trig_eff_closure_eta_mass; do
+    root -l -b -q -e ".L ${m}.cxx+" >"${LOG_DIR}/compile_${m}.log" 2>&1 || exit 1; done ) || fail "compile (plot)"
+grep -l "Error in <ACLiC>\|Compilation failed" "${LOG_DIR}"/compile_*.log && fail "ACLiC errors"
+
+run() {  # <stage> <dir> <log> <root call>
+    local st="$1" dir="$2" lg="$3" call="$4"
+    (( st >= FIRST_STAGE )) || return 0
+    log "stage ${st}: ${call}"
+    ( cd "${dir}" && root -l -b -q "${call}" ) >"${LOG_DIR}/${lg}.log" 2>&1 || fail "stage ${st} (see ${LOG_DIR}/${lg}.log)"
+    grep "terminate called\|FATAL\|what():" "${LOG_DIR}/${lg}.log" && fail "stage ${st}: errors in ${LOG_DIR}/${lg}.log"
+    return 0
+}
+
+t=$(date +%s); run 1 "${RDF_DIR}" fill_step3 'FillMCTrigEffHists.cxx+("pp_full", true, true)'
+if (( 1 >= FIRST_STAGE )); then
+    S3="${TE}/hists/mc_trig_eff_hists_pp24_full${PSUF}_step3.root"
+    check_artifact "${S3}" h_mc_dr_os_zoom_vs_pt_eta_num "$t" "Step-3 histograms"; check_form "${S3}"
+fi
+
+# Step 4 (single-leg; a pp VALIDATION only, not applied) is read by stage 2 into the same plateau file,
+# so it is refilled with the same eps form. Coarse only: the fine variant has no Step-4 product.
+if [[ "${PTVAR}" == "coarse" ]]; then
+    t=$(date +%s); run 1 "${RDF_DIR}" fill_step4 'FillMCTrigEffHists.cxx+("pp_full", false, true, true)'
+    if (( 1 >= FIRST_STAGE )); then
+        S4="${TE}/hists/mc_trig_eff_hists_pp24_full_step4.root"
+        check_artifact "${S4}" h_mc_single_dr_full_num "$t" "Step-4 histograms"; check_form "${S4}"
+    fi
+fi
+
+t=$(date +%s); run 2 "${PLOT_DIR}" plateau 'plot_mc_trig_eff.cxx+("pp_full", true)'
+(( 2 >= FIRST_STAGE )) && check_artifact "${TE}/dr_correction/dr_correction_plateaus_pp24_full${PSUF}.root" h_step3_os_plateau "$t" "plateau map"
+
+if (( 3 >= FIRST_STAGE )); then
+    t=$(date +%s)
+    for m in expo polyu_fixedRp interp; do for s in os ss; do
+        run 3 "${PLOT_DIR}" "fit_${m}_${s}" "fit_dr_corrections.cxx+(\"pp_full\", true, 3, \"${m}\", \"${s}\", \"nocorr\")"
+        check_artifact "${TE}/dr_correction/dr_correction_fits_pp24_full${PSUF}_step3_${m}_${s}_nocorr.root" h_step3_fit_ok "$t" "dR fit ${m} ${s}"
+    done; done
+fi
+
+if (( 4 >= FIRST_STAGE )); then
+    for m in expo polyu_fixedRp interp; do for v in dr0_1 dr0_2; do
+        run 4 "${PLOT_DIR}" "plotfit_${m}_${v}" "plot_dr_correction_fits.cxx+(\"pp_full\", true, 3, \"${m}\", \"nocorr\", \"${v}\")"
+    done; done
+fi
+
+if [[ "${PTVAR}" == "coarse" ]]; then
+    t=$(date +%s); run 5 "${RDF_DIR}" pair_eff 'FillMCTrigEffPairEff.cxx+("pp_full", true)'
+    (( 5 >= FIRST_STAGE )) && check_artifact "${TE}/pair_eff/pair_trig_eff_pp24_full.root" provenance "$t" "single-value pair efficiency"
+fi
+
+t=$(date +%s); run 6 "${RDF_DIR}" closure 'FillMCTrigEffClosure.cxx+("pp_full", true, "nocorr")'
+if (( 6 >= FIRST_STAGE )); then
+    CL="${TE}/closure/mc_trig_eff_closure_pp24_full${PSUF}_nocorr.root"
+    check_artifact "${CL}" h_closure_all_os_den "$t" "closure"; check_form "${CL}"
+    grep -h "inclusive closure" "${LOG_DIR}/closure.log" | sed 's/^/  /'
+fi
+
+run 7 "${PLOT_DIR}" plot_closure 'plot_mc_trig_eff_closure.cxx+("pp_full", true, "nocorr")'
+run 7 "${PLOT_DIR}" plot_closure_em 'plot_mc_trig_eff_closure_eta_mass.cxx+("pp_full", true, "nocorr")'
+run 7 "${PLOT_DIR}" plot_closure_em_hybrid 'plot_mc_trig_eff_closure_eta_mass.cxx+("pp_full", true, "nocorr", "crossx_hybrid")'
+log "DONE (PTVAR=${PTVAR})"

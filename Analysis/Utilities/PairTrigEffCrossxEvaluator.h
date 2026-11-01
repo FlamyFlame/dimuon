@@ -81,7 +81,9 @@ struct PairTrigEffCrossxEvaluator {
     // ATOMIC: Eval() runs inside RDF lambdas under ImplicitMT.
     std::atomic<long long> n_eval{0}, n_a{0}, n_b{0}, n_b_fallback{0}, n_outside{0}, n_cap{0};
 
-    void Load(const DrCorrSample& cfg, bool use_tight_wp)
+    // `fine_low_pt`: region A on the fine low-pT pair-pT grid (MC closure ONLY, MCTRIGEFF_PAIRPT_FINE;
+    // docs/tracking/mu4_low_pt_interp_dr_fine_pt.md §3d). Region B is unchanged either way.
+    void Load(const DrCorrSample& cfg, bool use_tight_wp, bool fine_low_pt = false)
     {
         static const ParamsSet pms{};
         const std::vector<double>& e = pms.pair_pt_coarse_bins;
@@ -91,8 +93,8 @@ struct PairTrigEffCrossxEvaluator {
         p_lo = e.front(); p_split = e[n_pt_total - 2]; p_hi = e.back();
 
         // ---- region A
-        dr.Load(cfg, use_tight_wp);
-        if (dr.n_pt_region_a != n_pt_total - 2 ||
+        dr.Load(cfg, use_tight_wp, fine_low_pt);
+        if ((!fine_low_pt && dr.n_pt_region_a != n_pt_total - 2) ||
             std::fabs(dr.pt_cell_edges[dr.n_pt_region_a] - p_split) > 1e-6)
             throw std::runtime_error("PairTrigEffCrossxEvaluator: the dR cascade's region A does not end "
                                      "at the canonical split edge -- stale fit file");
@@ -124,7 +126,10 @@ struct PairTrigEffCrossxEvaluator {
         }
 
         // ---- the MC single-muon efficiency for the SF
-        eps_mc.Load(SingleMuEffEvaluator::Src::kMCDirect, DrCorrSinglesFitFile(cfg, use_tight_wp));
+        // SF denominator: the SAME stitched form as the data numerator the caller passes
+        // (pp24 low-pT stitch, mu4_low_pt_interp_dr_fine_pt.md §2; truth space keeps the fit).
+        eps_mc.Load(SingleMuEffEvaluator::Src::kMCDirect, DrCorrSinglesFitFile(cfg, use_tight_wp),
+                    !MCTrigEffBinning::IsTruth());
 
         // ---- region-B census: every cell either delivered, served by the D1 fallback, or a throw.
         const TAxis* ax = sv.Hist()->GetXaxis();

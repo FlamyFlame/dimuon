@@ -1,6 +1,7 @@
 #ifndef MC_TRIG_EFF_PAIR_PT_BINNING_H
 #define MC_TRIG_EFF_PAIR_PT_BINNING_H
 
+#include <stdexcept>
 #include <string>
 #include "TString.h"   // Form(), for the composed range string
 #include <vector>
@@ -35,35 +36,57 @@
 //   histograms go to `..._pt4bin.root` and plots to a `pt4bin/` subdirectory, so a 4-bin run can
 //   neither overwrite nor be mistaken for the nominal.
 //
+// FINE LOW-pT VARIANT (`MCTRIGEFF_PAIRPT_FINE=1`, 2026-10-31,
+//   docs/tracking/mu4_low_pt_interp_dr_fine_pt.md): `ParamsSet::pair_pt_reco_effcy_bins`
+//   = the reco-efficiency axis (15 bins: coarse bins 1, 2 split x4, bin 3 x2, the rest unchanged;
+//   every coarse edge is an edge). Purpose: the Step-3 dR correction on the same finer low-pT
+//   cells as the reco efficiency, compared against the coarse nominal before the user decides
+//   which one the cross-section uses. Opt-in and suffixed like the 4-bin variant: `_ptfine` files,
+//   `ptfine/` plots. The two variants are mutually exclusive (both set -> throw).
+//
 // SCOPE: Steps 2, 3 and 4 only -- the pair-pT-binned views. Step 1 (the eps_MC(pT,q*eta) map) and
 // the sanity check carry no pair-pT binning and are unaffected.
 // =================================================================================================
 namespace MCTrigEffPairPt {
 
 // The switch. Presence of the variable is what counts, matching MCTRIGEFF_NO_GAPCUT.
+inline bool UseFineLowPt() {
+    return gSystem->Getenv("MCTRIGEFF_PAIRPT_FINE") != nullptr;
+}
 inline bool UseFourBin() {
-    return gSystem->Getenv("MCTRIGEFF_PAIRPT_4BIN") != nullptr;
+    const bool four = gSystem->Getenv("MCTRIGEFF_PAIRPT_4BIN") != nullptr;
+    if (four && UseFineLowPt())
+        throw std::runtime_error("MCTrigEffPairPt: MCTRIGEFF_PAIRPT_4BIN and MCTRIGEFF_PAIRPT_FINE "
+                                 "are both set -- pick one pair-pT variant");
+    return four;
 }
 
 // The edges actually used by the Step-3/Step-4 TH3D pair-pT axis.
 inline std::vector<double> Edges(const ParamsSet& pms) {
-    return UseFourBin() ? pms.pair_pt_coarse_bins_4bin : pms.pair_pt_coarse_bins;
+    if (UseFourBin())   return pms.pair_pt_coarse_bins_4bin;
+    if (UseFineLowPt()) return pms.pair_pt_reco_effcy_bins;
+    return pms.pair_pt_coarse_bins;
 }
 
 inline int NBins() {
-    return UseFourBin() ? ParamsSet::N_COARSE_PAIR_PT_BINS_4BIN
-                        : ParamsSet::N_COARSE_PAIR_PT_BINS;
+    if (UseFourBin())   return ParamsSet::N_COARSE_PAIR_PT_BINS_4BIN;
+    if (UseFineLowPt()) return (int)ParamsSet{}.pair_pt_reco_effcy_bins.size() - 1;
+    return ParamsSet::N_COARSE_PAIR_PT_BINS;
 }
 
 // Output-file token. Empty for the nominal so existing nominal filenames are untouched.
 inline std::string FileSuffix() {
-    return UseFourBin() ? "_pt4bin" : "";
+    if (UseFourBin())   return "_pt4bin";
+    if (UseFineLowPt()) return "_ptfine";
+    return "";
 }
 
 // Plot subdirectory, appended AFTER the step directory and BEFORE the working-point directory,
 // so the 4-bin set mirrors the nominal tree instead of interleaving with it.
 inline std::string PlotSubdir() {
-    return UseFourBin() ? "pt4bin/" : "";
+    if (UseFourBin())   return "pt4bin/";
+    if (UseFineLowPt()) return "ptfine/";
+    return "";
 }
 
 // One line for the log, so a run always states which binning it used.
@@ -72,11 +95,13 @@ inline std::string Describe() {
     // into the _pt4bin provenance, so a retyped range would emit a wrong claim with no error.
     // (It said "8-150 GeV" until 2026-09-08, when the axis moved to 9-150.)
     ParamsSet pms;
-    const auto& e = UseFourBin() ? pms.pair_pt_coarse_bins_4bin : pms.pair_pt_coarse_bins;
-    return std::string(UseFourBin() ? "COMPARISON: " : "NOMINAL: ")
-         + std::to_string(e.size() - 1) + " log pair-pT bins ("
+    const auto e = Edges(pms);
+    const bool variant = UseFourBin() || UseFineLowPt();
+    return std::string(variant ? "COMPARISON: " : "NOMINAL: ")
+         + std::to_string(e.size() - 1)
+         + (UseFineLowPt() ? " pair-pT bins (reco-eff fine low-pT axis, " : " log pair-pT bins (")
          + Form("%g-%g", e.front(), e.back()) + " GeV)"
-         + (UseFourBin() ? ", output tagged _pt4bin" : "");
+         + (variant ? ", output tagged " + FileSuffix() : std::string());
 }
 
 }  // namespace MCTrigEffPairPt
