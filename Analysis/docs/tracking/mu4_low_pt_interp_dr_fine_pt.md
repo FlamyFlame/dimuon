@@ -123,6 +123,8 @@ then the consumer's existing guards (cap 1, floor). 8 GeV = upper edge of `pT_bi
   poly cells), 0 interp, 1 kParent; 136 / 332 540 region-A evaluations (0.041 %) on kParent; delivered ε_ΔR ∈ [0.284, 1].
   Closure (3) `closure/mc_trig_eff_closure_pp24_full_ptfine_nocorr.root`. Comparison figures (diagnosis, 4 PNGs):
   `plots/pp_trigger_efficiency/mc_based/closure/mu4_stitch_ptfine_comparison/`. Fine fit figures: `plots/pp_trigger_efficiency/mc_based_ptfine/step3_dr_fit/no_plateau_correction/{expo,polyu_fixedRp,interp}/`.
+- Step 6b (2026-11-02, user). data_pp24 applied-ε figures also draw the PURE fit (thin blue, same evaluator with the stitch off)
+  over the applied curve (wide red) for direct comparison; MC figures unchanged. /review-plot PASS it.1.
 - Step 6 (2026-10-31). Applied-ε plots `plots/pp_trigger_efficiency/mu4/applied_eff_low_pt_interp/{data_pp24,mc_pp24_full}/eff_pt_in_q_eta_bins_{muplus,muminus}{,_zoom}.png`.
 
 ## Results & Observations
