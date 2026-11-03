@@ -295,6 +295,8 @@ weight (SF1 SF2 used in pT bins 7-8). Next steps when resumed:
 - (S1) gap cuts on the MC partner of the pp MC/data comparison.
 - (S2) stale Pb+Pb reco placeholder in R_AA.
 
+**2026-11-03 PLOT LAYOUT CHANGE (user; `mu4_low_pt_interp_dr_fine_pt.md`):** in `closure/no_plateau_correction/` the cross-section's own hybrid weight is now the DEFAULT figure (`closure_pair_pt_*.png`, `eta_mass_views/`), booked for BOTH versions (all-OS + signal); the dR-fit-only cascade moved to `closure/no_plateau_correction/dR_fit_only/` (same filenames, + `eta_mass_views/`). `eta_mass_views_crossx_hybrid/` is RETIRED — every reference to it below is superseded. Same layout in `mc_based_ptfine/`.
+
 ## Latest Stage
 - **2026-10-27 (b) — PLAN (user): SF-motivated q·η binning for the SF diagnosis plots.** The F15 plots used the T&P trigger
   axis `makeEtaTrigEffcyBinning(1)` (not SF-motivated). The SF is piecewise constant in signed η on the MCP maps' 9 η bins
