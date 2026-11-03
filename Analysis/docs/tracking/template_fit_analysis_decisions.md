@@ -87,6 +87,17 @@ categories of reco muon pairs in the reco fiducial are:
 - **TF8 — truth fiducial for SS pairs:** the same kinematic truth cuts, and the truth pair must have the RECO
   sign. For OS this is exactly the D7 T; a charge-flipped pair is out-of-T → fake (iii).
 - Hadronic pairs (2) carry no truth-fiducial requirement (T is defined for truth muons only).
+- **TF9 — hadronic leaking into fake is acceptable (user, 2026-11-02).** The per-muon truth match uses ONLY the
+  ID track (`truthParticleLink` + hit-weighted `truthMatchProbability`, `TrigRates.cxx:1309,1486-1505`); `IsPrimary` =
+  status 1 ∧ 0 < barcode < 200000 ∧ charged (`TrigRates.cxx:54`), i.e. a generator-record final-state particle (π/K/K⁰/
+  hyperons are generator-stable, so every π/K→μ muon is a Geant4 secondary, never primary). Hence: π/K decay after the ID,
+  punch-through and calorimeter interactions → matched to the generator π/K → hadronic (|id| ≠ 13); decay or interaction
+  INSIDE the ID with the secondary dominating the hits → Geant4 secondary (barcode > 200000) → hadronic (not primary).
+  Leakage goes only hadronic → fake: kinked ID tracks with hits split between π/K and its μ (prob ≤ 0.5), and in-ID
+  secondaries not saved in the truth record (invalid link). No hadronic → real leakage (beyond a negligible
+  barcode+200000 relabelling of real muons after a recorded in-ID interaction, unverified). **Ruling: this leakage does
+  not matter as long as the template fit handles BOTH the hadronic and the fake templates** — no measurement of the
+  leakage fraction is required (a measurement from the reco-seeded output was started and stopped on this ruling).
 
 ### 5. Negative constraints
 - Do NOT use the `_nosel` sample or the 0–4 GeV range as the primary template-fit input (TF1, TF2).
@@ -106,6 +117,7 @@ categories of reco muon pairs in the reco fiducial are:
 
 ## Design Decisions
 - **TF1–TF8** above (user, 2026-10-15).
+- **TF9** above (user, 2026-11-02): hadronic→fake leakage acceptable while the fit has both templates.
 
 ## Implementation Plan
 1. [x] Record TF1–TF4; mark the old template-fit docs explorative (header + INDEX).
@@ -176,7 +188,10 @@ categories of reco muon pairs in the reco fiducial are:
   resonance 9.03 (6.09 %), total 148.2, data/MC 1.263 (unchanged).
 
 ## Results & Observations
-(none yet)
+- **Truth-match coverage of the hadronic class (2026-11-02, see TF9).** All three Pythia hadronic sources (π/K decay
+  in flight, punch-through, material interactions) land in hadronic or fake; none in real. Note `truth_match_id` is
+  filled for fakes too (whenever the link is valid), but the reco-seeded output carries no IsPrimary/barcode for
+  non-real_pythia muons, so a fake |id| = 13 muon cannot be split primary vs secondary without an NTP flag.
 
 ## Remaining Work
 Steps 2–5.
