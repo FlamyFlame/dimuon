@@ -125,6 +125,9 @@ then the consumer's existing guards (cap 1, floor). 8 GeV = upper edge of `pT_bi
   `plots/pp_trigger_efficiency/mc_based/closure/mu4_stitch_ptfine_comparison/`. Fine fit figures: `plots/pp_trigger_efficiency/mc_based_ptfine/step3_dr_fit/no_plateau_correction/{expo,polyu_fixedRp,interp}/`.
 - Step 6b (2026-11-02, user). data_pp24 applied-ε figures also draw the PURE fit (thin blue, same evaluator with the stitch off)
   over the applied curve (wide red) for direct comparison; MC figures unchanged. /review-plot PASS it.1.
+- Step 6c (2026-11-03, user). Applied-ε line widths red 3 / blue 2. Closure η/mass views (`plot_mc_trig_eff_closure_eta_mass.cxx`,
+  mc_based + mc_based_ptfine, cascade + crossx_hybrid): ratio y-range shared panel-by-panel between the all-OS and signal η figures,
+  and common across all panels except the 2 highest pair-pT ones (those keep it if they fit, else own range). /review-plot PASS it.1.
 - Step 6 (2026-10-31). Applied-ε plots `plots/pp_trigger_efficiency/mu4/applied_eff_low_pt_interp/{data_pp24,mc_pp24_full}/eff_pt_in_q_eta_bins_{muplus,muminus}{,_zoom}.png`.
 
 ## Results & Observations

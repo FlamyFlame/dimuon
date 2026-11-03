@@ -110,10 +110,10 @@ void DrawOne(SingleMuEffEvaluator& ev, SingleMuEffEvaluator* ev_fit, const Sourc
                                    : p_lo * std::pow(p_hi / p_lo, double(k) / (np - 1));
             line->SetPoint(k, pt, ev.Eval((float)pt, (float)eta, charge));
         }
-        line->SetLineColor(kRed + 1); line->SetLineWidth(ev_fit ? 4 : 2);   // wider under the dashed fit
+        line->SetLineColor(kRed + 1); line->SetLineWidth(ev_fit ? 3 : 2);   // a bit wider than the fit line drawn over it
         line->Draw("L SAME");
         keep.push_back(line);
-        // the pure fit (same evaluator, same clamp/cap/floor, stitch off), thin ON TOP of the wide red so it stays
+        // the pure fit (same evaluator, same clamp/cap/floor, stitch off), ON TOP of the slightly wider red so it stays
         // visible above 8 GeV where it coincides with the applied curve
         TGraph* fit_line = nullptr;
         if (ev_fit) {
@@ -122,7 +122,7 @@ void DrawOne(SingleMuEffEvaluator& ev, SingleMuEffEvaluator* ev_fit, const Sourc
                 const double pt = line->GetX()[k];
                 fit_line->SetPoint(k, pt, ev_fit->Eval((float)pt, (float)eta, charge));
             }
-            fit_line->SetLineColor(kBlue + 1); fit_line->SetLineWidth(1);   // thin solid: a dash pattern breaks on the dense sampling
+            fit_line->SetLineColor(kBlue + 1); fit_line->SetLineWidth(2);   // solid: a dash pattern breaks on the dense sampling
             fit_line->Draw("L SAME");
             keep.push_back(fit_line);
         }
@@ -139,7 +139,7 @@ void DrawOne(SingleMuEffEvaluator& ev, SingleMuEffEvaluator* ev_fit, const Sourc
             leg->AddEntry(line, "applied #varepsilon_{mu4}:", "l");
             leg->AddEntry((TObject*)nullptr, Form("interpolation for p_{T} < %g GeV,", Mu4Stitch::kInterpMaxPt), "");
             leg->AddEntry((TObject*)nullptr, Form("fit for p_{T} > %g GeV,", Mu4Stitch::kFitMinPt), "");
-            leg->AddEntry((TObject*)nullptr, "linear blend in ln p_{T} between", "");
+            leg->AddEntry((TObject*)nullptr, Form("linear blend in ln p_{T} for %g-%g GeV", Mu4Stitch::kInterpMaxPt, Mu4Stitch::kFitMinPt), "");
             if (fit_line) leg->AddEntry(fit_line, "fit", "l");
             leg->Draw();
             keep.push_back(leg);

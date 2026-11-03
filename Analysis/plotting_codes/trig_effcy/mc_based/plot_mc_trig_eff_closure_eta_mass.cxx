@@ -102,11 +102,19 @@ TH1D* ProjY(TH2D* h, int b1, int b2, const std::string& nm)
     return p;
 }
 
-void DrawView(TFile* fin, const DrCorrSample& cfg, const std::string& wp_text,
-              const std::string& prefix, bool is_eta, const std::string& headline,
-              const std::string& png, const std::string& series)
+// One figure: its per-panel histograms and ratio ranges. Prepared first, so figures that must be
+// compared (the two eta^pair views) can share their ratio ranges before anything is drawn.
+struct View {
+    bool is_eta = true;
+    std::string headline, png, series;
+    std::vector<Panel> panels;
+    std::vector<TH1D*> sden, snum, rat;
+    std::vector<double> rlo, rhi;   // ratio range per panel: raw central-value span, then the drawn range
+};
+
+View PrepareView(TFile* fin, const std::string& prefix, bool is_eta, const std::string& headline,
+                 const std::string& png, const std::string& series)
 {
-    const bool hybrid = (series == kCrossxHybridKey);
     TH2D* h_den = Get2(fin, prefix + "den");
     TH2D* h_num = Get2(fin, prefix + "num_epsmc_" + series);
     TH2D* h_A   = Get2(fin, prefix + "numA_epsmc_" + series);
@@ -138,12 +146,10 @@ void DrawView(TFile* fin, const DrCorrSample& cfg, const std::string& wp_text,
     const std::vector<Panel> panels = PtPanels(h_den->GetXaxis());
     const int np = (int)panels.size();
     const std::string tag = gSystem->BaseName(png.c_str());   // object names: no path separators
-    const int ncol = (int)std::ceil(std::sqrt((double)np));
-    const int nrow = (int)std::ceil((double)np / ncol);
 
     std::vector<TH1D*> sden(np), snum(np), rat(np);
-    // PER-PANEL ratio range (contains every central value and 1, min width 0.1): the top pair-pT
-    // panels are statistics-limited and would compress the precise ones under a shared range
+    // raw span of the ratio's central values per panel (incl. 1); turned into the drawn range by
+    // SetSharedRatioRanges
     std::vector<double> rlo(np, 1.0), rhi(np, 1.0);
     for (int ip = 0; ip < np; ++ip) {
         const auto& P = panels[ip];
@@ -163,11 +169,61 @@ void DrawView(TFile* fin, const DrCorrSample& cfg, const std::string& wp_text,
         den->Scale(1.0, "width"); num->Scale(1.0, "width");
         sden[ip] = den; snum[ip] = num; rat[ip] = r;
     }
+    View V;
+    V.is_eta = is_eta; V.headline = headline; V.png = png; V.series = series;
+    V.panels = panels; V.sden = sden; V.snum = snum; V.rat = rat; V.rlo = rlo; V.rhi = rhi;
+    return V;
+}
+
+// RATIO RANGES SHARED ACROSS PANELS AND ACROSS THE GIVEN FIGURES (user, 2026-11-03): every panel
+// except the kNTopExcluded highest pair-pT ones gets ONE common range -- the union of their central
+// values over all figures of the group (plus 1) -- so the pT slices and the all-opposite-sign vs
+// signal-region figures compare by eye. The top pair-pT panels (statistics-limited) keep the common
+// range if their points fit inside it, else get their own range, still shared across the group.
+constexpr int kNTopExcluded = 2;
+void SetSharedRatioRanges(const std::vector<View*>& group)
+{
+    auto finish = [](double& lo, double& hi) {
+        if (hi - lo < 0.10) { const double m = 0.5 * (lo + hi); lo = m - 0.05; hi = m + 0.05; }
+        const double pad = 0.08 * (hi - lo);
+        lo -= pad; hi += pad;
+    };
+    const int np = (int)group.front()->panels.size();
+    for (const View* V : group)
+        if ((int)V->panels.size() != np)
+            throw std::runtime_error("plot_mc_trig_eff_closure_eta_mass: figures of one range group have different panels");
+    const int n_common = std::max(1, np - kNTopExcluded);
+    double clo = 1.0, chi = 1.0;
+    for (const View* V : group)
+        for (int ip = 0; ip < n_common; ++ip) { clo = std::min(clo, V->rlo[ip]); chi = std::max(chi, V->rhi[ip]); }
+    finish(clo, chi);
     for (int ip = 0; ip < np; ++ip) {
-        if (rhi[ip] - rlo[ip] < 0.10) { const double m = 0.5 * (rlo[ip] + rhi[ip]); rlo[ip] = m - 0.05; rhi[ip] = m + 0.05; }
-        const double rpad = 0.08 * (rhi[ip] - rlo[ip]);
-        rlo[ip] -= rpad; rhi[ip] += rpad;
+        double lo = clo, hi = chi;
+        if (ip >= n_common) {
+            double tlo = 1.0, thi = 1.0;
+            for (const View* V : group) { tlo = std::min(tlo, V->rlo[ip]); thi = std::max(thi, V->rhi[ip]); }
+            if (tlo < clo || thi > chi) { lo = tlo; hi = thi; finish(lo, hi); }
+        }
+        for (View* V : group) { V->rlo[ip] = lo; V->rhi[ip] = hi; }
     }
+}
+
+void DrawView(View& V, const DrCorrSample& cfg, const std::string& wp_text)
+{
+    const bool hybrid = (V.series == kCrossxHybridKey);
+    const bool is_eta = V.is_eta;
+    const std::string& headline = V.headline;
+    const std::string& png = V.png;
+    const std::vector<Panel>& panels = V.panels;
+    std::vector<TH1D*>& sden = V.sden;
+    std::vector<TH1D*>& snum = V.snum;
+    std::vector<TH1D*>& rat = V.rat;
+    const std::vector<double>& rlo = V.rlo;
+    const std::vector<double>& rhi = V.rhi;
+    const int np = (int)panels.size();
+    const std::string tag = gSystem->BaseName(png.c_str());
+    const int ncol = (int)std::ceil(std::sqrt((double)np));
+    const int nrow = (int)std::ceil((double)np / ncol);
 
     const double head = 0.10;
     TCanvas c(("c_" + tag).c_str(), "", 1650, 1650);
@@ -286,12 +342,20 @@ void plot_mc_trig_eff_closure_eta_mass(const std::string& sample = "pp_full", bo
     const std::string outdir = cfg.out_base + "closure/" + mode_dir
                              + (hybrid ? "eta_mass_views_crossx_hybrid/" : "eta_mass_views/");
     gSystem->mkdir(outdir.c_str(), kTRUE);
+    std::vector<View> eta_views;
     if (!hybrid)   // the hybrid's region B is a signal-window quantity: signal version only
-        DrawView(fin, cfg, wp_text, "h_closure_all_os_", true, "all opposite-sign muon pairs",
-                 outdir + "closure_pair_eta_all_opposite_sign.png", series);
-    DrawView(fin, cfg, wp_text, "h_closure_signal_", true, "opposite-sign pairs in the single-b signal region",
-             outdir + "closure_pair_eta_single_b_signal_cuts.png", series);
-    DrawView(fin, cfg, wp_text, "h_closure_signal_minv_", false, "opposite-sign pairs in the single-b signal region",
-             outdir + "closure_minv_single_b_signal_cuts.png", series);
+        eta_views.push_back(PrepareView(fin, "h_closure_all_os_", true, "all opposite-sign muon pairs",
+                                        outdir + "closure_pair_eta_all_opposite_sign.png", series));
+    eta_views.push_back(PrepareView(fin, "h_closure_signal_", true, "opposite-sign pairs in the single-b signal region",
+                                    outdir + "closure_pair_eta_single_b_signal_cuts.png", series));
+    View mass_view = PrepareView(fin, "h_closure_signal_minv_", false, "opposite-sign pairs in the single-b signal region",
+                                 outdir + "closure_minv_single_b_signal_cuts.png", series);
+    // the eta^pair figures (all opposite-sign, signal region) share their ratio ranges panel by panel
+    std::vector<View*> eta_group;
+    for (View& V : eta_views) eta_group.push_back(&V);
+    SetSharedRatioRanges(eta_group);
+    SetSharedRatioRanges({&mass_view});
+    for (View& V : eta_views) DrawView(V, cfg, wp_text);
+    DrawView(mass_view, cfg, wp_text);
     fin->Close();
 }
