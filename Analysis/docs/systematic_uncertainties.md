@@ -9,6 +9,9 @@ file or tracking doc it came from. An entry with no measured size says so explic
 infer one.
 
 **Companion documents**
+- `docs/tracking/systematics_pp_crossx_raa_plan.md` — the current source list, evaluation method and
+  combination/correlation rules for the pp cross-section and R_AA (2026-11-02). Supersedes the source table of
+  task_08; this registry's §3 (reco eff "placeholder") is stale for pp24 — see that plan §3C.
 - `docs/roadmap_tasks/task_08_systematics.md` — the *variation framework* plan (how variations
   are wired as config flags, the `_syst_<source>_<updown>` output convention, the ratio +
   smoothing plotter). That file is the implementation plan; this file is the registry.
