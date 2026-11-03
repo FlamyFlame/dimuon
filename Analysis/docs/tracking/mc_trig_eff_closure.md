@@ -819,6 +819,9 @@ cell its own thread flagged (`pp24_crossx_rerun_2026_08.md`: "one forward ε_ΔR
    time: have `FillMCTrigEffHists.cxx` assert its locally built `sel` equals
    `MCTrigEffPairSel::Step3PairSelection()`.
 
+**2026-11-03 PLOT LAYOUT CHANGE (user; `mu4_low_pt_interp_dr_fine_pt.md`):** in `closure/no_plateau_correction/` the cross-section's own hybrid weight is now the DEFAULT figure (`closure_pair_pt_*.png`, `eta_mass_views/`), booked for BOTH versions (all-OS + signal); the dR-fit-only cascade moved to `closure/no_plateau_correction/dR_fit_only/` (same filenames, + `eta_mass_views/`). `eta_mass_views_crossx_hybrid/` is RETIRED — every reference to it below is superseded. Same layout in `mc_based_ptfine/`.
+All-OS hybrid closure above 74.24 GeV does NOT close (expected, D3 of `pp24_trig_eff_hybrid_application.md`): η-integrated 74–106 GeV = 1.326 (cascade on the same pairs 0.996); central η^pair 1.35/1.55/1.42 — the signal-window ε^pair is lower than the all-OS pair efficiency (raw 2mu4 fraction 0.30–0.34 all-OS vs 0.18–0.25 signal, |η|<1). Signal-version hybrid unchanged: inclusive 0.99281 (coarse).
+
 ## Latest Stage
 
 **2026-10-15 — Stage 3b added (η^pair / m views; session "Pair eta W shape debug plots").** `FillMCTrigEffClosure.cxx`

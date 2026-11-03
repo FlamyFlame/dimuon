@@ -131,6 +131,10 @@ then the consumer's existing guards (cap 1, floor). 8 GeV = upper edge of `pT_bi
   REVISED same day (user): range GROUPS of coarse pair-pT bins {1–3} (+ the integrated panel), {4–7}, {8}; /review-plot PASS it.1.
   FINAL (user, same day): cross-panel sharing UNDONE — each panel keeps its own ratio range; only the all-OS and signal-region
   η figures share it panel by panel. /review-plot PASS it.1.
+- Step 6d (2026-11-03, user). Closure plot layout: crossx hybrid = default (`closure_pair_pt_*.png`, `eta_mass_views/`), booked for
+  all-OS too (D3); dR-fit-only cascade → `dR_fit_only/`; `eta_mass_views_crossx_hybrid/` retired; headers compose the poly-cell text
+  (`DrCorrCrossxPolyCellsText`, dr_correction_apply.h). Closures refilled (signal hybrid unchanged 0.99281). All-OS hybrid >74 GeV = 1.33
+  (D3 limitation, recorded in pp24_trig_eff_hybrid_application.md).
 - Step 6 (2026-10-31). Applied-ε plots `plots/pp_trigger_efficiency/mu4/applied_eff_low_pt_interp/{data_pp24,mc_pp24_full}/eff_pt_in_q_eta_bins_{muplus,muminus}{,_zoom}.png`.
 
 ## Results & Observations

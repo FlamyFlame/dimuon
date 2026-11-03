@@ -730,13 +730,19 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
             }
         }
     }
+    // The cross-section's hybrid weight is booked for BOTH versions (user 2026-11-03: the crossx
+    // procedure is the DEFAULT closure figure). For all-OS pairs, region B applies the SIGNAL-window
+    // eps^pair to every pair -- exactly what the crossx does to pairs outside the window
+    // (pp24_trig_eff_hybrid_application.md D3).
     if (book_hybrid) {
-        const std::string pre = "h_closure_" + std::string(kPairEffVersion) + "_";
         const std::string k = kCrossxHybridKey;
-        for (const std::string& c : {std::string("num_epsmc_"), std::string("numA_epsmc_"), std::string("numB_epsmc_")}) {
-            const std::string col = (c == "num_epsmc_") ? "w_" + k : (c == "numA_epsmc_") ? "wA_" + k : "wB_" + k;
-            books.emplace(pre + c + k,
-                          trig_versions.at(kPairEffVersion).Histo2D(model(pre + c + k), "b_pair_pt", "b_pair_eta", col));
+        for (const auto& v : kVersions) {
+            const std::string pre = "h_closure_" + v + "_";
+            for (const std::string& c : {std::string("num_epsmc_"), std::string("numA_epsmc_"), std::string("numB_epsmc_")}) {
+                const std::string col = (c == "num_epsmc_") ? "w_" + k : (c == "numA_epsmc_") ? "wA_" + k : "wB_" + k;
+                books.emplace(pre + c + k,
+                              trig_versions.at(v).Histo2D(model(pre + c + k), "b_pair_pt", "b_pair_eta", col));
+            }
         }
     }
     // MASS VIEW (pair_eta_w_shape_reco_eff_closure.md, user 2026-10-15): the same closure on

@@ -395,6 +395,9 @@ Pb+Pb set falls back as a whole), gained `use_tight_wp` (+ `_medium_wp` file/PNG
 `SingleBCrossxPlotterBase.cxx` 2D maps draw log-z down to the smallest positive bin (the default
 10⁻³·z_max floor had hidden every bin above ~62 GeV).
 
+### 2026-11-03 — D3 limitation quantified (MC closure, `mu4_low_pt_interp_dr_fine_pt.md`)
+The hybrid closure booked on ALL opposite-sign pairs (not only the signal region) over-corrects region B: 74–106 GeV η^pair-integrated C = 1.326 (signal region: 1.000); central |η^pair| < 1 panels 1.35–1.55. Cause: the signal-window ε^pair is lower than the efficiency of out-of-window pairs (raw 2mu4 fraction 0.30–0.34 all-OS vs 0.18–0.25 signal). Any crossx use of the region-B weight on pairs outside the signal window (template-fit backgrounds, generic histograms — D3) carries this bias; the closure also shows a step at the 74.24 GeV region boundary for all-OS pairs (0.944 at 62–74 GeV → 1.357 at 74–88 GeV). OPEN for the user (revisit D3).
+
 ## Remaining Work
 
 - **R_AA is STALE**: it uses this pp24 file as denominator; the concurrent Pb+Pb driver

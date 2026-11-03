@@ -268,7 +268,7 @@ void DrawView(View& V, const DrCorrSample& cfg, const std::string& wp_text)
     TLatex hd; hd.SetNDC(); hd.SetTextFont(42);
     hd.SetTextSize(0.0175);
     hd.DrawLatex(0.03, 0.975, (cfg.sample_text + ",  " + wp_text + ",  " + headline).c_str());
-    hd.SetTextSize(0.0145);
+    hd.SetTextSize(hybrid ? 0.0130 : 0.0145);   // the hybrid's routing lines are longer (composed poly-cell text)
     if (!hybrid) {
     hd.DrawLatex(0.03, 0.918, "w = 1 / [#varepsilon(p_{T,1},q#eta_{1}) #varepsilon(p_{T,2},q#eta_{2}) "
                               "#varepsilon_{#DeltaR}(#DeltaR)],   #varepsilon = single-muon mu4 efficiency "
@@ -282,9 +282,9 @@ void DrawView(View& V, const DrCorrSample& cfg, const std::string& wp_text)
     hd.DrawLatex(0.03, 0.918, Form("p_{T}^{pair} < %.4g GeV:  w = 1 / [#varepsilon(p_{T,1},q#eta_{1}) #varepsilon(p_{T,2},q#eta_{2}) "
                                    "#varepsilon_{#DeltaR}(#DeltaR)],  #varepsilon = MC single-muon mu4 efficiency, "
                                    "#varepsilon_{#DeltaR} = f(#DeltaR)/C for #DeltaR < %g", psplit, DrCorrectionEvaluator::kDrMax));
-    hd.DrawLatex(0.03, 0.897, Form("f = exponential fit (polynomial in 3 forward cells), else interpolation;  "
+    hd.DrawLatex(0.03, 0.897, Form("f = exponential fit (%s), else interpolation;  "
                                    "p_{T}^{pair} > %.4g GeV:  w = 1 / #varepsilon^{pair}(p_{T}^{pair}, |#eta^{pair}|), "
-                                   "MC pair efficiency (signal mass window)", psplit));
+                                   "MC pair efficiency (signal mass window)", DrCorrCrossxPolyCellsText().c_str(), psplit));
     }
     auto* leg = new TLegend(0.03, 0.935, 0.80, 0.965);
     leg->SetNColumns(2); leg->SetBorderSize(0); leg->SetFillStyle(0);
@@ -305,8 +305,8 @@ void DrawView(View& V, const DrCorrSample& cfg, const std::string& wp_text)
 
 }  // namespace
 
-// series = "cascade" (default) or "crossx_hybrid" (the cross-section's own hybrid weight; exists only in the
-// file of the crossx plateau mode, signal version) -> subdir eta_mass_views_crossx_hybrid/
+// series = "crossx_hybrid" (the cross-section's own hybrid weight, crossx plateau mode only) -> closure/<mode>/eta_mass_views/
+//          "cascade" (dR fit only) -> closure/<mode>/dR_fit_only/eta_mass_views/ where the hybrid exists, else eta_mass_views/
 void plot_mc_trig_eff_closure_eta_mass(const std::string& sample = "pp_full", bool use_tight_wp = true,
                                        const std::string& plateau_mode = "nocorr",
                                        const std::string& series = "cascade")
@@ -327,11 +327,18 @@ void plot_mc_trig_eff_closure_eta_mass(const std::string& sample = "pp_full", bo
         throw std::runtime_error("plot_mc_trig_eff_closure_eta_mass: cannot open " + in_path);
 
     const bool hybrid = (series == kCrossxHybridKey);
+    // DEFAULT (user 2026-11-03): the cross-section's hybrid weight is the top-level eta_mass_views/;
+    // the dR-fit-only cascade goes to dR_fit_only/eta_mass_views/ in the mode that carries the hybrid.
+    const bool have_crossx = fin->Get("h_closure_signal_num_epsmc_crossx_hybrid") != nullptr;
+    if (hybrid && !have_crossx)
+        throw std::runtime_error("plot_mc_trig_eff_closure_eta_mass: no crossx_hybrid series in " + in_path);
     const std::string outdir = cfg.out_base + "closure/" + mode_dir
-                             + (hybrid ? "eta_mass_views_crossx_hybrid/" : "eta_mass_views/");
+                             + ((!hybrid && have_crossx) ? "dR_fit_only/" : "") + "eta_mass_views/";
     gSystem->mkdir(outdir.c_str(), kTRUE);
     std::vector<View> eta_views;
-    if (!hybrid)   // the hybrid's region B is a signal-window quantity: signal version only
+    // all-OS figure: always for the cascade; for the hybrid when the file books it (since 2026-11-03;
+    // region B then applies the signal-window eps^pair to every pair, as the crossx does -- D3)
+    if (!hybrid || fin->Get("h_closure_all_os_num_epsmc_crossx_hybrid"))
         eta_views.push_back(PrepareView(fin, "h_closure_all_os_", true, "all opposite-sign muon pairs",
                                         outdir + "closure_pair_eta_all_opposite_sign.png", series));
     eta_views.push_back(PrepareView(fin, "h_closure_signal_", true, "opposite-sign pairs in the single-b signal region",

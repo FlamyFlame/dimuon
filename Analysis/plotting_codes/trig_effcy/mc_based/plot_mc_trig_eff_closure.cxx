@@ -107,6 +107,13 @@ struct Series {
 const std::vector<Series> kCorrectedCascade = {
     {"cascade", "2mu4, corrected (#varepsilon_{#DeltaR})", kRed + 1, 20},
 };
+// THE CROSS-SECTION's OWN per-pair weight (PairTrigEffCrossxEvaluator, the hybrid): the DEFAULT
+// closure figure of the crossx plateau mode (user 2026-11-03); the dR-fit-only cascade above then
+// goes to the kDrFitOnlySubdir subdirectory.
+const std::vector<Series> kCorrectedCrossx = {
+    {"crossx_hybrid", "2mu4, corrected (cross-section weight)", kRed + 1, 20},
+};
+const char* kDrFitOnlySubdir = "dR_fit_only/";
 // The un-merged reference's SECOND figure set: the two parametric forms side by side.
 const std::vector<Series> kCorrectedPerForm = {
     {"expo",          "2mu4, corrected (exponential #varepsilon_{#DeltaR})", kRed + 1,  20},
@@ -391,10 +398,10 @@ void DrawClosureSet(TFile* fin, const DrCorrSample& cfg, const std::string& wp_t
         c.cd();
         auto* hd = new TLatex();
         hd->SetNDC(); hd->SetTextFont(42);
-        hd->SetTextSize(0.0180);
+        hd->SetTextSize(0.0165);   // the dR-fit-only headline also names the cell grid
         hd->DrawLatex(0.035, 0.982,
-                      (cfg.sample_text + ",  " + wp_text + ",  " + V.headline + ",  "
-                       + set_headline).c_str());
+                      (cfg.sample_text + ",  " + wp_text + ",  " + V.headline
+                       + (set_headline.empty() ? "" : ",  " + set_headline)).c_str());
         hd->SetTextSize(0.0150);
         hd->DrawLatex(0.035, 0.918,
                       "w = 1 / [#varepsilon(p_{T,1},q#eta_{1}) "
@@ -409,13 +416,25 @@ void DrawClosureSet(TFile* fin, const DrCorrSample& cfg, const std::string& wp_t
                       "   u #equiv max(0, 1 - #DeltaR/R_{p}),   A #equiv f(0) - C");
         // Which f a cell uses is not a code detail in the cascade set -- it is part of what
         // eps_dR MEANS there, so the canvas has to define it.
-        if (!per_form_set)
+        const bool crossx = (kCorrected.front().key == "crossx_hybrid");
+        if (!per_form_set && !crossx)
             hd->DrawLatex(0.035, 0.855,
-                          "f = the exponential where its fit is accepted, the polynomial where it "
-                          "is not, the linear interpolation of the measured points where neither "
-                          "is, and those measured values themselves where none is");
+                          "f = the exponential where its fit is accepted, else the polynomial, else the linear "
+                          "interpolation of the measured points, else those measured values");
+        if (crossx) {
+            // the cross-section's routing, composed from the live axes and the named poly cells
+            static const ParamsSet pms{};
+            const auto& e = pms.pair_pt_coarse_bins;
+            const double psplit = e.at(e.size() - 3);
+            hd->DrawLatex(0.035, 0.855,
+                          Form("p_{T}^{pair} < %.4g GeV: f = exponential (%s), else interpolation of the measured points;",
+                               psplit, DrCorrCrossxPolyCellsText().c_str()));
+            hd->DrawLatex(0.035, 0.834,
+                          Form("p_{T}^{pair} > %.4g GeV: w = 1/#varepsilon^{pair}(p_{T}^{pair}, |#eta^{pair}|), "
+                               "MC pair efficiency (signal mass window)", psplit));
+        }
         if (n_offscale > 0)
-            hd->DrawLatex(0.035, per_form_set ? 0.855 : 0.834,
+            hd->DrawLatex(0.035, per_form_set ? 0.855 : (crossx ? 0.813 : 0.834),   // below the routing lines
                           Form("%d ratio point(s) outside the lower-pad range", n_offscale));
 
         // One canvas-level legend, laid out as a single row in the reserved strip.
@@ -497,8 +516,16 @@ void plot_mc_trig_eff_closure(const std::string& sample = "pp_full", bool use_ti
 
     const std::string outdir = cfg.out_base + "closure/" + mode_dir;
 
-    // The DELIVERED correction: one series, in every approach.
-    DrawClosureSet(fin, cfg, wp_text, plateau_mode, kCorrectedCascade, outdir,
+    // DEFAULT (user 2026-11-03): where the file carries the cross-section's hybrid weight (the crossx
+    // plateau mode), ITS closure is the top-level figure and the dR-fit-only cascade moves to
+    // dR_fit_only/; elsewhere the cascade stays at the top level.
+    const bool have_crossx = fin->Get("h_closure_all_os_num_epsmc_crossx_hybrid") &&
+                             fin->Get("h_closure_signal_num_epsmc_crossx_hybrid");
+    if (have_crossx)
+        DrawClosureSet(fin, cfg, wp_text, plateau_mode, kCorrectedCrossx, outdir,
+                       /*per_form_set=*/false, "", "xs_");   // the legend names the weight
+    DrawClosureSet(fin, cfg, wp_text, plateau_mode, kCorrectedCascade,
+                   have_crossx ? outdir + kDrFitOnlySubdir : outdir,
                    /*per_form_set=*/false, cell_text, "casc_");
 
     // The 9-eta reference's second figure set. Its series exist in the file only for that

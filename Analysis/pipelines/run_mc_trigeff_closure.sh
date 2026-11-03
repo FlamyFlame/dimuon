@@ -45,8 +45,11 @@
 #             <mode dir>/separate_fit_forms/)
 #   Stage 3b plot_mc_trig_eff_closure_eta_mass -> <plot base>/closure/<mode dir>/eta_mass_views/*.png
 #            closure vs eta^pair (both versions) and vs m_mumu (signal version), each pT-integrated
-#            and in the 8 coarse pair-pT bins (3 PNGs); in mode nocorr also the cross-section's hybrid
-#            weight (single-value pair eff above 74 GeV) -> eta_mass_views_crossx_hybrid/ (2 PNGs)
+#            and in the 8 coarse pair-pT bins (3 PNGs).
+#            LAYOUT in the crossx mode nocorr (user 2026-11-03): the cross-section's own hybrid weight
+#            (dR fits below 74 GeV, single-value pair eff above) is the DEFAULT -> closure_pair_pt_*.png
+#            and eta_mass_views/ directly under <mode dir>; the dR-fit-only cascade -> <mode dir>/dR_fit_only/.
+#            Other modes (nocorr_9eta) carry no hybrid: the cascade stays at the top level.
 #   Stage 4  plot_mc_trig_eff_closure_compare -> <plot base>/closure/approach_comparison/*.png
 #            the 2 approaches overlaid with the no-trigger series (3 lines), PLUS the single-panel
 #            pair-eta-summed chi^2/ndof non-closure chi^2/ndof(pT) = [sum_eta (C-1)^2/sigma_C^2] /
@@ -301,6 +304,8 @@ for pb in ${PTBINS}; do
       # plot_mc_trig_eff_closure.cxx; the C++ builds the real path, this only validates it.
       PDIRS=("${PDIR}")
       [[ "$mode" == "nocorr_9eta" ]] && PDIRS+=("${PDIR}/separate_fit_forms")
+      # crossx mode: hybrid at the top, the dR-fit-only cascade in dR_fit_only/ (mirrors kDrFitOnlySubdir)
+      [[ "$mode" == "nocorr" ]] && PDIRS+=("${PDIR}/dR_fit_only")
       # Removed BEFORE the macro runs, for the same reason ${OUT} is: otherwise a plot pass that
       # dies inside ROOT (which still exits 0) validates on the previous run's PNGs.
       for d in "${PDIRS[@]}"; do for f in "${PNGS[@]}"; do rm -f "${d}/${f}"; done; done
@@ -316,6 +321,7 @@ for pb in ${PTBINS}; do
       # Stage 3b: eta^pair and m_mumu views (pT-integrated + the 8 coarse pair-pT bins; the mass
       # view on the signal version only). pair_eta_w_shape_reco_eff_closure.md, user 2026-10-15.
       EDIR="${PDIR}/eta_mass_views"
+      [[ "$mode" == "nocorr" ]] && EDIR="${PDIR}/dR_fit_only/eta_mass_views"   # cascade (dR fit only)
       EPNGS=(closure_pair_eta_all_opposite_sign.png closure_pair_eta_single_b_signal_cuts.png
              closure_minv_single_b_signal_cuts.png)
       for f in "${EPNGS[@]}"; do rm -f "${EDIR}/${f}"; done
@@ -325,10 +331,11 @@ for pb in ${PTBINS}; do
       for f in "${EPNGS[@]}"; do val "${EDIR}/${f}"; val_fresh "${EDIR}/${f}" "${OUT}"; done
       log "  ${#EPNGS[@]} PNGs in ${EDIR}"
       # The pp24 CROSS-SECTION's own hybrid trigger weight (eps_MC inputs), booked only in the crossx
-      # mode file (DrCorrCrossxMode() = nocorr), signal version only.
+      # mode file (DrCorrCrossxMode() = nocorr), both versions -- the DEFAULT eta_mass_views/.
       if [[ "$mode" == "nocorr" ]]; then
-        HDIR="${PDIR}/eta_mass_views_crossx_hybrid"
-        HPNGS=(closure_pair_eta_single_b_signal_cuts.png closure_minv_single_b_signal_cuts.png)
+        HDIR="${PDIR}/eta_mass_views"
+        HPNGS=(closure_pair_eta_all_opposite_sign.png closure_pair_eta_single_b_signal_cuts.png
+               closure_minv_single_b_signal_cuts.png)
         for f in "${HPNGS[@]}"; do rm -f "${HDIR}/${f}"; done
         ( cd "${PLOT_DIR}" && root -l -b -q \
             "plot_mc_trig_eff_closure_eta_mass.cxx+(\"${SAMPLE}\", ${WPF}, \"${mode}\", \"crossx_hybrid\")" ) \
