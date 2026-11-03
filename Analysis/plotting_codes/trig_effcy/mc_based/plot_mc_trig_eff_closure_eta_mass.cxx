@@ -175,47 +175,24 @@ View PrepareView(TFile* fin, const std::string& prefix, bool is_eta, const std::
     return V;
 }
 
-// RATIO RANGES SHARED ACROSS PANELS AND ACROSS THE GIVEN FIGURES (user, 2026-11-03): the coarse
-// pair-pT panels are split into consecutive RANGE GROUPS of kRangeGroupSizes bins (the first 3, the
-// next 4, then the highest alone); every panel of a group gets ONE ratio range -- the union of the
-// central values (plus 1) over the group's panels and over all figures passed in -- so slices of
-// similar precision compare by eye and the all-opposite-sign and signal-region figures match panel
-// by panel. The integrated panel (panel 0) joins the FIRST group (its points are dominated by the
-// lowest pair-pT bins).
-constexpr int kRangeGroupSizes[] = {3, 4, 1};
+// RATIO RANGES SHARED ACROSS THE GIVEN FIGURES, PANEL BY PANEL (user, 2026-11-03): each panel keeps
+// its OWN range (the top pair-pT panels are statistics-limited and would compress the precise ones
+// under a range shared across panels), but that range is the union of the central values (plus 1)
+// of the SAME panel over all figures passed in -- so the all-opposite-sign and signal-region figures
+// compare directly. A single-figure group reduces to the plain per-panel range.
 void SetSharedRatioRanges(const std::vector<View*>& group)
 {
-    auto finish = [](double& lo, double& hi) {
-        if (hi - lo < 0.10) { const double m = 0.5 * (lo + hi); lo = m - 0.05; hi = m + 0.05; }
-        const double pad = 0.08 * (hi - lo);
-        lo -= pad; hi += pad;
-    };
     const int np = (int)group.front()->panels.size();
     for (const View* V : group)
         if ((int)V->panels.size() != np)
             throw std::runtime_error("plot_mc_trig_eff_closure_eta_mass: figures of one range group have different panels");
-    // panel 0 = integrated, panels 1..np-1 = the coarse pair-pT bins
-    int n_coarse = 0;
-    for (int g : kRangeGroupSizes) n_coarse += g;
-    if (n_coarse != np - 1)
-        throw std::runtime_error(Form("plot_mc_trig_eff_closure_eta_mass: the range groups cover %d pair-pT "
-                                      "bins but the figure has %d", n_coarse, np - 1));
-    std::vector<std::vector<int>> panel_groups;
-    int first = 1;
-    for (int g : kRangeGroupSizes) {
-        std::vector<int> idx;
-        for (int k = 0; k < g; ++k) idx.push_back(first + k);
-        first += g;
-        panel_groups.push_back(idx);
-    }
-    panel_groups.front().insert(panel_groups.front().begin(), 0);
-    for (const auto& idx : panel_groups) {
+    for (int ip = 0; ip < np; ++ip) {
         double lo = 1.0, hi = 1.0;
-        for (const View* V : group)
-            for (int ip : idx) { lo = std::min(lo, V->rlo[ip]); hi = std::max(hi, V->rhi[ip]); }
-        finish(lo, hi);
-        for (View* V : group)
-            for (int ip : idx) { V->rlo[ip] = lo; V->rhi[ip] = hi; }
+        for (const View* V : group) { lo = std::min(lo, V->rlo[ip]); hi = std::max(hi, V->rhi[ip]); }
+        if (hi - lo < 0.10) { const double m = 0.5 * (lo + hi); lo = m - 0.05; hi = m + 0.05; }
+        const double pad = 0.08 * (hi - lo);
+        lo -= pad; hi += pad;
+        for (View* V : group) { V->rlo[ip] = lo; V->rhi[ip] = hi; }
     }
 }
 
