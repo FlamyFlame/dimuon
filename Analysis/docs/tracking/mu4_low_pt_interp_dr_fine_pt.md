@@ -135,6 +135,11 @@ then the consumer's existing guards (cap 1, floor). 8 GeV = upper edge of `pT_bi
   all-OS too (D3); dR-fit-only cascade → `dR_fit_only/`; `eta_mass_views_crossx_hybrid/` retired; headers compose the poly-cell text
   (`DrCorrCrossxPolyCellsText`, dr_correction_apply.h). Closures refilled (signal hybrid unchanged 0.99281). All-OS hybrid >74 GeV = 1.33
   (D3 limitation, recorded in pp24_trig_eff_hybrid_application.md).
+- Step 8 (2026-11-03, user; diagnosis plots, no /review-plot). `plot_dr_correction_fits.cxx` new opt-in last arg `barrel_first8`
+  (needs `MCTRIGEFF_PAIRPT_FINE=1` + folded nocorr mode, else throws): only the 0 < |η^pair| < 1 panel, first 8 fine pair-pT bins
+  (9.0–9.8 … 16.7–18.2 GeV), SS+OS overlay, one 900×700 single-panel PNG per bin; y range from these 8 cells only; no refit.
+  Output `plots/pp_trigger_efficiency/mc_based_ptfine/step3_dr_fit/no_plateau_correction/{polyu_fixedRp,expo}/barrel_first8_ptbins/`
+  (8 PNG each). Run: `MCTRIGEFF_PAIRPT_FINE=1 root -l -b -q 'plot_dr_correction_fits.cxx+("pp_full",true,3,"<m>","nocorr","dr0_1",24,true)'`.
 - Step 6 (2026-10-31). Applied-ε plots `plots/pp_trigger_efficiency/mu4/applied_eff_low_pt_interp/{data_pp24,mc_pp24_full}/eff_pt_in_q_eta_bins_{muplus,muminus}{,_zoom}.png`.
 
 ## Results & Observations
@@ -171,4 +176,4 @@ then the consumer's existing guards (cap 1, floor). 8 GeV = upper edge of `pT_bi
 - Pb+Pb: placeholder item 14.
 
 ## Latest Stage
-2026-11-01: Steps 1–7 DONE (code review APPROVED it.2, plot review APPROVED it.1). Waiting on the user decision coarse vs fine (Remaining Work).
+2026-11-03: Step 8 DONE (barrel_first8 plots for polyu_fixedRp + expo). Steps 1–7 DONE 2026-11-01; waiting on the user decision coarse vs fine (Remaining Work).

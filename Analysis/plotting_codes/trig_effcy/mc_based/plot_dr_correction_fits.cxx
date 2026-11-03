@@ -278,13 +278,20 @@ bool ParAtLimit(TF1* f, int ip)
 //          divided by the plateau). One output subdirectory each, ABOVE <method>/.
 // The same-sign and the opposite-sign series are always overlaid (the sign-integrated set was
 // removed 2026-10-15).
+// barrel_first8 : (user, 2026-11-03; diagnosis set, opt-in) draw ONLY the |eta^pair| < 1 panel (the
+//          barrel group, panel 1 of the folded "nocorr" mode) for the FIRST 8 pair-pT bins of the
+//          FINE axis (MCTRIGEFF_PAIRPT_FINE=1, pair_pt_reco_effcy_bins), one single-panel PNG per bin
+//          in <method>/barrel_first8_ptbins/. Same fit + histogram files, nothing refitted; the
+//          inclusive canvas, the ratio canvases and the read-back audit are skipped (the nominal
+//          run owns them).
 // dr_view : "dr0_1" (DEFAULT, the fit domain -- the main figure) | "dr0_2" (the reference view
 //          out to dR = 2, written to dR0_2/). STEP 3 ONLY: step 4 was not restructured (user), so
 //          it keeps its flat layout and must be called with "dr0_2" to reproduce its plots.
 void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tight_wp = true,
                              int step = 3, const std::string& method = "polyu_fixedRp",
                              const std::string& plateau_mode = "nocorr",
-                             const std::string& dr_view = "dr0_1", int overlay_year = 24)
+                             const std::string& dr_view = "dr0_1", int overlay_year = 24,
+                             bool barrel_first8 = false)
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
@@ -324,14 +331,14 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // the reference view goes one level down. Step 4 was deliberately left on its old flat layout
     // (user restructured step 3 only), so its dR0_2/ level is suppressed.
     const std::string view_dir = (step == 3 && dr_view == "dr0_2") ? "dR0_2/" : "";
-    const std::string odir = rdir + view_dir;
+    const std::string odir = rdir + view_dir + (barrel_first8 ? "barrel_first8_ptbins/" : "");
     // The same-sign/opposite-sign RATIO canvases get their own subdirectory (user, 2026-08-12):
     // the overlay of the two charge combinations is the main figure, and one flat
     // directory of 18 files interleaved the two families under near-identical names.
     // GATED ON STEP 3, exactly like view_dir above: the user restructured step3_dr_fit only, and
     // an ungated ratio/ left step 4 with the new subdirectory AND its 9 top-level ratio PNGs from
     // the previous run -- two copies, identical today, silently diverging from the next run on.
-    const std::string rodir = (step == 3) ? odir + "ratio/" : odir;
+    const std::string rodir = barrel_first8 ? odir : (step == 3) ? odir + "ratio/" : odir;
     // The directory is created only once the series have actually loaded -- a mode that is
     // skipped for lack of per-sign inputs must not leave an empty directory behind.
 
@@ -410,6 +417,14 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
 
     const int npt  = series[0].hplat->GetNbinsX();
     const int neta = series[0].hplat->GetNbinsY();
+    constexpr int kNptBarrelSubset = 8;
+    if (barrel_first8) {
+        if (MCTrigEffPairPt::FileSuffix() != "_ptfine" || npt < kNptBarrelSubset || !etamerge)
+            throw std::runtime_error("plot_dr_correction_fits: barrel_first8 needs the FINE pair-pT "
+                                     "axis (MCTRIGEFF_PAIRPT_FINE=1) and the folded 'nocorr' mode");
+    }
+    const int npt_draw = barrel_first8 ? kNptBarrelSubset : npt;
+    const int neta_draw = barrel_first8 ? 1 : neta;   // iz = 1 = the |eta^pair| < 1 group
     for (const auto& s : series)
         if (s.hplat->GetNbinsX() != npt || s.hplat->GetNbinsY() != neta)
             throw std::runtime_error("plot_dr_correction_fits: the overlaid series describe "
@@ -870,8 +885,8 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     auto compute_range = [&](bool incl_only) -> std::pair<double, double> {
         std::vector<std::pair<int, int>> cells;
         if (incl_only) cells.push_back({0, 0});
-        else for (int iy = 1; iy <= npt; ++iy)
-                 for (int iz = 1; iz <= neta; ++iz) cells.push_back({iy, iz});
+        else for (int iy = 1; iy <= npt_draw; ++iy)
+                 for (int iz = 1; iz <= neta_draw; ++iz) cells.push_back({iy, iz});
 
         double ylo = 1., yhi = 1.;
         for (const auto& s : series) {
@@ -985,8 +1000,12 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // a SINGLE ROW. The sqrt rule alone sends the 3 merged pair-eta cells of "nocorr_etamerge" to
     // a 2x2 grid with one empty quadrant; the three |eta| bins read left-to-right, so
     // 1x3 is both the convention and the physically natural order.
-    const int ncol = (neta <= 3) ? neta : (int)std::ceil(std::sqrt((double)neta));
-    const int nrow = (neta <= 3) ? 1    : (int)std::ceil((double)neta / ncol);
+    const int ncol = (neta_draw <= 3) ? neta_draw : (int)std::ceil(std::sqrt((double)neta_draw));
+    const int nrow = (neta_draw <= 3) ? 1         : (int)std::ceil((double)neta_draw / ncol);
+    // A single panel gets the inclusive canvas' size (900 px wide), not 520: the header strip's
+    // text lines are longer than one narrow panel.
+    const int panel_w = barrel_first8 ? 900 : 520;
+    const int panel_h = barrel_first8 ? 700 : 470;
     // The canvas is sized from the GRID, not from a fixed shape: 520 x 470 px per panel plus the
     // header strip. A 1x3 layout is therefore 1560 px wide and one panel tall, and every panel is
     // the same size it has on the 3x3 canvases -- so the header strip, whose text and legend are
@@ -1006,25 +1025,31 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
                                 series[0].hplat->GetXaxis()->GetBinUpEdge(iy)));
     };
     const int kHeaderPx = header_px(n_leg);
-    for (int iy = 1; iy <= npt; ++iy) {
-        const int    canv_h = 470 * nrow + kHeaderPx;
+    for (int iy = 1; iy <= npt_draw; ++iy) {
+        const int    canv_h = panel_h * nrow + kHeaderPx;
         const double hfrac  = double(kHeaderPx) / canv_h;
         TCanvas c(Form("c_%s_%s_%s_pt%d", tag.c_str(), method.c_str(), plateau_mode.c_str(), iy), "",
-                  520 * ncol, canv_h);
+                  panel_w * ncol, canv_h);
         auto* grid = new TPad(Form("grid_%s_%s_%s_pt%d", tag.c_str(), method.c_str(),
                                    plateau_mode.c_str(), iy), "", 0., 0., 1., 1. - hfrac);
         grid->Draw();
         grid->Divide(ncol, nrow);
         std::vector<std::string> offscale;
-        for (int iz = 1; iz <= neta; ++iz) {
+        for (int iz = 1; iz <= neta_draw; ++iz) {
             grid->cd(iz);
             draw_cell(iy, iz, g_ylo, g_yhi, offscale);
         }
         c.cd(0);
-        draw_header(canv_h, pt_label(iy), offscale, n_leg, 3);
+        draw_header(canv_h, pt_label(iy), offscale, n_leg, barrel_first8 ? 2 : 3);
         const std::string png = odir + tag + "_dr_fit_" + method + "_" + pt_png_tag(iy) + ".png";
         c.SaveAs(png.c_str());
         std::cout << "  wrote " << png << "  (" << offscale.size() << " points off scale)\n";
+    }
+
+    if (barrel_first8) {   // diagnosis subset: nothing else is drawn or audited here
+        for (auto& s : series) s.ffit->Close();
+        fh->Close();
+        return;
     }
 
     // ---- the inclusive cell, on its own canvas ------------------------------------------------
