@@ -175,12 +175,14 @@ View PrepareView(TFile* fin, const std::string& prefix, bool is_eta, const std::
     return V;
 }
 
-// RATIO RANGES SHARED ACROSS PANELS AND ACROSS THE GIVEN FIGURES (user, 2026-11-03): every panel
-// except the kNTopExcluded highest pair-pT ones gets ONE common range -- the union of their central
-// values over all figures of the group (plus 1) -- so the pT slices and the all-opposite-sign vs
-// signal-region figures compare by eye. The top pair-pT panels (statistics-limited) keep the common
-// range if their points fit inside it, else get their own range, still shared across the group.
-constexpr int kNTopExcluded = 2;
+// RATIO RANGES SHARED ACROSS PANELS AND ACROSS THE GIVEN FIGURES (user, 2026-11-03): the coarse
+// pair-pT panels are split into consecutive RANGE GROUPS of kRangeGroupSizes bins (the first 3, the
+// next 4, then the highest alone); every panel of a group gets ONE ratio range -- the union of the
+// central values (plus 1) over the group's panels and over all figures passed in -- so slices of
+// similar precision compare by eye and the all-opposite-sign and signal-region figures match panel
+// by panel. The integrated panel (panel 0) joins the FIRST group (its points are dominated by the
+// lowest pair-pT bins).
+constexpr int kRangeGroupSizes[] = {3, 4, 1};
 void SetSharedRatioRanges(const std::vector<View*>& group)
 {
     auto finish = [](double& lo, double& hi) {
@@ -192,19 +194,28 @@ void SetSharedRatioRanges(const std::vector<View*>& group)
     for (const View* V : group)
         if ((int)V->panels.size() != np)
             throw std::runtime_error("plot_mc_trig_eff_closure_eta_mass: figures of one range group have different panels");
-    const int n_common = std::max(1, np - kNTopExcluded);
-    double clo = 1.0, chi = 1.0;
-    for (const View* V : group)
-        for (int ip = 0; ip < n_common; ++ip) { clo = std::min(clo, V->rlo[ip]); chi = std::max(chi, V->rhi[ip]); }
-    finish(clo, chi);
-    for (int ip = 0; ip < np; ++ip) {
-        double lo = clo, hi = chi;
-        if (ip >= n_common) {
-            double tlo = 1.0, thi = 1.0;
-            for (const View* V : group) { tlo = std::min(tlo, V->rlo[ip]); thi = std::max(thi, V->rhi[ip]); }
-            if (tlo < clo || thi > chi) { lo = tlo; hi = thi; finish(lo, hi); }
-        }
-        for (View* V : group) { V->rlo[ip] = lo; V->rhi[ip] = hi; }
+    // panel 0 = integrated, panels 1..np-1 = the coarse pair-pT bins
+    int n_coarse = 0;
+    for (int g : kRangeGroupSizes) n_coarse += g;
+    if (n_coarse != np - 1)
+        throw std::runtime_error(Form("plot_mc_trig_eff_closure_eta_mass: the range groups cover %d pair-pT "
+                                      "bins but the figure has %d", n_coarse, np - 1));
+    std::vector<std::vector<int>> panel_groups;
+    int first = 1;
+    for (int g : kRangeGroupSizes) {
+        std::vector<int> idx;
+        for (int k = 0; k < g; ++k) idx.push_back(first + k);
+        first += g;
+        panel_groups.push_back(idx);
+    }
+    panel_groups.front().insert(panel_groups.front().begin(), 0);
+    for (const auto& idx : panel_groups) {
+        double lo = 1.0, hi = 1.0;
+        for (const View* V : group)
+            for (int ip : idx) { lo = std::min(lo, V->rlo[ip]); hi = std::max(hi, V->rhi[ip]); }
+        finish(lo, hi);
+        for (View* V : group)
+            for (int ip : idx) { V->rlo[ip] = lo; V->rhi[ip] = hi; }
     }
 }
 

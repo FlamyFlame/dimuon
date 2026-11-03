@@ -128,6 +128,7 @@ then the consumer's existing guards (cap 1, floor). 8 GeV = upper edge of `pT_bi
 - Step 6c (2026-11-03, user). Applied-ε line widths red 3 / blue 2. Closure η/mass views (`plot_mc_trig_eff_closure_eta_mass.cxx`,
   mc_based + mc_based_ptfine, cascade + crossx_hybrid): ratio y-range shared panel-by-panel between the all-OS and signal η figures,
   and common across all panels except the 2 highest pair-pT ones (those keep it if they fit, else own range). /review-plot PASS it.1.
+  REVISED same day (user): range GROUPS of coarse pair-pT bins {1–3} (+ the integrated panel), {4–7}, {8}; /review-plot PASS it.1.
 - Step 6 (2026-10-31). Applied-ε plots `plots/pp_trigger_efficiency/mu4/applied_eff_low_pt_interp/{data_pp24,mc_pp24_full}/eff_pt_in_q_eta_bins_{muplus,muminus}{,_zoom}.png`.
 
 ## Results & Observations
