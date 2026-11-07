@@ -81,6 +81,7 @@ using namespace std;
 #include "../Utilities/bin_number.cxx"
 #include "../Utilities/proj_range_to_suffix.cxx"
 #include "CommonEffcyConfig.h"
+#include "../Utilities/Mu4FineQEta.h"
 #include "../plotting_codes/trig_effcy/mc_based/dr_correction_sample_cfg.h"   // sample table + product files
 
 namespace MCSinglesFit {
@@ -88,7 +89,8 @@ namespace MCSinglesFit {
 // same functional forms / init / limits / options as the data fitter (see header)
 enum FittingMode { erf_plus_log, fermi_plus_log };
 
-TF1* FitTurnOn(TGraphAsymmErrors* g, FittingMode mode, const std::string& fname, int& fit_status) {
+TF1* FitTurnOn(TGraphAsymmErrors* g, FittingMode mode, const std::string& fname, int& fit_status,
+               bool fine_q_eta) {
     // Low edge 4.5 GeV, per D9: MC has no muons below 4.5 at all. This does NOT mirror the data
     // fitter, which deliberately stays at 4.0 -- see this file's header for the ONE DELIBERATE
     // DIFFERENCE (D11) and why it is not drift.
@@ -130,8 +132,9 @@ TF1* FitTurnOn(TGraphAsymmErrors* g, FittingMode mode, const std::string& fname,
         fTurnOn->SetParLimits(3, 0, 0.1);
     }
 
-    // "QR" = the data fitter's options; the returned int is the fit status (0 = OK)
-    fit_status = g->Fit(fTurnOn, "QR");
+    // "QR" = the data fitter's options; the returned int is the fit status (0 = OK).
+    // The pp24 0.1 q*eta binning fits with Mu4FineQEta::FitBest instead (x errors off, several starts).
+    fit_status = fine_q_eta ? Mu4FineQEta::FitBest(g, fTurnOn) : (int)g->Fit(fTurnOn, "QR");
     return fTurnOn;
 }
 
@@ -211,6 +214,9 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
     //   fullsim, so it must be fitted with the same form) -> erf_plus_log (data pp nominal);
     //   HIJING overlay (Pb+Pb)                             -> fermi_plus_log (data PbPb nominal).
     const FittingMode mode = (sample == "overlay") ? fermi_plus_log : erf_plus_log;
+    // pp24 FULL sample: q*eta bins of width 0.1 (docs/tracking/mu4_fine_q_eta_no_dr_scale.md). The Medium
+    // WP, the overlay and the corrected study stay coarse until they are rerun (doc Remaining Work).
+    const bool fine_q_eta = (sample == "pp_full") && use_tight_wp && !corrected_mc;
     // CORRECTED-MC study (mc_trigger_efficiency.md round-7 contract item 5): fit the turn-ons of
     // the SF-corrected MC (numerator weighted by ε_data/ε_MC) with the SAME functional form,
     // parameter init/limits and fit options as the nominal MC, so the corrected and the nominal
@@ -282,7 +288,7 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
         const double* arr = xaxis->GetXbins()->GetArray();
         q_eta_edges.assign(arr, arr + xaxis->GetNbins() + 1);
 
-        for (const auto& range : eff_cfg.q_eta_proj_ranges_coarse_incl_gap) {
+        for (const auto& range : fine_q_eta ? Mu4FineQEta::Ranges() : eff_cfg.q_eta_proj_ranges_coarse_incl_gap) {
             const std::string q_eta_suffix = pairToSuffix(range);
 
             // projection bin range, exactly as the data graph maker (Data.cxx:491-493)
@@ -300,7 +306,10 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
             // reproduce the nominal output bin-by-bin. Only the genuine corrected numerator needs
             // CorrectedEffGraph (see its header).
             TGraphAsymmErrors* g = nullptr;
-            if (!corrected_mc || sf_closure) {
+            if (fine_q_eta) {
+                g = Mu4FineQEta::MakeGraph(h_num, h_den, range, Mu4FineQEta::PtEdges(false),
+                                           "g_mc_pt_vs_q_eta_" + chg + "_" + q_eta_suffix);
+            } else if (!corrected_mc || sf_closure) {
                 g = new TGraphAsymmErrors();
                 g->BayesDivide(h_num1D.get(), h_den1D.get());
             } else {
@@ -313,7 +322,7 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
             g->SetName(("g_mc_pt_vs_q_eta_" + chg + "_" + q_eta_suffix).c_str());
 
             int fit_status = -1;
-            TF1* fit = FitTurnOn(g, mode, "f_mc_pt_vs_q_eta_" + chg + "_" + q_eta_suffix, fit_status);
+            TF1* fit = FitTurnOn(g, mode, "f_mc_pt_vs_q_eta_" + chg + "_" + q_eta_suffix, fit_status, fine_q_eta);
             ++n_fits;
             const double plateau_val = fit->Eval(30.0);
             std::cout << "  " << fit->GetName() << ": status=" << fit_status
@@ -337,6 +346,7 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
     }
 
     MCTrigEffBinning::WriteStamp(fout);
+    if (fine_q_eta) Mu4FineQEta::WriteStamp(fout);
     fout->Close();
     fin->Close();
     std::cout << "FitMCSinglesEffcy: " << n_fits << " fits, " << n_failed << " failed. Output: "

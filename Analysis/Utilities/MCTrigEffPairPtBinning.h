@@ -75,11 +75,20 @@ inline int NBins() {
 }
 
 // Output-file token. Empty for the nominal so existing nominal filenames are untouched.
-inline std::string FileSuffix() {
+inline std::string PtFileSuffix() {
     if (UseFourBin())   return "_pt4bin";
     if (UseFineLowPt()) return "_ptfine";
     return "";
 }
+// The fit-only mu4 chain (MCTRIGEFF_MU4_FIT_ONLY, Mu4EffLowPtStitch.h) is a variant of the same
+// Step-3 products, so it rides on this token. The truth-binned chain is always fit-only and has no
+// such variant: its products carry `_truthbin` instead.
+inline std::string Mu4FormSuffix() {
+    const char* space = gSystem->Getenv("MCTRIGEFF_BINNING");
+    const bool truth = space && std::string(space) == "truth";
+    return (gSystem->Getenv("MCTRIGEFF_MU4_FIT_ONLY") && !truth) ? "_mu4fitonly" : "";
+}
+inline std::string FileSuffix() { return PtFileSuffix() + Mu4FormSuffix(); }
 
 // Plot subdirectory, appended AFTER the step directory and BEFORE the working-point directory,
 // so the 4-bin set mirrors the nominal tree instead of interleaving with it.

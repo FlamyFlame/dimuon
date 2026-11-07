@@ -19,6 +19,7 @@
 #include "proj_range_to_suffix.cxx"
 #include "MCTrigEffBinningSpace.h"
 #include "Mu4EffLowPtStitch.h"
+#include "Mu4FineQEta.h"
 
 // =================================================================================================
 // The single-muon mu4 efficiency eps(pT, q*eta), from EITHER of the two fitted turn-on sets the
@@ -50,6 +51,9 @@
 // (clamped as above) at and above 8. Guards apply after the stitch. Every caller states the form
 // explicitly; MCTRIGEFF_MU4_FIT_ONLY=1 forces the fit everywhere (legacy reference).
 //
+// q*eta BINNING. Read from the fit file (Mu4FineQEta.h): width 0.1 for a stamped file, coarse
+// otherwise. A muon in a hole of the fine list (a bin wholly inside a gap window) reaches the throw.
+//
 // NO 2D FALLBACK. Since 2026-08-04 the coarse q*eta binning is contiguous over [-2.4, 2.3) and the
 // fiducial gap cut removes q*eta > 2.3, so every surviving muon lands in a fitted bin. Reaching
 // the "no fitted turn-on" branch means the fits and the selection disagree -> THROW. A silent
@@ -67,9 +71,10 @@ struct SingleMuEffEvaluator {
     std::string name;                // what the printout calls this efficiency
     std::map<std::string, TF1*> tf1_map;
     std::map<std::string, TGraph*> graph_map;   // the fitted points, keyed by the TF1 name
+    std::map<std::string, double> eval_min;     // lower evaluation limit per TF1 (Mu4FineQEta::FitEvalMin)
     bool low_pt_interp = false;                 // EFFECTIVE form (after the legacy switch)
     std::string ctr;                 // "" (pp) or "_ctr0_5" (PbPb 0-5%, doc D2); data key only
-    CommonEffcyConfig cfg{};
+    const QEtaBinning* q_eta_ranges = nullptr;  // set by Load from the file's stamp
     // ATOMIC (2026-09-17): Eval() runs inside RDF lambdas under ImplicitMT (the crossx SF path);
     // a plain ++ lost ~0.4 % of the counts and made the "0 floored / 0 capped" guards untrustworthy.
     std::atomic<long long> n_floor{0}, n_cap{0}, n_eval{0};
@@ -87,6 +92,7 @@ struct SingleMuEffEvaluator {
         // Binning space (MCTrigEffBinningSpace.h): a data tag-and-probe file has no stamp = reco,
         // so a truth-binned job refuses it -- data has no truth to evaluate it at.
         MCTrigEffBinning::CheckStamp(ff, "SingleMuEffEvaluator(" + name + ")");
+        q_eta_ranges = &Mu4FineQEta::RangesOf(ff);
         TIter next(ff->GetListOfKeys());
         TKey* key;
         while ((key = static_cast<TKey*>(next())))
@@ -94,23 +100,26 @@ struct SingleMuEffEvaluator {
                 tf1_map[key->GetName()] = static_cast<TF1*>(key->ReadObj());
         if (tf1_map.empty())
             throw std::runtime_error("SingleMuEffEvaluator: no TF1s in " + fit_file);
-        if (low_pt_interp) {
-            Mu4Stitch::CheckAxis();
-            for (const auto& kv : tf1_map) {
-                const std::string gname = Mu4Stitch::GraphNameOf(kv.first);
-                auto* g = dynamic_cast<TGraph*>(ff->Get(gname.c_str()));
-                Mu4Stitch::CheckGraph(g, gname + " in " + fit_file);
-                graph_map[kv.first] = g;
-            }
+        const bool fine = Mu4FineQEta::IsStamped(ff);
+        if (low_pt_interp) Mu4Stitch::CheckAxis();
+        for (const auto& kv : tf1_map) {
+            eval_min[kv.first] = kv.second->GetXmin();
+            if (!low_pt_interp && !fine) continue;
+            const std::string gname = Mu4Stitch::GraphNameOf(kv.first);
+            auto* g = dynamic_cast<TGraph*>(ff->Get(gname.c_str()));
+            if (low_pt_interp) Mu4Stitch::CheckGraph(g, gname + " in " + fit_file);
+            if (fine) eval_min[kv.first] = Mu4FineQEta::FitEvalMin(kv.second, g);
+            graph_map[kv.first] = g;
         }
         std::cout << "SingleMuEffEvaluator [" << name << "]: loaded " << tf1_map.size()
-                  << " TF1s from " << fit_file << " (ctr=\"" << ctr << "\"), form "
+                  << " TF1s from " << fit_file << " (ctr=\"" << ctr << "\", "
+                  << q_eta_ranges->size() << " q*eta bins), form "
                   << Mu4Stitch::FormToken(low_pt_interp) << std::endl;
     }
 
     std::string FindQEtaSuffix(float q_eta) const
     {
-        for (const auto& range : cfg.q_eta_proj_ranges_coarse_incl_gap)
+        for (const auto& range : *q_eta_ranges)
             if (q_eta >= range.first && q_eta < range.second) return pairToSuffix(range);
         return "";
     }
@@ -135,7 +144,7 @@ struct SingleMuEffEvaluator {
         if (!q_eta_suffix.empty()) {
             auto it = tf1_map.find(Key(charge, q_eta_suffix));
             if (it != tf1_map.end()) {
-                const double x = std::min(std::max(static_cast<double>(pt), it->second->GetXmin()),
+                const double x = std::min(std::max(static_cast<double>(pt), eval_min.at(it->first)),
                                           it->second->GetXmax());
                 val = it->second->Eval(x);
                 if (low_pt_interp && pt < Mu4Stitch::kFitMinPt)
@@ -145,8 +154,8 @@ struct SingleMuEffEvaluator {
         if (val < 0.0)
             throw std::runtime_error("SingleMuEffEvaluator [" + name + "]: no fitted turn-on for "
                                      + Form("charge=%+d q_eta=%.3f pt=%.2f", charge, q_eta, pt) +
-                                     " -- the fits and the selection disagree (the coarse"
-                                     " q_eta binning + the fiducial gap cut should make this"
+                                     " -- the fits and the selection disagree (the q_eta"
+                                     " binning + the fiducial gap cut should make this"
                                      " impossible)");
         if (val > 1.0)  { val = 1.0;  ++n_cap; }
         if (val < 0.02) { val = 0.02; ++n_floor; }

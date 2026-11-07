@@ -32,9 +32,8 @@
 // 16 sigma). 8 GeV is the upper edge of that fine axis; the blend keeps eps continuous.
 //
 // SCOPE: pp24 only (user 2026-10-31). Pb+Pb keeps the pure fit (placeholders.md).
-// LEGACY: MCTRIGEFF_MU4_FIT_ONLY=1 in the environment = F everywhere (the pre-2026-10-31
-// procedure), used to regenerate the reference closure; its closure outputs carry
-// ClosureFileSuffix() so they cannot overwrite the nominal.
+// MCTRIGEFF_MU4_FIT_ONLY=1 in the environment = F everywhere: the fit-only chain, whose Step-3
+// products carry `_mu4fitonly` (MCTrigEffPairPt::FileSuffix) so they cannot overwrite the stitched ones.
 // =================================================================================================
 namespace Mu4Stitch {
 
@@ -67,7 +66,6 @@ inline void CopyForm(TDirectory* from, TDirectory* to)
     TNamed(FormKey(), ReadForm(from).c_str()).Write();
     if (prev) prev->cd();
 }
-inline std::string ClosureFileSuffix() { return FitOnlyEnv() ? "_mu4fitonly" : ""; }
 
 // The two stitch edges must be edges of the fine single-muon axis the points live on: 8 = its top,
 // 6 = an interior edge (so the pure-interpolation region ends on a measured bin boundary).

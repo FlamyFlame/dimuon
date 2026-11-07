@@ -3,6 +3,7 @@
 #include <algorithm>
 #include "RDFBasedHistFillingData.cxx"
 #include "../Utilities/PairTrigEffCrossxEvaluator.h"
+#include "../Utilities/Mu4FineQEta.h"
 #include "../Utilities/PairRecoEffRecoBinnedEvaluator.h"
 
 void RDFBasedHistFillingPP::SetIOPathsHook(){
@@ -408,7 +409,7 @@ ROOT::RDF::RNode RDFBasedHistFillingPP::AddPairEfficiencyWeightColumns(ROOT::RDF
         }, {"m2.charge", "m2.pt", "q_eta2"})
         // eps_trig^pair, the HYBRID of the header block: below the split edge
         // eps^nc_1 * eps^nc_2 * eps_dR(dR; cell) (2mu4 is an AND of the two legs, dressed by the MC
-        // dR correlation, exactly 1 for dR >= 1); in the last two coarse pair-pT bins the
+        // dR correlation, held at f(1) for dR >= 1); in the last two coarse pair-pT bins the
         // single-value MC pair efficiency x SF_1 x SF_2, for which the evaluator needs each leg's
         // (pT, eta, charge) to form the MC twin of effcy1/effcy2. ONE column, ONE definition for
         // every pull (crossx OS, SS, template-fit pass, generic).
@@ -453,8 +454,8 @@ void RDFBasedHistFillingPP::OpenEffcyPtFitFile() {
     // pp24 mu4 low-pT stitch (docs/tracking/mu4_low_pt_interp_dr_fine_pt.md §2): the fitted
     // graphs are stored beside their TF1s by SingleMuEffcyPtTurnOnFitter; every TF1 needs one.
     if (Mu4Stitch::FitOnlyEnv())
-        throw std::runtime_error("OpenEffcyPtFitFile: MCTRIGEFF_MU4_FIT_ONLY is set -- it is for the MC "
-                                 "closure reference only; the crossx outputs carry no variant name");
+        throw std::runtime_error("OpenEffcyPtFitFile: MCTRIGEFF_MU4_FIT_ONLY is set -- it selects the MC "
+                                 "fit-only chain; the crossx outputs carry no variant name");
     s_mu4_low_pt_interp = Mu4Stitch::Effective(true);
     if (s_mu4_low_pt_interp) {
         Mu4Stitch::CheckAxis();
@@ -466,6 +467,11 @@ void RDFBasedHistFillingPP::OpenEffcyPtFitFile() {
         }
     }
     std::cout << "OpenEffcyPtFitFile: mu4 eps form " << Mu4Stitch::FormToken(s_mu4_low_pt_interp) << std::endl;
+    // q*eta bins of the fits, from the file's stamp (Mu4FineQEta.h). The fine list's holes lie inside
+    // the gap windows, and the gap cut precedes every evaluation in this class.
+    s_q_eta_proj_ranges = Mu4FineQEta::RangesOf(s_effcy_pT_fit_file);
+    s_mu4_clamp_to_fit_range = Mu4FineQEta::IsStamped(s_effcy_pT_fit_file);
+    std::cout << "OpenEffcyPtFitFile: " << s_q_eta_proj_ranges.size() << " q*eta bins" << std::endl;
 
     std::string base_dir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_20" + std::to_string(run_year);
     std::string hist_path = base_dir + "/histograms_real_pairs_pp_20" + std::to_string(run_year) + "_single_mu4_coarse_q_eta_bin_qeta_fid" + wpsuf + ".root";
@@ -548,7 +554,7 @@ void RDFBasedHistFillingPP::FillHistogramsGeneric(){
 
         // THE FIDUCIAL GAP CUT IS MANDATORY HERE, not optional (2026-08-17). These generic
         // dataframes are efficiency-corrected below, and the single-muon turn-on is fitted on a
-        // CONTIGUOUS q*eta binning that stops at 2.20 -- the top edge of
+        // q*eta binning (0.1 bins for pp24, with holes only inside the gap windows) that stops at 2.20 -- the top edge of
         // CommonEffcyConfig::q_eta_proj_ranges_coarse_incl_gap, chosen to match the gap cut's
         // forward window. A muon at q*eta in [2.20, 2.40] therefore has NO fitted turn-on, and
         // EvaluateSingleMuonEffcyPtFitted deliberately THROWS rather than returning a sentinel
@@ -632,7 +638,7 @@ void RDFBasedHistFillingPP::FillHistogramsCrossx(){
     // one-sided q*eta windows, but only through a charge-dependent corner of phase space whose
     // pair efficiency is shaped by the single-muon cut itself. Removed rather than modelled.
     // The forward window {2.20, 2.40} together with the ntuple-level |eta| < 2.4 makes the
-    // effective forward edge 2.20, which is exactly the top edge of the CONTIGUOUS coarse q*eta
+    // effective forward edge 2.20, which is exactly the top edge of the q*eta
     // turn-on binning (CommonEffcyConfig::q_eta_proj_ranges_coarse_incl_gap) -- so every
     // surviving muon has a fitted trigger efficiency and the "no fitted turn-on" throw in
     // EvaluateSingleMuonEffcyPtFitted stays unreachable. Blast radius:

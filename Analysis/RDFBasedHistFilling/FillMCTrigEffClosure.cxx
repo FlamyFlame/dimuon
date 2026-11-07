@@ -258,7 +258,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     using namespace MCTrigEffClosure;
 
     // Only the two NO-PLATEAU-CORRECTION modes have the free baseline C the applied form
-    // eps_dR = f(dR)/C is defined in terms of; DrCorrectionEvaluator refuses the others anyway,
+    // eps_dR = f(dR) is defined in terms of; DrCorrectionEvaluator refuses the others anyway,
     // but failing here says so before any file is opened.
     if (!DrCorrModeNoPlateau(plateau_mode))
         throw std::invalid_argument("FillMCTrigEffClosure: plateau mode '" + plateau_mode +
@@ -392,8 +392,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
         if (s3_form != ap_form)
             throw std::runtime_error("FillMCTrigEffClosure: the Step-3 dR inputs " + s3 + " were "
                 "inverse-weighted with mu4 eps form '" + s3_form + "' but this closure applies '"
-                + ap_form + "' -- refill Step 3 (stitched), or for the fit-only reference closure put the "
-                "backed-up products of mc_trig_eff/backup/mu4_fit_only_20261031/ in place");
+                + ap_form + "' -- refill Step 3 with the same form");
         std::cout << "  mu4 eps form: " << ap_form << " (matches " << s3 << ")" << std::endl;
     }
 
@@ -791,7 +790,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // closure of mu4_low_pt_interp_dr_fine_pt.md can never overwrite the nominal one.
     const std::string out_name = DrCorrClosureFile(cfg, use_tight_wp,
                                    MCTrigEffPairPt::FileSuffix() + DrCorrPlateauModeTag(plateau_mode)
-                                   + Mu4Stitch::ClosureFileSuffix());
+                                  );
     gSystem->mkdir(gSystem->DirName(out_name.c_str()), kTRUE);
     TFile fout(out_name.c_str(), "RECREATE");
     if (fout.IsZombie()) throw std::runtime_error("FillMCTrigEffClosure: cannot open " + out_name);

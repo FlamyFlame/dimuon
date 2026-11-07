@@ -1,6 +1,7 @@
 #ifndef MC_TRIG_EFF_PAIR_SELECTION_H
 #define MC_TRIG_EFF_PAIR_SELECTION_H
 
+#include "Mu4FineQEta.h"
 #include <algorithm>
 #include <iostream>
 #include <stdexcept>
@@ -118,8 +119,12 @@ inline std::string ForwardLowPtVeto()
 inline std::string EvalDomain()
 {
     static const CommonEffcyConfig cfg{};
+    // ...and outside the holes of the 0.1 q*eta list (Mu4FineQEta.h): a truth q*eta can sit in a bin
+    // the reco gap cut emptied, where no turn-on exists. Again a no-op in reco space.
     return MCTrigEffBinning::EvalDomainPair(cfg.q_eta_proj_ranges_coarse_incl_gap.front().first,
-                                            cfg.q_eta_proj_ranges_coarse_incl_gap.back().second);
+                                            cfg.q_eta_proj_ranges_coarse_incl_gap.back().second)
+         + " && " + Mu4FineQEta::NotInHoleExpr("b1_charge * b1_eta")
+         + " && " + Mu4FineQEta::NotInHoleExpr("b2_charge * b2_eta");
 }
 
 inline std::string FiducialGapCut()

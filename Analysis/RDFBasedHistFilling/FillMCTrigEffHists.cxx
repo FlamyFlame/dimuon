@@ -342,9 +342,10 @@ struct HistAccumulator {
 struct MCEffEvaluator {
     std::map<std::string, TF1*> tf1_map;   // f_mc_pt_vs_q_eta_<muplus|muminus>_<lo>_TO_<hi>
     std::map<std::string, TGraph*> graph_map; // the fitted points, keyed by the TF1 name
+    std::map<std::string, double> eval_min;   // lower evaluation limit per TF1 (Mu4FineQEta::FitEvalMin)
     bool low_pt_interp = false;             // EFFECTIVE form
     std::map<std::string, TH2D*> ratio_map; // h_mc_pt_vs_q_eta_ratio_<muplus|muminus>
-    CommonEffcyConfig cfg{};
+    const QEtaBinning* q_eta_ranges = nullptr;  // from the fit file's stamp (Mu4FineQEta.h)
     long long n_floor = 0;      // floor (0.02) firings
     long long n_fallback = 0;   // retired gap fallback; kept as a tripwire, must stay 0
     long long n_eval = 0;
@@ -356,6 +357,7 @@ struct MCEffEvaluator {
             throw std::runtime_error("MCEffEvaluator: cannot open MC fit file " + fit_file +
                                      " (run FitMCSinglesEffcy first)");
         MCTrigEffBinning::CheckStamp(f, "MCEffEvaluator singles fits");
+        q_eta_ranges = &Mu4FineQEta::RangesOf(f);
         TIter next(f->GetListOfKeys());
         TKey* key;
         while ((key = static_cast<TKey*>(next()))) {
@@ -376,14 +378,16 @@ struct MCEffEvaluator {
                   << ratio_map.size() << " fallback ratio TH2Ds from " << fit_file << std::endl;
         if (tf1_map.empty())
             throw std::runtime_error("MCEffEvaluator: no f_mc_pt_vs_q_eta_* TF1s in " + fit_file);
-        if (low_pt_interp) {
-            Mu4Stitch::CheckAxis();
-            for (const auto& kv : tf1_map) {
-                const std::string gname = Mu4Stitch::GraphNameOf(kv.first);
-                auto* g = dynamic_cast<TGraph*>(f->Get(gname.c_str()));
-                Mu4Stitch::CheckGraph(g, gname + " in " + fit_file);
-                graph_map[kv.first] = g;
-            }
+        const bool fine = Mu4FineQEta::IsStamped(f);
+        if (low_pt_interp) Mu4Stitch::CheckAxis();
+        for (const auto& kv : tf1_map) {
+            eval_min[kv.first] = kv.second->GetXmin();
+            if (!low_pt_interp && !fine) continue;
+            const std::string gname = Mu4Stitch::GraphNameOf(kv.first);
+            auto* g = dynamic_cast<TGraph*>(f->Get(gname.c_str()));
+            if (low_pt_interp) Mu4Stitch::CheckGraph(g, gname + " in " + fit_file);
+            if (fine) eval_min[kv.first] = Mu4FineQEta::FitEvalMin(kv.second, g);
+            graph_map[kv.first] = g;
         }
         std::cout << "MCEffEvaluator: mu4 eps form " << Mu4Stitch::FormToken(low_pt_interp) << std::endl;
     }
@@ -392,7 +396,7 @@ struct MCEffEvaluator {
     // removes q·η > 2.2, so every surviving muon lands in a fitted bin. There are no holes left
     // and therefore NO 2D fallback: an empty suffix is now a configuration error, not a gap.
     std::string FindQEtaSuffix(float q_eta) const {
-        for (const auto& range : cfg.q_eta_proj_ranges_coarse_incl_gap)
+        for (const auto& range : *q_eta_ranges)
             if (q_eta >= range.first && q_eta < range.second) return pairToSuffix(range);
         return "";
     }
@@ -409,7 +413,7 @@ struct MCEffEvaluator {
             if (it != tf1_map.end()) {
                 // TF1 GUARD: clamp pt into the fit range (compiled/read-back TF1s return 0
                 // outside [xmin,xmax] -- pp_trig_eff_highpt_jump lesson)
-                const double x = std::min(std::max(static_cast<double>(pt), it->second->GetXmin()),
+                const double x = std::min(std::max(static_cast<double>(pt), eval_min.at(it->first)),
                                           it->second->GetXmax());
                 val = it->second->Eval(x);
                 if (low_pt_interp && pt < Mu4Stitch::kFitMinPt)
@@ -455,7 +459,7 @@ struct DataEffEvaluator {
     std::map<std::string, TF1*> tf1_map;
     std::map<std::string, TH2D*> ratio_map;
     std::string ctr;                   // "" or "_ctr<lo>_<hi>"
-    CommonEffcyConfig cfg{};
+    const QEtaBinning* q_eta_ranges = nullptr;  // from the fit file's stamp (Mu4FineQEta.h)
     long long n_floor = 0, n_fallback = 0, n_eval = 0;
 
     void Load(const std::string& fit_file, const std::string& hist_file, const std::string& ctr_suffix) {
@@ -463,6 +467,7 @@ struct DataEffEvaluator {
         TFile* ff = TFile::Open(fit_file.c_str(), "READ");
         if (!ff || ff->IsZombie())
             throw std::runtime_error("DataEffEvaluator: cannot open data fit file " + fit_file);
+        q_eta_ranges = &Mu4FineQEta::RangesOf(ff);
         TIter next(ff->GetListOfKeys());
         TKey* key;
         while ((key = static_cast<TKey*>(next())))
@@ -491,8 +496,7 @@ struct DataEffEvaluator {
     }
 
     std::string FindQEtaSuffix(float q_eta) const {
-        // ROUND 8: coarse (contiguous) binning, same as MCEffEvaluator -- see the note there.
-        for (const auto& range : cfg.q_eta_proj_ranges_coarse_incl_gap)
+        for (const auto& range : *q_eta_ranges)
             if (q_eta >= range.first && q_eta < range.second) return pairToSuffix(range);
         return "";
     }
@@ -622,11 +626,11 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     // mu4 eps form of the Step-3/4 inverse weights (mu4_low_pt_interp_dr_fine_pt.md §2): the
     // pp24 low-pT stitch for the pp24 samples in the reco space; the HIJING overlay, noovl, the
     // corrected-MC study and the truth-binned chain keep the pure fit (out of scope, user 2026-10-31).
-    // The legacy MCTRIGEFF_MU4_FIT_ONLY switch is for the closure reference ONLY: a fit-only
-    // Step-3/4 refill would overwrite the nominal product under the same name.
-    if (Mu4Stitch::FitOnlyEnv() && (do_step3 || do_step4))
-        throw std::invalid_argument("FillMCTrigEffHists: MCTRIGEFF_MU4_FIT_ONLY is set -- a Step-3/4 "
-                                    "fill would overwrite the nominal product with the legacy form");
+    // MCTRIGEFF_MU4_FIT_ONLY selects the fit-only chain: its Step-3 products carry `_mu4fitonly`
+    // (MCTrigEffPairPt::FileSuffix), so they cannot overwrite the stitched ones.
+    if (corrected_mc && sample == "pp_full")
+        throw std::invalid_argument("FillMCTrigEffHists: the corrected-MC study is on coarse q*eta bins and the pp_full "
+                                    "singles are on 0.1 bins (docs/tracking/mu4_fine_q_eta_no_dr_scale.md): port it first");
     if (corrected_mc && do_sanity)
         throw std::invalid_argument("FillMCTrigEffHists: corrected_mc is not defined for the "
                                     "sanity mode (§3.5 compares MC variants, not MC to data)");

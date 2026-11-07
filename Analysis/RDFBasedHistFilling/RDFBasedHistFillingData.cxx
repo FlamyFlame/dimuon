@@ -19,6 +19,10 @@ static std::map<std::string, TF1*> s_effcy_pT_fit_map;
 // pp loader (RDFBasedHistFillingPP::OpenEffcyPtFitFile); Pb+Pb keeps the pure fit (user 2026-10-31).
 static std::map<std::string, TGraph*> s_effcy_pT_graph_map;
 static bool s_mu4_low_pt_interp = false;
+// pp24 0.1 q*eta fits: the log slope may be negative, so the formula must not be extrapolated above
+// the fit range, where it can fall to 0 (docs/tracking/mu4_fine_q_eta_no_dr_scale.md D11). The same clamp
+// as SingleMuEffEvaluator, the denominator of the region-B SF.
+static bool s_mu4_clamp_to_fit_range = false;
 static TFile* s_effcy_2D_hist_file = nullptr;
 static std::map<std::string, TH2D*> s_effcy_2D_hist_map;
 
@@ -714,10 +718,11 @@ float RDFBasedHistFillingData::EvaluateSingleMuonEffcyPtFitted(const std::string
         if (it != s_effcy_pT_fit_map.end()) {
             // The turn-on fits are now TFormula-based TF1s (analytic formula
             // persisted on Write), so evaluate the CONTINUOUS function at the EXACT
-            // pt — never a clamped/nearest sampled point. Above the fit range the
-            // formula extrapolates the plateau (the multiplicative log term can push
-            // it slightly above 1, hence the min(.,1) cap; efficiency must be ≤ 1).
-            double val = it->second->Eval(pt);
+            // pt — never a nearest sampled point. Above the fit range the formula extrapolates
+            // the plateau (the log term can push it above 1, hence the min(.,1) cap), except
+            // for the pp24 0.1 q*eta fits, which are clamped to the fit range (see the flag).
+            const double x_eval = s_mu4_clamp_to_fit_range ? std::min<double>(pt, it->second->GetXmax()) : pt;
+            double val = it->second->Eval(x_eval);
             // pp24 low-pT stitch: points below 6 GeV, blended into the fit over 6-8 GeV.
             if (s_mu4_low_pt_interp && pt < Mu4Stitch::kFitMinPt)
                 val = Mu4Stitch::Combine(s_effcy_pT_graph_map.at(key), pt, val);

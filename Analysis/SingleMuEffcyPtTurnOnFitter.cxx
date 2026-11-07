@@ -18,6 +18,7 @@
 #include "MuonObjectsParamsAndHelpers/PbPbBaseClass.h"
 #include "Utilities/proj_range_to_suffix.cxx"
 #include "RDFBasedHistFilling/CommonEffcyConfig.h"
+#include "Utilities/Mu4FineQEta.h"
 
 // ============================================================
 // Base class: all shared logic
@@ -84,6 +85,10 @@ public:
         erf
     };
     int fitting_mode = erf_plus_log;
+
+    // pp24: q*eta bins of width 0.1 and the Mu4FineQEta pT grouping. The graphs are built here from
+    // the num/den 2D hists, because the RDF stage writes graphs on the coarse bins only.
+    bool use_fine_q_eta = false;
 
     explicit SingleMuEffcyPtTurnOnFitterBase(bool debug_mode_input=false)
       : debug_mode(debug_mode_input) {}
@@ -158,6 +163,7 @@ protected:
         trg_maps["mu4noL1"] = "mu4_mu4noL1";
         trg_maps["mu4"]     = "2mu4";
         // trg_maps["mu4_AND_mu4noL1"]     = "2mu4_AND_mu4_mu4noL1";
+        if (use_fine_q_eta) trg_maps.erase("mu4noL1");   // mu4_mu4noL1 is not maintained
 
         musign_maps.clear();
         musign_maps["sign1"] = "mu+";
@@ -174,6 +180,11 @@ protected:
         if (!fout_pT_fit || fout_pT_fit->IsZombie()) {
             std::cerr << "Error: cannot open file " << outfile_name << "\n";
             return;
+        }
+        if (use_fine_q_eta) {
+            Mu4FineQEta::WriteStamp(fout_pT_fit);
+            q_eta_bins_for_pT_trg_effcy_graphs.clear();
+            for (const auto& r : Mu4FineQEta::Ranges()) q_eta_bins_for_pT_trg_effcy_graphs.push_back(pairToSuffix(r));
         }
 
         initializeHistRef();
@@ -233,7 +244,11 @@ private:
         fTurnOn->SetParLimits(2, 0.5, 1.2);
         fTurnOn->SetParLimits(3, 0, (fitting_mode == erf_plus_log ? 0.1 : 0.2));
 
-        g->Fit(fTurnOn, "QR");
+        if (use_fine_q_eta) {   // x errors off, several starts
+            if (Mu4FineQEta::FitBest(g, fTurnOn) != 0)
+                std::cerr << "WARNING: no start converged for " << fname << std::endl;
+        }
+        else                g->Fit(fTurnOn, "QR");
 
         if (f_txtout){
             fprintf(f_txtout, "=== Fit results ===\n");
@@ -368,12 +383,13 @@ private:
             ? Form("c_%s_%s", trg.c_str(), musign.c_str())
             : Form("c_%s%s_%s", trg.c_str(), ctr.c_str(), musign.c_str());
 
-        TCanvas* c = new TCanvas(cname.c_str(), "Trigger Turn-on Curves", 1500, 1300);
+        const bool big = q_eta_bins_for_pT_trg_effcy_graphs.size() > 20;
+        TCanvas* c = new TCanvas(cname.c_str(), "Trigger Turn-on Curves", big ? 3200 : 1500, big ? 3000 : 1300);
         // pad grid derived from the bin count (10 coarse bins + legend since round 8);
         // a hardcoded 4x3 silently drew into the wrong pads when the count changed
         {
             const int nb = static_cast<int>(q_eta_bins_for_pT_trg_effcy_graphs.size());
-            const int ncols = 3, nrows = (nb + 1 + ncols - 1) / ncols;  // +1 legend pad
+            const int ncols = big ? 7 : 3, nrows = (nb + 1 + ncols - 1) / ncols;  // +1 legend pad
             c->Divide(ncols, nrows);
         }
         c->SetGrid();
@@ -402,7 +418,15 @@ private:
                 gname += ctr + "_" + musign + "_" + trg_maps.at(trg) + "_sepr_py_" + q_eta_bin + "_divided";
             }
 
-            TGraphAsymmErrors* g = dynamic_cast<TGraphAsymmErrors*>(f->Get(gname.c_str()));
+            TGraphAsymmErrors* g = nullptr;
+            if (use_fine_q_eta) {
+                auto* hn = dynamic_cast<TH2*>(f->Get(("h_pt2nd_vs_q_eta2nd_" + musign + "_" + trg_maps.at(trg) + "_sepr").c_str()));
+                auto* hd = dynamic_cast<TH2*>(f->Get(("h_pt2nd_vs_q_eta2nd_" + musign + "_" + trg + "_sepr").c_str()));
+                if (!hn || !hd) throw std::runtime_error("fitter: num/den 2D hists missing for " + gname);
+                g = Mu4FineQEta::MakeGraph(hn, hd, Mu4FineQEta::Ranges().at(idx), Mu4FineQEta::PtEdges(true), gname);
+            } else {
+                g = dynamic_cast<TGraphAsymmErrors*>(f->Get(gname.c_str()));
+            }
             if (!g) {
                 std::cerr << "Warning: graph " << gname << " not found in file.\n";
             ++idx;
@@ -560,6 +584,7 @@ protected:
         infile_name = data_dir + "histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid" + wp_suffix + ".root";
         h2d_ref_name = "h_pt2nd_vs_q_eta2nd_sign1_mu4";
         plot_outdir = base + "plots/pp_trigger_efficiency/mu4/pT_fitting/pp24" + wp_suffix;
+        use_fine_q_eta = wp_suffix.empty();   // Tight; Medium stays coarse until it is rerun
     }
 };
 
