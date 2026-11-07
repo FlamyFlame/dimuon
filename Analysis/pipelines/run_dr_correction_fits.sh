@@ -22,7 +22,7 @@ set -Eeuo pipefail
 # PLATEAU MODE. The mode is the TOP level of the plot tree so the modes can never interleave
 # (cleaned up 2026-10-15, user: plateau_corrected/ gone from step 3; the two trees that merged the
 # last two pair-pT bins gone; sign_intgr/ gone; sign_sepr/ flattened):
-#   step3_dr_fit/no_plateau_correction/<method>/            DEFAULT ("nocorr"). The RAW efficiency
+#   step3_dr_fit/3_paireta_bin/<method>/            DEFAULT ("nocorr"). The RAW efficiency
 #              is fitted with a FREE baseline C, so the baseline comes from the dR < 1 data itself
 #              and the [2, 3.5] plateau window never enters the fit. Motivation (user, 2026-08-11):
 #              the inverse-weighted dR distribution carries structure out to large dR, worst in the
@@ -43,8 +43,8 @@ set -Eeuo pipefail
 #              With opposite-sign pairs and the `expo` form this is the variant the pp24 crossx
 #              application uses (DrCorrCrossxMode()). Until 2026-10-15 this tree was called
 #              no_plateau_correction_paireta_merged/.
-#   step3_dr_fit/no_plateau_correction_9_paireta_bin/<method>/   ("nocorr_9eta") The SAME raw fit
-#              on the UN-merged 9 pair-eta bins. Until 2026-10-15 it was no_plateau_correction/.
+#   step3_dr_fit/9_paireta_bin/<method>/   ("nocorr_9eta") The SAME raw fit
+#              on the UN-merged 9 pair-eta bins. Until 2026-10-15 it was 3_paireta_bin/.
 #   step4_dr_fit/plateau_corrected/<method>/                      ("corr") STEP 4 ONLY: each cell's
 #              curve is divided by ITS OWN large-dR plateau and the fitted shape tends to 1. Step 4
 #              (the single-leg correction) runs this mode and nothing else.
@@ -119,6 +119,7 @@ PTBIN_SUF=""; [[ -n "${MCTRIGEFF_PAIRPT_4BIN:-}" ]] && PTBIN_SUF="_pt4bin"
 # fine low-pT variant (MCTrigEffPairPtBinning.h; docs/tracking/mu4_low_pt_interp_dr_fine_pt.md)
 [[ -n "${MCTRIGEFF_PAIRPT_FINE:-}" ]] && PTBIN_SUF="_ptfine"
 [[ -n "${MCTRIGEFF_PAIRPT_4BIN:-}" && -n "${MCTRIGEFF_PAIRPT_FINE:-}" ]] && { echo "MCTRIGEFF_PAIRPT_4BIN and _FINE both set" >&2; exit 1; }
+[[ -n "${MCTRIGEFF_MU4_FIT_ONLY:-}" ]] && PTBIN_SUF="${PTBIN_SUF}_mu4fitonly"
 PTBIN_DIR=""   # retired: the pair-pT variant is in the top-level base now
 # Pair-pT binning token -- MUST match Utilities/MCTrigEffPairPtBinning.h::FileSuffix().
 # The C++ builds the real filenames; this shell only VALIDATES them, and a name built in two
@@ -191,8 +192,8 @@ PMODE_TOKENS="nocorr | nocorr_9eta | corr (step 4 only)"
 pmode_dir() {
   case "$1" in
     corr)        echo "plateau_corrected/" ;;
-    nocorr)      echo "no_plateau_correction/" ;;
-    nocorr_9eta) echo "no_plateau_correction_9_paireta_bin/" ;;
+    nocorr)      echo "3_paireta_bin/" ;;
+    nocorr_9eta) echo "9_paireta_bin/" ;;
     *) fail "unknown plateau mode '$1' (use ${PMODE_TOKENS})" ;;
   esac
 }
@@ -248,8 +249,16 @@ sample_label()  { fullsim_sample_label "$1" || fail "unknown sample '$1'"; }
 # wrote, and every time the two constructions have drifted apart the driver has either reported
 # real files as missing or (worse) deleted the other variant's outputs. Derive, never retype.
 sample_plot_base() {
-  local sample="$1" wp="$2" tag="${PTBIN_SUF}"
+  local sample="$1" wp="$2" tag="${PTBIN_SUF%_mu4fitonly}"
   [[ "$wp" != "tight" ]] && tag="${tag}_medium"
+  # pp_full Tight: one subdirectory per chain (DrCorrSample::out_base, dr_correction_sample_cfg.h)
+  if [[ "$sample" == pp_full && "$wp" == tight && "${tag}" != "_pt4bin" ]]; then
+    local form=mu4_low_pt_interp ax=coarse
+    [[ -n "${MCTRIGEFF_MU4_FIT_ONLY:-}" ]] && form=mu4_fit_only
+    [[ -n "${MCTRIGEFF_PAIRPT_FINE:-}" ]] && ax=fine
+    echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/mc_based/${form}_pair_pt_${ax}/"
+    return
+  fi
   case "$sample" in
     pp|pp_full) echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/mc_based${tag}/" ;;
     overlay)    echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based${tag}/pbpb${OVERLAY_YEAR}/" ;;

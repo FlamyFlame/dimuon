@@ -101,6 +101,7 @@ SKIP_COMPARE="${SKIP_COMPARE:-0}"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fullsim_sample_layout.sh"
 MC_DIR="$(fullsim_sample_dir pp_full)"          # trailing slash
 PLOT_BASE="/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency"
+unset MCTRIGEFF_MU4_FIT_ONLY MCTRIGEFF_PAIRPT_FINE   # this driver runs the interp, coarse chain
 LABEL="$(fullsim_sample_label pp_full)"
 # The DATA tag-and-probe turn-on directory -- MUST mirror kDataPPFitTmpl in FillMCTrigEffClosure.cxx
 # (the C++ builds the real path; this shell only validates its freshness).
@@ -163,8 +164,8 @@ mode_tag() { case "$1" in
     nocorr_9eta)  echo "_nocorr_9eta";;
     *) fail "unknown eps_dR mode '$1'";; esac; }
 mode_dir() { case "$1" in
-    nocorr)       echo "no_plateau_correction";;
-    nocorr_9eta)  echo "no_plateau_correction_9_paireta_bin";;
+    nocorr)       echo "3_paireta_bin";;
+    nocorr_9eta)  echo "9_paireta_bin";;
     *) fail "unknown eps_dR mode '$1'";; esac; }
 
 # ---- Stage 0: compile ONCE ------------------------------------------------------------------
@@ -298,6 +299,8 @@ for pb in ${PTBINS}; do
 
       log "Stage 3 [${pb}-bin/${wp}/${mode}]: closure plots"
       PDIR="${PLOT_BASE}/mc_based$(plot_tag "$pb" "$wp")/closure/${MDIR}"
+      # pp_full Tight, 8 bins: the chain subdirectory (DrCorrSample::out_base); this driver runs the interp chain
+      [[ "$pb" == 8 && "$wp" == tight ]] && PDIR="${PLOT_BASE}/mc_based/mu4_low_pt_interp_pair_pt_coarse/closure/${MDIR}"
       PNGS=(closure_pair_pt_all_opposite_sign.png closure_pair_pt_single_b_signal_cuts.png)
       # The 9-eta reference produces a SECOND figure set -- the two parametric forms as
       # separate series -- in its own subdirectory (user, 2026-08-24). Mirrors kPerFormSubdir in
@@ -374,6 +377,7 @@ else
   for wp in ${WPS}; do
     WPF="$(wp_flag "$wp")"; WPS_SUF="$(wp_suffix "$wp")"
     CDIR="${PLOT_BASE}/mc_based$(plot_tag "8" "$wp")/closure/approach_comparison"
+    [[ "$wp" == tight ]] && CDIR="${PLOT_BASE}/mc_based/mu4_low_pt_interp_pair_pt_coarse/closure/approach_comparison"
     log "Stage 4 [${wp}]: the 2-approach overlay"
     for f in "${CMP_PNGS[@]}"; do rm -f "${CDIR}/${f}"; done
     ( cd "${PLOT_DIR}" && root -l -b -q \

@@ -1,22 +1,26 @@
 #!/bin/bash
 # =================================================================================================
-# pp24 MC 2mu4 trigger-efficiency chain (RECO-binned) with the low-pT-stitched mu4 eps
-# (docs/tracking/mu4_low_pt_interp_dr_fine_pt.md), on ONE pair-pT variant per run:
+# pp24 MC 2mu4 trigger-efficiency chain (RECO-binned, mu4 eps in 0.1 q*eta bins), ONE chain per run
+# (docs/tracking/mu4_fine_q_eta_no_dr_scale.md; low-pT stitch: mu4_low_pt_interp_dr_fine_pt.md):
 #
-#   PTVAR=coarse  ParamsSet::pair_pt_coarse_bins (the nominal products, overwritten in place;
-#                 the fit-only originals are in <sample>/mc_trig_eff/backup/mu4_fit_only_20261031/)
+#   MU4FORM=interp    the low-pT-stitched eps (unsuffixed / `_ptfine` products)
+#   MU4FORM=fit       the fit everywhere: MCTRIGEFF_MU4_FIT_ONLY=1 -> `_mu4fitonly` products
+# Plots: mc_based/mu4_<low_pt_interp|fit_only>_pair_pt_<coarse|fine>/.
+# Run MU4FORM=interp PTVAR=coarse FIRST: it alone refills Step 4 and the single-value pair efficiency.
+#
+#   PTVAR=coarse  ParamsSet::pair_pt_coarse_bins
 #   PTVAR=fine    ParamsSet::pair_pt_reco_effcy_bins via MCTRIGEFF_PAIRPT_FINE=1 -> `_ptfine`
-#                 products + mc_based_ptfine/ plots (never touches the coarse ones)
+#                 products (never touches the coarse ones)
 #
 # Stages (pp_full, Tight):
 #   1  FillMCTrigEffHists Step 3      -> mc_trig_eff_hists_pp24_full<ptvar>_step3.root  (+ mu4_eff_form)
 #      (+ Step 4 on the coarse axis: same plateau file, same eps form)
 #   2  plot_mc_trig_eff               -> dr_correction_plateaus_pp24_full<ptvar>.root (+ Step 1-4 plots)
 #   3  fit_dr_corrections             -> dr_correction_fits_pp24_full<ptvar>_step3_<m>_<ss|os>_nocorr.root
-#   4  plot_dr_correction_fits        -> mc_based<ptvar>/step3_dr_fit/no_plateau_correction/<m>/{,dR0_2/}
+#   4  plot_dr_correction_fits        -> <chain dir>/step3_dr_fit/3_paireta_bin/<m>/{,dR0_2/}
 #   5  FillMCTrigEffPairEff (coarse)  -> pair_trig_eff_pp24_full.root (region B; no pair-pT variant)
 #   6  FillMCTrigEffClosure nocorr    -> mc_trig_eff_closure_pp24_full<ptvar>_nocorr.root
-#   7  closure plots                  -> mc_based<ptvar>/closure/no_plateau_correction/...
+#   7  closure plots                  -> <chain dir>/closure/3_paireta_bin/...
 # The crossx procedure only: no plateau correction, the 3-group |eta^pair| fold, expo / polyu /
 # interp (interp = the hybrid's fallback). Both sign series are fitted because the fit plotter
 # overlays them; the closure and the crossx use opposite sign.
@@ -30,8 +34,9 @@ ANALYSIS_DIR="$(dirname "${SCRIPT_DIR}")"
 RDF_DIR="${ANALYSIS_DIR}/RDFBasedHistFilling"
 PLOT_DIR="${ANALYSIS_DIR}/plotting_codes/trig_effcy/mc_based"
 PTVAR="${PTVAR:?set PTVAR=coarse|fine}"
+MU4FORM="${MU4FORM:?set MU4FORM=interp|fit}"
 FIRST_STAGE="${FIRST_STAGE:-1}"
-LOG_DIR="${LOG_DIR:-${SCRIPT_DIR}/logs_mu4_stitch_${PTVAR}}"
+LOG_DIR="${LOG_DIR:-${SCRIPT_DIR}/logs_mu4_fine_qeta_${MU4FORM}_${PTVAR}}"
 mkdir -p "${LOG_DIR}"
 case "${PTVAR}" in
     coarse) unset MCTRIGEFF_PAIRPT_FINE; PSUF="" ;;
@@ -39,6 +44,12 @@ case "${PTVAR}" in
     *) echo "PTVAR must be coarse|fine" >&2; exit 1 ;;
 esac
 unset MCTRIGEFF_PAIRPT_4BIN MCTRIGEFF_MU4_FIT_ONLY MCTRIGEFF_BINNING
+case "${MU4FORM}" in
+    interp) STITCHED=true ;;
+    fit)    export MCTRIGEFF_MU4_FIT_ONLY=1; PSUF="${PSUF}_mu4fitonly"; STITCHED=false ;;
+    *) echo "MU4FORM must be interp|fit" >&2; exit 1 ;;
+esac
+PRIMARY=0; [[ "${PTVAR}" == coarse && "${MU4FORM}" == interp ]] && PRIMARY=1
 source "${SCRIPT_DIR}/fullsim_sample_layout.sh"
 MC_DIR="$(fullsim_sample_dir pp_full)"          # trailing slash
 TE="${MC_DIR}mc_trig_eff"
@@ -68,7 +79,7 @@ source /usatlas/u/yuhanguo/setup.sh >/dev/null 2>&1
 command -v root >/dev/null 2>&1 || fail "root not on PATH"
 # the expected stamp, read from the header (never retyped)
 STITCH_FORM=$(root -l -b -q -e '#include "'"${ANALYSIS_DIR}"'/Utilities/Mu4EffLowPtStitch.h"' \
-              -e 'printf("FORM=%s\n", Mu4Stitch::FormToken(true).c_str());' 2>/dev/null | sed -n 's/^FORM=//p')
+              -e "printf(\"FORM=%s\\n\", Mu4Stitch::FormToken(${STITCHED}).c_str());" 2>/dev/null | sed -n 's/^FORM=//p')
 [[ -n "${STITCH_FORM}" ]] || fail "could not read Mu4Stitch::FormToken(true)"
 log "expected mu4_eff_form = ${STITCH_FORM}"
 
@@ -95,8 +106,8 @@ if (( 1 >= FIRST_STAGE )); then
 fi
 
 # Step 4 (single-leg; a pp VALIDATION only, not applied) is read by stage 2 into the same plateau file,
-# so it is refilled with the same eps form. Coarse only: the fine variant has no Step-4 product.
-if [[ "${PTVAR}" == "coarse" ]]; then
+# so it is refilled with the same eps form. Primary chain only: the others have no Step-4 product.
+if (( PRIMARY )); then
     t=$(date +%s); run 1 "${RDF_DIR}" fill_step4 'FillMCTrigEffHists.cxx+("pp_full", false, true, true)'
     if (( 1 >= FIRST_STAGE )); then
         S4="${TE}/hists/mc_trig_eff_hists_pp24_full_step4.root"
@@ -121,7 +132,7 @@ if (( 4 >= FIRST_STAGE )); then
     done; done
 fi
 
-if [[ "${PTVAR}" == "coarse" ]]; then
+if (( PRIMARY )); then
     t=$(date +%s); run 5 "${RDF_DIR}" pair_eff 'FillMCTrigEffPairEff.cxx+("pp_full", true)'
     (( 5 >= FIRST_STAGE )) && check_artifact "${TE}/pair_eff/pair_trig_eff_pp24_full.root" provenance "$t" "single-value pair efficiency"
 fi
