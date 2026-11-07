@@ -50,8 +50,8 @@
 //                   of DrCorrectionEvaluator is UNREACHABLE from here.
 //
 // "Accepted" is the producer's own verdict `h_step3_fit_ok == 1` AND DrCorrectionEvaluator's two
-// baseline screens (`DrCorrPlateauUsable`, `DrCorrBaselineConsistent`), because C is what the cell
-// is divided by. All of that lives inside DrCorrectionEvaluator: a cell it could not deliver has
+// baseline screens (`DrCorrPlateauUsable`, `DrCorrBaselineConsistent`), fit-sanity tests on C.
+// All of that lives inside DrCorrectionEvaluator: a cell it could not deliver has
 // `HasCurve() == false`, which is exactly the signal this cascade branches on.
 //
 // CONFIGURATION is not a free parameter here: it is read from the named crossx choices in
@@ -67,7 +67,8 @@
 // CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap, and THROWS on any mismatch -- it never
 // silently rebins.
 //
-// FINE LOW-pT VARIANT (closure ONLY; docs/tracking/mu4_low_pt_interp_dr_fine_pt.md §3d). With
+// eps_dR = f, NOT f/C, since 2026-11-06 (docs/tracking/mu4_fine_q_eta_no_dr_scale.md §2); the C screens
+// stay as fit-sanity tests. FINE LOW-pT VARIANT (closure ONLY; docs/tracking/mu4_low_pt_interp_dr_fine_pt.md §3d). With
 // `fine_low_pt` the fit files are the `_ptfine` ones (MCTRIGEFF_PAIRPT_FINE must be set, since the
 // file names follow it) and the guard compares against ParamsSet::pair_pt_reco_effcy_bins.
 // Region A = the fine bins below the SAME split edge (coarse edge N-2); the polynomial-primary
@@ -285,7 +286,7 @@ struct DrCorrectionCrossxEvaluator {
     // 2mu4 relative to two independent legs. Close-by muons can only LOSE efficiency, so
     // eps_dR <= 1 is a physics requirement; a delivered value above 1 is an artefact that
     // SUPPRESSES those pairs in the cross-section. Nothing is clipped here (the bound on the
-    // delivered f/C is OPEN, mc_trigger_efficiency.md R12/R35) but it can never be invisible.
+    // delivered eps_dR is OPEN, mc_trigger_efficiency.md R12/R35) but it can never be invisible.
     void ReportDeliveredExtrema(int neta)
     {
         // The scan is a DIAGNOSTIC over cell centres, not over pairs; keep it out of the census.

@@ -34,17 +34,20 @@
 //
 // THE FORM APPLIED (user, 2026-08-13; docs/tracking/mc_trig_eff_closure.md §3.2):
 //
-//     eps_dR(dR) = f_cell(dR) / C_cell     for dR <  1
-//     eps_dR(dR) = 1                       for dR >= 1
+//     eps_dR(dR) = f_cell(dR)              for dR <  1
+//     eps_dR(dR) = f_cell(1)                for dR >= 1
+//
+// (user 2026-11-06, docs/tracking/mu4_fine_q_eta_no_dr_scale.md §2.) Until then the curve was divided
+// by its baseline C and set to 1 above dR = 1. That was wrong: with C != 1 the division moves the
+// whole dR < 1 curve away from the measured ratio and biases the closure (C = 1.126 gave a closure
+// above 1 at 25.8-36.7 GeV, |eta^pair| 2-2.2). C stays in this file only as a fit-sanity screen.
 //
 // taken from the NO-PLATEAU-CORRECTION fit, whose shape f(dR) = C + A exp[-(dR/lambda)^p] carries
-// its own free asymptote C determined by the dR < 1 data alone. Dividing by C afterwards is what
-// puts the plateau at 1, which is what the factorised per-pair weight eps1*eps2*eps_dR assumes.
-// Because f(dR) -> C well before dR = 1, f(1)/C ~ 1 and there is NO STEP at the dR = 1 boundary
-// where the correction hands over to unity.
+// its own free asymptote C determined by the dR < 1 data alone. Holding f(1) flat above dR = 1
+// keeps the correction continuous there.
 //
 // THE THREE CURVE FLAVOURS THIS STRUCT CAN DELIVER (one per `method`), all in the SAME form
-// f(dR)/C, so a cascade can put them in one chain without special-casing any of them:
+// f(dR), so a cascade can put them in one chain without special-casing any of them:
 //   `expo`           f = C + A exp[-(dR/lambda)^p]          C = the fitted free asymptote
 //   `polyu_fixedRp`  f = C + u^2[A + a3(u-1) + a4(u^2-1)]   C = the fitted free asymptote
 //                    (the same quartic as C + a2 u^2 + a3 u^3 + a4 u^4, with
@@ -56,8 +59,8 @@
 // The interpolation was added 2026-08-24 (user; docs/tracking/mc_trigeff_dr_binning_approaches.md
 // §PP-3) because it is the third tier of the delivered cascade, REPLACING the raw-bin placeholder
 // below. It is one of the three resolutions mc_trigger_efficiency.md R26 names ("per-cell
-// interpolation"), and it enters on exactly the same footing as the two fits: a curve divided by
-// its own baseline. It carries no parameter errors, so its baseline screen is
+// interpolation"), and it enters on exactly the same footing as the two fits: a curve with
+// its own flat branch. It carries no parameter errors, so its baseline screen is
 // DrCorrPlateauUsable(C, 0) -- i.e. the "is C a sane normalization?" half of the test, which is
 // the only half that is defined without an error.
 //
@@ -82,13 +85,11 @@
 //
 // ---------------------------------------------------------------------------------------------
 // ⚠ TEMPORARY PLACEHOLDER -- THE RAW-BIN FALLBACK. A cell whose fit was REJECTED
-// (h_step3_fit_ok == 0) falls back to the RAW MEASURED eps_dR of that cell, normalized by its own
-// mean over dR in [0.5, 1.0]:
+// (h_step3_fit_ok == 0) falls back to the RAW MEASURED eps_dR of that cell:
 //
-//     eps_dR(dR) = eps_dR^raw(bin containing dR) / C_raw ,  dR < 1
+//     eps_dR(dR) = eps_dR^raw(bin containing dR) ,  dR < 1 ; the last bin's value above
 //
-// C_raw plays exactly the role the fitted C plays -- without it the raw values keep the cell's own
-// normalization offset and the correction would step at dR = 1.
+// C_raw (its mean over dR in [0.5, 1.0]) no longer divides it and is only reported.
 //
 // THIS IS A STOP-GAP, NOT THE FINAL SOLUTION. It exists only so the closure can be produced at all
 // while mc_trigger_efficiency.md R26 is OPEN and awaiting a user decision (both parametric fit
@@ -104,8 +105,8 @@
 // flip the sign of a per-pair weight; a silent clamp would hide it.
 //
 // THE BASELINE SCREEN. `fit_ok == 1` is necessary but NOT sufficient here: it says the fit
-// converged and is positive, and it carries no chi2 term (parent doc R26, OPEN). Since C is what
-// the whole cell is DIVIDED BY, it gets the repo's existing unusable-normalization screen
+// converged and is positive, and it carries no chi2 term (parent doc R26, OPEN). C is the cell's
+// fitted level, so it keeps, as a fit-sanity test, the repo's existing unusable-normalization screen
 // `DrCorrPlateauUsable(C, err_C)` on top -- the same test, for the same reason, that
 // dr_correction_sample_cfg.h applies to a measured plateau. A cell that fails it is NOT silently
 // used: it is announced and falls through to the raw-bin placeholder.
@@ -182,7 +183,7 @@ struct DrCorrectionEvaluator {
 
         if (!DrCorrModeNoPlateau(plateau_mode))
             throw std::runtime_error("DrCorrectionEvaluator: plateau mode '" + plateau_mode +
-                                     "' has no free baseline C, so the f(dR)/C form is undefined "
+                                     "' has no free baseline C, so its baseline screen is undefined "
                                      "for it. Use 'nocorr' or 'nocorr_9eta'.");
 
         const std::string fit_path =
@@ -245,8 +246,8 @@ struct DrCorrectionEvaluator {
                 if (h_fit_ok->GetBinContent(iy, iz) > 0.5 && method == "interp") {
                     // The interpolation is persisted as a TGraph of knots, not a TF1. Its baseline
                     // is the FLAT BRANCH the producer pinned to the last measured knot below R_p,
-                    // which is what the fitted C is for the parametric forms -- so `f(dR)/C` means
-                    // the same thing here, and there is no step at dR = 1.
+                    // which is what the fitted C is for the parametric forms -- so the screens
+                    // mean the same thing here.
                     auto* gk = dynamic_cast<TGraph*>(ff->Get(Form("gknots_step3_pt%d_eta%d",
                                                                   iy, iz)));
                     if (gk && gk->GetN() > 1) {
@@ -259,7 +260,7 @@ struct DrCorrectionEvaluator {
                             c.knots = gk; c.C = C; ++n_cells_fitted;
                             for (int k = 0; k <= 200; ++k) {
                                 const double x = kDrMax * k / 200.0;
-                                const double v = gk->Eval(x) / C;
+                                const double v = gk->Eval(x);
                                 if (v > max_corr) { max_corr = v; max_corr_iy = iy; max_corr_iz = iz; }
                                 if (v < min_corr) { min_corr = v; min_corr_iy = iy; min_corr_iz = iz; }
                             }
@@ -278,7 +279,9 @@ struct DrCorrectionEvaluator {
                         const int    ip = f->GetNpar() - 1;
                         const double C  = f->GetParameter(ip);
                         const double eC = f->GetParError(ip);
-                        // C IS THE NORMALIZATION, so it needs the SAME sanity screen the repo
+                        // C is no longer divided by (2026-11-06) but stays a fit-sanity test: a fit with a
+                        // collapsed or runaway baseline is a bad curve. The history of the screen:
+                        // C WAS THE NORMALIZATION, so it needs the SAME sanity screen the repo
                         // already applies to a measured plateau -- `DrCorrPlateauUsable`, whose
                         // own comment states the reason exactly: "eps_dR is a ratio that must tend
                         // to 1 at large dR, so a plateau far below 1 is not a normalization offset
@@ -306,7 +309,7 @@ struct DrCorrectionEvaluator {
                             // extremum is measured and PRINTED, so it can never be invisible.
                             for (int k = 0; k <= 200; ++k) {
                                 const double x = kDrMax * k / 200.0;
-                                const double v = f->Eval(x) / C;
+                                const double v = f->Eval(x);
                                 if (v > max_corr) { max_corr = v; max_corr_iy = iy; max_corr_iz = iz; }
                                 if (v < min_corr) { min_corr = v; min_corr_iy = iy; min_corr_iz = iz; }
                             }
@@ -402,7 +405,9 @@ struct DrCorrectionEvaluator {
     double Eval(double dr, double pair_pt, double pair_eta)
     {
         ++n_eval;
-        if (dr >= kDrMax) { ++n_flat; return 1.0; }
+        // Above dR = 1 the curve is held at its dR = 1 value (see the file header).
+        if (dr >= kDrMax) ++n_flat;
+        const double dr_in = std::min(dr, kDrMax);
 
         const int iy = h_fit_ok->GetXaxis()->FindBin(pair_pt);
         // A folded |eta| grouping's Y axis runs 0 -> eta_max (see `eta_folded` above);
@@ -418,24 +423,24 @@ struct DrCorrectionEvaluator {
         const Cell& c = cells[iy - 1][iz - 1];
         double v = 1.0;
         if (c.fit) {
-            const double x = std::min(std::max(dr, c.fit->GetXmin()), c.fit->GetXmax());
-            v = c.fit->Eval(x) / c.C;
+            const double x = std::min(std::max(dr_in, c.fit->GetXmin()), c.fit->GetXmax());
+            v = c.fit->Eval(x);
             ++n_fit;
         } else if (c.knots) {
             // A TGraph EXTRAPOLATES LINEARLY outside its knots, so dR is clamped into [0, kDrMax]
             // exactly as it is clamped into a TF1's range above. The producer already pinned
             // dR = 0 to the first measured value for the same reason.
-            const double x = std::min(std::max(dr, 0.0), kDrMax);
-            v = c.knots->Eval(x) / c.C;
+            const double x = std::max(dr_in, 0.0);
+            v = c.knots->Eval(x);
             ++n_fit;
         } else if (c.raw) {
             // A cell on the placeholder, but the individual raw BIN this pair lands in may still
             // carry no information (zero denominator) -> no correction. Counted separately, so the
             // printed placeholder fraction is not inflated by pairs that got eps_dR = 1 anyway.
-            const int b = c.raw->FindBin(dr);
+            const int b = c.raw->FindBin(std::min(dr_in, kDrMax * (1. - 1e-9)));
             const double y = c.raw->GetBinContent(b);
             if (b >= 1 && b <= c.raw->GetNbinsX() && c.raw->GetBinError(b) > 0. && y > 0.) {
-                v = y / c.C_raw;
+                v = y;
                 ++n_raw;
             } else {
                 ++n_rawempty;
@@ -475,7 +480,7 @@ struct DrCorrectionEvaluator {
         auto pct = [&](long long n) { return c.n_eval ? 100.0 * n / c.n_eval : 0.0; };
         std::cout << "DrCorrectionEvaluator [" << label << " / " << method << "]: "
                   << c.n_eval << " evaluations -- "
-                  << c.n_flat << " at dR >= " << kDrMax << " (" << pct(c.n_flat) << "%, no correction), "
+                  << c.n_flat << " at dR >= " << kDrMax << " (" << pct(c.n_flat) << "%, held at f(1)), "
                   << c.n_fit  << " from a fit (" << pct(c.n_fit) << "%), "
                   << c.n_raw  << " from the RAW-BIN PLACEHOLDER (" << pct(c.n_raw) << "%), "
                   << c.n_rawempty << " in an empty bin of a placeholder cell (" << pct(c.n_rawempty)

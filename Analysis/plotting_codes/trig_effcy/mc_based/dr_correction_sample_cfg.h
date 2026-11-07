@@ -25,6 +25,7 @@
 #include <vector>
 #include "../../../Utilities/MCTrigEffPairPtBinning.h"
 #include "../../../Utilities/MCTrigEffBinningSpace.h"
+#include "../../../Utilities/Mu4EffLowPtStitch.h"
 #include "../../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 #include "../../../MuonObjectsParamsAndHelpers/PbPbBaseClass.h"   // centrality bin edges (ctr_bin)
 
@@ -38,6 +39,8 @@ struct DrCorrSample {
     std::string plot_root;       // ".../<beam>_trigger_efficiency/" -- the sample's plot root
     std::string plot_leaf;       // "" or "pbpb<yy>/" -- the conditions-year leaf (overlay only)
     std::string out_base;        // plot_root + "mc_based<tag>/" + plot_leaf: the variant tree
+    std::string singles_base;    // where the Step-1 singles figures go (shared by the variants)
+    std::string singles_text;    // their headline: the sample without the chain tokens
     std::string sample_text;     // canvas headline (without the working point)
     std::string eps_dr_text;     // Step-3 symbol (2mu4 product vs mu4 cross term)
     bool        is_full_sample;  // true = FULL production -> plateau guard is ENFORCED
@@ -91,7 +94,7 @@ inline bool DrCorrBaselineConsistent(double C, double measured_plateau) {
 
 inline std::string DrCorrOutTag(bool use_tight_wp) {
     // Binning-space token LAST: mc_based_truth_binned/truth_binned_only (MCTrigEffBinningSpace.h).
-    return MCTrigEffPairPt::FileSuffix() + std::string(use_tight_wp ? "" : "_medium")
+    return MCTrigEffPairPt::PtFileSuffix() + std::string(use_tight_wp ? "" : "_medium")
          + MCTrigEffBinning::PlotTreeSuffix();
 }
 
@@ -202,6 +205,17 @@ inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, i
     // VARIANT LAYOUT (below): the WP / binning variant is a top-level tree under the plot root;
     // the overlay's conditions year is the leaf INSIDE it (D8 of fullsim_sample_dir_layout.md).
     s.out_base = DrCorrSiblingTree(s, "mc_based" + DrCorrOutTag(use_tight_wp));
+    s.singles_base = s.out_base;
+    s.singles_text = s.sample_text;
+    // pp24 Tight reco-binned: one tree, one subdirectory per (mu4 eps form, pair-pT axis), because
+    // the four chains share the Step-1 singles (docs/tracking/mu4_fine_q_eta_no_dr_scale.md).
+    if (key == "pp_full" && use_tight_wp && !MCTrigEffBinning::IsTruth() && !MCTrigEffPairPt::UseFourBin()) {
+        s.singles_base = DrCorrSiblingTree(s, "mc_based");
+        s.out_base = s.singles_base + (Mu4Stitch::FitOnlyEnv() ? "mu4_fit_only" : "mu4_low_pt_interp")
+                   + (MCTrigEffPairPt::UseFineLowPt() ? "_pair_pt_fine/" : "_pair_pt_coarse/");
+        s.sample_text += std::string(Mu4Stitch::FitOnlyEnv() ? ", #varepsilon_{mu4} fit" : ", #varepsilon_{mu4} interp.")
+                       + (MCTrigEffPairPt::UseFineLowPt() ? ", fine p_{T}^{pair} cells" : ", coarse p_{T}^{pair} cells");
+    }
     return s;
 }
 
@@ -379,8 +393,8 @@ inline std::string DrCorrSignFileTag(const std::string& sign)
 inline std::string DrCorrPlateauModeDir(const std::string& mode)
 {
     if (mode == "corr")        return "plateau_corrected/";
-    if (mode == "nocorr")      return "no_plateau_correction/";
-    if (mode == "nocorr_9eta") return "no_plateau_correction_9_paireta_bin/";
+    if (mode == "nocorr")      return "3_paireta_bin/";
+    if (mode == "nocorr_9eta") return "9_paireta_bin/";
     throw std::runtime_error("DrCorrPlateauModeDir: plateau mode must be \"nocorr\", "
                              "\"nocorr_9eta\" or (step 4 only) \"corr\", got '" + mode + "'");
 }

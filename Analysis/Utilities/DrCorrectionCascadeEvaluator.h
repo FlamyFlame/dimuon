@@ -23,7 +23,7 @@
 // by a CROSS-METHOD CASCADE, for ANY sign series and ANY no-plateau-correction plateau mode.
 //
 // WHAT IT ADDS OVER DrCorrectionEvaluator. That struct delivers ONE fit method per instance, with
-// a per-cell chain  curve f(dR)/C  ->  raw measured bins / C_raw  ->  no correction. This one puts
+// a per-cell chain  curve f(dR)  ->  raw measured bins  ->  no correction. This one puts
 // SEVERAL methods in front of that chain, per (pair pT, pair eta) cell:
 //
 //     1. the EXPONENTIAL fit        f = C + A exp[-(dR/lambda)^p]      if it is accepted
@@ -33,16 +33,16 @@
 //                                   the Step-3 requirement f(0) <= C is one fit limit, A <= 0)
 //     3. else the INTERPOLATION     linear through the measured points below R_p, flat at the last
 //                                   measured knot above it            if IT is accepted
-//     4. else the raw measured bins of the FIRST tier, normalised by their own dR in [0.5,1] mean
+//     4. else the raw measured bins of the FIRST tier
 //        (DrCorrectionEvaluator's own TEMPORARY placeholder), and finally eps_dR = 1.
 //
-// Every tier delivers the SAME form  eps_dR(dR) = f(dR)/C  for dR < 1 and exactly 1 above, with C
-// the tier's own baseline (the fitted free asymptote for 1-2, the flat-branch value for 3). That
+// Every tier delivers the SAME form  eps_dR(dR) = f(dR)  for dR < 1 and f(1) above (no division by
+// the baseline since 2026-11-06, docs/tracking/mu4_fine_q_eta_no_dr_scale.md §2). That
 // is why the interpolation can sit in the chain at all rather than being a different kind of
 // object -- see the header of dr_correction_apply.h.
 //
 // "Accepted" is the producer's own verdict `h_step3_fit_ok == 1` AND DrCorrectionEvaluator's extra
-// screen on the baseline C (`DrCorrPlateauUsable`), because C is what the cell is divided by. Both
+// screen on the baseline C (`DrCorrPlateauUsable`), a fit-sanity test. Both
 // screens already live inside DrCorrectionEvaluator: a cell it could not use has `HasCurve()`
 // false, which is exactly the signal this cascade branches on. Nothing is re-implemented here.
 //
