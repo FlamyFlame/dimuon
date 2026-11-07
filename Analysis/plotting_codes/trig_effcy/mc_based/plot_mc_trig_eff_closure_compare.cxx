@@ -384,11 +384,11 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
                       "#varepsilon(p_{T,2},q#eta_{2}) #varepsilon_{#DeltaR}(#DeltaR)],"
                       "   #varepsilon = single-muon mu4 efficiency from the MC turn-on");
         hd->DrawLatex(0.030, 0.864,
-                      Form("#varepsilon_{#DeltaR}(#DeltaR) = f(#DeltaR)/C for #DeltaR < %g and 1 "
+                      Form("#varepsilon_{#DeltaR}(#DeltaR) = f(#DeltaR) for #DeltaR < %g and f(%g) "
                            "above;  f = the exponential C + A e^{-(#DeltaR/#lambda)^{p}} where its "
                            "fit is accepted, the polynomial "
                            "C + u^{2}[A+a_{3}(u#minus1)+a_{4}(u^{2}#minus1)] where it is not,",
-                           DrCorrectionEvaluator::kDrMax));
+                           DrCorrectionEvaluator::kDrMax, DrCorrectionEvaluator::kDrMax));
         hd->DrawLatex(0.030, 0.844,
                       "the linear interpolation of the measured points where neither is, and those "
                       "measured values themselves where none is #minus IDENTICALLY in both "

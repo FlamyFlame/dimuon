@@ -273,15 +273,15 @@ void DrawView(View& V, const DrCorrSample& cfg, const std::string& wp_text)
     hd.DrawLatex(0.03, 0.918, "w = 1 / [#varepsilon(p_{T,1},q#eta_{1}) #varepsilon(p_{T,2},q#eta_{2}) "
                               "#varepsilon_{#DeltaR}(#DeltaR)],   #varepsilon = single-muon mu4 efficiency "
                               "from the MC turn-on");
-    hd.DrawLatex(0.03, 0.897, Form("#varepsilon_{#DeltaR} = f(#DeltaR)/C for #DeltaR < %g, 1 above; f = exponential "
+    hd.DrawLatex(0.03, 0.897, Form("#varepsilon_{#DeltaR} = f(#DeltaR) for #DeltaR < %g, f(%g) above; f = exponential "
                                    "fit, else polynomial fit, else interpolation, else measured values",
-                                   DrCorrectionEvaluator::kDrMax));
+                                   DrCorrectionEvaluator::kDrMax, DrCorrectionEvaluator::kDrMax));
     } else {
     ParamsSet pms;
     const double psplit = pms.pair_pt_coarse_bins.at(pms.pair_pt_coarse_bins.size() - 3);
     hd.DrawLatex(0.03, 0.918, Form("p_{T}^{pair} < %.4g GeV:  w = 1 / [#varepsilon(p_{T,1},q#eta_{1}) #varepsilon(p_{T,2},q#eta_{2}) "
                                    "#varepsilon_{#DeltaR}(#DeltaR)],  #varepsilon = MC single-muon mu4 efficiency, "
-                                   "#varepsilon_{#DeltaR} = f(#DeltaR)/C for #DeltaR < %g", psplit, DrCorrectionEvaluator::kDrMax));
+                                   "#varepsilon_{#DeltaR} = f(#DeltaR) for #DeltaR < %g, f(%g) above", psplit, DrCorrectionEvaluator::kDrMax, DrCorrectionEvaluator::kDrMax));
     hd.DrawLatex(0.03, 0.897, Form("f = exponential fit (%s), else interpolation;  "
                                    "p_{T}^{pair} > %.4g GeV:  w = 1 / #varepsilon^{pair}(p_{T}^{pair}, |#eta^{pair}|), "
                                    "MC pair efficiency (signal mass window)", DrCorrCrossxPolyCellsText().c_str(), psplit));

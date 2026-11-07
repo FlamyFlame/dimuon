@@ -146,7 +146,7 @@ void plot_dr_correction_applied_demo(int ipt = 3) {
     h.DrawLatex(0.015, 0.94, Form("Pythia8 pp, #sqrt{s} = 5.36 TeV (2024 conditions), Tight muons,   %.1f < p_{T}^{pair} < %.1f GeV",
                                   ptb[ipt - 1], ptb[ipt]));
     h.SetTextSize(0.027);
-    h.DrawLatex(0.015, 0.875, "#varepsilon_{#DeltaR}^{2mu4}(#DeltaR) #equiv P(pair passes 2mu4 | #DeltaR) / (#varepsilon_{1}#varepsilon_{2}),   applied correction = f(#DeltaR)/C for #DeltaR < 1");
+    h.DrawLatex(0.015, 0.875, "#varepsilon_{#DeltaR}^{2mu4}(#DeltaR) #equiv P(pair passes 2mu4 | #DeltaR) / (#varepsilon_{1}#varepsilon_{2}),   applied correction = f(#DeltaR) for #DeltaR < 1, f(1) above");
     h.DrawLatex(0.015, 0.825, "exponential:  f(#DeltaR) = C + A #upoint exp[-(#DeltaR/#lambda)^{p}]");
     h.DrawLatex(0.015, 0.775, "polynomial:  f(#DeltaR) = C + u^{2}[A + a_{3}(u - 1) + a_{4}(u^{2} - 1)],   u #equiv max(0, 1 - #DeltaR/R_{p})");
     TLegend* l = new TLegend(0.55, 0.76, 0.99, 0.92);

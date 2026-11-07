@@ -408,9 +408,9 @@ void DrawClosureSet(TFile* fin, const DrCorrSample& cfg, const std::string& wp_t
                       "#varepsilon(p_{T,2},q#eta_{2}) #varepsilon_{#DeltaR}(#DeltaR)],"
                       "   #varepsilon = single-muon mu4 efficiency from the MC turn-on");
         hd->DrawLatex(0.035, 0.897,
-                      Form("#varepsilon_{#DeltaR}(#DeltaR) = f(#DeltaR)/C for #DeltaR < %g and 1 "
+                      Form("#varepsilon_{#DeltaR}(#DeltaR) = f(#DeltaR) for #DeltaR < %g and f(%g) "
                            "above;   exponential  f = C + A e^{-(#DeltaR/#lambda)^{p}}",
-                           DrCorrectionEvaluator::kDrMax));
+                           DrCorrectionEvaluator::kDrMax, DrCorrectionEvaluator::kDrMax));
         hd->DrawLatex(0.035, 0.876,
                       "polynomial  f = C + u^{2}[A + a_{3}(u - 1) + a_{4}(u^{2} - 1)],"
                       "   u #equiv max(0, 1 - #DeltaR/R_{p}),   A #equiv f(0) - C");

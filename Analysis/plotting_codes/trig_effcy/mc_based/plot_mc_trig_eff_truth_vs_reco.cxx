@@ -48,6 +48,7 @@
 #include "../../../Utilities/MCTrigEffPairPtBinning.h"
 #include "../../../Utilities/PairTrigEffEvaluator.h"
 #include "../../../Utilities/proj_range_to_suffix.cxx"
+#include "../../../Utilities/Mu4FineQEta.h"
 
 namespace TvR {
 
@@ -152,8 +153,10 @@ void PlotStep1(const std::string& outdir, const std::string& head)
     std::cout << "\n=== Step 1: single-muon mu4 efficiency ===" << std::endl;
     TFile* fr = OpenIn(kReco,  [] { return DrCorrSinglesFitFile(GetDrCorrSample(kSample, kTight), kTight); });
     TFile* ft = OpenIn(kTruth, [] { return DrCorrSinglesFitFile(GetDrCorrSample(kSample, kTight), kTight); });
-    static const CommonEffcyConfig ecfg{};
-    const auto& qr = ecfg.q_eta_proj_ranges_coarse_incl_gap;
+    // the q*eta bins of the fits; both spaces must share them
+    if (Mu4FineQEta::IsStamped(fr) != Mu4FineQEta::IsStamped(ft))
+        throw std::runtime_error("plot_mc_trig_eff_truth_vs_reco: reco and truth singles have different q*eta bins");
+    const auto& qr = Mu4FineQEta::RangesOf(fr);
     const int np = (int)qr.size();
     const int ncol = (int)std::ceil(std::sqrt((double)np));
     const int nrow = (int)std::ceil((double)np / ncol);

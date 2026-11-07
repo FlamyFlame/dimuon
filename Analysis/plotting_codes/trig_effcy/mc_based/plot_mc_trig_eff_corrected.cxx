@@ -488,6 +488,9 @@ Step34Hists LoadStep34(TFile* f, const std::string& base, const std::string& ran
 void plot_mc_trig_eff_corrected(const std::string& sample = "pp_full", bool use_tight_wp = true,
                                 int overlay_year = 24)
 {
+    if (sample == "pp_full")   // kQEtaSuffix is coarse, the pp_full singles are on 0.1 q*eta bins
+        throw std::invalid_argument("plot_mc_trig_eff_corrected: port the corrected-MC study to the 0.1 q*eta bins first "
+                                    "(docs/tracking/mu4_fine_q_eta_no_dr_scale.md)");
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
     gStyle->SetOptTitle(0);

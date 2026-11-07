@@ -42,7 +42,7 @@
 // PLATEAU MODES -- the TOP level of the tree, above <method>/ (the plateau_corrected/ tree and the
 // two trees that merged the last two pair-pT bins were REMOVED from step 3 on 2026-10-15; the
 // plateau-corrected mode survives for STEP 4 only):
-//   no_plateau_correction/   DEFAULT ("nocorr"). The RAW, un-normalized efficiency, fitted with a
+//   3_paireta_bin/   DEFAULT ("nocorr"). The RAW, un-normalized efficiency, fitted with a
 //                            FREE baseline C, on the pair-eta bins folded into THREE
 //                            SIGN-INDEPENDENT |eta^pair| BINS -- |eta| < 1.0 (barrel),
 //                            1.0 <= |eta| < 2.0, 2.0 <= |eta| < 2.2 (user, 2026-08-24; SUPERSEDED
@@ -58,9 +58,9 @@
 //                            flat-branch value is drawn instead), so the reader can see what the fit
 //                            decided the baseline is in every cell. Until 2026-10-15 this tree was
 //                            called no_plateau_correction_paireta_merged/.
-//   no_plateau_correction_9_paireta_bin/
+//   9_paireta_bin/
 //                            The SAME raw fit on the UN-merged 9 pair-eta bins (3 x 3 panels).
-//                            Until 2026-10-15 this tree was called no_plateau_correction/.
+//                            Until 2026-10-15 this tree was called 3_paireta_bin/.
 //   plateau_corrected/       STEP 4 ONLY ("corr"). Every measured point is divided by its cell's
 //                            large-dR plateau and the fitted shape tends to 1; the y axis is the
 //                            RATIO of the efficiency to that plateau.
@@ -419,7 +419,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     const int neta = series[0].hplat->GetNbinsY();
     constexpr int kNptBarrelSubset = 8;
     if (barrel_first8) {
-        if (MCTrigEffPairPt::FileSuffix() != "_ptfine" || npt < kNptBarrelSubset || !etamerge)
+        if (!MCTrigEffPairPt::UseFineLowPt() || npt < kNptBarrelSubset || !etamerge)
             throw std::runtime_error("plot_dr_correction_fits: barrel_first8 needs the FINE pair-pT "
                                      "axis (MCTRIGEFF_PAIRPT_FINE=1) and the folded 'nocorr' mode");
     }

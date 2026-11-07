@@ -188,7 +188,7 @@ void plot_mc_singles_2d_effcy(const std::string& sample = "pp_full", bool use_ti
     den_c->Add(den_m);
     TH2D* eff_c = MakeEffMap(num_c, den_c, "eff_comb");
 
-    const std::string out_dir = cfg.out_base + "step1_singles_data_mc/";
+    const std::string out_dir = cfg.singles_base + "step1_singles_data_mc/";
     gSystem->mkdir(out_dir.c_str(), kTRUE);
 
     // ---------------- charge-separated: mu+ LEFT, mu- RIGHT ----------------

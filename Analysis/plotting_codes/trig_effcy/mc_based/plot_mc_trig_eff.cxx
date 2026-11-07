@@ -67,6 +67,7 @@
 // plot_dr_correction_fits.cxx so the measurement and the fit can never drift apart.
 #include "dr_correction_sample_cfg.h"
 #include "../../../Utilities/Mu4EffLowPtStitch.h"
+#include "../../../Utilities/Mu4FineQEta.h"
 #include "../../../RDFBasedHistFilling/CommonEffcyConfig.h"
 #include "../../../Utilities/proj_range_to_suffix.cxx"
 // The round-7 conditional ratio error + the (pair pT, pair eta) cell projection, shared with
@@ -213,6 +214,32 @@ TH1* DrawRatioFrame(double xlo, double xhi, const std::string& xtitle,
 // The conditional (binomial-correct) ratio error of round 7 now lives in
 // dr_correction_ratio.h (included above), so the fit stage judges chi2/ndf with exactly the
 // same errors these plots show.
+
+// MC / data on the 0.1 q*eta axis: the two graphs have different pT points (MC keeps three bins where
+// data has one, and x is each sample's own mean pT), so MC points are matched by CONTAINMENT in the data
+// point's bin and combined with inverse-variance weights.
+TGraphAsymmErrors* RatioInDataBins(const TGraphAsymmErrors* gm, const TGraphAsymmErrors* gd)
+{
+    auto* r = new TGraphAsymmErrors();
+    for (int i = 0; i < gd->GetN(); ++i) {
+        const double lo = gd->GetX()[i] - gd->GetErrorXlow(i), hi = gd->GetX()[i] + gd->GetErrorXhigh(i);
+        const double yd = gd->GetY()[i], ed = 0.5 * (gd->GetErrorYlow(i) + gd->GetErrorYhigh(i));
+        double sw = 0., swy = 0.;
+        for (int j = 0; j < gm->GetN(); ++j) {
+            const double x = gm->GetX()[j], e = 0.5 * (gm->GetErrorYlow(j) + gm->GetErrorYhigh(j));
+            if (x < lo || x >= hi || e <= 0.) continue;
+            sw += 1. / (e * e); swy += gm->GetY()[j] / (e * e);
+        }
+        if (sw <= 0. || yd <= 0.) continue;
+        const double ym = swy / sw, q = ym / yd;
+        const double eq = q * std::sqrt(1. / (sw * ym * ym) + ed * ed / (yd * yd));
+        const int k = r->GetN();
+        r->SetPoint(k, gd->GetX()[i], q);
+        r->SetPointError(k, 0., 0., eq, eq);
+    }
+    if (r->GetN() == 0) throw std::runtime_error("RatioInDataBins: no MC point falls in any data bin");
+    return r;
+}
 
 // Point-by-point ratio of two efficiency graphs.
 //
@@ -763,6 +790,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
     const std::string wp_suf  = use_tight_wp ? "" : "_medium_wp";
     const std::string wp_text = use_tight_wp ? "Tight muons" : "Medium muons";
     const std::string headline = cfg.sample_text + ", " + wp_text;
+    const std::string headline1 = id.singles_text + ", " + wp_text;   // Step 1 is shared by the chains
 
     TFile* fmc   = OpenFile(DrCorrHistFile(id, use_tight_wp));
     TFile* fmc3  = OpenFile(DrCorrHistFile(id, use_tight_wp, MCTrigEffPairPt::FileSuffix() + "_step3"));
@@ -782,7 +810,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
     // This local copy kept creating one, leaving mc_based_medium/step3_dr_correction/medium/ --
     // the half-migrated layout the user asked to be rid of.
     const std::string wp_dir = "";
-    const std::string dir1 = cfg.out_base + "step1_singles_data_mc/"  + wp_dir;
+    const std::string dir1 = id.singles_base + "step1_singles_data_mc/"  + wp_dir;
     // Step-2 is produced 3x (round-5 #3): the L1, HLT|L1 and full-chain efficiencies each go
     // into their OWN subdirectory of step2_dr_binned_singles/ (built inside the stage loop).
     const std::string dir2_base = cfg.out_base + "step2_dr_binned_singles/";
@@ -831,7 +859,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             gda->Draw("PZ same");
             gmc->Draw("PZ same");
 
-            DrawHeadline(headline + ", " + kChargeTex[ic], 0.14, 0.955, 0.05);
+            DrawHeadline(headline1 + ", " + kChargeTex[ic], 0.14, 0.955, 0.05);
             // The overlay data label ("... tag-and-probe P(2mu4 | mu4 tag, DR > 0.8)") is long.
             // At 0.036 it ran past the right frame line and its closing bracket was cut off
             // (plot review, round 13): a legend entry that does not fit is a legend entry the
@@ -879,37 +907,50 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
     TFile* fcmp = cfg.cmp_fit_file.empty() ? nullptr : OpenFile(cfg.cmp_fit_file);
     // Optional black-series-as-MC file (cfg.qeta_black_mc_file, "noovl" only): replaces the
     // data T&P black series on the q.eta panels with pp24-conditions MC.
+    // Step-1 q.eta panels follow the bins of the fit file (Mu4FineQEta.h). The data points of a 0.1 file
+    // come from the data fit file: the RDF stage writes graphs on the coarse bins only.
+    const bool q1_fine = Mu4FineQEta::IsStamped(ffit);
+    std::vector<std::pair<double,double>> q1_range;
+    std::vector<std::string> q1_suffix;
+    for (const auto& r : Mu4FineQEta::RangesOf(ffit)) { q1_range.emplace_back(r.first, r.second); q1_suffix.push_back(pairToSuffix(r)); }
+    TFile* fdatafit = q1_fine ? OpenFile(DrCorrDataRefDir(id) + "trg_effcy_pT_fitting_to_erf_plus_log/single_mu_effcy_pT_fit" + wp_suf + ".root") : nullptr;
+    if (fdatafit && !Mu4FineQEta::IsStamped(fdatafit))
+        throw std::runtime_error("plot_mc_trig_eff: MC singles are in 0.1 q*eta bins but the data fit file is not");
     TFile* fblackmc = cfg.qeta_black_mc_file.empty() ? nullptr : OpenFile(cfg.qeta_black_mc_file);
     const bool qeta_all_mc = (fblackmc != nullptr);
     for (int ic = 0; ic < 2; ++ic) {
-        TCanvas c(("c_step1_qeta_" + kCharges[ic]).c_str(), "", 1500, 2100);
-        c.Divide(3, 4);  // ncols=3, nrows=4 (nrows >= ncols)
-        // The q.eta panels + TWO spare pads (legend; fit equation + parameters) must fit the grid.
-        if (kQEtaSuffix.size() + 2 > 12)
-            throw std::runtime_error("step1 q.eta grid: " + std::to_string(kQEtaSuffix.size()) +
-                                     " bins + legend pad + fit pad exceed the 3x4 grid");
+        const int q1_cols = q1_fine ? 7 : 3, q1_rows = q1_fine ? 7 : 4;
+        TCanvas c(("c_step1_qeta_" + kCharges[ic]).c_str(), "", q1_fine ? 3200 : 1500, q1_fine ? 3400 : 2100);
+        c.Divide(q1_cols, q1_rows);
+        // The q.eta panels + spare pads (legend; fit equation + parameters, kFitRowsPerPad rows each).
+        const size_t kFitRowsPerPad = 11;
+        const size_t n_fit_pads = (q1_suffix.size() + kFitRowsPerPad - 1) / kFitRowsPerPad;
+        if (q1_suffix.size() + 1 + n_fit_pads > (size_t)(q1_cols * q1_rows))
+            throw std::runtime_error("step1 q.eta grid: " + std::to_string(q1_suffix.size()) +
+                                     " bins + legend pad + fit pads exceed the grid");
         std::vector<TF1*> qeta_fits;   // the drawn MC turn-on per q.eta bin (for the fit pad)
-        for (size_t iq = 0; iq < kQEtaSuffix.size(); ++iq) {
+        for (size_t iq = 0; iq < q1_suffix.size(); ++iq) {
             c.cd(static_cast<int>(iq) + 1);
             auto pads = SplitPadForRatio("s1q_" + kCharges[ic] + "_" + std::to_string(iq), true);
+            if (q1_fine) { pads.first->SetLeftMargin(0.19); pads.second->SetLeftMargin(0.19); }
 
             auto* gmc = GetObj<TGraphAsymmErrors>(ffit,
-                "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + kQEtaSuffix[iq]);
+                "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + q1_suffix[iq]);
             auto* fmy = GetObj<TF1>(ffit,
-                "f_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + kQEtaSuffix[iq]);
+                "f_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + q1_suffix[iq]);
             // Black series: pp24-conditions MC (qeta_all_mc) OR data tag-and-probe.
             auto* gda = qeta_all_mc
                 ? (TGraphAsymmErrors*)GetObj<TGraphAsymmErrors>(fblackmc,
-                      "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + kQEtaSuffix[iq])
-                : GetObj<TGraphAsymmErrors>(fdata,
+                      "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + q1_suffix[iq])
+                : GetObj<TGraphAsymmErrors>(q1_fine ? fdatafit : fdata,
                       "g_pt2nd_vs_q_eta2nd" + cfg.ctr + "_" + kDataSigns[ic] +
-                      "_2mu4_sepr_py_" + kQEtaSuffix[iq] + "_divided");
+                      "_2mu4_sepr_py_" + q1_suffix[iq] + "_divided");
 
             gmc = (TGraphAsymmErrors*)gmc->Clone();
             gda = (TGraphAsymmErrors*)gda->Clone();
             // Strip the black graph's stored fit when it is MC (same TF1-auto-draw trap as the
             // comparison series): the black MC is shown as POINTS ONLY, no curve.
-            if (qeta_all_mc) gda->GetListOfFunctions()->Clear();
+            gda->GetListOfFunctions()->Clear();   // a stored TF1 would be drawn by "PZ same"
             StyleGraph(gmc, kMCColor, 21, 0.7);
             StyleGraph(gda, kDataColor, 20, 0.7);
 
@@ -917,19 +958,32 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             gPad->SetLogx();
             // y max 1.3: headroom above the plateau for the q.eta range label (drawn at the top;
             // at y ~ 0.2-0.3 error bars ran through it: plot review 2026-10-16)
-            DrawEffFrame(4.0, 60.0, "", 0.0, 1.3, "efficiency", true);
+            TH1* fr1 = DrawEffFrame(4.0, 60.0, "", 0.0, 1.3, "efficiency", true);
+            if (q1_fine) fr1->GetYaxis()->SetTitleOffset(1.7);   // clear of the 1.2 label
             DrawUnityLine(4.0, 60.0);
             auto* fdraw = (TF1*)fmy->Clone();
             fdraw->SetLineColor(kMCColor);
             fdraw->SetLineWidth(1);
-            fdraw->Draw("same");
             qeta_fits.push_back(fdraw);
+            // the fit as applied: capped at 1, drawn from the first measured point (Mu4FineQEta::FitEvalMin)
+            if (q1_fine) {
+                const double x0 = Mu4FineQEta::FitEvalMin(fdraw, gmc);
+                auto* gline = new TGraph(300);
+                for (int k = 0; k < 300; ++k) {
+                    const double x = x0 * std::pow(60.0 / x0, k / 299.0);
+                    gline->SetPoint(k, x, std::min(fdraw->Eval(x), 1.0));
+                }
+                gline->SetLineColor(kMCColor); gline->SetLineWidth(1);
+                gline->Draw("L same");
+            } else {
+                fdraw->Draw("same");
+            }
             gda->Draw("PZ same");
             // Comparison MC (no fit) UNDER the nominal MC, so the sample this plot set
             // belongs to stays on top and unobscured.
             if (fcmp) {
                 auto* gcmp = (TGraphAsymmErrors*)GetObj<TGraphAsymmErrors>(fcmp,
-                    "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + kQEtaSuffix[iq])->Clone();
+                    "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + q1_suffix[iq])->Clone();
                 // MUST strip the stored fit: FitMCSinglesEffcy writes these graphs AFTER
                 // TGraph::Fit, so each carries its TF1 in its function list and ROOT draws
                 // it automatically with "PZ same" -- silently adding a SECOND red curve
@@ -945,8 +999,8 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             tl.SetNDC();
             tl.SetTextSize(0.075);
             tl.SetTextFont(42);
-            tl.DrawLatex(0.20, 0.83, Form("%.1f < q#upoint#eta < %.1f",
-                                          kQEtaRange[iq].first, kQEtaRange[iq].second));
+            tl.DrawLatex(q1_fine ? 0.24 : 0.20, 0.83, Form("%.1f < q#upoint#eta < %.1f",
+                                          q1_range[iq].first, q1_range[iq].second));
 
             // R3 ratio pad: this-sample-MC / (black series) per q.eta bin. This is where the
             // (-2.4,-2.0) low-pT discrepancy lives -- the ratio makes it quantitative. When
@@ -956,7 +1010,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             gPad->SetLogx();
             DrawRatioFrame(4.0, 60.0, "p_{T} [GeV]",
                            qeta_all_mc ? "no overlay / pp cond." : "MC / data", 0.5, 2.6);
-            auto* grat = DivideGraphClean(gmc, gda);
+            auto* grat = q1_fine ? RatioInDataBins(gmc, gda) : DivideGraphClean(gmc, gda);
             StyleGraph(grat, kMCColor, 21, 0.7);
             grat->Draw("PZ same");
             MarkOffScale(grat, 0.5, 2.6, kMCColor);
@@ -966,9 +1020,9 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
         // legend/label pad = the first pad AFTER the q.eta panels. Derived, never hardcoded:
         // the bin count changed 11 -> 10 in round 8 and a literal 12 would have drawn the
         // legend into an occupied panel.
-        c.cd(static_cast<int>(kQEtaSuffix.size()) + 1);
+        c.cd(static_cast<int>(q1_suffix.size()) + 1);
         const double y_head_end =
-            DrawHeadlineWrapped(headline + ", " + kChargeTex[ic], 0.02, 0.92, 0.045, 40, 0.06);
+            DrawHeadlineWrapped(headline1 + ", " + kChargeTex[ic], 0.02, 0.92, 0.045, 40, 0.06);
         const double leg_top = y_head_end - 0.05;   // legend starts just below the headline
         auto* gm = new TGraphAsymmErrors(); StyleGraph(gm, kMCColor, 21);
         auto* gd = new TGraphAsymmErrors(); StyleGraph(gd, kDataColor, 20);
@@ -1022,8 +1076,8 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
         // of every q.eta panel below it (atlas-plotting rule: a drawn fit shows its exact form
         // above its parameters). The form is identified from each TF1's stored formula (never
         // assumed from the sample name), and must be the same for all panels.
-        c.cd(static_cast<int>(kQEtaSuffix.size()) + 2);
-        {
+        for (size_t ipad = 0; ipad < n_fit_pads; ++ipad) {
+            c.cd(static_cast<int>(q1_suffix.size()) + 2 + (int)ipad);
             const TurnOnForm form = IdentifyTurnOnForm(qeta_fits.at(0));
             for (const TF1* f : qeta_fits)
                 if (IdentifyTurnOnForm(f) != form || f->GetXmin() != qeta_fits[0]->GetXmin())
@@ -1039,7 +1093,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             ft.DrawLatex(0.02, 0.93, is_erf
                 ? "#varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]"
                 : "#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)]");
-            ft.DrawLatex(0.10, 0.865, Form("#times [1 + c ln(1 + (p_{T}-%g)/%g)]", piv, piv));
+            ft.DrawLatex(0.10, 0.865, Form("#times [1 + c ln(1 + (p_{T}-%g)/%g)],  MC fit", piv, piv));
 
             // A parameter on one of its own limits is a constraint, not a measurement: flag it.
             // Tolerance relative to the allowed interval (as SingleMuEffcyPtTurnOnFitter.cxx).
@@ -1061,11 +1115,12 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             ft.DrawLatex(col[4], y0, "c");
             ft.DrawLatex(col[5], y0, "#chi^{2}/ndf");
             bool any_lim = false;
-            for (size_t iq = 0; iq < qeta_fits.size(); ++iq) {
+            const size_t iq_end = std::min(qeta_fits.size(), (ipad + 1) * kFitRowsPerPad);
+            for (size_t iq = ipad * kFitRowsPerPad; iq < iq_end; ++iq) {
                 const TF1* f = qeta_fits[iq];
-                const double y = y0 - (iq + 1) * dy;
+                const double y = y0 - (iq - ipad * kFitRowsPerPad + 1) * dy;
                 for (int ip : {i_plat, i_s1, i_s2, 3}) any_lim |= (*at_limit(f, ip) != '\0');
-                ft.DrawLatex(col[0], y, Form("[%.1f, %.1f]", kQEtaRange[iq].first, kQEtaRange[iq].second));
+                ft.DrawLatex(col[0], y, Form("[%.1f, %.1f]", q1_range[iq].first, q1_range[iq].second));
                 ft.DrawLatex(col[1], y, Form("%.3f%s", f->GetParameter(i_plat), at_limit(f, i_plat)));
                 ft.DrawLatex(col[2], y, Form("%.2f%s", f->GetParameter(i_s1), at_limit(f, i_s1)));
                 ft.DrawLatex(col[3], y, Form("%.2f%s", f->GetParameter(i_s2), at_limit(f, i_s2)));
@@ -1073,7 +1128,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
                 ft.DrawLatex(col[5], y, Form("%.2f", f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.));
             }
             if (any_lim)
-                ft.DrawLatex(col[0], y0 - (qeta_fits.size() + 1) * dy, "* at a fit limit");
+                ft.DrawLatex(col[0], y0 - (iq_end - ipad * kFitRowsPerPad + 1) * dy, "* at a fit limit");
         }
         SaveCanvas(c, dir1 + "step1_eff_pt_in_q_eta_bins_" + kCharges[ic] + ".png");
     }
@@ -2082,8 +2137,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             os << "# Step-3 large-dR plateau eps_dR (weighted mean over dR in ["
                << kPlateauLo << "," << kPlateauHi << "]) per (pair pT, pair eta) cell.\n";
             os << "# sample=" << sample << "  WP=" << wp_text << "  " << cfg.sample_text << "\n";
-            os << "# value = plateau +- stat_error   (a value != 1 is the manual-normalization"
-                  " correction; the plateau is normalized to 1 and |value-1| feeds the systematic)\n";
+            os << "# value = plateau +- stat_error   (diagnostic: the Step-3 curve is not divided by it)\n";
             os << std::left << std::setw(20) << "pair-eta \\ pair-pT";
             for (int iy = 1; iy <= npt; ++iy) os << std::setw(20) << pt_hdr(iy);
             os << "\n";
