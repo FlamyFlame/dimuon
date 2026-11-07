@@ -148,7 +148,9 @@ w⁻¹ = ε_trig^pair · ε_reco^pair(pair p_T, pair η, ΔR)
     - bins 1–6 ([9, 74.24) GeV): ε_trig^pair = ε₁^nc · ε₂^nc · ε_ΔR(ΔR; cell), ε_ΔR the MC
       2mu4 close-by correlation correction from the pp24 fullsim (opposite sign, 3-group
       |η^pair| fold, free-baseline fit; expo, polynomial in three named forward cells,
-      interpolation fallback; = 1 for ΔR ≥ 1);
+      interpolation fallback; ε_ΔR = f, no division by its baseline, held at f(1) for ΔR ≥ 1;
+      single-muon ε in q·η bins of width 0.1, code 2026-11-06, crossx not yet rerun:
+      `docs/tracking/mu4_fine_q_eta_no_dr_scale.md`);
     - bins 7–8 ([74.24, 150) GeV): ε_trig^pair = ε^pair_MC(cell) · SF₁ · SF₂ — the SINGLE-VALUE
       MC pair 2mu4 efficiency per (pair-pT, |η^pair|) cell in the signal mass window, a
       PAIR-level efficiency (NOT multiplied by ε^nc), corrected to data by the product of the

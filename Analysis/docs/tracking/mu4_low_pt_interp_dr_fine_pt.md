@@ -5,6 +5,8 @@ Mode: **IMPLEMENTATION**. Opened 2026-10-31 (session "trig efficiency finer low 
 (Step 3), `pp24_trig_eff_hybrid_application.md` (the crossx hybrid weight, Physics Procedure §2–3),
 `mc_trig_eff_closure.md` (closure procedure).
 
+> **2026-11-06:** superseded for the binning and for ε_ΔR by `mu4_fine_q_eta_no_dr_scale.md`; the stitch itself is unchanged and is one of the four chains there. Results below are coarse q·η.
+
 ## Objective
 User 2026-10-31:
 1. Single-muon mu4 ε(pT, q·η) — data T&P ε^nc AND MC direct ε_MC, pp24 — use INTERPOLATION of the measured fine-bin points

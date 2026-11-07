@@ -9,6 +9,8 @@ is a *consumer* of that doc's Step-3 deliverable — nothing here re-derives it.
 
 ---
 
+> **2026-11-06:** closure layout and ε_ΔR changed: `mc_based/mu4_{low_pt_interp,fit_only}_pair_pt_{coarse,fine}/closure/3_paireta_bin/`, comparison in `mc_based/closure_comparison_2x2/`; see `mu4_fine_q_eta_no_dr_scale.md`.
+
 ## Objective
 
 Close the pp24 2mu4 trigger-correction chain on itself, using the MC sample as the only place

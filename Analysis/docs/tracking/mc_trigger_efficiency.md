@@ -336,6 +336,8 @@ overlay outputs and their 48 PNGs are byte-untouched (verified); R10 verdict wri
 
 ## Physics Procedure (AUTHORITATIVE)
 
+> **2026-11-06 (pp24, Tight): §3.1 ε in q·η bins of width 0.1 with a coarser pT axis, §3.3 delivered ε_ΔR = f (no 1/C), flat f(1) above ΔR = 1. Authority: `mu4_fine_q_eta_no_dr_scale.md`.**
+
 ### 1. Motivation
 
 The analysis corrects yields by a per-pair trigger efficiency. The per-muon no-correlation

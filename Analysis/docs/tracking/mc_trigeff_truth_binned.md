@@ -5,6 +5,8 @@
 `mc_trig_eff_closure.md`, `pp24_trig_eff_hybrid_application.md`. Nothing here changes the nominal
 (reco-binned) procedure or any of its outputs.
 
+> **2026-11-06:** rerun with 0.1 q·η singles, fit only, coarse pair pT, ε_ΔR = f (`mu4_fine_q_eta_no_dr_scale.md`). Truth q·η in a hole of the fine list is dropped by `EvalDomain`. Older numbers below are coarse q·η.
+
 ## Objective
 
 Re-run the full pp24 MC-based 2mu4 trigger-efficiency procedure — single-muon ε_MC(pT, q·η), the

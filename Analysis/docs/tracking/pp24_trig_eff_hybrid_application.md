@@ -89,7 +89,7 @@ SF(i) = ε^nc_data(pT_i, q_i·η_i) / ε_MC(pT_i, q_i·η_i)          w_trig = 1
   (`FullSimMCSinglesFitFile`), the SAME ε_MC the Step-3 inverse weighting and K divide by
   (`SingleMuEffEvaluator::Src::kMCDirect`: TF1 at exact pT clamped into the fit range, cap 1,
   floor 0.02).
-- `ε_ΔR(ΔR; cell) = f_cell(ΔR)/C_cell` for ΔR < 1, exactly 1 for ΔR ≥ 1 (unchanged form,
+- **SUPERSEDED 2026-11-06 (code; crossx not rerun): ε_ΔR = f_cell(ΔR) for ΔR < 1, f_cell(1) above, see `mu4_fine_q_eta_no_dr_scale.md` §2.** Until then: `ε_ΔR(ΔR; cell) = f_cell(ΔR)/C_cell` for ΔR < 1, exactly 1 for ΔR ≥ 1 (unchanged form,
   `dr_correction_apply.h`).
 - `ε^pair_MC(cell)` = S1/S0 of `mc_trigeff_single_value_pair_eff.md` §2, the PURE form, in the
   SIGNAL mass window, opposite sign, on the un-merged 8 × 3 cells (`nomerge`).
