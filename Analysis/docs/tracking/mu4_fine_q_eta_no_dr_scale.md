@@ -102,6 +102,19 @@ edge get different ε. That drives the plateaus, the closure failures and the η
 - FitBest fix refit (19:05): max |ΔF| = 0 over 264 TF1 (MC, truth, data), so the closures of 17:47–18:13 stay valid although older than the singles files. `SKIP_FILL=1 run_mc_trigeff_closure.sh` would trip its freshness check (loud, numbers unchanged).
 - Reviews: code it.3 only stale text + doc numbers, fixed; plot it.2 cosmetic, fixed. Final iterations in `.claude/logs/review-{analysis-code,plot}-*-mu4-fine-q-eta.md`.
 
+- F5 (2026-11-07): `plots/pp_trigger_efficiency/{mc_based,mc_based_ptfine,mc_based_truth_binned,mu4}_coarse_q_eta_bin_obsolete/` moved to
+  `plots/pp_trigger_efficiency/coarse_q_eta_bin_obsolete/{mc_based,mc_based_ptfine,mc_based_truth_binned,mu4}/` (980 files). No code referenced them.
+  ROOT-product backups (`<sample>/mc_trig_eff_coarse_q_eta_bin_obsolete/`, `backup_coarse_q_eta_bin_obsolete/`) are not plots and stay where they are.
+- F2 (2026-11-07) diagnosis macro `plotting_codes/trig_effcy/plot_mu4_qeta_edge_vs_pt_diagnosis.cxx` -> `plots/pp_trigger_efficiency/mu4/diagnosis_q_eta_edge_vs_pt/`:
+  `{data_pp24,mc_pp24_full}_{muplus,muminus}.png` (eps vs q*eta at the filled granularity, pT 8-13.2-21.9-36.3-60 = stride 5 of pT_bins_60; MC adds the
+  L1 MU3V eps; bottom row the probe q*eta density), `eff_map_q_eta_vs_pt_mc_pp24_full_<chg>.png`, `feature_position_vs_inv_pt.{png,txt}`. See R4.
+- F1/F3 test (2026-11-07, scratchpad `hipt_bins_test.C`, writes nothing): stride 10 vs 5 above 8 GeV, log vs 1/pT plateau term. See R5.
+- F4 (2026-11-07, subagent, scratch `_sub_mu4_split_plots_1.md` merged here): `plotting_codes/trig_effcy/mc_based/plot_mu4_singles_qeta_split.cxx` (reads the
+  existing singles fit files only, writes PNGs only) -> `mc_based_truth_binned/step1_singles/split_no_fit/step1_eff_pt_<chg>_q_eta_<lo>_<hi>.png` (truth vs reco,
+  no fit, truth/reco ratio) and `mc_based/step1_singles_data_mc/split/...` (data vs MC, MC fit as applied, MC/data ratio, parameter pad). Groups [-2.4,-1) 13 bins,
+  [-1,0) 9, [0,1) 10, [1,2.2] 12 (the axis stops at 2.2; holes (-1.2,-1.1), (-0.1,0)). y zoomed per panel. I fixed the clipped ratio-pad x titles.
+  Truth/reco agrees within ~1-2 % everywhere (low-pT scatter of 1-2 sigma in (-2.4,-2.3), (-1.8,-1.7)).
+
 ## Results & Observations
 ### R1 — fitted plateaus C (expo, OS, not post-fit corrected), old coarse q·η → new (interp, coarse pair pT)
 Forward group |η^pair| 2–2.2 is UNCHANGED where it was worst: 25.85–36.74 GeV 1.126 → 1.129, 36.74–52.23 1.102 → 1.103, 52.23–74.24 1.059 → 1.057, so coarse q·η does not explain those
@@ -116,10 +129,38 @@ The crossx uses the polynomial in the 3 named cells, so the delivered level at 2
 Above 10 GeV: 7/176 MC and 4/176 data points off by > 5 % and > 3σ. Near 29 GeV: (1.0,1.1) MC +6–8 %, data +12–13 %; (0.9,1.0) MC −7–8 %, data μ− −21 %. Cells above q·η 0.95 mostly sit above the last point (data +4.3 %, MC +2.1 %). MC (−1.1,−1.0) is flat at ~0.63 from 11 to 60 GeV while F falls to 0.445 at 60 (μ+ plateau at its 1.2 limit; μ− 0.715, F(60) 0.473). A too-high ε has the sign of the 36.7–74 GeV closure deficit, untested. Both forms use F above 8 GeV.
 Truth-binned (fit, coarse): inclusive signal 0.9959, all-OS 1.0002.
 
+### R4 — the q*eta structures move with pT (F2), and it is an L1 effect
+- MC eps(L1 MU3V) vs q*eta reproduces eps(mu4) feature by feature: the dips and edges are L1 (RPC/TGC) acceptance, not HLT.
+- Each feature's position x0 follows x0(pT) = X - kappa/pT (MC, pT > 6 GeV, both charges agree): transition rising edge at q*eta ~ +1.0 kappa = 0.74 +- 0.05 (mu+)
+  and 0.93 +- 0.14 GeV (mu-), X = 1.07-1.08; transition edge at ~ -0.96 kappa = 0.22-0.25 GeV; mid-barrel dips ~ -0.76 kappa = 0.19-0.22 and ~ +0.77 kappa = 0.33-0.36 GeV.
+  All kappa > 0: a feature appears at LOWER IP q*eta for softer muons, i.e. q*eta at the chambers ~ q*eta_IP + kappa/pT. Toroid bending changes |eta| with sign
+  q*sign(eta), so q*eta is the variable in which the shift has one sign. The size depends on the field integral before the trigger layer and is largest at the
+  barrel-endcap transition (0.08 in q*eta between 6 and 50 GeV). Data agrees where it has statistics (+0.77 dip: kappa 0.33-0.38; +1.0 edge: 0.43 / 0.82); the
+  negative-side data fits are statistics-limited (2 of 4 have the opposite sign with chi2/ndf 17-21/4-6). Data probes 36-60 GeV: ~530-590 per charge in all of q*eta.
+- Consequence for the 0.1 bins: (1.0,1.1) falls monotonically (MC mu-: 0.961, 0.899, 0.829, 0.769 at 8-13, 13-22, 22-36, 36-60 GeV) because the moving edge enters
+  the bin; (0.9,1.0) goes down then up (0.760, 0.737, 0.786, 0.773) because the dip passes through and out of it. Neither shape is an erf plateau with a log slope.
+### R5 — high-pT binning and plateau term (F1, F3), scratch test
+Reference = the 4 stride-5 points above 8 GeV. Sum chi2 over 88 cells: MC A (live: stride 10, log) 2300, B (stride 5, log) 1667, C (stride 5, 1/pT term
+`1 + d(1 - p/pT)`, d in [-0.5,0.5]) 1386; cells with chi2 > 12 on 4 points 45 / 40 / 32; mean max |F/p - 1| 3.3 / 3.1 / 2.5 %. Data 509 / 397 / 385 (11 / 7 / 7 cells).
+Doubling helps but does not fix the transition cells: (1.0,1.1) mu- chi2 220 / 46 / 90, (0.9,1.0) mu- 120 / 113 / 93. Data probes per 0.1 bin at 21.9-36.3 GeV:
+median ~97 (min 25); at 36.3-60 GeV median 12 (min 1-3).
+
 ## Remaining Work
 - Stale files under live names: `*_nocorr_9eta` closures (coarse q·η, 10-15), `closure/..._nocorr_mu4fitonly.root` (10-31), Step-4 fits (10-15). `plots/.../mu4/{no_corr,tag_gap_study}` are coarse-era and also in `mu4_coarse_q_eta_bin_obsolete/`: USER to decide on removal.
 - **FUTURE, NOT NOW (user 2026-11-06): the pp24 Medium WP and the Pb+Pb HIJING overlay results must be rerun with the fine q·η binning.
   For Pb+Pb also re-evaluate the statistics in the (pT, q·η) bins first.** (User wrote "PP24 median", read as Medium WP.)
 
 ## Latest Stage
-2026-11-06: all deliverables done, reviews closed (`.claude/logs/review-{analysis-code,plot}-*-mu4-fine-q-eta.md`). Awaiting the user: choice of chain, R3 mismodelling, forward plateaus, stale-file list. Crossx not rerun.
+2026-11-07 (follow-up session, user requests F1-F5). Plan:
+- F1 high-pT single-muon bins: today 2 log bins 8 -> 60 (edges 8, 21.91, 60; `kPtStrideHigh` = 10 of `pT_bins_60`). User proposes doubling
+  (stride 5: 8, 13.24, 21.91, 36.26, 60, = the first D4 proposal). Test in the scratchpad (data + MC fits, probe counts, fit/point) BEFORE any
+  change; changing the live axis is a user decision (it moves every chain).
+- F2 diagnosis plots (exempt from /review-plot): eps vs q*eta at the filled granularity (0.02 in 0.2 < |q*eta| < 1.4, 0.01 in |q*eta| < 0.2,
+  0.1 forward), 4 log pT bins over 8-60 GeV (the stride-5 edges), data T&P + MC, per charge; plus the probe q*eta distribution. Inputs = the
+  num/den 2D hists the fitters read (provenance unchanged). Output `plots/pp_trigger_efficiency/mu4/diagnosis_q_eta_edge_vs_pt/`.
+- F3 fit-form suggestions, from F2.
+- F4 split Step-1 plots (4 PNGs per charge: q*eta [-2.4,-1) 13 bins, [-1,0) 9, [0,1) 10, [1,2.2) 12; the axis ends at 2.2 and holes
+  (-1.2,-1.1), (-0.1,0) are not bins), zoomed y: (a) truth- vs reco-binned MC, no fit; (b) data vs MC. New standalone macro, reads the
+  existing fit files, writes nothing but PNGs. /review-plot.
+- F5 move the 4 `*_coarse_q_eta_bin_obsolete` plot dirs into `plots/pp_trigger_efficiency/coarse_q_eta_bin_obsolete/`; fix path references.
+Status: F2, F5 done; F4 done, /review-plot APPROVED it.2 (`.claude/logs/review-plot-20261107-231349-mu4-qeta-split-plots.md`; found a pre-existing bug in plot_mc_trig_eff.cxx ~L955: gmc keeps its stored TF1, so the 44-panel original also draws the uncapped full-range fit, not fixed); F1 (live pT axis change) and F3 (fit form) AWAITING USER on R4/R5 evidence.
