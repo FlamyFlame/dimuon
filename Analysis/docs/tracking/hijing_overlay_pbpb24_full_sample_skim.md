@@ -144,7 +144,11 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
    == AOD events). `skim:failed/broken/exhausted` or `DOWNLOADED_MISMATCH` → retry the skim task
    (`pbook retry`) or resubmit with a bumped VER_TAG (new skim_state line), never silently skip.
    ORPHAN warning → a PanDA skim task missing from skim_state: reconcile by hand before submitting.
-5. Append a Progress Log entry; bump INDEX.md; commit the bookkeeping files.
+5. Unattended: `bash ../scripts/overlay_full_watch.sh [POLL_MIN] [MAX_ITER]` (harness background or
+   tmux) loops refresh + lgd and exits with ONE line: `DONE` / `ACTION: …` (failed skim, mismatch,
+   warning, overlap above the R1 baseline 16, newly READY datasets to submit) / `TIMEOUT`. Log
+   `pbpb24_full_sample/watch.log`.
+6. Append a Progress Log entry; bump INDEX.md; commit the bookkeeping files.
 
 ## Context
 
@@ -160,6 +164,9 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 - D4 (user 2026-11-08): outputs stay on BNL-OSG2_LOCALGROUPDISK, read through a symlink farm in the
   full-sample dir (pp24-full precedent) — the GPFS data area (~0.45 TB free) cannot hold O(10 TB).
 - D5: short outDS form (pathena 120-char container limit), mapped back to the long NTUP name.
+- D6 (user 2026-11-09): the "12+" skims (b = 0 fm in truth, R3) are KEPT — skimmed, replicated to LGD, file
+  names unchanged (`b12pfm`, matching the production), flagged `BAD_CONFIG` via the `note` column of
+  `requests.tsv` → every bookkeeping row + summary line. Use decided later (e.g. extra central statistics).
 - D3: include ready datasets of ALL 20 requests (not only the 9 in the user's 2026-11-08 table): the
   goal is "skim everything finished"; on 2026-11-08 72865 (2) and 72898 (1) had done merges.
 
@@ -167,7 +174,7 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 1. [x] bookkeeping/refresh script + requests.tsv; first refresh (all 20 requests).
 2. [~] submit script; pilot = 1 task (53546967), check its scout jobs; then all ready.
-3. [x] storage → LGD + symlink farm (D4). [ ] refine the size estimate from the skim outputs (per b).
+3. [x] storage → LGD + symlink farm (D4); size estimate per b (R2, R4).
 4. [ ] LGD rules + farm + entry check for all skimmed; bookkeeping updated; storage estimate (task 4).
 
 ## Progress Log
@@ -222,17 +229,32 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9–12 as expected; **12+ breaks it → R3**.
 
-### R3 — the "b > 12 fm" HIJING sample 860253 (ip12p) is NOT peripheral (suspected job-option bug; REPORT)
+### R3 — the "b > 12 fm" HIJING sample 860253 (ip12p) has b = 0 fm (job-option bug: no bmax; CONFIRMED; REPORT)
 - Every size measure puts ip12p ABOVE the most central sample: HIJING HITS 53.6 MB/event vs 45.1 (b 0–5) and 8.8
   (b 9–12); overlay AOD 5.93 vs 4.85 / 1.65 MB/event; skimmed NTUP 2.68 vs 2.14 / 0.38 MB/event.
 - Job options `/cvmfs/atlas.cern.ch/repo/sw/Generators/MCJobOptions/860xxx/860253/mc.Hijing_PbPb_UCC_Flow_JJFV6_ip12p.py`
   set only `"bmin 12"` (no `bmax`), while 860250/860252 set both (`bmin 0, bmax 5` / `bmin 9, bmax 12`). Hypothesis:
   with the Hijing_i default bmax (0?), b is sampled from [0, 12] fm (∝ b² between the limits) → a near-min-bias
   sample, not b > 12. NOT yet verified from the Hijing_i source.
-- Direct test planned: FCal_Et / centrality of a b12+ NTUP vs b0–5 on the LGD farm (b > 12 fm must sit at the
-  lowest FCal Et).
+- Generator level already: HIJING EVNT 1.93 MB/event (ip12p, `EVNT.47677975._000001`, 19.3 GB / 10k ev) vs 0.31
+  (ip9_12, `EVNT.47677969._000001`, 3.1 GB / 10k ev).
+- **CONFIRMED 2026-11-09** from the generator record: `CollectionTree` branch
+  `HijingEventParams_Hijing_event_params.m_b`, first 2000 events read over xrootd
+  (`root://lcg-se01.icepp.jp:1094//dpm/.../EVNT.47677975._000001.pool.root.1`): **ip12p b = 0.00 fm for every
+  event** (mean 0.00, rms 0.00); control ip9_12 (`EVNT.47677969._000001`): b ∈ [9, 12] fm, mean 10.57, rms 0.87.
+  ⇒ `bmin 12` without `bmax` generated HEAD-ON (b = 0) Pb+Pb collisions. The "12+" sample is the MOST central
+  possible, not peripheral.
 - Affects all five 12+ requests (72837, 72849, 72867, 72888, 72899). Skims proceed (each dataset is skimmed as
   produced); whether b12+ is usable is a user/production decision.
+
+### R4 — storage estimate (task 4), from R2 sizes
+- Ready now (3.98 M events): b0–5 1.10 M × 2.14 + b5–9 1.00 M × 1.15 + b9–12 0.98 M × 0.38 + "12+"(b=0)
+  0.90 M × 2.68 MB ≈ 2.35 + 1.15 + 0.37 + 2.42 ≈ **6.3 TB**.
+- Full production, ~10 M events ≈ 2.5 M per b token (5 requests × ~0.5 M): 5.4 + 2.9 + 0.95 + 6.7 ≈
+  **16 TB** (the b = 0 "12+" sample is the largest single contributor; a regenerated true b > 12 sample would
+  be ≲ 0.38 MB/event → ~1 TB, total ≈ 10 TB).
+- GPFS data area: ~0.45 TB free (1.16/1.61 TB used, real) → cannot hold it. BNL-OSG2_LOCALGROUPDISK:
+  47.3 TB free of 50 TB → fits (D4). Caveat: sizes measured on 28 datasets, slice mix not uniform.
 
 ## Remaining Work
 
@@ -242,5 +264,6 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 its scouts, then `submit` for the remaining 205 READY merge datasets. Pilot scouts OK (running) → bulk
 `submit` of the remaining 205 running in the background (~1–2 min per pathena call). Storage = LGD (D4).
 All 206 skim tasks submitted (2026-11-08 23:45 EST), refresh: 28 done, no ORPHAN/NAME/CHANGED
-warnings; 28 LGD rules created. Background loop runs `lgd` every 20 min until a b12+ and a b0–5 farm
-exist → FCal_Et check for R3. Then: refresh+lgd loop until all 206 `available_ok`; storage estimate.
+warnings; 28 LGD rules created. R3 confirmed (b = 0), D6 keep+flag. `overlay_full_watch.sh 30 96`
+running (harness background) → act on its exit line; then: all 206 `available_ok`, commit bookkeeping,
+next production round via the Runbook.

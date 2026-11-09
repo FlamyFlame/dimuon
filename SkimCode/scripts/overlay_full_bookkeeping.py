@@ -57,8 +57,10 @@ def read_requests():
     for line in open(REQ_FILE):
         if line.startswith('#') or not line.strip():
             continue
-        q, r, s, z, b, h = line.split()
-        out.append(dict(req=q, r_tag=r, s_tag=s, vtxz=z, b=b, hits=h,
+        f = line.split()
+        q, r, s, z, b, h = f[:6]
+        note = f[6] if len(f) > 6 else '-'      # e.g. BAD_CONFIG (doc R3); carried into every row
+        out.append(dict(req=q, r_tag=r, s_tag=s, vtxz=z, b=b, hits=h, note=note,
                         cfg=f"vtxz{z.replace('.', '_')}mm_b{b}fm"))
     return out
 
@@ -167,7 +169,7 @@ def refresh(args):
                 warnings.append(f"TAG-MISMATCH req {rq['req']} merge {t['jeditaskid']}: {tags} "
                                 f"(expected e8599_{rq['s_tag']}_{rq['r_tag']}_r17855)")
             rows.append(dict(
-                req=rq['req'], cfg=rq['cfg'], dsid=m.group(1), beam=m.group(2), slice=m.group(3), tags=tags,
+                req=rq['req'], cfg=rq['cfg'], note=rq['note'], dsid=m.group(1), beam=m.group(2), slice=m.group(3), tags=tags,
                 simul_tid=s['jeditaskid'] if s else '', simul_status=s['status'] if s else '',
                 pile_tid=p['jeditaskid'] if p else '', pile_status=p['status'] if p else '',
                 merge_tid=t['jeditaskid'], merge_status=t['status'],
@@ -278,7 +280,7 @@ def refresh(args):
 
     cols = ['req', 'cfg', 'dsid', 'beam', 'slice', 'tags', 'simul_tid', 'simul_status', 'pile_tid', 'pile_status',
             'merge_tid', 'merge_status', 'nfiles', 'nfiles_finished', 'nfiles_failed', 'nevents_tot', 'nevents_used',
-            'evnt', 'stage', 'skim_tid', 'skim_status', 'ntup_entries', 'aod_dataset', 'ntup']
+            'evnt', 'stage', 'skim_tid', 'skim_status', 'ntup_entries', 'aod_dataset', 'ntup', 'note']
     rows.sort(key=lambda r: (r['req'], int(r['dsid']), r['merge_tid']))
     stamp = time.strftime('%Y-%m-%d %H:%M %Z')
     with open(BK_FILE, 'w') as f:
@@ -302,7 +304,8 @@ def refresh(args):
         cfgs = {(r['dsid']) for r in rs if r['merge_status'] in READY}
         lines.append(f"{rq['req']} {rq['r_tag']} {rq['cfg']:<22} configs_with_ready_output {len(cfgs):>2}/24 | " +
                      ', '.join(f'{k} {v} [{evs[k]}]' for k, v in sorted(c.items()) if k != 'aborted') +
-                     (f", aborted {c['aborted']}" if c['aborted'] else ''))
+                     (f", aborted {c['aborted']}" if c['aborted'] else '') +
+                     (f"  !! {rq['note']}" if rq['note'] != '-' else ''))
     lines += ['', 'TOTAL: ' + ', '.join(f'{k} {v} [{tev[k]}]' for k, v in sorted(tot.items())), '',
               f'EVNT ranges checked: {len(todo)} simul tasks over {len(rng)} EVNT datasets: overlaps between STARTED '
               f'simul tasks (duplicated events!): {n_overlap}; overlaps involving not-started placeholders: {n_soft}',
