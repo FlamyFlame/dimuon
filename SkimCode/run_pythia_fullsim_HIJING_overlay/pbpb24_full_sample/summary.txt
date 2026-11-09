@@ -1,0 +1,45 @@
+# refreshed 2026-11-08 23:48 EST
+# per request: merge tasks by stage (events in brackets = nevents_used)
+
+72900 r17913 vtxz-71_2mm_b0_5fm     configs_with_ready_output 14/24 | not_ready:broken 2 [3000], not_ready:failed 2 [0], not_ready:pending 4 [0], not_ready:registered 4 [0], skim:ready 7 [184000], skim:running 3 [32000], skim:scouting 4 [98000]
+72752 r18090 vtxz-71_2mm_b5_9fm     configs_with_ready_output 24/24 | skim:done 2 [28000], skim:pending 4 [110000], skim:running 12 [159000], skim:scouting 6 [209000]
+72832 r18091 vtxz-71_2mm_b9_12fm    configs_with_ready_output 23/24 | not_ready:broken 3 [7000], skim:done 11 [198000], skim:pending 1 [36000], skim:running 8 [187000], skim:scouting 3 [73000]
+72837 r18092 vtxz-71_2mm_b12pfm     configs_with_ready_output 22/24 | not_ready:broken 3 [3000], not_ready:exhausted 1 [10000], not_ready:registered 1 [0], skim:done 3 [50000], skim:pending 4 [81990], skim:ready 1 [32000], skim:running 10 [148480], skim:scouting 4 [137980]
+72838 r18093 vtxz-28_5mm_b0_5fm     configs_with_ready_output 24/24 | not_ready:pending 53 [0], not_ready:registered 19 [0], skim:done 2 [35000], skim:pending 1 [16000], skim:running 14 [232000], skim:scouting 7 [223000], aborted 24
+72847 r18094 vtxz-28_5mm_b5_9fm     configs_with_ready_output 22/24 | not_ready:pending 1 [0], not_ready:registered 1 [0], skim:done 3 [30000], skim:ready 2 [50000], skim:running 12 [223000], skim:scouting 5 [161000]
+72848 r18095 vtxz-28_5mm_b9_12fm    configs_with_ready_output 23/24 | not_ready:pending 1 [0], skim:done 7 [107000], skim:pending 1 [10000], skim:running 12 [280000], skim:scouting 3 [73000]
+72849 r18096 vtxz-28_5mm_b12pfm     configs_with_ready_output  0/24 | not_ready:pending 17 [0], not_ready:registered 7 [0]
+72850 r18097 vtxz-4_8mm_b0_5fm      configs_with_ready_output 17/24 | not_ready:broken 1 [3000], not_ready:exhausted 4 [39000], not_ready:pending 96 [0], not_ready:registered 74 [0], skim:pending 3 [51000], skim:running 11 [154000], skim:scouting 3 [74000], aborted 25
+72865 r18103 vtxz-4_8mm_b5_9fm      configs_with_ready_output  2/24 | not_ready:pending 15 [0], not_ready:registered 7 [0], skim:ready 1 [18000], skim:running 1 [8000], aborted 24
+72866 r18104 vtxz-4_8mm_b9_12fm     configs_with_ready_output  0/24 | not_ready:pending 14 [0], not_ready:registered 10 [0], aborted 24
+72867 r18105 vtxz-4_8mm_b12pfm      configs_with_ready_output  0/24 | not_ready:pending 10 [0], not_ready:registered 14 [0], aborted 24
+72869 r18106 vtxz18_9mm_b0_5fm      configs_with_ready_output  0/24 | not_ready:pending 173 [0], not_ready:registered 115 [0]
+72886 r18107 vtxz18_9mm_b5_9fm      configs_with_ready_output  0/24 | not_ready:pending 19 [0], not_ready:registered 5 [0]
+72887 r18108 vtxz18_9mm_b9_12fm     configs_with_ready_output  0/24 | not_ready:pending 10 [0], not_ready:registered 14 [0]
+72888 r18109 vtxz18_9mm_b12pfm      configs_with_ready_output  0/24 | not_ready:pending 15 [0], not_ready:registered 9 [0]
+72889 r18110 vtxz61_6mm_b0_5fm      configs_with_ready_output  0/24 | not_ready:pending 228 [0], not_ready:registered 157 [0]
+72897 r18111 vtxz61_6mm_b5_9fm      configs_with_ready_output  0/24 | not_ready:pending 13 [0], not_ready:registered 11 [0]
+72898 r18112 vtxz61_6mm_b9_12fm     configs_with_ready_output  1/24 | not_ready:pending 18 [0], not_ready:registered 5 [0], skim:running 1 [18000]
+72899 r18113 vtxz61_6mm_b12pfm      configs_with_ready_output 18/24 | not_ready:exhausted 9 [87000], not_ready:registered 1 [0], skim:pending 1 [14000], skim:running 26 [271000], skim:scouting 7 [166950]
+
+TOTAL: aborted 121 [0], not_ready:broken 9 [16000], not_ready:exhausted 14 [136000], not_ready:failed 2 [0], not_ready:pending 687 [0], not_ready:registered 454 [0], skim:done 28 [448000], skim:pending 15 [318990], skim:ready 11 [284000], skim:running 110 [1712480], skim:scouting 42 [1215930]
+
+EVNT ranges checked: 1365 simul tasks over 57 EVNT datasets: overlaps between STARTED simul tasks (duplicated events!): 16; overlaps involving not-started placeholders: 1862
+
+WARNINGS (16):
+  OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53149332 (req 72752, done) [0,4) vs simul 53149729 (req 72832, done) [3,7)
+  OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53155907 (req 72837, done) [7,11) vs simul 53158456 (req 72838, done) [10,14)
+  OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53158896 (req 72848, done) [18,22) vs simul 53159017 (req 72849, ready) [21,25)
+  OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53160777 (req 72850, done) [25,29) vs simul 53181144 (req 72865, ready) [28,32)
+  OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53181590 (req 72867, ready) [36,40) vs simul 53184045 (req 72869, ready) [39,43)
+  OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53184265 (req 72886, ready) [43,47) vs simul 53184509 (req 72887, ready) [46,50)
+  OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53197949 (req 72889, ready) [54,58) vs simul 53198121 (req 72897, ready) [57,61)
+  OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53149317 (req 72752, done) [0,3) vs simul 53149687 (req 72832, done) [2,5)
+  OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53149687 (req 72832, done) [2,5) vs simul 53155752 (req 72837, done) [4,7)
+  OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53158398 (req 72838, done) [7,10) vs simul 53158638 (req 72847, done) [9,12)
+  OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53158818 (req 72848, done) [12,15) vs simul 53158975 (req 72849, ready) [14,17)
+  OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53158975 (req 72849, ready) [14,17) vs simul 53160729 (req 72850, done) [16,19)
+  OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53181035 (req 72865, running) [19,22) vs simul 53181261 (req 72866, ready) [21,24)
+  OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53181508 (req 72867, ready) [24,27) vs simul 53183915 (req 72869, ready) [26,29)
+  OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53183915 (req 72869, ready) [26,29) vs simul 53184174 (req 72886, ready) [28,31)
+  OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53184403 (req 72887, ready) [31,34) vs simul 53184603 (req 72888, ready) [33,36)

@@ -211,6 +211,29 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
   for statistics must know the shared events — analysis-side/user decision; the bookkeeping `evnt`
   column (`<EVNT tid>:<offset>+<nFiles>`) identifies them.
 
+### R2 — skimmed NTUP size per event (2026-11-08, from the 28 finished skims, `rucio list-files` totals of `_EXT0`)
+
+| b | datasets | events | NTUP MB/event | AOD MB/event (pp pTH8_14) | HIJING HITS MB/event (s4684) |
+|---|---|---|---|---|---|
+| 0–5 | 2 | 35 000 | 2.14 | 4.80–4.85 | 45.1 (ip0_5, 49k ev, 2.21 TB) |
+| 5–9 | 5 | 58 000 | 1.15 | 3.03–3.11 | 23.5 (op5_9) |
+| 9–12 | 18 | 305 000 | 0.38 | 1.62–1.67 | 8.8 (ip9_12) |
+| 12+ | 3 | 50 000 | **2.68** | **5.93** | **53.6** (ip12p, 49k ev, 2.63 TB) |
+
+NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9–12 as expected; **12+ breaks it → R3**.
+
+### R3 — the "b > 12 fm" HIJING sample 860253 (ip12p) is NOT peripheral (suspected job-option bug; REPORT)
+- Every size measure puts ip12p ABOVE the most central sample: HIJING HITS 53.6 MB/event vs 45.1 (b 0–5) and 8.8
+  (b 9–12); overlay AOD 5.93 vs 4.85 / 1.65 MB/event; skimmed NTUP 2.68 vs 2.14 / 0.38 MB/event.
+- Job options `/cvmfs/atlas.cern.ch/repo/sw/Generators/MCJobOptions/860xxx/860253/mc.Hijing_PbPb_UCC_Flow_JJFV6_ip12p.py`
+  set only `"bmin 12"` (no `bmax`), while 860250/860252 set both (`bmin 0, bmax 5` / `bmin 9, bmax 12`). Hypothesis:
+  with the Hijing_i default bmax (0?), b is sampled from [0, 12] fm (∝ b² between the limits) → a near-min-bias
+  sample, not b > 12. NOT yet verified from the Hijing_i source.
+- Direct test planned: FCal_Et / centrality of a b12+ NTUP vs b0–5 on the LGD farm (b > 12 fm must sit at the
+  lowest FCal Et).
+- Affects all five 12+ requests (72837, 72849, 72867, 72888, 72899). Skims proceed (each dataset is skimmed as
+  produced); whether b12+ is usable is a user/production decision.
+
 ## Remaining Work
 
 ## Latest Stage
@@ -218,4 +241,6 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 2026-11-08 ~22:00 EST: pilot skim 53546967 (merge 53146749, 72752 nn pTH14_24) submitted; waiting for
 its scouts, then `submit` for the remaining 205 READY merge datasets. Pilot scouts OK (running) → bulk
 `submit` of the remaining 205 running in the background (~1–2 min per pathena call). Storage = LGD (D4).
-Next: `lgd` once skim tasks finish; size estimate per b from the `_EXT0` sizes.
+All 206 skim tasks submitted (2026-11-08 23:45 EST), refresh: 28 done, no ORPHAN/NAME/CHANGED
+warnings; 28 LGD rules created. Background loop runs `lgd` every 20 min until a b12+ and a b0–5 farm
+exist → FCal_Et check for R3. Then: refresh+lgd loop until all 206 `available_ok`; storage estimate.
