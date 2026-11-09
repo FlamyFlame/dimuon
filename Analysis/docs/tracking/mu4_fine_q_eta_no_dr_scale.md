@@ -120,6 +120,11 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   polynomial in the nominal log variable), data + MC, nominal inputs / binning / range / pivot / EX0 / multi-start; limits (agent) P [0.3,1.2], x0 [0,10],
   w [0.01,10], c1, c2 [-0.5,0.5]. Plots full + 6-PNG split in `plots/pp_trigger_efficiency/mu4/alt_fit_fermi_poly2log/`; macro
   `plotting_codes/trig_effcy/alt_fit_study/fit_plot_mu4_fermi_poly2log.cxx` (shared drawer generalised: `Split::FitForm`, erf default). Study only: no consumer reads it.
+- D22 (USER 2026-11-09, after R8: "2nd-order polynomial looks really bad; linear in log pT insufficient") two more alternative forms, own subdirectories:
+  (1) erf x [1 + b u + d u^2], u = p0/pT (plateau saturates to P as pT -> inf; motivated by the kappa/pT edge shift, R4) -> mu4/alt_fit_erf_invpt2/;
+  (2) erf x [1 + a (L - L_v)^2], L = ln(1+(pT-p0)/p0), vertex L_v constrained OUTSIDE [0, L(60 GeV)] (monotonic over the range; fitted with L_v below and
+  above the range, best chi2 kept) -> mu4/alt_fit_erf_logquad_monotone/. Same inputs / binning / range / pivot / EX0 / multi-start as nominal; data + MC;
+  full + 6-PNG split; summary vs nominal. Macro plotting_codes/trig_effcy/alt_fit_study/fit_plot_mu4_alt_forms.cxx.
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -218,6 +223,18 @@ The stitched form already interpolates below 6 GeV, so per bin the choice only c
 no bin flagged by either form. Caveat: the c2 term is unconstrained beyond the last point (~43 GeV): in (0.9,1.0) MC mu+ the curve rises to ~0.97 by 60 GeV,
 in (0.4,0.5)/(0.6,0.7) it bends down. Per-bin table: pp_2024/trig_eff_alt_fit_study/fermi_poly2log_vs_nominal_summary.txt.
 
+### R9 — D22 forms vs nominal and vs D21 (same points; flagged = D18 test, >= 3 failing points in either charge)
+| form | MC median chi2/ndf (sum) | MC flagged bins | data median chi2/ndf (sum) | data flagged |
+|---|---|---|---|---|
+| nominal erf x [1 + c L] | 3.60 (716) | 15 | 1.38 (152) | 0 |
+| D21 Fermi x [1 + c1 L + c2 L^2] | 1.96 (431) | 7 | 1.04 (107) | 0 |
+| D22 erf x [1 + b u + d u^2], u = p0/pT | 1.58 (218) | 1: (1.0,1.1) | 0.98 (109) | 0 |
+| D22 erf x monotonic quadratic in L | 3.25 (601) | 13 | 1.50 (155) | 0 |
+invpt2 is the best by far in MC (better than nominal in 73/88 fits). CAVEAT (plots): in the forward MC bins with a low-pT dip (q*eta < -2.1) the dip is reproduced by a
+wide erf (s ~ 4-5 GeV) against the u terms with d at its +1 limit (4 bins), leaving a wave between ~10 and 30 GeV the points do not support (e.g. a bump near 12 GeV in
+(-2.3,-2.2), (-2.0,-1.9)). Barrel / transition bins are smooth (e.g. 0.2-1.0). The monotonic log-quadratic cannot follow the low-pT dips or the falling transition bins.
+Summaries: pp_2024/trig_eff_alt_fit_study/{invpt2,logquad_monotone}_vs_nominal_summary.txt.
+
 ## Remaining Work
 - Stale files under live names: `*_nocorr_9eta` closures (coarse q·η, 10-15), `closure/..._nocorr_mu4fitonly.root` (10-31), Step-4 fits (10-15). `plots/.../mu4/{no_corr,tag_gap_study}` are coarse-era and also in `mu4_coarse_q_eta_bin_obsolete/`: USER to decide on removal.
 - OPEN (2026-11-08, R7): nominal data T&P histograms (09-09) are older than the input ntuple (10-13); +0.09 % probes, cause unidentified -> user to decide
@@ -274,3 +291,4 @@ dotted lines at the 0.1 analysis bin edges; MC and data, both charges.
 deleted. Full 44-panel layouts unchanged. Diagnosis: two-window maps restored (eff_map_q_eta_vs_pt_<sample>_<chg>.png, same map as the long view
 ..._full_q_eta.png, palette rebuilt per pad), data + MC. Scratch docs _sub_mu4_split6_s{3,4}.md merged here and deleted. No plot review (diagnosis / user).
 2026-11-09 00:1x: D21 done (R8). Study only; dR fit / closure still PAUSED pending the user's fit / interpolation assignment.
+2026-11-09: D22 done (R9). dR fit / closure still PAUSED pending the user's fit-form / interpolation choice.
