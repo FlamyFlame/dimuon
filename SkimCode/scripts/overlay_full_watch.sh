@@ -23,13 +23,15 @@ for ((i = 1; i <= MAX_ITER; i++)); do
 	if ! timeout 3000 python3 ../scripts/overlay_full_bookkeeping.py refresh >> "$LOG" 2>&1; then
 		echo "ACTION: refresh failed (see $LOG)"; exit 1
 	fi
-	if ! timeout 5000 python3 ../scripts/overlay_full_bookkeeping.py lgd >> "$LOG" 2>&1; then
-		echo "ACTION: lgd failed (see $LOG)"; exit 1
+	# lgd output of THIS iteration only (the shared log spans earlier runs)
+	ITER_OUT=$(mktemp "${BK}/.lgd_iter_XXXXXX")
+	timeout 5000 python3 ../scripts/overlay_full_bookkeeping.py lgd > "$ITER_OUT" 2>&1
+	rc=$?
+	cat "$ITER_OUT" >> "$LOG"
+	if [[ $rc -ne 0 ]] || grep -q -E "RULE FAILED|PFN PROBLEM|MISMATCH|Traceback" "$ITER_OUT"; then
+		rm -f "$ITER_OUT"; echo "ACTION: lgd problem/failure in iter $i (rc=$rc, see $LOG)"; exit 1
 	fi
-	# lgd output problems of THIS iteration
-	if sed -n "/=== .* iter $i\$/,\$p" "$LOG" | grep -q -E "RULE FAILED|PFN PROBLEM|MISMATCH|Traceback"; then
-		echo "ACTION: lgd problem in iter $i (see $LOG)"; exit 1
-	fi
+	rm -f "$ITER_OUT"
 	python3 ../scripts/overlay_full_bookkeeping.py refresh --no-rucio > /dev/null 2>&1   # pick up new farms
 	ov=$(grep -oP 'duplicated events!\): \K[0-9]+' ${BK}/summary.txt)
 	warn=$(grep -c -E "ORPHAN|CHANGED|NAME-MISMATCH|TAG-MISMATCH|ENTRY-MISMATCH|UNPARSED" ${BK}/summary.txt)
