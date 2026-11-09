@@ -52,7 +52,8 @@ const std::vector<std::string> kCharges  = {"muplus", "muminus"};
 const std::vector<std::string> kDataSign = {"sign1", "sign2"};        // sign1 = mu+, sign2 = mu-
 const std::vector<std::string> kChargeTex = {"#mu^{+}", "#mu^{-}"};
 const Color_t kMCColor = kRed + 1, kDataColor = kBlack;
-const double kXlo = 4.0, kXhi = 60.0;
+const double kXlo = 4.0;
+double kXhi = 60.0;   // settable: the D19 alternative (pt80_study/) draws to 80 GeV
 const int kPanelW = 700, kPanelH = 600;
 
 // display GROUPS (the only new constants): boundaries on the bin centre

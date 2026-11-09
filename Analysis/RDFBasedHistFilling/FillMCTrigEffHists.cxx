@@ -260,6 +260,10 @@ inline std::vector<double> RangesToEdges(const QEtaBinning& ranges) {
     return e;
 }
 
+// Opt-in alternative Step-1 single-muon pT axis (D19): MCTRIGEFF_SINGLES_PT80=1.
+constexpr int kPt80NBins = 4;
+inline bool SinglesPt80() { return gSystem->Getenv("MCTRIGEFF_SINGLES_PT80") != nullptr; }
+
 Binnings MakeBinnings() {
     ParamsSet pms;
     Binnings b;
@@ -267,7 +271,15 @@ Binnings MakeBinnings() {
     // exact data pt2nd construction (RDFBasedHistFillingData.cxx:286-290): copy pT_bins_8,
     // append pT_bins_60 (this duplicates the 8.0 edge -> one zero-width bin, as in data)
     b.pt = pms.pT_bins_8;
-    b.pt.insert(b.pt.end(), pms.pT_bins_60.begin(), pms.pT_bins_60.end());
+    if (SinglesPt80()) {
+        // OPT-IN alternative Step-1 axis (user 2026-11-08, doc mu4_fine_q_eta_no_dr_scale.md D19):
+        // 4 log bins 8 -> 80 GeV above 8 GeV instead of pT_bins_60; own file suffix, nominal untouched.
+        std::vector<double> hi;
+        pms.fillLogBinningArray(hi, kPt80NBins, 8.0, 80.0);
+        b.pt.insert(b.pt.end(), hi.begin(), hi.end());
+    } else {
+        b.pt.insert(b.pt.end(), pms.pT_bins_60.begin(), pms.pT_bins_60.end());
+    }
 
     b.q_eta = ParamsSet::makeEtaTrigEffcyBinning(1);
 
@@ -620,6 +632,8 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                         int overlay_year = 24, int ctr_bin = 0) {
     using namespace MCTrigEff;
 
+    if (SinglesPt80() && (do_step3 || do_step4 || do_sanity || corrected_mc || sf_closure))
+        throw std::invalid_argument("FillMCTrigEffHists: MCTRIGEFF_SINGLES_PT80 is a Step-1-only (nominal MC) alternative axis");
     if ((int)do_step3 + (int)do_step4 + (int)do_sanity > 1)
         throw std::invalid_argument("FillMCTrigEffHists: do_step3, do_step4 and do_sanity are "
                                     "mutually exclusive (each writes its own output file)");
@@ -1454,7 +1468,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
 
     // ---------- write ----------
     const std::string gap_tag = kApplyGapCut ? "" : "_nogapcut";
-    const std::string ptbin_tag = MCTrigEffPairPt::FileSuffix();
+    const std::string ptbin_tag = MCTrigEffPairPt::FileSuffix() + (SinglesPt80() ? "_singles_pt80" : "");
     const std::string out_name = DrCorrHistFile(cfg.products, use_tight_wp,
                                  corr_suf + gap_tag + ptbin_tag +
                                  (do_sanity ? "_sanity" : do_step4 ? "_step4"

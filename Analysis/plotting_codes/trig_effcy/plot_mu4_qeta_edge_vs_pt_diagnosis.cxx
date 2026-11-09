@@ -283,21 +283,26 @@ void ShiftStudy(TFile* fd, TFile* fm)
     }
     const std::vector<std::pair<double,double>> win = {{-1.05, -0.45}, {0.5, 1.22}};
     const std::vector<double>& pe2 = pmap;
-    // eps(mu4) map in (q*eta, pT), MC: the slanted structures ARE the shift
+    // eps(mu4) map in (q*eta, pT), MC and data T&P: the slanted structures ARE the shift. Same q*eta
+    // (filled) and pT (pe2) binning for both samples; data cells with fewer than kMinProbes probes are
+    // left empty (0/1 noise of a handful of probes, mostly at high pT).
+    const double kMinProbes = 10;
+    for (int is = 0; is < 2; ++is)   // 0 = MC, 1 = data
     for (int ic = 0; ic < 2; ++ic) {
-        TH2* hn = dynamic_cast<TH2*>(fm->Get(Form("h_mc_pt_vs_q_eta_num_%s", chg[ic])));
-        TH2* hd = dynamic_cast<TH2*>(fm->Get(Form("h_mc_pt_vs_q_eta_denom_%s", chg[ic])));
-        TCanvas cm(Form("c_map_%d", ic), "", 2000, 800);
+        TH2* hn = dynamic_cast<TH2*>(is ? fd->Get(Form("h_pt2nd_vs_q_eta2nd_%s_2mu4_sepr", sgn[ic])) : fm->Get(Form("h_mc_pt_vs_q_eta_num_%s", chg[ic])));
+        TH2* hd = dynamic_cast<TH2*>(is ? fd->Get(Form("h_pt2nd_vs_q_eta2nd_%s_mu4_sepr", sgn[ic]))  : fm->Get(Form("h_mc_pt_vs_q_eta_denom_%s", chg[ic])));
+        if (!hn || !hd) throw std::runtime_error("map: missing hist");
+        TCanvas cm(Form("c_map_%d_%d", is, ic), "", 2000, 800);
         cm.Divide(2, 1);
+        std::vector<TH2D*> maps;
+        double zmin = 1.0;
         for (int iw = 0; iw < 2; ++iw) {
-            cm.cd(iw + 1);
-            gPad->SetLogy(); gPad->SetRightMargin(0.14); gPad->SetLeftMargin(0.11); gPad->SetBottomMargin(0.12);
             std::vector<double> xe;
             for (int i = 1; i <= hn->GetNbinsX() + 1; ++i) {
                 const double x = hn->GetXaxis()->GetBinLowEdge(i);
                 if (x >= win[iw].first - 1e-6 && x <= win[iw].second + 1e-6) xe.push_back(x);
             }
-            auto* m = new TH2D(Form("m_%d_%d", ic, iw), "", (int)xe.size() - 1, xe.data(), (int)pe2.size() - 1, pe2.data());
+            auto* m = new TH2D(Form("m_%d_%d_%d", is, ic, iw), "", (int)xe.size() - 1, xe.data(), (int)pe2.size() - 1, pe2.data());
             for (int i = 1; i <= m->GetNbinsX(); ++i)
                 for (int k = 0; k + 1 < (int)pe2.size(); ++k) {
                     double sn = 0, sd = 0;
@@ -308,17 +313,28 @@ void ShiftStudy(TFile* fd, TFile* fm)
                         if (y < pe2[k] || y >= pe2[k + 1]) continue;
                         sn += hn->GetBinContent(bx, j); sd += hd->GetBinContent(bx, j);
                     }
-                    if (sd > 0) m->SetBinContent(i, k + 1, sn / sd);
+                    if (sd <= 0 || (is == 1 && sd < kMinProbes)) continue;
+                    m->SetBinContent(i, k + 1, sn / sd);
+                    zmin = std::min(zmin, sn / sd);
                 }
-            m->SetMinimum(0.5); m->SetMaximum(1.0);
+            maps.push_back(m);
+        }
+        // one colour range per sample, from its own lowest cell (floored to 0.1, at most 0.5)
+        zmin = std::min(0.5, std::floor(10 * zmin) / 10);
+        for (int iw = 0; iw < 2; ++iw) {
+            cm.cd(iw + 1);
+            gPad->SetLogy(); gPad->SetRightMargin(0.14); gPad->SetLeftMargin(0.11); gPad->SetBottomMargin(0.12);
+            TH2D* m = maps[iw];
+            m->SetMinimum(zmin - 1e-6); m->SetMaximum(1.0);
             m->GetXaxis()->SetTitle("q#upoint#eta"); m->GetYaxis()->SetTitle("p_{T} [GeV]");
-            m->GetZaxis()->SetTitle("#varepsilon_{MC}(mu4)");
+            m->GetZaxis()->SetTitle(is ? "#varepsilon_{data}(mu4)" : "#varepsilon_{MC}(mu4)");
             m->GetYaxis()->SetMoreLogLabels(); m->GetYaxis()->SetNoExponent();
             m->Draw("colz");
             TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.04);
-            t.DrawLatex(0.11, 0.93, Form("Pythia8 pp (2024 cond.), Tight, reco-binned, %s", tex[ic]));
+            t.DrawLatex(0.11, 0.93, is ? Form("pp 2024 data, tag-and-probe, Tight, %s", tex[ic])
+                                       : Form("Pythia8 pp (2024 cond.), Tight, reco-binned, %s", tex[ic]));
         }
-        cm.SaveAs(Form("%seff_map_q_eta_vs_pt_mc_pp24_full_%s.png", kOut.c_str(), chg[ic]));
+        cm.SaveAs(Form("%seff_map_q_eta_vs_pt_%s_%s.png", kOut.c_str(), is ? "data_pp24" : "mc_pp24_full", chg[ic]));
     }
 }
 
