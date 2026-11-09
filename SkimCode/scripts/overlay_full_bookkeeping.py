@@ -389,9 +389,16 @@ def read_rules():
     return r
 
 
-def count_entries(pattern):
-    code = f'TChain c("HeavyIonD3PD"); c.Add("{pattern}"); printf("NENT %lld\\n", c.GetEntries());'
-    rc, out = sh(['root', '-l', '-b', '-q', '-e', code], timeout=3600)
+def count_entries(urls, timeout=1200):
+    """Entries of HeavyIonD3PD over the given files. Use the xrootd URLs of the LGD replicas, NOT the /pnfs
+    NFS paths: NFS reads of LGD files can hang indefinitely (a /pnfs TChain count hung > 1 h, 2026-11-09).
+    Returns None on timeout / failure (caller retries on the next pass)."""
+    adds = ' '.join(f'c.Add("{u}");' for u in urls)
+    code = f'TChain c("HeavyIonD3PD"); {adds} printf("NENT %lld\\n", c.GetEntries());'
+    try:
+        rc, out = sh(['root', '-l', '-b', '-q', '-e', code], timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return None
     m = re.findall(r'NENT (\d+)', out)
     return int(m[-1]) if m else None
 
@@ -421,9 +428,9 @@ def lgd(args):
         rc, out = sh(['rucio', 'rule-info', rid])
         if not re.search(r'^\s*State:\s*OK', out, re.M):
             continue                                   # still replicating
-        rc, out = sh(['rucio', 'list-file-replicas', '--rse', LGD_RSE, '--pfns', f'user.yuhang:{did}'])
-        pfns = sorted(re.sub(r'^[a-z0-9+.-]+://[^/]+', '', l.strip()) for l in out.splitlines()
-                      if re.match(r'^(root|davs|gsiftp)://', l.strip()))
+        rc, out = sh(['rucio', 'list-file-replicas', '--rse', LGD_RSE, '--pfns', '--protocols', 'root', f'user.yuhang:{did}'])
+        urls = sorted(l.strip() for l in out.splitlines() if re.match(r'^root://', l.strip()))
+        pfns = [re.sub(r'^[a-z0-9+.-]+://[^/]+', '', u) for u in urls]
         if not pfns or not all(os.path.exists(p) for p in pfns):
             print(f"PFN PROBLEM merge {r['merge_tid']}: {len(pfns)} pfns, visible "
                   f"{sum(os.path.exists(p) for p in pfns)}"); continue
@@ -433,7 +440,10 @@ def lgd(args):
             if os.path.islink(link) or os.path.exists(link):
                 os.remove(link)
             os.symlink(p, link)
-        n = count_entries(os.path.join(NTUP_DIR, f'{base}.part*.root'))
+        n = count_entries(urls)
+        if n is None:
+            print(f"COUNT-RETRY merge {r['merge_tid']}: entry count failed/timed out (links made, no record; next pass)")
+            continue
         aod = int(r['nevents_used'])
         tag = '' if n == aod else f' !!! MISMATCH: AOD events={aod}'
         with open(RECORD, 'a') as f:

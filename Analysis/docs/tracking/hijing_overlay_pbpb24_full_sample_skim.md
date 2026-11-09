@@ -118,6 +118,10 @@ failed / pending / aborted ones (verified on all 9 r-tags 2026-11-08). Select by
   generically), entries of `HeavyIonD3PD` counted THROUGH the links and compared with the AOD events →
   `<NTUP_DIR>/merging-record.txt` (`<ntup>.NTUP.root | <DID> -> LGD symlink farm … | date | N entries
   [!!! MISMATCH]`). NTUP_DIR = `~/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/`.
+- **Entry counts go through xrootd** (`root://dcgftp.usatlas.bnl.gov:1094//pnfs/...` from `rucio list-file-replicas
+  --protocols root`), NOT the /pnfs symlinks: a TChain count over the NFS /pnfs paths of merge 53160742 hung > 1 h
+  (watch iter 2, 2026-11-09 ~02:44), the same 6 files over xrootd took 6 s (12000 entries). Readers of the farm
+  (analysis agent) should expect the same NFS-hang risk and prefer root:// URLs for bulk reading.
 - `grid_monitor.sh --mode overlay_full <skim tids>` (GPFS download + hadd) exists for small local copies
   only (e.g. one dev dataset); the canonical access is the LGD farm.
 
@@ -178,6 +182,11 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 4. [ ] LGD rules + farm + entry check for all skimmed; bookkeeping updated; storage estimate (task 4).
 
 ## Progress Log
+
+### 2026-11-09 watcher
+- Watch iter 1: 28 datasets farmed + `available_ok` (NTUP entries == AOD events). Iter 2 crashed on the /pnfs NFS
+  entry-count hang (above) after 37 records, no MISMATCH; fixed (xrootd count, timeout → COUNT-RETRY next pass),
+  watcher restarted.
 
 ### 2026-11-08 step 1–2
 - `requests.tsv` (20 requests, all AMI-verified); `overlay_full_bookkeeping.py` refresh/submit;
