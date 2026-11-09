@@ -229,7 +229,7 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9–12 as expected; **12+ breaks it → R3**.
 
-### R3 — the "b > 12 fm" HIJING sample 860253 (ip12p) has b = 0 fm (job-option bug: no bmax; CONFIRMED; REPORT)
+### R3 — the "b > 12 fm" HIJING sample 860253 (ip12p) has b = 0 fm in the generator output although its JO asks for b > 12 fm (`bmin 12`, no bmax BY INTENTION); CONFIRMED; REPORT
 - Every size measure puts ip12p ABOVE the most central sample: HIJING HITS 53.6 MB/event vs 45.1 (b 0–5) and 8.8
   (b 9–12); overlay AOD 5.93 vs 4.85 / 1.65 MB/event; skimmed NTUP 2.68 vs 2.14 / 0.38 MB/event.
 - Job options `/cvmfs/atlas.cern.ch/repo/sw/Generators/MCJobOptions/860xxx/860253/mc.Hijing_PbPb_UCC_Flow_JJFV6_ip12p.py`
