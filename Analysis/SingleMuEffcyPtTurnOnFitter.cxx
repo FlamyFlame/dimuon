@@ -18,6 +18,7 @@
 #include "MuonObjectsParamsAndHelpers/PbPbBaseClass.h"
 #include "Utilities/proj_range_to_suffix.cxx"
 #include "RDFBasedHistFilling/CommonEffcyConfig.h"
+#include <TSystem.h>
 #include "Utilities/Mu4FineQEta.h"
 
 // ============================================================
@@ -478,11 +479,24 @@ private:
             // (0.4 GeV), a decade below the lowest measured point, which squeezed the whole
             // turn-on into the right half of the frame.
             g->GetXaxis()->SetLimits(fit->GetXmin(), fit->GetXmax());
-            fit->Draw("SAME");
+            if (use_fine_q_eta) {
+                // pp24 0.1 q*eta: draw the fit AS APPLIED -- from the first measured point
+                // (Mu4FineQEta::FitEvalMin), clamped to its range, capped at 1 (doc D7/D12).
+                const double x0 = Mu4FineQEta::FitEvalMin(fit, g), x1 = fit->GetXmax();
+                auto* ga = new TGraph(300);
+                for (int k = 0; k < 300; ++k) {
+                    const double x = x0 * std::pow(x1 / x0, k / 299.0);
+                    ga->SetPoint(k, x, std::min(fit->Eval(x), 1.0));
+                }
+                ga->SetLineColor(fit->GetLineColor()); ga->SetLineWidth(fit->GetLineWidth()); ga->SetLineStyle(fit->GetLineStyle());
+                ga->Draw("L SAME");
+            } else {
+                fit->Draw("SAME");
+            }
 
             std::string musign_label = (musign == "sign1")? "#mu^{+}" : "#mu^{-}";
             auto q_eta_pair = hProjNameToPair(gname);
-            std::string q_eta_label = pairToLegendLabel(q_eta_pair);
+            std::string q_eta_label = Form("%.1f < q#upoint#eta < %.1f", q_eta_pair.first, q_eta_pair.second);
 
             leg->AddEntry(g, (trg_maps.at(trg) + ", " + musign_label).c_str(), "lp");
             leg->AddEntry(fit, "fit", "l");
@@ -495,7 +509,15 @@ private:
             ft.SetNDC();
             ft.SetTextFont(42);
             ft.SetTextSize(0.056);
-            ft.DrawLatex(0.19, 0.750, q_eta_label.c_str());
+            if (!use_fine_q_eta) ft.DrawLatex(0.19, 0.750, q_eta_label.c_str());
+            // 0.1 q*eta panels: the top is full (2-line equation + parameters + legend).
+            else {
+                // bottom CENTRE of the frame, above the inward tick marks: eps > ~0.5 at ~8-20 GeV in
+                // every 0.1 panel, while the lower-right corner can hold a low high-pT point (plot review).
+                ft.SetTextAlign(21); ft.SetTextSize(0.045);
+                ft.DrawLatex(0.5 * (gPad->GetLeftMargin() + 1.0 - gPad->GetRightMargin()), gPad->GetBottomMargin() + 0.04, q_eta_label.c_str());
+                ft.SetTextAlign(11); ft.SetTextSize(0.056);
+            }
             ft.SetTextSize(0.058);
             // Written FLAT, not as nested fractions: a superscript inside a fraction denominator
             // inside an outer fraction renders as a smudge at this text size, which defeats the
@@ -515,7 +537,13 @@ private:
                   "[1 + c ln(1+(p_{T}-%g)/%g)]"
                 : "#varepsilon = P / [1 + exp((x_{0}-p_{T})/w)] #times "
                   "[1 + c ln(1+(p_{T}-%g)/%g)]";
-            ft.DrawLatex(0.19, 0.945, Form(eq_fmt, log_pivot, log_pivot));
+            if (use_fine_q_eta) {   // two lines: one line is clipped at the pad edge in the 7x7 grid
+                ft.SetTextSize(0.050);
+                ft.DrawLatex(0.19, 0.950, "#varepsilon = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]");
+                ft.DrawLatex(0.19, 0.900, Form("#times [1 + c ln(1+(p_{T}-%g)/%g)];  drawn: min(#varepsilon, 1)", log_pivot, log_pivot));
+            } else {
+                ft.DrawLatex(0.19, 0.945, Form(eq_fmt, log_pivot, log_pivot));
+            }
             // EVERY free parameter of the drawn equation is printed: the logarithmic term adds
             // up to ~20 % by 60 GeV, so a reader given only P cannot reconstruct the curve they
             // are looking at.
@@ -541,14 +569,15 @@ private:
                                    || *at_limit(i_shape2)  || *at_limit(3);
 
             ft.SetTextSize(0.048);
-            ft.DrawLatex(0.19, 0.885,
+            const double y_p1 = use_fine_q_eta ? 0.850 : 0.885, y_p2 = use_fine_q_eta ? 0.800 : 0.825;
+            ft.DrawLatex(0.19, y_p1,
                          Form((fitting_mode == erf_plus_log)
                                   ? "P = %.3f%s, m = %.2f%s GeV, s = %.2f%s GeV"
                                   : "P = %.3f%s, x_{0} = %.2f%s GeV, w = %.2f%s GeV",
                               fit->GetParameter(i_plateau), at_limit(i_plateau),
                               fit->GetParameter(i_shape1),  at_limit(i_shape1),
                               fit->GetParameter(i_shape2),  at_limit(i_shape2)));
-            ft.DrawLatex(0.19, 0.825,
+            ft.DrawLatex(0.19, y_p2,
                          Form("c = %.4f%s,  #chi^{2}/ndf = %.2f%s",
                               fit->GetParameter(3), at_limit(3), chi2ndf,
                               any_at_limit ? "    * at a fit limit" : ""));

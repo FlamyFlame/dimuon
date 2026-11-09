@@ -34,7 +34,9 @@ namespace QEtaDiag {
 const std::string kOut = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/mu4/diagnosis_q_eta_edge_vs_pt/";
 const std::string kData = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid.root";
 const std::string kMC = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_full_sample/mc_trig_eff/hists/mc_trig_eff_hists_pp24_full.root";
-const int kStride = 5;   // pT_bins_60 (20 log bins 8-60) -> 4 log bins
+// The analysis high-pT grouping (Mu4FineQEta::kPtStrideHigh over ParamsSet::pT_bins_60), with its two
+// highest bins merged for readability (user 2026-11-08).
+const int kStride = Mu4FineQEta::kPtStrideHigh;
 const Color_t kCol[4] = {kBlue + 1, kGreen + 2, kOrange + 7, kRed + 1};
 const Style_t kMk[4] = {20, 21, 22, 23};
 
@@ -45,6 +47,8 @@ std::vector<double> PtEdges()
     if ((h.size() - 1) % kStride) throw std::runtime_error("stride does not divide pT_bins_60");
     std::vector<double> e;
     for (size_t i = 0; i < h.size(); i += kStride) e.push_back(h[i]);
+    if (e.size() < 4) throw std::runtime_error("PtEdges: need >= 3 bins to merge the top two");
+    e.erase(e.end() - 2);                                    // merge the two highest bins
     return e;
 }
 
@@ -130,7 +134,7 @@ void Draw(const std::string& tag, const std::string& head,
             Frame(xlo, xhi, ylo, yhi, is_dist ? "probes, unit area / bin width" : rows[ir].first.c_str(), true);
             if (ic > 0) BinEdges(xlo, xhi, ylo, yhi);
             if (!is_dist) { auto* l = new TLine(xlo, 1, xhi, 1); l->SetLineStyle(2); l->Draw(); }
-            for (int k = 0; k < 4; ++k) {
+            for (int k = 0; k + 1 < (int)PtEdges().size(); ++k) {
                 if (is_dist) {
                     dist[k]->SetLineColor(kCol[k]); dist[k]->SetLineWidth(2);
                     dist[k]->Draw("hist same");
@@ -148,7 +152,7 @@ void Draw(const std::string& tag, const std::string& head,
     auto* lg = new TLegend(0.40, top + 0.05 * (1 - top), 0.995, 0.995);
     lg->SetNColumns(4); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextFont(42); lg->SetTextSize(0.30 * (1 - top));
     const auto e = PtEdges();
-    for (int k = 0; k < 4; ++k) lg->AddEntry(rows[0].second[k], Form("p_{T} %.1f-%.1f GeV", e[k], e[k + 1]), "PE");
+    for (int k = 0; k + 1 < (int)PtEdges().size(); ++k) lg->AddEntry(rows[0].second[k], Form("p_{T} %.1f-%.1f GeV", e[k], e[k + 1]), "PE");
     lg->Draw();
     gSystem->mkdir(kOut.c_str(), kTRUE);
     c.SaveAs((kOut + tag + ".png").c_str());
@@ -345,7 +349,7 @@ void plot_mu4_qeta_edge_vs_pt_diagnosis()
         TH2* md = get(fm.get(), std::string("h_mc_pt_vs_q_eta_denom_") + chg[ic]);
         std::vector<TGraphAsymmErrors*> gd, gm, gl;
         std::vector<TH1D*> hdd, hmd;
-        for (int k = 0; k < 4; ++k) {
+        for (int k = 0; k + 1 < (int)PtEdges().size(); ++k) {
             auto s = [&](const char* w) { return Form("%s_%s_%d", w, chg[ic], k); };
             std::unique_ptr<TH1D> a(ProjQEta(dn, e[k], e[k + 1], s("dn"))), b(ProjQEta(dd, e[k], e[k + 1], s("dd")));
             std::unique_ptr<TH1D> x(ProjQEta(mn, e[k], e[k + 1], s("mn"))), y(ProjQEta(ml, e[k], e[k + 1], s("ml"))),

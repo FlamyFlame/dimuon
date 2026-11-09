@@ -810,7 +810,9 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
     // This local copy kept creating one, leaving mc_based_medium/step3_dr_correction/medium/ --
     // the half-migrated layout the user asked to be rid of.
     const std::string wp_dir = "";
-    const std::string dir1 = id.singles_base + "step1_singles_data_mc/"  + wp_dir;
+    // 0.1 q*eta (stamped) singles: MC vs data is the secondary Step-1 view (doc D17); the primary
+    // MC + fit / MC view is made by plot_mu4_singles_qeta_split.cxx in step1_singles/.
+    const std::string dir1 = id.singles_base + (Mu4FineQEta::IsStamped(ffit) ? "step1_singles/mc_vs_data/" : "step1_singles_data_mc/") + wp_dir;
     // Step-2 is produced 3x (round-5 #3): the L1, HLT|L1 and full-chain efficiencies each go
     // into their OWN subdirectory of step2_dr_binned_singles/ (built inside the stage loop).
     const std::string dir2_base = cfg.out_base + "step2_dr_binned_singles/";
@@ -824,6 +826,10 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
     const std::string data_leg = cfg.data_text +
                                  ", tag-and-probe P(2mu4 | mu4 tag, #DeltaR > 0.8)";
 
+    if (truth_bin && gSystem->Getenv("MCTRIGEFF_STEP1_ONLY")) {   // truth space has no Step 1 here
+        std::cout << "MCTRIGEFF_STEP1_ONLY set in truth space: nothing to do (Step 1 is reco-space only)" << std::endl;
+        return;
+    }
     if (!truth_bin) {   // Steps 1, 2 + sanity: MC vs data, reco space only (see truth_bin above)
     // ================================================================
     // Step 1 (§3.1): data vs MC singles efficiency
@@ -1094,6 +1100,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
                 ? "#varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]"
                 : "#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)]");
             ft.DrawLatex(0.10, 0.865, Form("#times [1 + c ln(1 + (p_{T}-%g)/%g)],  MC fit", piv, piv));
+            if (q1_fine) ft.DrawLatex(0.02, 0.805, "drawn as applied: min(#varepsilon(p_{T}), 1)");
 
             // A parameter on one of its own limits is a constraint, not a measurement: flag it.
             // Tolerance relative to the allowed interval (as SingleMuEffcyPtTurnOnFitter.cxx).
@@ -1106,7 +1113,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             };
             const int i_plat = is_erf ? 2 : 0, i_s1 = is_erf ? 0 : 1, i_s2 = is_erf ? 1 : 2;
             const double col[6] = {0.02, 0.29, 0.43, 0.58, 0.72, 0.86};
-            const double y0 = 0.77, dy = 0.062;
+            const double y0 = q1_fine ? 0.73 : 0.77, dy = q1_fine ? 0.058 : 0.062;
             ft.SetTextSize(0.036);
             ft.DrawLatex(col[0], y0, "q#upoint#eta");
             ft.DrawLatex(col[1], y0, "P");
@@ -1131,6 +1138,13 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
                 ft.DrawLatex(col[0], y0 - (iq_end - ipad * kFitRowsPerPad + 1) * dy, "* at a fit limit");
         }
         SaveCanvas(c, dir1 + "step1_eff_pt_in_q_eta_bins_" + kCharges[ic] + ".png");
+    }
+
+    // Opt-in: Step 1 only (single-muon plots), no Step-2..4 plots and no plateau ROOT file -- for
+    // re-plotting the singles while the downstream dR products are stale (doc mu4_fine_q_eta_no_dr_scale.md).
+    if (gSystem->Getenv("MCTRIGEFF_STEP1_ONLY")) {
+        std::cout << "MCTRIGEFF_STEP1_ONLY set: stopping after Step 1" << std::endl;
+        return;
     }
 
     // ================================================================
