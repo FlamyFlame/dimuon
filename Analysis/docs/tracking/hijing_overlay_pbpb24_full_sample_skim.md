@@ -247,7 +247,18 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
   `log.generate`): the HIJING init commands are `efrm 5360, frame CMS, proj/targ A, iap/izp/iat/izt 208/82, bmin 12,
   ihpr2 4 0, ihpr2 12 2, ihpr2 21 1` (no bmax); per event `b = 0 fm`, HepMC HeavyIon `impact=0`, np=201 nt=205
   (≈ all 416 nucleons participate). The BigPanDA task page only shows `--jobConfig=860253`; the setting is visible
-  via a job's log files (log.generate) or the JO on cvmfs/MCJobOptions. The "12+" sample is the MOST central
+  via a job's log files (log.generate) or the JO on cvmfs/MCJobOptions.
+- User 2026-11-09: `bmin 12` WITHOUT bmax is intended (b > 12 fm); b = 0 in the output is the real problem.
+  Logs kept in `~/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/diagnostics/hijing_evgen_logs/`:
+  `860253_ip12p_tid47677975_job1/log.generate` (l.156 `bmin 12`; all 161 printed events `b = 0 fm`, l.285
+  `HeavyIon: … np=201 nt=205 … impact=0`) and control `860252_ip9_12_tid47677969_job1/log.generate` (l.156-157
+  `bmin 9`/`bmax 12`; 161 distinct b in [9.9, 11.3…] fm, `impact=11.3257`, np=46 nt=30).
+- **FCal ΣE_T diagnosis** (`Analysis/plotting_codes/overlay_validation/plot_overlay_fcal_by_b.C`, NTUP `FCal_Et`
+  over xrootd from the finished skims, b0–5 reference at z = −71.2 from the r17913 test sample) →
+  `~/usatlasdata/dimuon_data/plots/hijing_overlay_full_sample_qa/fcal_et_by_impact_parameter.png`. Means [TeV]:
+  b0–5 4.37 (test, z −71.2) / 4.31 (z −28.5) / 4.25 (z −4.8); b5–9 2.25 / 2.27; b9–12 0.69 / 0.72;
+  **"b > 12" 5.42 (rms 0.25)** — ABOVE b0–5, narrow peak at the most-central end: consistent with b = 0, not
+  peripheral (true b > 12 fm would sit below the b9–12 peak at ~0.7 TeV). The "12+" sample is the MOST central
   possible, not peripheral.
 - Affects all five 12+ requests (72837, 72849, 72867, 72888, 72899). Skims proceed (each dataset is skimmed as
   produced); whether b12+ is usable is a user/production decision.
