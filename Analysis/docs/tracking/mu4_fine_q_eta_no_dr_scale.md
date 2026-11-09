@@ -116,6 +116,10 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   columns (5 PNGs) + the last 4 bins as 1 row x 4 columns; legend / fit equation + parameters in an extra side column. ONE definition:
   `Mu4FineQEta::SplitGroups()`. Applies to every split producer (plot_mu4_singles_qeta_split.cxx, plot_pp24_mu4_applied_eff.cxx, pt80_study/fit_plot_mu4_pt80.cxx).
   Diagnosis: the two-window 2D maps (barrel-endcap transitions) are restored next to the full-range ones, for data and MC.
+- D21 (USER 2026-11-08) ALTERNATIVE fit form study: eps = P / [1 + exp((x0 - pT)/w)] x [1 + c1 L + c2 L^2], L = ln(1 + (pT - p0)/p0) (Fermi turn-on, 2nd-order
+  polynomial in the nominal log variable), data + MC, nominal inputs / binning / range / pivot / EX0 / multi-start; limits (agent) P [0.3,1.2], x0 [0,10],
+  w [0.01,10], c1, c2 [-0.5,0.5]. Plots full + 6-PNG split in `plots/pp_trigger_efficiency/mu4/alt_fit_fermi_poly2log/`; macro
+  `plotting_codes/trig_effcy/alt_fit_study/fit_plot_mu4_fermi_poly2log.cxx` (shared drawer generalised: `Split::FitForm`, erf default). Study only: no consumer reads it.
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -208,6 +212,12 @@ The stitched form already interpolates below 6 GeV, so per bin the choice only c
   (pp24_grl_v144_lumi_lb_exclusion.md) only REMOVES run 488456 LB 84-220, so it alone does not explain the gain: cause not identified. Every nominal data mu4 eps
   (incl. this doc's fits) is therefore on the 09-09 ntuple population. The alternative uses the current ntuple.
 
+### R8 — D21 Fermi x [1 + c1 L + c2 L^2] vs nominal erf x [1 + c L] (same points)
+176 fits, 0 unconverged. MC: median chi2/ndf 3.60 -> 1.96, the new form better in 66/88 fits; D18-flagged bins (>= 3 points off by > 1 % and > 3 sigma) 15 -> 7:
+(-2.4..-2.0) x4, (-1.4,-1.3) [new], (0.9,1.0), (1.0,1.1); worst new chi2/ndf (-2.3,-2.2) 41, (-2.4,-2.3) 36, (-2.2,-2.1) 26. Data: median 1.38 -> 1.04, better in 65/88,
+no bin flagged by either form. Caveat: the c2 term is unconstrained beyond the last point (~43 GeV): in (0.9,1.0) MC mu+ the curve rises to ~0.97 by 60 GeV,
+in (0.4,0.5)/(0.6,0.7) it bends down. Per-bin table: pp_2024/trig_eff_alt_fit_study/fermi_poly2log_vs_nominal_summary.txt.
+
 ## Remaining Work
 - Stale files under live names: `*_nocorr_9eta` closures (coarse q·η, 10-15), `closure/..._nocorr_mu4fitonly.root` (10-31), Step-4 fits (10-15). `plots/.../mu4/{no_corr,tag_gap_study}` are coarse-era and also in `mu4_coarse_q_eta_bin_obsolete/`: USER to decide on removal.
 - OPEN (2026-11-08, R7): nominal data T&P histograms (09-09) are older than the input ntuple (10-13); +0.09 % probes, cause unidentified -> user to decide
@@ -263,3 +273,4 @@ dotted lines at the 0.1 analysis bin edges; MC and data, both charges.
 (7 split dirs x 12 PNGs; DrawSet split flag; old kGroups removed); S4 = plot_pp24_mu4_applied_eff.cxx (4 split dirs x 24 PNGs; DrawSide); old 4-group PNGs
 deleted. Full 44-panel layouts unchanged. Diagnosis: two-window maps restored (eff_map_q_eta_vs_pt_<sample>_<chg>.png, same map as the long view
 ..._full_q_eta.png, palette rebuilt per pad), data + MC. Scratch docs _sub_mu4_split6_s{3,4}.md merged here and deleted. No plot review (diagnosis / user).
+2026-11-09 00:1x: D21 done (R8). Study only; dR fit / closure still PAUSED pending the user's fit / interpolation assignment.

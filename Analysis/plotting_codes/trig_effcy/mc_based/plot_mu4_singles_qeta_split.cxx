@@ -25,6 +25,7 @@
 
 #include <TCanvas.h>
 #include <TF1.h>
+#include <functional>
 #include <TFile.h>
 #include <TGraph.h>
 #include <TGraphAsymmErrors.h>
@@ -348,12 +349,29 @@ const char* AtLimit(const TF1* f, int ipar)
     return (std::fabs(v - lo) < tol || std::fabs(v - hi) < tol) ? "*" : "";
 }
 
+// The drawn fit form: equation lines (each may contain the log pivot twice as %g), the TF1-title check
+// and the parameter columns of the table. Default = the nominal erf+log form.
+struct ParCol { std::string head; int ipar; const char* fmt; };
+struct FitForm {
+    std::vector<std::string> eq;
+    std::function<void(const TF1*)> check;
+    std::vector<ParCol> cols;
+};
+const FitForm& ErfLogForm()
+{
+    static const FitForm f{{"#varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]", "    #times [1 + c ln(1 + (p_{T}-%g)/%g)]"},
+                           [](const TF1* t) { CheckErfForm(t); },
+                           {{"P", 2, "%.3f"}, {"m [GeV]", 0, "%.2f"}, {"s [GeV]", 1, "%.2f"}, {"c", 3, "%.3f"}}};
+    return f;
+}
+
 enum class RatioKind { FitOverPts, PtsOverOther };
 struct Item { std::pair<float, float> r; TGraphAsymmErrors* pts; TGraphAsymmErrors* other; TF1* fit; };
 struct SetStyle {
     RatioKind kind; Color_t ptsCol, curveCol; int ptsMk;
     std::string ytitle, rtitle, fitName, legPts, legOther, legFit;
     std::vector<std::string> head;
+    const FitForm* form = nullptr;   // nullptr = ErfLogForm()
 };
 struct Stat { std::pair<float, float> r; double chi2ndf, maxdev; int nout; };   // nout: points with |fit/pts - 1| > 0.05
 
@@ -389,7 +407,7 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
     TGraphAsymmErrors *lp = nullptr, *lo_ = nullptr; TGraph* lf = nullptr;
     for (int ip = 0; ip < n; ++ip) {
         const Item& it = items[ip];
-        CheckErfForm(it.fit);
+        (st.form ? *st.form : ErfLogForm()).check(it.fit);
         if (it.fit->GetXmin() != piv) throw std::runtime_error("fit pivot differs between panels");
         StyleG(it.pts, st.ptsCol, st.ptsMk);
         if (it.other) StyleG(it.other, kBlack, 20);
@@ -441,26 +459,30 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
     for (int pp = 0; pp < npp; ++pp) {
         TextPad(c, n + 1 + pp, g, tag);
         TLatex ft; ft.SetNDC(); ft.SetTextFont(43); ft.SetTextSize(24);
-        ft.DrawLatex(0.03, 0.95, "#varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]");
-        ft.DrawLatex(0.10, 0.90, Form("#times [1 + c ln(1 + (p_{T}-%g)/%g)],  %s", piv, piv, st.fitName.c_str()));
-        ft.DrawLatex(0.03, 0.85, "drawn as applied: min(#varepsilon(p_{T}), 1)");
-        const double col[6] = {0.03, 0.30, 0.44, 0.59, 0.73, 0.86};
-        const double y0 = 0.79, dy = 0.054;
+        const FitForm& F = st.form ? *st.form : ErfLogForm();
+        double ye = 0.95;
+        for (size_t k = 0; k < F.eq.size(); ++k, ye -= 0.05)
+            ft.DrawLatex(0.03, ye, (Form(F.eq[k].c_str(), piv, piv) + std::string(k + 1 == F.eq.size() ? ",  " + st.fitName : "")).c_str());
+        ft.DrawLatex(0.03, ye, "drawn as applied: min(#varepsilon(p_{T}), 1)");
+        const int nc = (int)F.cols.size() + 2;
+        std::vector<double> col(nc);
+        col[0] = 0.03; for (int k = 1; k < nc; ++k) col[k] = 0.27 + (0.97 - 0.27 - 0.10) * (k - 1) / (nc - 2);
+        const double y0 = ye - 0.06, dy = 0.054;
         ft.SetTextSize(22);
-        const char* hdr[6] = {"q#upoint#eta", "P", "m [GeV]", "s [GeV]", "c", "#chi^{2}/ndf"};
-        for (int j = 0; j < 6; ++j) ft.DrawLatex(col[j], y0, hdr[j]);
+        ft.DrawLatex(col[0], y0, "q#upoint#eta");
+        for (size_t k = 0; k < F.cols.size(); ++k) ft.DrawLatex(col[k + 1], y0, F.cols[k].head.c_str());
+        ft.DrawLatex(col[nc - 1], y0, "#chi^{2}/ndf");
         bool anylim = false;
         const int i0 = pp * per, i1 = std::min(n, i0 + per);
         for (int ip = i0; ip < i1; ++ip) {
             const TF1* f = items[ip].fit; const auto& r = items[ip].r;
             const double y = y0 - (ip - i0 + 1) * dy;
-            for (int j : {2, 0, 1, 3}) anylim |= (*AtLimit(f, j) != '\0');
             ft.DrawLatex(col[0], y, Form("[%.1f, %.1f]", r.first, r.second));
-            ft.DrawLatex(col[1], y, Form("%.3f%s", f->GetParameter(2), AtLimit(f, 2)));
-            ft.DrawLatex(col[2], y, Form("%.2f%s", f->GetParameter(0), AtLimit(f, 0)));
-            ft.DrawLatex(col[3], y, Form("%.2f%s", f->GetParameter(1), AtLimit(f, 1)));
-            ft.DrawLatex(col[4], y, Form("%.3f%s", f->GetParameter(3), AtLimit(f, 3)));
-            ft.DrawLatex(col[5], y, Form("%.2f", f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.));
+            for (size_t k = 0; k < F.cols.size(); ++k) {
+                anylim |= (*AtLimit(f, F.cols[k].ipar) != '\0');
+                ft.DrawLatex(col[k + 1], y, (Form(F.cols[k].fmt, f->GetParameter(F.cols[k].ipar)) + std::string(AtLimit(f, F.cols[k].ipar))).c_str());
+            }
+            ft.DrawLatex(col[nc - 1], y, Form("%.2f", f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.));
         }
         if (anylim) ft.DrawLatex(col[0], y0 - (i1 - i0 + 1) * dy, "* at a fit limit");
     }
@@ -473,22 +495,29 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
         if (lo_) le.push_back({lo_, st.legOther, "PE"});
         sd.Legend(le);
         sd.y += 0.4 * sd.s;
-        sd.Line("#varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]");
-        sd.Line(Form("    #times [1 + c ln(1 + (p_{T}-%g)/%g)],  %s", piv, piv, st.fitName.c_str()));
+        const FitForm& F = st.form ? *st.form : ErfLogForm();
+        for (size_t k = 0; k < F.eq.size(); ++k)
+            sd.Line(Form(F.eq[k].c_str(), piv, piv) + std::string(k + 1 == F.eq.size() ? ",  " + st.fitName : ""));
         sd.Line("drawn as applied: min(#varepsilon(p_{T}), 1)", 0.03, 0, 1.6);
-        const double col[6] = {0.03, 0.24, 0.40, 0.56, 0.72, 0.86};
-        const char* hdr[6] = {"q#upoint#eta", "P", "m [GeV]", "s [GeV]", "c", "#chi^{2}/ndf"};
-        for (int j = 0; j < 6; ++j) { const double y0 = sd.y; sd.Line(hdr[j], col[j], 0, 0); sd.y = y0; }
+        const int nc = (int)F.cols.size() + 2;
+        std::vector<double> col(nc);
+        col[0] = 0.03; for (int k = 1; k < nc; ++k) col[k] = 0.24 + (0.97 - 0.24 - 0.11) * (k - 1) / (nc - 2);
+        std::vector<std::string> hdr = {"q#upoint#eta"};
+        for (const auto& c : F.cols) hdr.push_back(c.head);
+        hdr.push_back("#chi^{2}/ndf");
+        for (int j = 0; j < nc; ++j) { const double y0 = sd.y; sd.Line(hdr[j], col[j], 0, 0); sd.y = y0; }
         sd.y += 1.3 * sd.s;
         bool anylim = false;
         for (int ip = 0; ip < n; ++ip) {
             const TF1* f = items[ip].fit; const auto& r = items[ip].r;
-            for (int j : {2, 0, 1, 3}) anylim |= (*AtLimit(f, j) != '\0');
-            const std::string cells[6] = {Form("[%.1f, %.1f]", r.first, r.second), Form("%.3f%s", f->GetParameter(2), AtLimit(f, 2)),
-                                          Form("%.2f%s", f->GetParameter(0), AtLimit(f, 0)), Form("%.2f%s", f->GetParameter(1), AtLimit(f, 1)),
-                                          Form("%.3f%s", f->GetParameter(3), AtLimit(f, 3)), Form("%.2f", f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.)};
+            std::vector<std::string> cells = {Form("[%.1f, %.1f]", r.first, r.second)};
+            for (const auto& c : F.cols) {
+                anylim |= (*AtLimit(f, c.ipar) != '\0');
+                cells.push_back(Form(c.fmt, f->GetParameter(c.ipar)) + std::string(AtLimit(f, c.ipar)));
+            }
+            cells.push_back(Form("%.2f", f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.));
             const double y0 = sd.y;
-            for (int j = 0; j < 6; ++j) { sd.y = y0; sd.Line(cells[j], col[j], 0, 0); }
+            for (int j = 0; j < nc; ++j) { sd.y = y0; sd.Line(cells[j], col[j], 0, 0); }
             sd.y = y0 + 1.25 * sd.s;
         }
         if (anylim) sd.Line("* at a fit limit");
