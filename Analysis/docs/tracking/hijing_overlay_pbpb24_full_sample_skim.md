@@ -1,0 +1,221 @@
+# HIJING overlay Pb+Pb-2024 FULL sample: skim, download, bookkeeping
+
+## Objective
+
+Skim, download, bookkeep and sanity-check the Pb+Pb-2024-conditions Pythia8 HardQCD DiMu fullsim
+HIJING-overlay FULL production (e8599 nPDF evgen, 4 isospins, 6 pT-hat slices, 5 vertex-z points ×
+4 impact-parameter intervals = 20 production requests, 480 configurations). Every finished output
+dataset must be skimmed exactly once; none missed, none duplicated; aborted/broken ones never. The
+production is still running → this doc is re-entered periodically ("check latest status & skim
+newly finished slices") — see §Runbook. Out of scope: running the overlay analysis (NTP/RDF) or
+modifying analysis code (another agent's job).
+
+## Physics Procedure
+
+1. **What the sample is.** Each configuration = (isospin beam ∈ {pp,pn,np,nn}, pT-hat slice ∈ 6) ×
+   (vertex z, HIJING b interval). Chain per configuration: `simul` (s-tag, Pythia EVNT → HITS, vertex
+   pinned per z point) → `pile` (r-tag: HIJING HITS overlay + digi + reco, Athena 24.0.90, HI mode,
+   trigger simulated) → `merge` (r17855, AOD merge). The skim input = the merge AOD dataset
+   `mc23_5p36TeV.<DSID>.Py8EG_A14_<beam>_hQCD_DiMu_<slice>.merge.AOD.e8599_<s>_<r>_r17855_tid<merge>_00`.
+2. **Unit of bookkeeping = the merge task (jeditaskid), NOT the configuration.** One configuration
+   can have several output-bearing merge tasks: (a) independent extra chains on disjoint EVNT file
+   ranges (e.g. 72899: 2–3 chains per config, simul offsets 288/304 + an extension EVNT), (b) merge
+   resubmissions after a broken merge (e.g. 72837 802759: broken 53155444, done 53440921).
+3. **Ready to skim ⇔ merge task status ∈ {done, finished}** (user decision 2026-11-08). `finished` =
+   terminal but partial (some input files failed; dataset closed). NEVER skim: `exhausted` (dataset
+   still OPEN, may grow), `broken`/`failed` (no output in rucio), `pending`/`registered`/`running`,
+   `aborted` (obsolete placeholders — e.g. 72838's 24 s4684 chains, 72850's 25).
+4. **Event count of every dataset is the ACTUAL one** (`neventsUsedTot` of the merge task = rucio
+   `events`), recorded at skim time; a `finished` task can be retried by production later → the
+   refresh compares nfiles/events with the recorded value and flags CHANGED (then re-skim the delta).
+5. **No duplicated events**: all 20 requests draw from the same e8599 EVNT datasets at different
+   file offsets. The refresh checks that the [offset, offset+nFiles) EVNT file ranges of all
+   non-aborted simul tasks are disjoint per EVNT dataset.
+6. **AMI weights**: e8599 nPDF (`pythia_truth_full_sample/pythia_5p36TeV/ami_info_nPDF/`,
+   `docs/ami_weights.md` table A) — NEVER e8613 (test sample only). Not used by the skim itself.
+7. **Negative constraints.** The skim (`TrigRates_CA.py`, run mode `ppmcfullsim_hioverlay24`) is the
+   one validated on the r17913 test sample (`hijing_overlay_pbpb24_test_sample_skim.md`); all full
+   r-tags have the identical Athena 24.0.90 release / preInclude / steering / preExec (checked
+   2026-11-08), differing only in the beam-spot posZ postExec and the HIJING HITS. Do not change skim
+   code for this sample without re-validating.
+
+## Reference info (everything needed to re-enter)
+
+### Production requests (r-tag, vertex, b verified 2026-11-08 from AMI descriptions + postExec `beamcond.posZ` and the pile task HIJING HITS input)
+
+| request | r-tag | s-tag | vtx z [mm] | b [fm] | HIJING HITS | cfg tag |
+|---|---|---|---|---|---|---|
+| 72900 | r17913 | s4684 | −71.2 | 0–5 | 860250 ip0_5 | vtxz-71_2mm_b0_5fm |
+| 72752 | r18090 | s4684 | −71.2 | 5–9 | 860251 op5_9 | vtxz-71_2mm_b5_9fm |
+| 72832 | r18091 | s4684 | −71.2 | 9–12 | 860252 ip9_12 | vtxz-71_2mm_b9_12fm |
+| 72837 | r18092 | s4684 | −71.2 | 12+ | 860253 ip12p | vtxz-71_2mm_b12pfm |
+| 72838 | r18093 | s4685 | −28.5 | 0–5 | 860250 | vtxz-28_5mm_b0_5fm |
+| 72847 | r18094 | s4685 | −28.5 | 5–9 | 860251 | vtxz-28_5mm_b5_9fm |
+| 72848 | r18095 | s4685 | −28.5 | 9–12 | 860252 | vtxz-28_5mm_b9_12fm |
+| 72849 | r18096 | s4685 | −28.5 | 12+ | 860253 | vtxz-28_5mm_b12pfm |
+| 72850 | r18097 | s4683 | −4.8 | 0–5 | 860250 | vtxz-4_8mm_b0_5fm |
+| 72865 | r18103 | s4683 | −4.8 | 5–9 | 860251 | vtxz-4_8mm_b5_9fm |
+| 72866 | r18104 | s4683 | −4.8 | 9–12 | 860252 | vtxz-4_8mm_b9_12fm |
+| 72867 | r18105 | s4683 | −4.8 | 12+ | 860253 | vtxz-4_8mm_b12pfm |
+| 72869 | r18106 | s4686 | 18.9 | 0–5 | 860250 | vtxz18_9mm_b0_5fm |
+| 72886 | r18107 | s4686 | 18.9 | 5–9 | 860251 | vtxz18_9mm_b5_9fm |
+| 72887 | r18108 | s4686 | 18.9 | 9–12 | 860252 | vtxz18_9mm_b9_12fm |
+| 72888 | r18109 | s4686 | 18.9 | 12+ | 860253 | vtxz18_9mm_b12pfm |
+| 72889 | r18110 | s4687 | 61.6 | 0–5 | 860250 | vtxz61_6mm_b0_5fm |
+| 72897 | r18111 | s4687 | 61.6 | 5–9 | 860251 | vtxz61_6mm_b5_9fm |
+| 72898 | r18112 | s4687 | 61.6 | 9–12 | 860252 | vtxz61_6mm_b9_12fm |
+| 72899 | r18113 | s4687 | 61.6 | 12+ | 860253 | vtxz61_6mm_b12pfm |
+
+All 20 rows verified 2026-11-08 (`ami command AMIGetAMITagInfo -amiTag=<r>`: description, `posZ`,
+HIJING HITS name). Release/preInclude/steering/preExec identical to r17913 for all.
+Human-readable request pages (CERN SSO, not reachable from SDCC):
+`https://prodtask-dev.cern.ch/prodtask/inputlist_with_request/<request>/`.
+cfg tag = `vtxz<z>mm_b<lo>_<hi>fm` per `FullSimSampleType.h` / `grid_sub_*.sh` `_cfg_tag` (z '.'→'_',
+sign kept; the open interval uses its HITS token `12p`). r17913 is ALSO the r-tag of the TEST sample
+(e8613_e8586 evgen) — the full sample is e8599, distinguished by the e-tag and its own directory.
+
+### BigPanDA / PanDA access (no auth for BigPanDA, plain curl from SDCC)
+
+**Rate limit:** BigPanDA answers HTTP 429 to bursts (8 parallel or even 1/s serial single-task
+queries over a few hundred tasks). Use it only for the 20 per-request listings; fetch task
+PARAMETERS through the PanDA server instead (proxy needed, `lsetup panda`, ~0.4 s/task, no limit):
+`python3 -c "from pandaclient import Client; print(Client.getTaskParamsMap(53149332))"`; per-job input
+files: `Client.getFullJobStatus([pandaids])` → `spec.Files` (used for the duplication check below).
+Simul task params are cached forever in `<NTUP_DIR>/bookkeeping_cache/tasks/` (fixed at definition).
+
+```bash
+# all tasks of one production request (MUST pass days=…, else empty list; it also returns unrelated
+# user tasks with a colliding reqid -> filter taskname 'mc23_5p36TeV.' + 'hQCD_DiMu')
+curl -s "https://bigpanda.cern.ch/tasks/?reqid=72752&days=365&json"
+# one task, incl. taskparams (EVNT offset/nFiles in jobParameters) and its datasets
+curl -s "https://bigpanda.cern.ch/task/53155428/?json"
+```
+Per task: `jeditaskid, status, processingtype (simul|pile|merge|evgen), parent_tid, taskname,
+neventsTot, neventsUsedTot, nfiles, nfilesfinished, nfilesfailed`. Chain = merge → parent pile →
+parent simul.
+
+**`rucio list-dids …merge.AOD.e8599_s*_<r>_r17855_tid*` is NOT a ready-list**: it shows done AND
+finished (closed, partial) AND exhausted (OPEN, partial) merge outputs; it does not show broken /
+failed / pending / aborted ones (verified on all 9 r-tags 2026-11-08). Select by BigPanDA status.
+
+### Tools (all re-runnable, idempotent)
+
+- `SkimCode/scripts/overlay_full_bookkeeping.py` (run with plain `python3` after `lsetup panda rucio`,
+  NOT `python3 -I`, which drops the pandaclient PYTHONPATH) — refresh: BigPanDA → chains → readiness, EVNT
+  offset-overlap check, rucio name check, merge with skim/download state → writes the bookkeeping.
+- Bookkeeping files (git-tracked): `SkimCode/run_pythia_fullsim_HIJING_overlay/pbpb24_full_sample/`
+  - `requests.tsv` — the request table above (input).
+  - `bookkeeping.tsv` — one row per non-aborted merge task (output of refresh; overwritten).
+  - `skim_state.tsv` — append-only: merge tid → skim jediTaskID, outDS, VER_TAG, date, AOD
+    nfiles/events at submission.
+  - `summary.txt` — per-request counts by stage (output of refresh).
+- Submission: `overlay_full_bookkeeping.py submit` (pathena, one task per ready un-skimmed merge
+  dataset; records skim_state).
+- **Storage = BNL-OSG2_LOCALGROUPDISK + symlink farm (user decision D4, 2026-11-08)**, NOT a GPFS
+  download: `overlay_full_bookkeeping.py lgd` — for every skim task done/finished: `rucio add-rule
+  user.yuhang:<outDS>_EXT0 1 BNL-OSG2_LOCALGROUPDISK` (rule ids in `<NTUP_DIR>/lgd_rules.txt`), when the
+  rule is OK → symlinks `<NTUP_DIR>/<ntup base>.NTUP.partNN.root` → LGD PFNs (`root://host:port/` stripped
+  generically), entries of `HeavyIonD3PD` counted THROUGH the links and compared with the AOD events →
+  `<NTUP_DIR>/merging-record.txt` (`<ntup>.NTUP.root | <DID> -> LGD symlink farm … | date | N entries
+  [!!! MISMATCH]`). NTUP_DIR = `~/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/`.
+- `grid_monitor.sh --mode overlay_full <skim tids>` (GPFS download + hadd) exists for small local copies
+  only (e.g. one dev dataset); the canonical access is the LGD farm.
+
+### NTUP naming
+
+`Pythia_5p36TeV_<beam>_hQCD_DiMu_<slice>.FullSimHIJINGOverlayPbPb24.<cfg>.tid<merge>.NTUP.root` —
+one file per merge task (the `tid<merge>` token keeps multiple chains of one configuration apart).
+outDS (SHORT form — pathena requires the `--mergeOutput` container name `outDS/` < 120 chars; the long
+form was 124): `user.yuhang.NTUP.OvlPbPb24.<beam>_hQCD_DiMu_<slice>.<cfg>.tid<merge>.<VER_TAG>.`
+(≤ 94 chars); `grid_monitor.sh --mode overlay_full` maps `…_EXT0` back to the NTUP name above.
+VER_TAG `Nov2026.v1` (bump on any resubmission of the same merge dataset; skim_state keeps every line).
+Combining files per configuration (and configs per b/z) is the analysis agent's decision
+(`FullSimSampleType.h` currently reads ONE config per year — the test one).
+
+## Runbook ("check latest status & skim newly finished")
+
+1. `cd SkimCode; source setup_25.sh; cd run_pythia_fullsim_HIJING_overlay; lsetup panda rucio`
+   (proxy: `voms-proxy-init -voms atlas -valid 96:00` — user types the passphrase).
+2. `python3 ../scripts/overlay_full_bookkeeping.py refresh` → read `summary.txt`, check the
+   OVERLAP / CHANGED / NAME-MISMATCH warnings (any → stop, investigate).
+3. `python3 ../scripts/overlay_full_bookkeeping.py submit --dry-run`, then without `--dry-run`.
+4. `python3 ../scripts/overlay_full_bookkeeping.py lgd` (repeat until no rule is replicating; FTS
+   can take 1–12 h), then `refresh` again: every skimmed row must reach `available_ok` (NTUP entries
+   == AOD events). `skim:failed/broken/exhausted` or `DOWNLOADED_MISMATCH` → retry the skim task
+   (`pbook retry`) or resubmit with a bumped VER_TAG (new skim_state line), never silently skip.
+   ORPHAN warning → a PanDA skim task missing from skim_state: reconcile by hand before submitting.
+5. Append a Progress Log entry; bump INDEX.md; commit the bookkeeping files.
+
+## Context
+
+- Test sample (same recipe, r17913, e8613, pp beam, b 0–5, vtx −71.2): `hijing_overlay_pbpb24_test_sample_skim.md`,
+  `hijing_overlay_pbpb24_test_6slices.md` (CLOSED). Test NTUP size: ~21.6 GB per 10k events (b 0–5) = 2.16 MB/event.
+- pp24 full sample precedent for LOCALGROUPDISK storage: `pythia_fullsim_pp24_full_sample_skim.md`,
+  `SkimCode/scripts/fullsim_pp24_full_to_lgd.sh`.
+
+## Design Decisions
+
+- D1 (user 2026-11-08): skim merge tasks with status done + finished.
+- D2: bookkeeping unit = merge task; NTUP and outDS carry `tid<merge>` (Physics Procedure §2).
+- D4 (user 2026-11-08): outputs stay on BNL-OSG2_LOCALGROUPDISK, read through a symlink farm in the
+  full-sample dir (pp24-full precedent) — the GPFS data area (~0.45 TB free) cannot hold O(10 TB).
+- D5: short outDS form (pathena 120-char container limit), mapped back to the long NTUP name.
+- D3: include ready datasets of ALL 20 requests (not only the 9 in the user's 2026-11-08 table): the
+  goal is "skim everything finished"; on 2026-11-08 72865 (2) and 72898 (1) had done merges.
+
+## Implementation Plan
+
+1. [x] bookkeeping/refresh script + requests.tsv; first refresh (all 20 requests).
+2. [~] submit script; pilot = 1 task (53546967), check its scout jobs; then all ready.
+3. [x] storage → LGD + symlink farm (D4). [ ] refine the size estimate from the skim outputs (per b).
+4. [ ] LGD rules + farm + entry check for all skimmed; bookkeeping updated; storage estimate (task 4).
+
+## Progress Log
+
+### 2026-11-08 step 1–2
+- `requests.tsv` (20 requests, all AMI-verified); `overlay_full_bookkeeping.py` refresh/submit;
+  `grid_monitor.sh --mode overlay_full`. Refresh: READY 206 merge datasets / 3 979 400 events (the 203 of
+  the 9 listed requests + 72865 ×2, 72898 ×1 per D3); exhausted 14 [136k ev], broken 9, failed 2,
+  pending/registered 1141, aborted 121. EVNT check → R1.
+- Pilot submit failed first on the outDS length (124 ≥ 120) → short outDS form; resubmitted: skim
+  jediTaskID **53546967**.
+
+### 2026-11-08 prerequisites
+- BigPanDA access verified (above). Panda statuses of the 9 user-listed requests match the user's
+  table. Readiness (merge tasks done+finished): 203 datasets, 3 935 400 events
+  (72752 24/506k, 72832 23/494k, 72837 22/450k, 72838 24/506k, 72847 22/464k, 72848 23/470k,
+  72850 17/279k, 72899 34/452k, 72900 14/314k).
+- 72899 parallel chains are disjoint (simul 53198287 offset 288 / 53198914 offset 304 of EVNT
+  tid45576752; 53198922 offset 0 of extension EVNT tid46578038); 72837's 53155450 uses offset 32 of
+  the same EVNT.
+- Storage: test NTUP 2.16 MB/event (b 0–5) → 3.9 M ready events ≈ 4–8.5 TB; GPFS data area
+  (mmlsquota/2) used 1.16 TB of 1.61 TB quota (1.88 TB limit) → does NOT fit; BNL-OSG2_LOCALGROUPDISK
+  47.3 TB free of 50 TB. → Decision needed (Implementation Plan step 3).
+
+## Results & Observations
+
+### R1 — EVNT reuse between configurations (production-side duplication; REPORT to user / production)
+- First refresh (2026-11-08 21:29 EST): 1365 non-aborted, non-registered simul tasks over 57 EVNT datasets.
+  **16 overlaps between STARTED simul tasks**, all in pTH70_125 pp (802780, EVNT tid45576794, 72 files ×
+  5000 ev) and pn (802774, EVNT tid45576781, 48 files × 5000 ev): consecutive requests' file ranges share
+  exactly ONE EVNT file, e.g. 72752 simul 53149332 [0,4) vs 72832 simul 53149729 [3,7). Verified at job
+  level (`getFullJobStatus`): both tasks fully simulated `EVNT.45576794._000004` (skipEvents 0…4000) →
+  5000 identical Pythia hard-scatter events in two configurations (different HIJING b / vertex).
+  Pattern: task nFiles = 4 (pp) / 3 (pn), offset step 3 (pp) / 2–3 (pn) → 1 file shared per neighbour pair.
+  Per affected chain up to 5000/20000 (pp) or 5000/15000 (pn) events are shared with a neighbour.
+  The other 22 (beam, slice) EVNT datasets show NO overlap between started tasks.
+- 1862 further overlaps involve not-yet-started placeholder chains (registered/pending/paused; e.g.
+  72838's 72 placeholder chains repeat the offsets of its 24 done chains). Offsets of placeholders may be
+  reassigned when they start; re-checked by every refresh (hard warning only once both have started).
+- Consequence: skimming is unaffected (each merge dataset is skimmed once). Combining configurations
+  for statistics must know the shared events — analysis-side/user decision; the bookkeeping `evnt`
+  column (`<EVNT tid>:<offset>+<nFiles>`) identifies them.
+
+## Remaining Work
+
+## Latest Stage
+
+2026-11-08 ~22:00 EST: pilot skim 53546967 (merge 53146749, 72752 nn pTH14_24) submitted; waiting for
+its scouts, then `submit` for the remaining 205 READY merge datasets. Pilot scouts OK (running) → bulk
+`submit` of the remaining 205 running in the background (~1–2 min per pathena call). Storage = LGD (D4).
+Next: `lgd` once skim tasks finish; size estimate per b from the `_EXT0` sizes.
