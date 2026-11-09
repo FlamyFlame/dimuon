@@ -184,6 +184,14 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 ## Progress Log
 
+### 2026-11-09 second 1104 failure → autofix
+- Skim **53550962** (72837 pp pTH40_70, merge 53155898, "12+"/b=0) failed the same way: 18/18 files, AGLT2, pilot
+  1104. Resubmitted `--resubmit 53155898 --ver-tag Nov2026.v2 --nfiles-per-job 1 --extra=--excludedSite=AGLT2` →
+  **53557686** (taskparams verified: excludedSite [AGLT2], nFilesPerJob 1).
+- New `overlay_full_bookkeeping.py autofix`: a v1 skim whose failed jobs are ALL pilot 1104 → resubmit as v2,
+  1 file/job, AGLT2 excluded; anything else → `NEEDS-HUMAN`, exit 1. Called by the watcher when AUTO_SUBMIT=1;
+  a second failure of a v2 task always stops the watcher.
+
 ### 2026-11-09 new ready datasets, auto-submit
 - Watcher exit "2 newly READY" (72866 b9–12: merge 53181081 nn pTH70_125, 53181257 pn pTH40_70) → skims 53556526,
   53556531. Status then: 132 `available_ok` (2.30 M events), 74 skims in flight. Watcher restarted with

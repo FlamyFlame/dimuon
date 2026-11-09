@@ -463,6 +463,35 @@ def lgd(args):
         print(f"farm merge {r['merge_tid']}: {len(pfns)} parts, {n} entries (AOD {aod}){tag}")
 
 
+def autofix(args):
+    """Mechanical recovery of ONE known failure mode: a first-attempt skim (VER_TAG Nov2026.v1) that failed with
+    every failed job = pilot error 1104 'User work directory too large' (heavy b=0 / b0-5 events, 2 files/job at
+    AGLT2) -> resubmit as Nov2026.v2, nFilesPerJob 1, AGLT2 excluded. Anything else is left for a human (exit 1)."""
+    rows = read_bk()
+    skim = read_skim_state()
+    fixable, other = [], []
+    for r in rows:
+        if r['skim_status'] not in ('failed', 'broken', 'exhausted', 'aborted'):
+            continue
+        last = skim[r['merge_tid']][-1]
+        if last['skim_tid'] != r['skim_tid']:
+            continue            # already resubmitted; bookkeeping.tsv predates it (next refresh updates)
+        d = get_json(f"{PANDA}/jobs/?jeditaskid={last['skim_tid']}&jobstatus=failed&json&limit=500")
+        jobs = d.get('jobs', d) if isinstance(d, dict) else d
+        codes = {(j.get('piloterrorcode'), j.get('exeerrorcode')) for j in jobs}
+        if last['ver_tag'] == VER_TAG and jobs and codes == {(1104, 0)}:
+            fixable.append(r['merge_tid'])
+        else:
+            other.append(f"{r['merge_tid']} (skim {last['skim_tid']} {last['ver_tag']} {r['skim_status']}, errors {sorted(codes, key=str)[:4]})")
+    for o in other:
+        print(f'NEEDS-HUMAN {o}')
+    if fixable:
+        a = argparse.Namespace(resubmit=fixable, ver_tag='Nov2026.v2', nfiles_per_job=1,
+                               extra=['--excludedSite=AGLT2'], merge=None, limit=None, dry_run=args.dry_run)
+        submit(a)
+    sys.exit(1 if other else 0)
+
+
 def read_bk():
     hdr, rows = None, []
     for line in open(BK_FILE):
@@ -479,10 +508,11 @@ if __name__ == '__main__':
     sp = ap.add_subparsers(dest='cmd', required=True)
     a = sp.add_parser('refresh'); a.add_argument('--no-rucio', action='store_true')
     sp.add_parser('lgd')
+    a = sp.add_parser('autofix'); a.add_argument('--dry-run', action='store_true')
     a = sp.add_parser('submit'); a.add_argument('--dry-run', action='store_true')
     a.add_argument('--limit', type=int); a.add_argument('--merge', nargs='*')
     a.add_argument('--resubmit', nargs='*', help='merge tids whose last skim failed/broken/exhausted/aborted')
     a.add_argument('--ver-tag'); a.add_argument('--nfiles-per-job', type=int, default=2)
     a.add_argument('--extra', nargs='*', default=[], help='extra pathena options, e.g. --excludedSite=X')
     args = ap.parse_args()
-    {'refresh': refresh, 'submit': submit, 'lgd': lgd}[args.cmd](args)
+    {'refresh': refresh, 'submit': submit, 'lgd': lgd, 'autofix': autofix}[args.cmd](args)

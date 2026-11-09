@@ -12,3 +12,18 @@ INFO : upload sandbox
 INFO : submit user.yuhang.NTUP.OvlPbPb24.pn_hQCD_DiMu_pTH40_70.vtxz61_6mm_b12pfm.tid53198399.Nov2026.v2./
 INFO : succeeded. new jediTaskID=53556058
 
+=== 2026-11-09 08:37:42 merge 53155898
+WARNING : The grid queue names could change due to consolidation, migration, etc. Please check with the command listAnalyPQ to use only online/valid queues when site and/or excludedSite options are specified.
+WARNING : Very small --nFilesPerJob tends to generate so many short jobs which could send your task to exhausted state after scouts are done, since short jobs are problematic for the grid. Please consider not to use the option.
+INFO : using CMTCONFIG=x86_64-el9-gcc14-opt
+INFO : extracting run configuration
+WARNING : argument of --trf doesn't contain any %OUT
+INFO : archiving source files with cpack
+INFO : the build directory is /gpfs/mnt/atlasgpfs01/usatlas/workarea/yuhanguo/dimuon_codes/SkimCode/build_25
+INFO : archiving source files
+INFO : archiving InstallArea
+INFO : checking sandbox
+INFO : upload sandbox
+INFO : submit user.yuhang.NTUP.OvlPbPb24.pp_hQCD_DiMu_pTH40_70.vtxz-71_2mm_b12pfm.tid53155898.Nov2026.v2./
+INFO : succeeded. new jediTaskID=53557686
+
