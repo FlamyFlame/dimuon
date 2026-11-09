@@ -149,7 +149,7 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
    (`pbook retry`) or `submit --resubmit <merge tid> --ver-tag <new> [--nfiles-per-job 1]` (refuses unless the
    last skim is failed/broken/exhausted/aborted; new skim_state line), never silently skip.
    ORPHAN warning → a PanDA skim task missing from skim_state: reconcile by hand before submitting.
-5. Unattended: `bash ../scripts/overlay_full_watch.sh [POLL_MIN] [MAX_ITER]` (harness background or
+5. Unattended: `[AUTO_SUBMIT=1] bash ../scripts/overlay_full_watch.sh [POLL_MIN] [MAX_ITER]` (harness background or
    tmux) loops refresh + lgd and exits with ONE line: `DONE` / `ACTION: …` (failed skim, mismatch,
    warning, overlap above the R1 baseline 16, newly READY datasets to submit) / `TIMEOUT`. Log
    `pbpb24_full_sample/watch.log`.
@@ -183,6 +183,11 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 4. [ ] LGD rules + farm + entry check for all skimmed; bookkeeping updated; storage estimate (task 4).
 
 ## Progress Log
+
+### 2026-11-09 new ready datasets, auto-submit
+- Watcher exit "2 newly READY" (72866 b9–12: merge 53181081 nn pTH70_125, 53181257 pn pTH40_70) → skims 53556526,
+  53556531. Status then: 132 `available_ok` (2.30 M events), 74 skims in flight. Watcher restarted with
+  `AUTO_SUBMIT=1` (submits new READY datasets in the loop; exits only on failures/warnings/DONE/TIMEOUT).
 
 ### 2026-11-09 failed skim → resubmission
 - Watch iter 6 (06:26): 131 `available_ok`, 75 in flight; skim **53551761** (72899 pn pTH40_70, merge 53198399,
