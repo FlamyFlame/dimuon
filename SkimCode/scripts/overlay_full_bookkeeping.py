@@ -1,0 +1,461 @@
+#!/usr/bin/env python3
+"""Bookkeeping + skim submission for the Pb+Pb-2024 HIJING-overlay FULL production.
+
+Tracking doc: Analysis/docs/tracking/hijing_overlay_pbpb24_full_sample_skim.md (Runbook there).
+
+  refresh             BigPanDA -> simul/pile/merge chains for every request in requests.tsv,
+                      readiness per merge task, EVNT offset-overlap check, rucio name check,
+                      skim-task + download state -> bookkeeping.tsv, summary.txt
+  lgd                 for every finished skim: rucio rule -> BNL-OSG2_LOCALGROUPDISK, when OK
+                      symlink farm <ntup base>.partNN.root in NTUP_DIR, entries through the
+                      farm vs AOD events -> merging-record.txt (run `refresh` first)
+  submit [--dry-run] [--limit N] [--merge TID ...]
+                      pathena-skim every READY merge dataset not yet in skim_state.tsv
+                      (run from SkimCode/run_pythia_fullsim_HIJING_overlay after
+                       `source ../setup_25.sh; lsetup panda rucio`)
+
+Bookkeeping unit = merge task (jeditaskid).  READY <=> merge status in {done, finished}
+(user decision 2026-11-08).  Never: exhausted (dataset still open), broken/failed, pending/
+registered/running, aborted.
+"""
+import argparse, collections, json, os, re, subprocess, sys, time, urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+BK_DIR = os.path.join(HERE, '..', 'run_pythia_fullsim_HIJING_overlay', 'pbpb24_full_sample')
+REQ_FILE = os.path.join(BK_DIR, 'requests.tsv')
+SKIM_STATE = os.path.join(BK_DIR, 'skim_state.tsv')
+BK_FILE = os.path.join(BK_DIR, 'bookkeeping.tsv')
+SUMMARY = os.path.join(BK_DIR, 'summary.txt')
+NTUP_DIR = os.environ.get('OVERLAY_FULL_NTUP_DIR',
+                          '/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample')
+CACHE = os.path.join(NTUP_DIR, 'bookkeeping_cache')
+RECORD = os.path.join(NTUP_DIR, 'merging-record.txt')
+
+READY = {'done', 'finished'}
+COND_YEAR = 24
+VER_TAG = 'Nov2026.v1'
+SKIM_STATE_COLS = ['merge_tid', 'skim_tid', 'ver_tag', 'submit_date', 'merge_in_nfiles', 'aod_events',
+                   'aod_dataset', 'outDS']
+PANDA = 'https://bigpanda.cern.ch'
+
+
+def get_json(url, tries=6):
+    """BigPanDA rate-limits (HTTP 429): serial queries, 1 s spacing, long back-off."""
+    for i in range(tries):
+        try:
+            time.sleep(1.0)
+            with urllib.request.urlopen(url, timeout=180) as r:
+                return json.loads(r.read().decode())
+        except Exception as e:  # transient API errors / 429
+            if i == tries - 1:
+                raise RuntimeError(f'BigPanDA query failed: {url}: {e}')
+            time.sleep(60 * (i + 1))
+
+
+def read_requests():
+    out = []
+    for line in open(REQ_FILE):
+        if line.startswith('#') or not line.strip():
+            continue
+        q, r, s, z, b, h = line.split()
+        out.append(dict(req=q, r_tag=r, s_tag=s, vtxz=z, b=b, hits=h,
+                        cfg=f"vtxz{z.replace('.', '_')}mm_b{b}fm"))
+    return out
+
+
+def read_skim_state():
+    st = {}
+    if os.path.exists(SKIM_STATE):
+        for line in open(SKIM_STATE):
+            if line.startswith('#') or not line.strip():
+                continue
+            d = dict(zip(SKIM_STATE_COLS, line.rstrip('\n').split('\t')))
+            st.setdefault(d['merge_tid'], []).append(d)   # a re-skim appends a second line
+    return st
+
+
+def simul_params(tid):
+    """Single-task JSON of a simul task, for its taskparams (EVNT dataset/offset/nFiles), which are
+    fixed at task definition -> cached on disk forever."""
+    os.makedirs(os.path.join(CACHE, 'tasks'), exist_ok=True)
+    f = os.path.join(CACHE, 'tasks', f'{tid}.json')
+    if os.path.exists(f):
+        return json.load(open(f))
+    try:   # PanDA server via panda-client (needs `lsetup panda` + proxy); not rate-limited like BigPanDA
+        from pandaclient import Client
+        st, tp = Client.getTaskParamsMap(int(tid))
+        if st != 0 or not isinstance(tp, dict):
+            raise RuntimeError(f'getTaskParamsMap status {st}')
+        d = {'taskparams': tp, 'source': 'pandaclient'}
+    except ImportError:
+        d = get_json(f'{PANDA}/task/{tid}/?json')
+    json.dump(d, open(f, 'w'))
+    return d
+
+
+def evnt_range(d):
+    tp = d.get('taskparams') or {}
+    for j in tp.get('jobParameters', []):
+        ds = j.get('dataset', '')
+        if '.EVNT.' in ds:
+            nf = tp.get('nFiles')
+            return ds.split(':')[-1], int(j.get('offset', 0) or 0), (int(nf) if nf else None)
+    return None, None, None
+
+
+def rucio_nfiles(ds):
+    try:
+        o = subprocess.run(['rucio', 'get-metadata', f'mc23_5p36TeV:{ds}'], capture_output=True, text=True, timeout=300)
+        m = re.search(r'^length\s*:\s*(\d+)', o.stdout, re.M)
+        return int(m.group(1)) if m else None
+    except Exception:
+        return None
+
+
+def rucio_names(rtag):
+    pat = f'mc23_5p36TeV:mc23_5p36TeV.*.Py8EG_A14_*_hQCD_DiMu_pTH*.merge.AOD.e8599_s*_{rtag}_r17855_tid*'
+    try:
+        o = subprocess.run(['rucio', 'list-dids', '--short', pat], capture_output=True, text=True, timeout=600)
+    except Exception:
+        return None
+    if o.returncode != 0:
+        return None
+    return {l.split(':')[-1].strip() for l in o.stdout.splitlines() if l.strip()}
+
+
+def read_record():
+    """grid_monitor merging-record: '<file>.root | <outDS> | <date> | <N> entries[ !!! MISMATCH...]'."""
+    rec = {}
+    if os.path.exists(RECORD):
+        for line in open(RECORD):
+            p = [x.strip() for x in line.split('|')]
+            if len(p) >= 4 and p[0].endswith('.root'):
+                m = re.match(r'(\d+) entries', p[3])
+                rec[p[0]] = (int(m.group(1)) if m else -1, 'MISMATCH' in line)
+    return rec
+
+
+def ntup_name(row):
+    return (f"Pythia_5p36TeV_{row['beam']}_hQCD_DiMu_{row['slice']}."
+            f"FullSimHIJINGOverlayPbPb{COND_YEAR}.{row['cfg']}.tid{row['merge_tid']}.NTUP.root")
+
+
+def refresh(args):
+    reqs = read_requests()
+    os.makedirs(CACHE, exist_ok=True)
+    warnings = []
+    rows = []
+    simul_tasks = []   # (req, tid, status)
+    for rq in reqs:
+        d = get_json(f"{PANDA}/tasks/?reqid={rq['req']}&days=365&json")
+        json.dump(d, open(os.path.join(CACHE, f"req_{rq['req']}.json"), 'w'))
+        d = [t for t in d if t['taskname'].startswith('mc23_5p36TeV.') and 'hQCD_DiMu' in t['taskname']
+             and t.get('reqid') == int(rq['req'])]
+        by = {t['jeditaskid']: t for t in d}
+        simul_tasks += [(rq['req'], t['jeditaskid'], t['status']) for t in d if t['processingtype'] == 'simul']
+        for t in d:
+            if t['processingtype'] != 'merge':
+                continue
+            m = re.match(r'mc23_5p36TeV\.(\d+)\.Py8EG_A14_(\w\w)_hQCD_DiMu_(pTH\d+_\d+)\.merge\.(\S+)$', t['taskname'])
+            if not m:
+                warnings.append(f"UNPARSED merge taskname {t['jeditaskid']}: {t['taskname']}")
+                continue
+            p = by.get(t['parent_tid'])
+            s = by.get(p['parent_tid']) if p else None
+            tags = m.group(4)
+            if t['status'] != 'aborted' and not tags.startswith(f"e8599_{rq['s_tag']}_{rq['r_tag']}_r17855"):
+                warnings.append(f"TAG-MISMATCH req {rq['req']} merge {t['jeditaskid']}: {tags} "
+                                f"(expected e8599_{rq['s_tag']}_{rq['r_tag']}_r17855)")
+            rows.append(dict(
+                req=rq['req'], cfg=rq['cfg'], dsid=m.group(1), beam=m.group(2), slice=m.group(3), tags=tags,
+                simul_tid=s['jeditaskid'] if s else '', simul_status=s['status'] if s else '',
+                pile_tid=p['jeditaskid'] if p else '', pile_status=p['status'] if p else '',
+                merge_tid=t['jeditaskid'], merge_status=t['status'],
+                nfiles=t.get('nfiles') or 0, nfiles_finished=t.get('nfilesfinished') or 0,
+                nfiles_failed=t.get('nfilesfailed') or 0,
+                nevents_tot=t.get('neventsTot') or 0, nevents_used=t.get('neventsUsedTot') or 0,
+                aod_dataset=f"mc23_5p36TeV.{m.group(1)}.Py8EG_A14_{m.group(2)}_hQCD_DiMu_{m.group(3)}"
+                            f".merge.AOD.{tags}_tid{t['jeditaskid']}_00"))
+
+    # ---- EVNT offset-overlap check over every non-aborted, already-configured simul task
+    todo = [(q, tid, st) for q, tid, st in simul_tasks if st not in ('aborted', 'registered')]
+    res = []
+    for i, x in enumerate(todo):
+        res.append((x, evnt_range(simul_params(x[1]))))
+        if i % 200 == 0:
+            print(f'  simul params {i}/{len(todo)}', file=sys.stderr, flush=True)
+    # nFiles unset => the task reads the EVNT dataset from `offset` to its end
+    nfiles_cache = {}
+    for k, ((q, tid, st), (ds, off, nf)) in enumerate(res):
+        if ds and nf is None:
+            if ds not in nfiles_cache:
+                nfiles_cache[ds] = rucio_nfiles(ds)
+            if nfiles_cache[ds] is not None:
+                res[k] = ((q, tid, st), (ds, off, nfiles_cache[ds] - off))
+    rng = collections.defaultdict(list)
+    simul_evnt = {}
+    for (q, tid, st), (ds, off, nf) in res:
+        simul_evnt[tid] = (ds, off, nf)
+        if ds is None or nf is None:
+            warnings.append(f"EVNT-RANGE-UNKNOWN simul {tid} (req {q}, {st}): ds={ds} nFiles={nf}")
+            continue
+        rng[ds].append((off, off + nf, tid, q))
+    # Overlap between two STARTED simul tasks (consumed EVNT files) = duplicated events -> hard warning.
+    # Overlaps involving a not-yet-started placeholder (registered/pending/paused/defined) are only
+    # counted: on 2026-11-08 there were 880 of them (e.g. 72838's 72 placeholder chains reuse the done
+    # chains' offsets) and none between started tasks; re-checked every refresh as they start.
+    NOT_STARTED = {'registered', 'pending', 'paused', 'defined', 'assigning'}
+    sst = {tid: st for _, tid, st in simul_tasks}
+    n_overlap = n_soft = 0
+    for ds, lst in rng.items():
+        for i, a in enumerate(lst):
+            for b in lst[i + 1:]:
+                if b[0] < a[1] and a[0] < b[1]:
+                    if sst[a[2]] in NOT_STARTED or sst[b[2]] in NOT_STARTED:
+                        n_soft += 1
+                        continue
+                    n_overlap += 1
+                    warnings.append(f"OVERLAP {ds}: simul {a[2]} (req {a[3]}, {sst[a[2]]}) [{a[0]},{a[1]}) vs "
+                                    f"simul {b[2]} (req {b[3]}, {sst[b[2]]}) [{b[0]},{b[1]})")
+
+    # ---- rucio name check for output-bearing merges
+    if not args.no_rucio:
+        for rq in reqs:
+            have = [r for r in rows if r['req'] == rq['req'] and r['merge_status'] in READY | {'exhausted'}]
+            if not have:
+                continue
+            names = rucio_names(rq['r_tag'])
+            if names is None:
+                warnings.append(f"RUCIO-UNAVAILABLE for {rq['r_tag']} (name check skipped)")
+                continue
+            for r in have:
+                if r['aod_dataset'] not in names:
+                    warnings.append(f"NAME-MISMATCH merge {r['merge_tid']}: {r['aod_dataset']} not in rucio")
+
+    # ---- skim + download state
+    skim = read_skim_state()
+    rec = read_record()
+    skim_status = {}
+    sk_tids = [(e['skim_tid']) for v in skim.values() for e in v]
+    # skim (user) task statuses: ONE listing query by task-name prefix (all VER_TAGs). Also the
+    # ORPHAN check: a skim task on PanDA that skim_state.tsv does not know (e.g. a submit
+    # interrupted between pathena success and the skim_state write) -> warning, reconcile by hand.
+    lst = get_json(f'{PANDA}/tasks/?taskname=user.yuhang.NTUP.OvlPbPb{COND_YEAR}*&days=365&limit=10000&json')
+    known = {str(t['jeditaskid']): t['status'] for t in lst}
+    for t in lst:
+        if str(t['jeditaskid']) not in sk_tids and t['status'] not in ('aborted', 'broken'):
+            warnings.append(f"ORPHAN skim task {t['jeditaskid']} ({t['status']}) not in skim_state.tsv: {t['taskname']}")
+    if sk_tids:
+        for tid in sk_tids:
+            skim_status[tid] = known.get(tid) or (get_json(f'{PANDA}/task/{tid}/?json').get('task') or {}).get('status', '?')
+    for r in rows:
+        ev = simul_evnt.get(r['simul_tid'], (None, None, None))
+        r['evnt'] = f"{(ev[0] or '').split('_tid')[-1]}:{ev[1]}+{ev[2]}" if ev[0] else ''
+        e = skim.get(str(r['merge_tid']), [])
+        last = e[-1] if e else None
+        r['skim_tid'] = last['skim_tid'] if last else ''
+        r['skim_status'] = skim_status.get(r['skim_tid'], '') if last else ''
+        r['ntup'] = ntup_name(r)
+        ent, mism = rec.get(r['ntup'], (None, False))
+        r['ntup_entries'] = '' if ent is None else ent
+        if r['merge_status'] == 'aborted':
+            r['stage'] = 'aborted'
+        elif r['merge_status'] not in READY:
+            r['stage'] = f"not_ready:{r['merge_status']}"
+        elif not last:
+            r['stage'] = 'READY_unskimmed'
+        elif ent is None:
+            r['stage'] = f"skim:{r['skim_status']}"
+        elif mism or ent != r['nevents_used']:
+            r['stage'] = 'DOWNLOADED_MISMATCH'
+            warnings.append(f"ENTRY-MISMATCH {r['ntup']}: NTUP {ent} vs AOD events {r['nevents_used']}")
+        else:
+            r['stage'] = 'available_ok'
+        if last and (int(last['aod_events']) != r['nevents_used'] or int(last['merge_in_nfiles']) != r['nfiles_finished']):
+            r['stage'] += '+CHANGED'
+            warnings.append(f"CHANGED merge {r['merge_tid']}: skimmed at {last['merge_in_nfiles']} merge-input files/"
+                            f"{last['aod_events']} ev, now {r['nfiles_finished']}/{r['nevents_used']}")
+
+    cols = ['req', 'cfg', 'dsid', 'beam', 'slice', 'tags', 'simul_tid', 'simul_status', 'pile_tid', 'pile_status',
+            'merge_tid', 'merge_status', 'nfiles', 'nfiles_finished', 'nfiles_failed', 'nevents_tot', 'nevents_used',
+            'evnt', 'stage', 'skim_tid', 'skim_status', 'ntup_entries', 'aod_dataset', 'ntup']
+    rows.sort(key=lambda r: (r['req'], int(r['dsid']), r['merge_tid']))
+    stamp = time.strftime('%Y-%m-%d %H:%M %Z')
+    with open(BK_FILE, 'w') as f:
+        f.write(f'# refreshed {stamp}; one row per merge task (aborted included, stage=aborted)\n')
+        f.write('\t'.join(cols) + '\n')
+        for r in rows:
+            f.write('\t'.join(str(r[c]) for c in cols) + '\n')
+
+    # ---- summary
+    stages = sorted({r['stage'].split(':')[0].split('+')[0] if not r['stage'].startswith('not_ready')
+                     else r['stage'] for r in rows})
+    lines = [f'# refreshed {stamp}', '# per request: merge tasks by stage (events in brackets = nevents_used)', '']
+    tot = collections.Counter(); tev = collections.Counter()
+    for rq in reqs:
+        rs = [r for r in rows if r['req'] == rq['req']]
+        c = collections.Counter(r['stage'] for r in rs)
+        evs = collections.Counter()
+        for r in rs:
+            evs[r['stage']] += r['nevents_used']
+        tot.update(c); tev.update(evs)
+        cfgs = {(r['dsid']) for r in rs if r['merge_status'] in READY}
+        lines.append(f"{rq['req']} {rq['r_tag']} {rq['cfg']:<22} configs_with_ready_output {len(cfgs):>2}/24 | " +
+                     ', '.join(f'{k} {v} [{evs[k]}]' for k, v in sorted(c.items()) if k != 'aborted') +
+                     (f", aborted {c['aborted']}" if c['aborted'] else ''))
+    lines += ['', 'TOTAL: ' + ', '.join(f'{k} {v} [{tev[k]}]' for k, v in sorted(tot.items())), '',
+              f'EVNT ranges checked: {len(todo)} simul tasks over {len(rng)} EVNT datasets: overlaps between STARTED '
+              f'simul tasks (duplicated events!): {n_overlap}; overlaps involving not-started placeholders: {n_soft}',
+              '', f'WARNINGS ({len(warnings)}):'] + ['  ' + w for w in warnings]
+    open(SUMMARY, 'w').write('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
+    return rows
+
+
+def submit(args):
+    if not os.path.exists(BK_FILE):
+        sys.exit('run refresh first')
+    hdr = None
+    rows = []
+    for line in open(BK_FILE):
+        if line.startswith('#'):
+            continue
+        if hdr is None:
+            hdr = line.rstrip('\n').split('\t'); continue
+        rows.append(dict(zip(hdr, line.rstrip('\n').split('\t'))))
+    skim = read_skim_state()
+    todo = [r for r in rows if r['merge_status'] in READY and r['merge_tid'] not in skim]
+    if args.merge:
+        todo = [r for r in todo if r['merge_tid'] in set(args.merge)]
+    if args.limit:
+        todo = todo[:args.limit]
+    print(f'{len(todo)} merge datasets to skim (VER_TAG {VER_TAG})')
+    if not args.dry_run and not os.path.exists(SKIM_STATE):
+        open(SKIM_STATE, 'w').write('# ' + '\t'.join(SKIM_STATE_COLS) + '\n')
+    excl = ('clean.sh,vim_backup,test_r17618,test_r17662,test_r17663,test_r17864,test_r17864_tid52629267,'
+            'test_r17913,mc23_5p36TeV,pbpb24_full_sample,\\*.root,\\*.log')
+    for r in todo:
+        out_tag = f"FullSimHIJINGOverlayPbPb{COND_YEAR}.{r['cfg']}.tid{r['merge_tid']}"
+        sample = f"{r['beam']}_hQCD_DiMu_{r['slice']}"
+        fname = f'Pythia_5p36TeV_{sample}.{out_tag}.NTUP.root'
+        assert fname == r['ntup'], (fname, r['ntup'])
+        # pathena: container name (outDS + '/') must be < 120 chars with --mergeOutput, so the outDS
+        # is the SHORT form; grid_monitor --mode overlay_full maps it back to the NTUP name `fname`.
+        outds = f"user.yuhang.NTUP.OvlPbPb{COND_YEAR}.{sample}.{r['cfg']}.tid{r['merge_tid']}.{VER_TAG}."
+        assert len(outds) + 1 < 120, outds
+        cmd = ['pathena', '--trf',
+               f'TRIGRATES_RUNMODE=ppmcfullsim_hioverlay24 TRIGRATES_OUTPUT_FILE={fname} athena.py TrigRates_CA.py '
+               f'--filesInput=%IN --evtMax=%MAXEVENTS',
+               '--inDS', f"mc23_5p36TeV:{r['aod_dataset']}", '--outDS', outds, '--mergeOutput',
+               '--nFilesPerJob', '2', '--extOutFile', fname, f'--excludeFile={excl}']
+        if args.dry_run:
+            print(' '.join(cmd)); continue
+        o = subprocess.run(cmd, capture_output=True, text=True)
+        log = o.stdout + o.stderr
+        with open(os.path.join(BK_DIR, f'submit_{VER_TAG}.log'), 'a') as f:
+            f.write(f"=== {time.strftime('%F %T')} merge {r['merge_tid']}\n{log}\n")
+        m = re.search(r'new jediTaskID=(\d+)', log)
+        if not m:
+            print(f"SUBMIT FAILED merge {r['merge_tid']} (see submit_{VER_TAG}.log)"); continue
+        with open(SKIM_STATE, 'a') as f:
+            f.write('\t'.join([r['merge_tid'], m.group(1), VER_TAG, time.strftime('%F'), r['nfiles_finished'],
+                               r['nevents_used'], r['aod_dataset'], outds]) + '\n')
+        print(f"merge {r['merge_tid']} -> skim jediTaskID {m.group(1)}")
+
+
+# ------------------------------------------------------------------------------------------------
+# LGD stage (user decision 2026-11-08: outputs live on BNL-OSG2_LOCALGROUPDISK, read through a
+# symlink farm in NTUP_DIR; GPFS cannot hold ~2 MB/event x O(10 M) events).  Idempotent.
+LGD_RSE = 'BNL-OSG2_LOCALGROUPDISK'
+RULE_FILE = os.path.join(NTUP_DIR, 'lgd_rules.txt')       # <EXT0 DID> \t <rule id>
+SKIM_OK = {'done', 'finished'}
+
+
+def sh(cmd, timeout=900):
+    o = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return o.returncode, o.stdout + o.stderr
+
+
+def read_rules():
+    r = {}
+    if os.path.exists(RULE_FILE):
+        for line in open(RULE_FILE):
+            if '\t' in line:
+                did, rid = line.rstrip('\n').split('\t')
+                r[did] = rid
+    return r
+
+
+def count_entries(pattern):
+    code = f'TChain c("HeavyIonD3PD"); c.Add("{pattern}"); printf("NENT %lld\\n", c.GetEntries());'
+    rc, out = sh(['root', '-l', '-b', '-q', '-e', code], timeout=3600)
+    m = re.findall(r'NENT (\d+)', out)
+    return int(m[-1]) if m else None
+
+
+def lgd(args):
+    rows = read_bk()
+    skim = read_skim_state()
+    rules = read_rules()
+    rec = read_record()
+    for r in rows:
+        if not r['skim_tid'] or r['skim_status'] not in SKIM_OK or r['ntup'] in rec:
+            continue
+        outds = skim[r['merge_tid']][-1]['outDS']
+        did = f'{outds}_EXT0'
+        rid = rules.get(did)
+        if not rid:
+            rc, out = sh(['rucio', 'list-rules', f'user.yuhang:{did}'])
+            m = re.search(r'^([0-9a-f]{32})\s.*' + LGD_RSE, out, re.M)
+            if not m:
+                rc, out = sh(['rucio', 'add-rule', f'user.yuhang:{did}', '1', LGD_RSE])
+                m = re.search(r'^([0-9a-f]{32})', out, re.M)
+            if not m:
+                print(f"RULE FAILED {did}: {out.strip()[-300:]}"); continue
+            rid = m.group(1); rules[did] = rid
+            open(RULE_FILE, 'a').write(f'{did}\t{rid}\n')
+            print(f"rule {rid} for merge {r['merge_tid']}")
+        rc, out = sh(['rucio', 'rule-info', rid])
+        if not re.search(r'^\s*State:\s*OK', out, re.M):
+            continue                                   # still replicating
+        rc, out = sh(['rucio', 'list-file-replicas', '--rse', LGD_RSE, '--pfns', f'user.yuhang:{did}'])
+        pfns = sorted(re.sub(r'^[a-z0-9+.-]+://[^/]+', '', l.strip()) for l in out.splitlines()
+                      if re.match(r'^(root|davs|gsiftp)://', l.strip()))
+        if not pfns or not all(os.path.exists(p) for p in pfns):
+            print(f"PFN PROBLEM merge {r['merge_tid']}: {len(pfns)} pfns, visible "
+                  f"{sum(os.path.exists(p) for p in pfns)}"); continue
+        base = r['ntup'][:-len('.root')]               # ...tid<merge>.NTUP
+        for i, p in enumerate(pfns, 1):
+            link = os.path.join(NTUP_DIR, f'{base}.part{i:02d}.root')
+            if os.path.islink(link) or os.path.exists(link):
+                os.remove(link)
+            os.symlink(p, link)
+        n = count_entries(os.path.join(NTUP_DIR, f'{base}.part*.root'))
+        aod = int(r['nevents_used'])
+        tag = '' if n == aod else f' !!! MISMATCH: AOD events={aod}'
+        with open(RECORD, 'a') as f:
+            f.write(f"{r['ntup']} | {did} -> {LGD_RSE} symlink farm {base}.part01-{len(pfns):02d} | "
+                    f"{time.strftime('%F')} | {n} entries{tag}\n")
+        print(f"farm merge {r['merge_tid']}: {len(pfns)} parts, {n} entries (AOD {aod}){tag}")
+
+
+def read_bk():
+    hdr, rows = None, []
+    for line in open(BK_FILE):
+        if line.startswith('#'):
+            continue
+        if hdr is None:
+            hdr = line.rstrip('\n').split('\t'); continue
+        rows.append(dict(zip(hdr, line.rstrip('\n').split('\t'))))
+    return rows
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    sp = ap.add_subparsers(dest='cmd', required=True)
+    a = sp.add_parser('refresh'); a.add_argument('--no-rucio', action='store_true')
+    sp.add_parser('lgd')
+    a = sp.add_parser('submit'); a.add_argument('--dry-run', action='store_true')
+    a.add_argument('--limit', type=int); a.add_argument('--merge', nargs='*')
+    args = ap.parse_args()
+    {'refresh': refresh, 'submit': submit, 'lgd': lgd}[args.cmd](args)

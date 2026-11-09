@@ -8,6 +8,7 @@
 #   ./grid_monitor.sh -i 15 may2026_skim.txt          # poll every 15 min when idle
 #   ./grid_monitor.sh 50267206 50267236 50267371       # task IDs directly
 #   ./grid_monitor.sh --mode overlay 50774658 50774690 # MC HIJING-overlay mode
+#   ./grid_monitor.sh --mode overlay_full 53500000 ...  # MC HIJING-overlay Pb+Pb-2024 FULL sample
 #   ./grid_monitor.sh --mode fullsim_pp 51234567 ...    # MC pp24-fullsim TEST sample
 #   ./grid_monitor.sh --mode fullsim_pp_full 51234567 ...  # MC pp24-fullsim FULL sample
 #   ./grid_monitor.sh --mode no_overlay 51600634         # r17663 no-overlay diagnostic
@@ -51,6 +52,14 @@ apply_mode_config() {
 			RECORD_FILE="${DATA_BASE}/merging-record.txt"
 			IS_MC_FLAT=1
 			;;
+		overlay_full)
+			# Pb+Pb-2024 HIJING-overlay FULL production (20 requests x 24 configs); one NTUP per
+			# merge task (name carries .tid<merge>). Bookkeeping: overlay_full_bookkeeping.py,
+			# tracking doc hijing_overlay_pbpb24_full_sample_skim.md. OVERLAY_FULL_NTUP_DIR overrides.
+			DATA_BASE="${OVERLAY_FULL_NTUP_DIR:-/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample}"
+			RECORD_FILE="${DATA_BASE}/merging-record.txt"
+			IS_MC_FLAT=1
+			;;
 		fullsim_pp)
 			DATA_BASE="/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_test_sample"
 			RECORD_FILE="${DATA_BASE}/merging-record.txt"
@@ -72,7 +81,7 @@ apply_mode_config() {
 			IS_MC_FLAT=1
 			;;
 		*)
-			echo "ERROR: unknown mode '$MODE'. Use 'data', 'overlay', 'fullsim_pp', 'fullsim_pp_full' or 'no_overlay'." >&2; exit 1 ;;
+			echo "ERROR: unknown mode '$MODE'. Use 'data', 'overlay', 'overlay_full', 'fullsim_pp', 'fullsim_pp_full' or 'no_overlay'." >&2; exit 1 ;;
 	esac
 	LOG_DIR="${DATA_BASE}"
 	STATUS_LOG="${LOG_DIR}/grid_monitor_status.log"
@@ -111,7 +120,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ ${#TASK_IDS[@]} -eq 0 ]]; then
-	echo "ERROR: no task IDs provided. Usage: $0 [--mode data|overlay|fullsim_pp|fullsim_pp_full] [-i POLL_MINUTES] FILE_OR_TASKIDS..." >&2
+	echo "ERROR: no task IDs provided. Usage: $0 [--mode data|overlay|overlay_full|fullsim_pp|fullsim_pp_full] [-i POLL_MINUTES] FILE_OR_TASKIDS..." >&2
 	exit 1
 fi
 
@@ -185,6 +194,14 @@ map_outds() {
 		# contain a dot (the overlay's ".<vtxz_b config>" since 2026-09-17), so the tag is
 		# delimited by the version token, not by the next dot.
 		local sample
+		if [[ "$MODE" == overlay_full ]]; then
+			# short outDS (pathena 120-char container limit), overlay_full_bookkeeping.py:
+			# user.yuhang.NTUP.OvlPbPb24.<beam>_hQCD_DiMu_<slice>.<cfg>.tid<merge>.<VER>._EXT0
+			#  -> Pythia_5p36TeV_<beam>_hQCD_DiMu_<slice>.FullSimHIJINGOverlayPbPb24.<cfg>.tid<merge>.NTUP
+			sample=$(echo "$outds" | sed -n 's/.*NTUP\.OvlPbPb\([0-9][0-9]\)\.\([^.]*\)\.\(vtxz[^.]*\)\.\(tid[0-9]*\)\.[A-Za-z]*20[0-9][0-9]\.v[0-9]*\._EXT0.*/Pythia_5p36TeV_\2.FullSimHIJINGOverlayPbPb\1.\3.\4.NTUP/p')
+			if [[ -z "$sample" ]]; then echo "UNKNOWN UNKNOWN"; return 1; fi
+			echo ". ${sample}"; return 0
+		fi
 		sample=$(echo "$outds" | sed -n 's/.*NTUP\.\(Pythia_5p36TeV_[^.]*\)\.\(FullSim.*\)\.[A-Za-z]*20[0-9][0-9]\.v[0-9]*\._EXT0.*/\1.\2.NTUP/p')
 		if [[ -z "$sample" ]]; then
 			echo "UNKNOWN UNKNOWN"; return 1
