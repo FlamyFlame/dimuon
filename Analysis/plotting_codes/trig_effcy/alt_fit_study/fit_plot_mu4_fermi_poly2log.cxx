@@ -159,6 +159,7 @@ void Run(const Sample& S, FILE* sum)
                               "MC, P(mu4 | reconstructed #mu)", "", "fit",
                               {"Pythia8 pp, #sqrt{s} = 5.36 TeV (2024 conditions)", "Tight muons, " + Split::kChargeTex[ic],
                                "fit: Fermi #times 2nd-order polynomial in L"}};
+        st.charge = Split::kChargeTex[ic];
         st.form = &Form5();
         const std::string stem = std::string("eff_pt_in_q_eta_bins_") + chg[ic];
         Split::DrawSet(Split::OutPath(S.plotdir, stem + ".png"), "FP2" + S.label + chg[ic], all, st);

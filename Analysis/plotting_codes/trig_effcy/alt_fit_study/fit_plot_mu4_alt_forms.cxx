@@ -177,6 +177,7 @@ void Run(Kind k, bool data, FILE* sum)
             : Split::SetStyle{Split::RatioKind::FitOverPts, Split::kMCColor, Split::kMCColor, 21, "#varepsilon_{MC}(mu4)", "fit / MC", "MC fit",
                               "MC, P(mu4 | reconstructed #mu)", "", "fit",
                               {"Pythia8 pp, #sqrt{s} = 5.36 TeV (2024 conditions)", "Tight muons, " + Split::kChargeTex[ic], fitline}};
+        st.charge = Split::kChargeTex[ic];
         st.form = &FormOf(k);
         const std::string stem = std::string("eff_pt_in_q_eta_bins_") + chg[ic];
         Split::DrawSet(Split::OutPath(plotdir, stem + ".png"), tag + lab + chg[ic], all, st);

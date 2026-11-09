@@ -125,6 +125,11 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   (2) erf x [1 + a (L - L_v)^2], L = ln(1+(pT-p0)/p0), vertex L_v constrained OUTSIDE [0, L(60 GeV)] (monotonic over the range; fitted with L_v below and
   above the range, best chi2 kept) -> mu4/alt_fit_erf_logquad_monotone/. Same inputs / binning / range / pivot / EX0 / multi-start as nominal; data + MC;
   full + 6-PNG split; summary vs nominal. Macro plotting_codes/trig_effcy/alt_fit_study/fit_plot_mu4_alt_forms.cxx.
+- D23 (USER 2026-11-09, supersedes the side column of D20) split PNGs must survive a crop to the panels (presentations): NO side column, NO per-bin
+  parameter / chi2 table; every panel label names the charge; a minimal legend sits in the LAST panel of each PNG (marker(s), curve(s), fitted form,
+  "efficiency = min(eps(pT), 1)"), white-filled, with that panel's y maximum raised so the points stay below it. Split panels of
+  plot_pp24_mu4_applied_eff.cxx are 560 px wide (was 420 + side column). The headline (sample / Tight / charge) is gone: sample = the marker label, charge = panel label.
+  Full 44-panel figures unchanged (they keep their parameter pads).
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -292,3 +297,12 @@ deleted. Full 44-panel layouts unchanged. Diagnosis: two-window maps restored (e
 ..._full_q_eta.png, palette rebuilt per pad), data + MC. Scratch docs _sub_mu4_split6_s{3,4}.md merged here and deleted. No plot review (diagnosis / user).
 2026-11-09 00:1x: D21 done (R8). Study only; dR fit / closure still PAUSED pending the user's fit / interpolation assignment.
 2026-11-09: D22 done (R9). dR fit / closure still PAUSED pending the user's fit-form / interpolation choice.
+2026-11-09 (user): split plots (6-PNG, D20) for presentations -- the right-hand side column cannot survive a crop to the panels. Plan (D23): drop the side
+column and the per-bin parameter / chi2 table; minimal legend INSIDE the last panel of each PNG (marker(s), curve(s), the fitted form, "efficiency = min(eps(pT), 1)");
+y range of that panel extended so the legend sits above the points; charge moved into every panel label. Producers: mc_based/plot_mu4_singles_qeta_split.cxx
+(DrawSet split + PlotA; used by pt80_study/fit_plot_mu4_pt80.cxx and alt_fit_study/*), plot_pp24_mu4_applied_eff.cxx (DrawSide). Full 44-panel layouts unchanged.
+Regenerate every split dir; no physics change (drawing only).
+2026-11-09 D23 DONE: plot_mu4_singles_qeta_split.cxx (DrawSet split + PlotA; SetStyle::charge, required in split mode; #splitline entries -> 2 legend rows),
+plot_pp24_mu4_applied_eff.cxx (DrawSide removed; in-panel legend in DrawOverlay / DrawFitOverData), charge set in pt80_study/fit_plot_mu4_pt80.cxx and both
+alt_fit_study macros. Rerun all five producers: 64 + 112 + 28 + 56 + 28 PNGs; no split PNG outside *_obsolete is older than the rerun. The study macros refit
+on the way: the three alt-form summaries are byte-identical to the pre-rerun copies. Drawing only, no physics change. dR fit / closure still PAUSED.

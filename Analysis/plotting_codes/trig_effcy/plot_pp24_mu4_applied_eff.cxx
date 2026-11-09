@@ -130,8 +130,10 @@ void Grid(int n, int& ncols, int& nrows)
 }
 
 // Split views (D20): chunks of Mu4FineQEta::kSplitPanels cells (Mu4FineQEta::SplitGroups), drawn
-// Mu4FineQEta::kSplitCols per row with a side column (headline, legend, fit form, parameter table) on the right.
-constexpr double kPanelW = 420., kSideW = 672.;   // px: panel width; side column = 1.6 panels
+// Mu4FineQEta::kSplitCols per row. No side column and no parameter table (D23): every panel label names the
+// charge and a minimal legend (markers, curves, fitted form, min(eps, 1) cap) sits in the LAST panel, whose y
+// range is raised to make room, so a crop to the panels stays self-explanatory.
+constexpr double kPanelW = 420., kSplitPanelW = 560.;   // px: panel width of the full / split figures
 
 std::vector<int> AllBins(int n) { std::vector<int> v(n); for (int i = 0; i < n; ++i) v[i] = i; return v; }
 
@@ -198,84 +200,56 @@ Area DrawInfo(const Evs& e, const Source& S, int charge, const std::vector<int>&
     return Area{x0 + 0.005, 0.01, x0 + left_pads * pw - 0.005, h * 0.44, 1.};
 }
 
-// Side column of a split figure, drawn in the CURRENT pad (full height of the canvas, kSideW wide):
-// headline, legend (if any), the fit form, and the parameter table of the cells of this figure.
-// Text is sized in pixels from the pad height H so that it stays >= ~20 px.
+// In-panel legend of a split figure (D23), drawn in the CURRENT pad. Font 43 = pixels; pad_px = pad height.
 struct LegEntry { TObject* obj; std::string label; const char* opt; };
-void DrawSide(const Evs& e, const Source& S, int charge, const std::vector<int>& idx, double H,
-              const std::vector<LegEntry>& leg_entries)
+constexpr double kLegFont = 17., kLegPitch = 1.3 * kLegFont;
+double LegBottom(int nrows_leg, double top, double pad_px) { return top - nrows_leg * kLegPitch / pad_px; }
+// raise y_hi so that the content of [y_lo, y_hi] stays below the legend; frame = NDC [fb, ft] of the pad
+void MakeRoom(double leg_bottom, double fb, double ft, double y_lo, double& y_hi)
 {
-    const auto& ranges = *e.applied->q_eta_ranges;
-    const int n = (int)idx.size();
-    const int nleg = (int)leg_entries.size();
-    const double nlines = 1 + nleg + 3 + 1 + 1 + n + 1;   // headline, legend, 3 fit lines, note, header, rows, gap
-    const double u = std::min(34., H / nlines);            // line pitch [px]
-    const double fs = 0.8 * u / H;                         // text size (fraction of pad height)
-    double y = 1.;                                         // cursor, NDC
-    auto next = [&]() { y -= u / H; return y; };
-    TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(fs);
+    const double f = (leg_bottom - 0.02 - fb) / (ft - fb);
+    if (f < 0.25) throw std::runtime_error("plot_pp24_mu4_applied_eff: legend too tall for the last panel");
+    y_hi = y_lo + (y_hi - y_lo) / f;
+}
+void DrawPanelLegend(const std::vector<LegEntry>& e, double top, double pad_px, double x0)
+{
+    auto* leg = new TLegend(x0, LegBottom((int)e.size(), top, pad_px), 0.97, top);
+    leg->SetBorderSize(0); leg->SetFillStyle(1001); leg->SetFillColor(kWhite);
+    leg->SetTextFont(43); leg->SetTextSize(kLegFont); leg->SetMargin(0.12);
+    for (const auto& le : e) leg->AddEntry(le.obj, le.label.c_str(), le.opt);
+    leg->Draw();
+}
+// the nominal fitted form (the only one SingleMuEffEvaluator applies) and the cap, as legend text rows
+std::vector<std::string> FormRows(const Evs& e)
+{
     const double piv = e.fit->tf1_map.begin()->second->GetXmin();
-    t.DrawLatex(0.02, next() + 0.15 * u / H, (S.label + ", " + S.wp_text + ", " + (charge > 0 ? "#mu^{+}" : "#mu^{-}")).c_str());
-    if (nleg) {
-        auto* leg = new TLegend(0.02, y - nleg * u / H, 0.98, y);
-        leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetTextSize(fs); leg->SetMargin(0.06);
-        for (const auto& le : leg_entries) leg->AddEntry(le.obj, le.label.c_str(), le.opt);
-        leg->Draw();
-        y -= nleg * u / H;
-    }
-    t.DrawLatex(0.02, next() + 0.15 * u / H, "fit:  #varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]");
-    t.DrawLatex(0.06, next() + 0.15 * u / H, Form("#times [1 + c ln(1 + (p_{T}-%g)/%g)]", piv, piv));
-    t.DrawLatex(0.02, next() + 0.15 * u / H, "fit drawn as applied: min(#varepsilon(p_{T}), 1)");
-    t.DrawLatex(0.06, next() + 0.15 * u / H, "m, s in GeV;  * = at a fit limit");
-    const double col[6] = {0.02, 0.27, 0.40, 0.52, 0.66, 0.82};
-    const char* head[6] = {"q#upoint#eta", "P", "m", "s", "c", "#chi^{2}/ndf"};
-    const double yh = next() + 0.15 * u / H;
-    for (int k = 0; k < 6; ++k) t.DrawLatex(col[k], yh, head[k]);
-    for (int i = 0; i < n; ++i) {
-        const TF1* f = e.fit->tf1_map.at(e.fit->Key(charge, pairToSuffix(ranges[idx[i]])));
-        const double yy = next() + 0.15 * u / H;
-        t.DrawLatex(col[0], yy, Form("[%.1f, %.1f]", ranges[idx[i]].first, ranges[idx[i]].second));
-        // a parameter on one of its own limits is a constraint, not a measurement
-        auto lim = [&](int ip) {
-            double lo = 0., hi = 0.;
-            f->GetParLimits(ip, lo, hi);
-            if (hi <= lo) return "";
-            const double v = f->GetParameter(ip), tol = 1e-4 * (hi - lo);
-            return (std::fabs(v - lo) < tol || std::fabs(v - hi) < tol) ? "*" : "";
-        };
-        t.DrawLatex(col[1], yy, Form("%.3f%s", f->GetParameter(2), lim(2)));
-        t.DrawLatex(col[2], yy, Form("%.2f%s", f->GetParameter(0), lim(0)));
-        t.DrawLatex(col[3], yy, Form("%.2f%s", f->GetParameter(1), lim(1)));
-        t.DrawLatex(col[4], yy, Form("%.3f%s", f->GetParameter(3), lim(3)));
-        t.DrawLatex(col[5], yy, Form("%.2f", f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.));
-    }
+    return {"#varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]",
+            Form("    #times [1 + c ln(1 + (p_{T}-%g)/%g)]", piv, piv),
+            "efficiency = min(#varepsilon(p_{T}), 1)"};
 }
 
-// Canvas for a split figure: kSplitCols panel columns of kPanelW x panel_h px plus the side column on the right.
-struct SplitCanvas { std::vector<TPad*> panels; TPad* side; };
-SplitCanvas MakeSplitPads(TCanvas& c, int n, int nrows, double panel_h)
+// Canvas for a split figure: kSplitCols panel columns of kSplitPanelW x panel_h px, nothing else.
+struct SplitCanvas { std::vector<TPad*> panels; };
+SplitCanvas MakeSplitPads(TCanvas& c, int n, int nrows)
 {
     const int ncols = Mu4FineQEta::kSplitCols;
-    const double W = ncols * kPanelW + kSideW;
     SplitCanvas sc;
     for (int k = 0; k < n; ++k) {
         const int col = k % ncols, row = k / ncols;
         c.cd();
-        auto* p = new TPad(Form("pp%d", k), "", col * kPanelW / W, 1. - (row + 1.) / nrows,
-                           (col + 1) * kPanelW / W, 1. - (double)row / nrows);
+        auto* p = new TPad(Form("pp%d", k), "", (double)col / ncols, 1. - (row + 1.) / nrows,
+                           (col + 1.) / ncols, 1. - (double)row / nrows);
         p->Draw();
         sc.panels.push_back(p);
     }
-    c.cd();
-    sc.side = new TPad("side", "", ncols * kPanelW / W, 0., 1., 1.);
-    sc.side->Draw();
     return sc;
 }
 
 void DrawRatioPadContent(const Evs& e, const std::pair<float,float>& range, int charge, double x_hi, double half,
                          const char* ytitle, bool logx, bool with_applied, double text_scale,
                          const std::string& tag, std::vector<TObject*>& keep,
-                         TGraphErrors** fit_out, TGraphErrors** app_out, bool zoom_y = false)
+                         TGraphErrors** fit_out, TGraphErrors** app_out, bool zoom_y = false,
+                         double leg_bottom = -1., double fb = 0., double ft = 1.)
 {
     TGraph* g = PointsOf(e, charge, range);
     const double eta = CellEta(range, charge);
@@ -290,6 +264,7 @@ void DrawRatioPadContent(const Evs& e, const std::pair<float,float>& range, int 
         }
         PaddedRange(lo, hi, y_lo, y_hi);
     }
+    if (leg_bottom > 0.) MakeRoom(leg_bottom, fb, ft, y_lo, y_hi);   // last split panel: room for the legend
     keep.push_back(Frame("frr_" + tag, x_hi, y_lo, y_hi, ytitle, logx, text_scale, zoom_y ? 1.3 : 1.));
     auto* u = new TLine(kXLo, 1., x_hi, 1.); u->SetLineColor(kGray + 2); u->Draw(); keep.push_back(u);
     auto* t = new TLine(kThreshold, y_lo, kThreshold, y_hi);
@@ -318,9 +293,9 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
     const double half = split ? 0. : RatioHalfRange(e, charge, x_hi, true);
 
     const double H = 470. * nrows;
-    TCanvas c("c", "c", (int)(kPanelW * ncols + (split ? kSideW : 0.)), (int)H);
+    TCanvas c("c", "c", (int)((split ? kSplitPanelW : kPanelW) * ncols), (int)H);
     SplitCanvas sp;
-    if (split) sp = MakeSplitPads(c, n, nrows, 470.); else c.Divide(ncols, nrows, 0.002, 0.002);
+    if (split) sp = MakeSplitPads(c, n, nrows); else c.Divide(ncols, nrows, 0.002, 0.002);
     std::vector<TObject*> keep;
     TGraph* key_pts = nullptr; TGraph* key_app = nullptr; TGraph* key_fit = nullptr;
     TGraphErrors* key_rf = nullptr; TGraphErrors* key_ra = nullptr;
@@ -359,6 +334,19 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
                 for (int k = 0; k < np; ++k) { lo = std::min(lo, l->GetY()[k]); hi = std::max(hi, l->GetY()[k]); }
             PaddedRange(lo, hi, y_lo, y_hi);
         }
+        // last split panel: minimal legend (points, the two curves, fitted form, cap), D23
+        std::vector<LegEntry> le;
+        const bool leg_here = split && k_ == n - 1;
+        const double top_px = 470. * 0.64, leg_top = 0.86;
+        if (leg_here) {
+            const auto fr_rows = FormRows(e);
+            le = {{gp, S.label, "pe"},
+                  {line, Form("applied: interpolation < %g GeV, fit > %g GeV", Mu4Stitch::kInterpMaxPt, Mu4Stitch::kFitMinPt), "l"},
+                  {fit_line, "fit:  " + fr_rows[0], "l"},
+                  {nullptr, fr_rows[1], ""},
+                  {nullptr, fr_rows[2], ""}};
+            MakeRoom(LegBottom((int)le.size(), leg_top, top_px), 0.02, 0.88, y_lo, y_hi);
+        }
         auto* fr = Frame("fr_" + tag, x_hi, y_lo, y_hi, "#varepsilon_{mu4}", true, 1.0, split ? 1.3 : 1.);
         fr->GetXaxis()->SetLabelSize(0); fr->GetXaxis()->SetTitleSize(0);
         keep.push_back(fr);
@@ -383,20 +371,13 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
                                   + QEtaLabel(ranges[i])
                                   + (Mu4FineQEta::IsInterpAllPt(pairToSuffix(ranges[i]), S.src == SingleMuEffEvaluator::Src::kDataTagAndProbe ? Mu4FineQEta::Sample::kData : Mu4FineQEta::Sample::kMC) ? ", interp. all p_{T}" : "")).c_str());
         key_pts = gp; key_app = line; key_fit = fit_line;
+        if (leg_here) DrawPanelLegend(le, leg_top, top_px, 0.23);
 
         bot->cd();
         DrawRatioPadContent(e, ranges[i], charge, x_hi, half, "model / points", true, true, 1.75, tag, keep,
                             &key_rf, &key_ra, split);
     }
     if (split) {
-        sp.side->cd();
-        DrawSide(e, S, charge, idx, H, {
-            {key_pts, S.label, "pe"},
-            {key_app, Form("interpolated #varepsilon_{mu4} (< %g GeV; fit > %g GeV,", Mu4Stitch::kInterpMaxPt, Mu4Stitch::kFitMinPt), "l"},
-            {nullptr, "or interpolated at all p_{T} where marked)", ""},
-            {key_fit, "fit", "l"},
-            {key_ra, "interpolated #varepsilon_{mu4} / points", "pe"},
-            {key_rf, "fit / points", "pe"}});
         c.SaveAs(outpath.c_str());
         for (auto* o : keep) delete o;
         return;
@@ -428,23 +409,31 @@ void DrawFitOverData(const Evs& e, const Source& S, int charge, bool zoom, const
     const double half = split ? 0. : RatioHalfRange(e, charge, x_hi, false);
 
     const double H = 300. * nrows;
-    TCanvas c("c", "c", (int)(kPanelW * ncols + (split ? kSideW : 0.)), (int)H);
+    TCanvas c("c", "c", (int)((split ? kSplitPanelW : kPanelW) * ncols), (int)H);
     SplitCanvas sp;
-    if (split) sp = MakeSplitPads(c, n, nrows, 300.); else c.Divide(ncols, nrows, 0.002, 0.002);
+    if (split) sp = MakeSplitPads(c, n, nrows); else c.Divide(ncols, nrows, 0.002, 0.002);
     std::vector<TObject*> keep;
     for (int k_ = 0; k_ < n; ++k_) {
         const int i = idx[k_];
         if (split) sp.panels[k_]->cd(); else c.cd(k_ + 1);
         gPad->SetLeftMargin(split ? 0.21 : 0.17); gPad->SetRightMargin(0.03); gPad->SetBottomMargin(0.20); gPad->SetTopMargin(0.14);
         gPad->SetLogx();
+        // last split panel: minimal legend (marker, fitted form, cap), D23
+        const bool leg_here = split && k_ == n - 1;
+        const auto fr_rows = FormRows(e);
+        const double leg_top = 0.84;
+        TGraphErrors* rf = nullptr;
         DrawRatioPadContent(e, ranges[i], charge, x_hi, half, S.ratio_title.c_str(), true, false, 1.15,
-                            "r" + std::to_string(k_), keep, nullptr, nullptr, split);
+                            "r" + std::to_string(k_), keep, &rf, nullptr, split,
+                            leg_here ? LegBottom(4, leg_top, 300.) : -1., 0.20, 0.86);
+        if (leg_here)
+            DrawPanelLegend({{rf, S.ratio_title + ",  fit:", "pe"}, {nullptr, fr_rows[0], ""}, {nullptr, fr_rows[1], ""}, {nullptr, fr_rows[2], ""}},
+                            leg_top, 300., 0.23);
         TLatex tx; tx.SetNDC(); tx.SetTextFont(42); tx.SetTextSize(0.075);
         tx.DrawLatex(0.17, 0.89, (std::string(charge > 0 ? "#mu^{+}" : "#mu^{-}") + ",  "
                                   + QEtaLabel(ranges[i])).c_str());
     }
-    if (split) { sp.side->cd(); DrawSide(e, S, charge, idx, H, {}); }
-    else { c.cd(0); DrawInfo(e, S, charge, idx, ncols, nrows, false); }
+    if (!split) { c.cd(0); DrawInfo(e, S, charge, idx, ncols, nrows, false); }
     c.SaveAs(outpath.c_str());
     for (auto* o : keep) delete o;
 }

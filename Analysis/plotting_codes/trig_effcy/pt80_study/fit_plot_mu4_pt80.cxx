@@ -124,6 +124,7 @@ void Run(const Sample& S)
                               "MC, P(mu4 | reconstructed #mu)", "", "fit",
                               {"Pythia8 pp, #sqrt{s} = 5.36 TeV (2024 conditions)", "Tight muons, " + Split::kChargeTex[ic],
                                "p_{T} > 8 GeV: 4 log bins up to 80 GeV"}};
+        st.charge = Split::kChargeTex[ic];
         const std::string stem = std::string("eff_pt_in_q_eta_bins_") + chg[ic];
         const auto stats = Split::DrawSet(Split::OutPath(S.plotdir, stem + ".png"), "P80" + S.label + chg[ic], all, st);
         std::cout << "STATS " << S.label << " " << chg[ic] << "\n  q_eta_lo q_eta_hi chi2/ndf max|fit/pts-1| n(|fit/pts-1|>0.05)\n";
