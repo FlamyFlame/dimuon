@@ -146,7 +146,8 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 4. `python3 ../scripts/overlay_full_bookkeeping.py lgd` (repeat until no rule is replicating; FTS
    can take 1–12 h), then `refresh` again: every skimmed row must reach `available_ok` (NTUP entries
    == AOD events). `skim:failed/broken/exhausted` or `DOWNLOADED_MISMATCH` → retry the skim task
-   (`pbook retry`) or resubmit with a bumped VER_TAG (new skim_state line), never silently skip.
+   (`pbook retry`) or `submit --resubmit <merge tid> --ver-tag <new> [--nfiles-per-job 1]` (refuses unless the
+   last skim is failed/broken/exhausted/aborted; new skim_state line), never silently skip.
    ORPHAN warning → a PanDA skim task missing from skim_state: reconcile by hand before submitting.
 5. Unattended: `bash ../scripts/overlay_full_watch.sh [POLL_MIN] [MAX_ITER]` (harness background or
    tmux) loops refresh + lgd and exits with ONE line: `DONE` / `ACTION: …` (failed skim, mismatch,
@@ -182,6 +183,13 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 4. [ ] LGD rules + farm + entry check for all skimmed; bookkeeping updated; storage estimate (task 4).
 
 ## Progress Log
+
+### 2026-11-09 failed skim → resubmission
+- Watch iter 6 (06:26): 131 `available_ok`, 75 in flight; skim **53551761** (72899 pn pTH40_70, merge 53198399,
+  "12+"/b=0 config) `failed`: 12/12 files failed at AGLT2, pilot 1104 "User work directory too large" (b = 0 events:
+  AOD 5.9 MB/ev, 2 files/job). Resubmitted with `submit --resubmit 53198399 --ver-tag Nov2026.v2 --nfiles-per-job 1`
+  → skim **53556058** (skim_state keeps both lines; lgd/refresh use the last). If more "12+" or b0–5 skims hit 1104,
+  same recipe.
 
 ### 2026-11-09 watcher
 - Watch iter 1: 28 datasets farmed + `available_ok` (NTUP entries == AOD events). Iter 2 crashed on the /pnfs NFS

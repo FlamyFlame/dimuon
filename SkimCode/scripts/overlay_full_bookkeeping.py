@@ -327,12 +327,23 @@ def submit(args):
             hdr = line.rstrip('\n').split('\t'); continue
         rows.append(dict(zip(hdr, line.rstrip('\n').split('\t'))))
     skim = read_skim_state()
-    todo = [r for r in rows if r['merge_status'] in READY and r['merge_tid'] not in skim]
+    ver_tag = args.ver_tag or VER_TAG
+    if args.resubmit:
+        # re-skim of merge datasets whose LAST skim task ended failed/broken/exhausted/aborted; needs a new
+        # VER_TAG (distinct outDS); skim_state gets a second line, the old one is kept for history.
+        if not args.ver_tag or args.ver_tag == VER_TAG:
+            sys.exit('--resubmit needs --ver-tag different from ' + VER_TAG)
+        todo = [r for r in rows if r['merge_tid'] in set(args.resubmit)]
+        for r in todo:
+            if r['skim_status'] not in ('failed', 'broken', 'exhausted', 'aborted'):
+                sys.exit(f"merge {r['merge_tid']}: last skim status '{r['skim_status']}' is not terminal-bad; refusing")
+    else:
+        todo = [r for r in rows if r['merge_status'] in READY and r['merge_tid'] not in skim]
     if args.merge:
         todo = [r for r in todo if r['merge_tid'] in set(args.merge)]
     if args.limit:
         todo = todo[:args.limit]
-    print(f'{len(todo)} merge datasets to skim (VER_TAG {VER_TAG})')
+    print(f'{len(todo)} merge datasets to skim (VER_TAG {ver_tag}, nFilesPerJob {args.nfiles_per_job})')
     if not args.dry_run and not os.path.exists(SKIM_STATE):
         open(SKIM_STATE, 'w').write('# ' + '\t'.join(SKIM_STATE_COLS) + '\n')
     excl = ('clean.sh,vim_backup,test_r17618,test_r17662,test_r17663,test_r17864,test_r17864_tid52629267,'
@@ -344,24 +355,24 @@ def submit(args):
         assert fname == r['ntup'], (fname, r['ntup'])
         # pathena: container name (outDS + '/') must be < 120 chars with --mergeOutput, so the outDS
         # is the SHORT form; grid_monitor --mode overlay_full maps it back to the NTUP name `fname`.
-        outds = f"user.yuhang.NTUP.OvlPbPb{COND_YEAR}.{sample}.{r['cfg']}.tid{r['merge_tid']}.{VER_TAG}."
+        outds = f"user.yuhang.NTUP.OvlPbPb{COND_YEAR}.{sample}.{r['cfg']}.tid{r['merge_tid']}.{ver_tag}."
         assert len(outds) + 1 < 120, outds
         cmd = ['pathena', '--trf',
                f'TRIGRATES_RUNMODE=ppmcfullsim_hioverlay24 TRIGRATES_OUTPUT_FILE={fname} athena.py TrigRates_CA.py '
                f'--filesInput=%IN --evtMax=%MAXEVENTS',
                '--inDS', f"mc23_5p36TeV:{r['aod_dataset']}", '--outDS', outds, '--mergeOutput',
-               '--nFilesPerJob', '2', '--extOutFile', fname, f'--excludeFile={excl}']
+               '--nFilesPerJob', str(args.nfiles_per_job), '--extOutFile', fname, f'--excludeFile={excl}'] + args.extra
         if args.dry_run:
             print(' '.join(cmd)); continue
         o = subprocess.run(cmd, capture_output=True, text=True)
         log = o.stdout + o.stderr
-        with open(os.path.join(BK_DIR, f'submit_{VER_TAG}.log'), 'a') as f:
+        with open(os.path.join(BK_DIR, f'submit_{ver_tag}.log'), 'a') as f:
             f.write(f"=== {time.strftime('%F %T')} merge {r['merge_tid']}\n{log}\n")
         m = re.search(r'new jediTaskID=(\d+)', log)
         if not m:
-            print(f"SUBMIT FAILED merge {r['merge_tid']} (see submit_{VER_TAG}.log)"); continue
+            print(f"SUBMIT FAILED merge {r['merge_tid']} (see submit_{ver_tag}.log)"); continue
         with open(SKIM_STATE, 'a') as f:
-            f.write('\t'.join([r['merge_tid'], m.group(1), VER_TAG, time.strftime('%F'), r['nfiles_finished'],
+            f.write('\t'.join([r['merge_tid'], m.group(1), ver_tag, time.strftime('%F'), r['nfiles_finished'],
                                r['nevents_used'], r['aod_dataset'], outds]) + '\n')
         print(f"merge {r['merge_tid']} -> skim jediTaskID {m.group(1)}")
 
@@ -470,5 +481,8 @@ if __name__ == '__main__':
     sp.add_parser('lgd')
     a = sp.add_parser('submit'); a.add_argument('--dry-run', action='store_true')
     a.add_argument('--limit', type=int); a.add_argument('--merge', nargs='*')
+    a.add_argument('--resubmit', nargs='*', help='merge tids whose last skim failed/broken/exhausted/aborted')
+    a.add_argument('--ver-tag'); a.add_argument('--nfiles-per-job', type=int, default=2)
+    a.add_argument('--extra', nargs='*', default=[], help='extra pathena options, e.g. --excludedSite=X')
     args = ap.parse_args()
     {'refresh': refresh, 'submit': submit, 'lgd': lgd}[args.cmd](args)
