@@ -331,7 +331,32 @@ void ShiftStudy(TFile* fd, TFile* fm)
         TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.055);
         t.DrawLatex(0.045, 0.935, is ? Form("pp 2024 data, tag-and-probe, Tight, %s", tex[ic])
                                      : Form("Pythia8 pp (2024 cond.), Tight, reco-binned, %s", tex[ic]));
-        cm.SaveAs(Form("%seff_map_q_eta_vs_pt_%s_%s.png", kOut.c_str(), is ? "data_pp24" : "mc_pp24_full", chg[ic]));
+        cm.SaveAs(Form("%seff_map_q_eta_vs_pt_%s_%s_full_q_eta.png", kOut.c_str(), is ? "data_pp24" : "mc_pp24_full", chg[ic]));
+
+        // the same map zoomed into the two barrel-endcap transition windows (user 2026-11-08: kept next
+        // to the full-range view); same bins and colour range as the long panel
+        TCanvas c2(Form("c_map2_%d_%d", is, ic), "", 2000, 800);
+        c2.Divide(2, 1);
+        for (int iw = 0; iw < 2; ++iw) {
+            c2.cd(iw + 1);
+            gPad->SetLogy(); gPad->SetRightMargin(0.17); gPad->SetLeftMargin(0.11); gPad->SetBottomMargin(0.12);
+            auto* mw = (TH2D*)m->Clone(Form("mw_%d_%d_%d", is, ic, iw));
+            mw->GetListOfFunctions()->Clear();   // drop the long canvas's palette geometry; rebuilt for this pad
+            mw->GetXaxis()->SetRangeUser(win[iw].first, win[iw].second);
+            mw->GetXaxis()->SetNdivisions(510);
+            for (TAxis* ax : {mw->GetXaxis(), mw->GetYaxis(), mw->GetZaxis()}) { ax->SetLabelSize(0.04); ax->SetTitleSize(0.045); }
+            mw->GetXaxis()->SetTitleOffset(1.1); mw->GetYaxis()->SetTitleOffset(1.1); mw->GetZaxis()->SetTitleOffset(1.2);
+            mw->Draw("colz");
+            for (const auto& r : Mu4FineQEta::Ranges())
+                if (r.first > win[iw].first && r.first < win[iw].second) {
+                    auto* l = new TLine(r.first, pe2.front(), r.first, pe2.back());
+                    l->SetLineStyle(3); l->SetLineColor(kGray + 2); l->Draw();
+                }
+            TLatex tw; tw.SetNDC(); tw.SetTextFont(42); tw.SetTextSize(0.04);
+            tw.DrawLatex(0.11, 0.93, is ? Form("pp 2024 data, tag-and-probe, Tight, %s", tex[ic])
+                                        : Form("Pythia8 pp (2024 cond.), Tight, reco-binned, %s", tex[ic]));
+        }
+        c2.SaveAs(Form("%seff_map_q_eta_vs_pt_%s_%s.png", kOut.c_str(), is ? "data_pp24" : "mc_pp24_full", chg[ic]));
     }
 }
 

@@ -100,7 +100,7 @@ void Run(const Sample& S)
     Mu4FineQEta::WriteStamp(&fout);
     TNamed("pt_axis", "Mu4FineQEta::PtEdges below 8 GeV + 4 log bins 8-80 GeV (doc D19); fit range [pT_min, 80]").Write();
     const auto& qr = Mu4FineQEta::Ranges();
-    const auto grp = Split::Groups(qr);
+    const auto grp = Mu4FineQEta::SplitGroups(qr);
     for (int ic = 0; ic < 2; ++ic) {
         TH2* hn = S.data ? H(fin, std::string("h_pt2nd_vs_q_eta2nd_") + sg[ic] + "_2mu4_sepr") : H(fin, std::string("h_mc_pt_vs_q_eta_num_") + chg[ic]);
         TH2* hd = S.data ? H(fin, std::string("h_pt2nd_vs_q_eta2nd_") + sg[ic] + "_mu4_sepr")  : H(fin, std::string("h_mc_pt_vs_q_eta_denom_") + chg[ic]);
@@ -128,11 +128,11 @@ void Run(const Sample& S)
         const auto stats = Split::DrawSet(Split::OutPath(S.plotdir, stem + ".png"), "P80" + S.label + chg[ic], all, st);
         std::cout << "STATS " << S.label << " " << chg[ic] << "\n  q_eta_lo q_eta_hi chi2/ndf max|fit/pts-1| n(|fit/pts-1|>0.05)\n";
         for (const auto& s : stats) std::cout << Form("  %5.1f %5.1f %7.2f %7.4f %d", s.r.first, s.r.second, s.chi2ndf, s.maxdev, s.nout) << std::endl;
-        for (size_t k = 0; k < Split::kGroups.size(); ++k) {
+        for (size_t k = 0; k < grp.size(); ++k) {
             std::vector<Split::Item> sub;
-            for (int i : grp[k]) sub.push_back(all[i]);
-            Split::DrawSet(Split::OutPath(S.plotdir + "split/", stem + "_q_eta_" + Split::kGroups[k].tag + ".png"),
-                           "P80s" + S.label + chg[ic] + Split::kGroups[k].tag, sub, st);
+            for (int i : grp[k].idx) sub.push_back(all[i]);
+            Split::DrawSet(Split::OutPath(S.plotdir + "split/", stem + "_q_eta_" + grp[k].tag + ".png"),
+                           "P80s" + S.label + chg[ic] + grp[k].tag, sub, st, true);
         }
     }
     fout.Close();

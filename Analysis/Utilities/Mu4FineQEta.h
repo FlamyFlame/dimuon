@@ -164,6 +164,25 @@ inline std::string InterpAllPtChecksum(Sample s)
     return Form("%08x", h);
 }
 
+// SPLIT VIEWS (user 2026-11-08, doc D20): every 44-panel plot also exists as PNGs of consecutive chunks of
+// kSplitPanels bins of the given list, drawn kSplitCols per row (8 = 2 rows x 4; the last chunk holds the
+// rest). The tag names the chunk's q*eta span, e.g. "m2.4_m1.6".
+constexpr int kSplitPanels = 8;
+constexpr int kSplitCols   = 4;
+struct SplitGroup { std::vector<int> idx; std::string tag; };
+inline std::vector<SplitGroup> SplitGroups(const QEtaBinning& r)
+{
+    auto fmt = [](float x) { return std::string(x < -1e-4f ? "m" : "") + Form("%.1f", std::fabs(x)); };
+    std::vector<SplitGroup> out;
+    for (size_t i0 = 0; i0 < r.size(); i0 += kSplitPanels) {
+        SplitGroup g;
+        for (size_t i = i0; i < std::min(r.size(), i0 + kSplitPanels); ++i) g.idx.push_back((int)i);
+        g.tag = fmt(r[g.idx.front()].first) + "_" + fmt(r[g.idx.back()].second);
+        out.push_back(g);
+    }
+    return out;
+}
+
 inline const QEtaBinning& RangesOf(TDirectory* fit_file)
 {
     static const CommonEffcyConfig cfg{};

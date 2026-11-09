@@ -112,6 +112,10 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   Opt-in, suffixed, nominal untouched: data = plotting_codes/trig_effcy/pt80_study/fill_pp24_tp_pt80.C (RDFBasedHistFillingPP subclass, nominal T&P
   selection verbatim, + nominal-axis copy as a reproduction check) -> pp_2024/trig_eff_pt80_study/tp_pp24_single_mu4_pt80.root; MC = FillMCTrigEffHists Step 1
   with MCTRIGEFF_SINGLES_PT80=1 -> mc_trig_eff_hists_pp24_full_singles_pt80.root. Fits: same TF1 form/limits/FitBest, range extended to 80 GeV.
+- D20 (USER 2026-11-08, supersedes the D16 grouping) split views = 6 PNGs per charge: consecutive chunks of 8 of the 44 0.1 q*eta bins drawn as 2 rows x 4
+  columns (5 PNGs) + the last 4 bins as 1 row x 4 columns; legend / fit equation + parameters in an extra side column. ONE definition:
+  `Mu4FineQEta::SplitGroups()`. Applies to every split producer (plot_mu4_singles_qeta_split.cxx, plot_pp24_mu4_applied_eff.cxx, pt80_study/fit_plot_mu4_pt80.cxx).
+  Diagnosis: the two-window 2D maps (barrel-endcap transitions) are restored next to the full-range ones, for data and MC.
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -254,3 +258,8 @@ F (data + fit, fit/data); full C plot 7x7 with 4 parameter pads; truth-space leg
 z range per sample from its lowest cell). Data provenance finding R7 reported. dR fit / closure still PAUSED.
 2026-11-08 23:30 (user): the 2D diagnosis maps are now ONE wide panel over the full filled q*eta axis [-2.4, 2.4] at its native granularity (4800x1000 px),
 dotted lines at the 0.1 analysis bin edges; MC and data, both charges.
+2026-11-08 23:5x: D20 done. Split PNGs regenerated in the 6-group layout (tags m2.4_m1.6, m1.6_m0.7, m0.7_0.2, 0.2_1.0, 1.0_1.8, 1.8_2.2; 2x4 / 1x4 panels
++ side column with headline, legend, equation, parameter rows of that PNG): subagent S3 = plot_mu4_singles_qeta_split.cxx + pt80_study/fit_plot_mu4_pt80.cxx
+(7 split dirs x 12 PNGs; DrawSet split flag; old kGroups removed); S4 = plot_pp24_mu4_applied_eff.cxx (4 split dirs x 24 PNGs; DrawSide); old 4-group PNGs
+deleted. Full 44-panel layouts unchanged. Diagnosis: two-window maps restored (eff_map_q_eta_vs_pt_<sample>_<chg>.png, same map as the long view
+..._full_q_eta.png, palette rebuilt per pad), data + MC. Scratch docs _sub_mu4_split6_s{3,4}.md merged here and deleted. No plot review (diagnosis / user).
