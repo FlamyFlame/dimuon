@@ -147,8 +147,9 @@ struct SingleMuEffEvaluator {
                 const double x = std::min(std::max(static_cast<double>(pt), eval_min.at(it->first)),
                                           it->second->GetXmax());
                 val = it->second->Eval(x);
-                if (low_pt_interp && pt < Mu4Stitch::kFitMinPt)
-                    val = Mu4Stitch::Combine(graph_map.at(it->first), pt, val);
+                if (low_pt_interp)
+                    val = Mu4Stitch::Apply(graph_map.at(it->first), q_eta_suffix,
+                                           src == Src::kDataTagAndProbe ? Mu4FineQEta::Sample::kData : Mu4FineQEta::Sample::kMC, pt, val);
             }
         }
         if (val < 0.0)

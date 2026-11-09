@@ -5,6 +5,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -20,6 +21,7 @@
 
 #include "../MuonObjectsParamsAndHelpers/ParamsSet.h"
 #include "../RDFBasedHistFilling/CommonEffcyConfig.h"
+#include "proj_range_to_suffix.cxx"
 
 // =================================================================================================
 // The pp24 single-muon mu4 efficiency binning (docs/tracking/mu4_fine_q_eta_no_dr_scale.md §3a-c):
@@ -40,8 +42,8 @@
 //
 // pT. The filled axis stays ParamsSet::pT_bins_8 + pT_bins_60 and the grouping takes a subset of
 // its edges, so nothing is refilled. Chosen on the data statistics (doc D4): [4, 4.5) for data
-// probes only, 6 log bins 4.5 -> 8 (6 GeV stays an edge, Mu4EffLowPtStitch.h needs it), 2 log bins
-// 8 -> 60. MC, which has no point below 4.5 GeV and far more statistics, keeps the three filled
+// probes only, 6 log bins 4.5 -> 8 (6 GeV stays an edge, Mu4EffLowPtStitch.h needs it), 4 log bins
+// 8 -> 60 (doc D13: 2 bins left the fit unconstrained above 8 GeV and hid the moving L1 edges, R4). MC, which has no point below 4.5 GeV and far more statistics, keeps the three filled
 // bins of the first group: they pin the fit at the bottom of its range.
 //
 // FIT. Option EX0 (doc D5): ROOT's graph fit otherwise uses the effective variance
@@ -52,7 +54,7 @@ namespace Mu4FineQEta {
 
 constexpr int kTenthsPerUnit = 10;     // bin width 1/10 in q*eta
 constexpr int kPtStrideLow   = 3;      // pT_bins_8 above 4.5 GeV: 18 log bins -> 6
-constexpr int kPtStrideHigh  = 10;     // pT_bins_60: 20 log bins -> 2
+constexpr int kPtStrideHigh  = 5;      // pT_bins_60: 20 log bins -> 4 (user 2026-11-08, doc D13; was 2)
 constexpr double kSlopeMin   = -0.3;   // log-term slope: may fall (user 2026-11-06, doc D11)
 constexpr double kSlopeMax   = 0.1;    // as the coarse fits
 constexpr double kAnalysisMinPt = 4.5;
@@ -94,6 +96,72 @@ inline const QEtaBinning& Ranges()
         return out;
     }();
     return v;
+}
+
+// INTERPOLATE-AT-ALL-pT BINS (user 2026-11-08, doc D14 + D18). In these 0.1 bins the erf+log turn-on
+// mismodels the measured points (moving L1 edges, doc R4; low-pT shape, e.g. MC q*eta < -2), so the
+// applied eps (stitched form) is the linear interpolation of the measured points at ALL pT; the fit is
+// still made and plotted. ONE LIST PER SAMPLE (D18): a fit failure can be real detector physics (both
+// samples) or MC mis-simulation (MC only), so data and MC are judged separately, same criterion:
+//   >= 3 points (all pT) with |F/p - 1| > 1 % AND |F - p| > 3 sigma, in either charge (F = the fit as applied).
+// 1 % is the threshold at which every slice the user named as problematic is flagged and none of the
+// clean reference slices is (doc D18). Lists from plotting_codes/trig_effcy/list_mu4_high_pt_interp_bins.C
+// on the 4-bin fits of 2026-11-08 (data: none). Re-derive with that macro after any refit; never by hand.
+enum class Sample { kData, kMC };
+inline const char* SampleName(Sample s) { return s == Sample::kData ? "data" : "MC"; }
+inline const QEtaBinning& InterpAllPtRanges(Sample s)
+{
+    auto check = [](const QEtaBinning& l) {
+        for (const auto& r : l) {
+            bool found = false;
+            for (const auto& b : Ranges()) found |= (std::fabs(b.first - r.first) < 1e-4f && std::fabs(b.second - r.second) < 1e-4f);
+            if (!found) throw std::runtime_error("Mu4FineQEta::InterpAllPtRanges: not a 0.1 bin: " + pairToSuffix(r));
+        }
+        return l;
+    };
+    static const QEtaBinning mc = check({{-2.4f, -2.3f}, {-2.3f, -2.2f}, {-2.2f, -2.1f}, {-2.1f, -2.0f}, {-1.1f, -1.0f},
+                                         {0.6f, 0.7f}, {0.9f, 1.0f}, {1.0f, 1.1f}, {1.1f, 1.2f}, {1.2f, 1.3f},
+                                         {1.3f, 1.4f}, {1.4f, 1.5f}, {1.9f, 2.0f}, {2.0f, 2.1f}, {2.1f, 2.2f}});
+    static const QEtaBinning data = check({});
+    return s == Sample::kMC ? mc : data;
+}
+// By q*eta bin SUFFIX (what every evaluator holds). A coarse bin is never 0.1 wide, so a coarse
+// (unstamped) file can never match.
+inline bool IsInterpAllPt(const std::string& q_eta_suffix, Sample s)
+{
+    // called per evaluated muon: suffixes formatted once (thread-safe static init, read-only after)
+    static const std::set<std::string> mc = [] { std::set<std::string> o; for (const auto& r : InterpAllPtRanges(Sample::kMC)) o.insert(pairToSuffix(r)); return o; }();
+    static const std::set<std::string> data = [] { std::set<std::string> o; for (const auto& r : InterpAllPtRanges(Sample::kData)) o.insert(pairToSuffix(r)); return o; }();
+    return (s == Sample::kMC ? mc : data).count(q_eta_suffix) > 0;
+}
+// The sample of a turn-on GRAPH/TF1 name: "g_mc_*"/"f_mc_*" = MC, "g_pt2nd_*"/"f_pt2nd_*" = data T&P.
+inline Sample SampleOfName(const std::string& name)
+{
+    if (name.rfind("g_mc_", 0) == 0 || name.rfind("f_mc_", 0) == 0) return Sample::kMC;
+    if (name.rfind("g_pt2nd_", 0) == 0 || name.rfind("f_pt2nd_", 0) == 0) return Sample::kData;
+    throw std::runtime_error("Mu4FineQEta::SampleOfName: unknown turn-on object name " + name);
+}
+// Does a turn-on object NAME carry one of its sample's interpolate-at-all-pT bins as a whole
+// '_'-delimited token? ("..._0_90_TO_1_00" or "..._0_90_TO_1_00_divided"; "minus0_90_..." != "0_90_...").
+inline bool NameHasInterpAllPtBin(const std::string& name)
+{
+    for (const auto& r : InterpAllPtRanges(SampleOfName(name))) {
+        const std::string t = pairToSuffix(r);
+        for (size_t p = name.find(t); p != std::string::npos; p = name.find(t, p + 1)) {
+            const size_t e = p + t.size();
+            if (p > 0 && name[p - 1] == '_' && (e == name.size() || name[e] == '_')) return true;
+        }
+    }
+    return false;
+}
+// Membership checksum of a list (FNV-1a over the suffixes, in order): goes into the stitch form token,
+// so a re-derived list of the same SIZE but other bins still invalidates old products.
+inline std::string InterpAllPtChecksum(Sample s)
+{
+    unsigned int h = 2166136261u;
+    for (const auto& r : InterpAllPtRanges(s))
+        for (char c : pairToSuffix(r) + ";") { h ^= (unsigned char)c; h *= 16777619u; }
+    return Form("%08x", h);
 }
 
 inline const QEtaBinning& RangesOf(TDirectory* fit_file)

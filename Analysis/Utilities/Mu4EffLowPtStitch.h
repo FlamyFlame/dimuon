@@ -12,6 +12,7 @@
 #include <TSystem.h>
 
 #include "../MuonObjectsParamsAndHelpers/ParamsSet.h"
+#include "Mu4FineQEta.h"
 
 // =================================================================================================
 // The pp24 single-muon mu4 efficiency AS APPLIED: measured points below 6 GeV, fitted turn-on above
@@ -31,6 +32,10 @@
 // bins 4.0 -> 4.5 for the data probes + 18 log bins 4.5 -> 8 GeV; 6 GeV = edge 11) already resolves it, and the erf+log fit misses the points there (MC up to
 // 16 sigma). 8 GeV is the upper edge of that fine axis; the blend keeps eps continuous.
 //
+// INTERPOLATE-AT-ALL-pT BINS (user 2026-11-08, doc D14/D18): in the 0.1 q*eta bins of
+// Mu4FineQEta::InterpAllPtRanges(sample) -- one list per sample -- the stitched form is eps(pT) = I(pT)
+// at ALL pT (no fit), because the fit mismodels the points there. Apply() is the one entry point.
+//
 // SCOPE: pp24 only (user 2026-10-31). Pb+Pb keeps the pure fit (placeholders.md).
 // MCTRIGEFF_MU4_FIT_ONLY=1 in the environment = F everywhere: the fit-only chain, whose Step-3
 // products carry `_mu4fitonly` (MCTrigEffPairPt::FileSuffix) so they cannot overwrite the stitched ones.
@@ -48,7 +53,10 @@ inline bool Effective(bool requested) { return requested && !FitOnlyEnv(); }
 // Provenance token written into products (TNamed "mu4_eff_form"); an absent token = fit-only.
 inline std::string FormToken(bool stitched)
 {
-    return stitched ? Form("interp_lt%g_blend_%g_%g_fit", kInterpMaxPt, kInterpMaxPt, kFitMinPt)
+    using Mu4FineQEta::Sample;
+    return stitched ? Form("interp_lt%g_blend_%g_%g_fit_allpt_mc%zu_%s_data%zu_%s", kInterpMaxPt, kInterpMaxPt, kFitMinPt,
+                           Mu4FineQEta::InterpAllPtRanges(Sample::kMC).size(), Mu4FineQEta::InterpAllPtChecksum(Sample::kMC).c_str(),
+                           Mu4FineQEta::InterpAllPtRanges(Sample::kData).size(), Mu4FineQEta::InterpAllPtChecksum(Sample::kData).c_str())
                     : std::string("fit_only");
 }
 inline const char* FormKey() { return "mu4_eff_form"; }
@@ -99,6 +107,11 @@ inline void CheckGraph(const TGraph* g, const std::string& name)
         throw std::runtime_error("Mu4Stitch: graph " + name + " has no point below "
                                  + Form("%g", kInterpMaxPt) + " GeV or none in ["
                                  + Form("%g, %g", kInterpMaxPt, kFitMinPt) + ") GeV");
+    // An interpolate-at-all-pT bin (doc D14/D18) needs measured points above kFitMinPt, or eps would
+    // silently stay flat from below 8 GeV. `name` may carry a " in <file>" decoration: test the bare name.
+    if (Mu4FineQEta::NameHasInterpAllPtBin(name.substr(0, name.find(' '))) && !(x[g->GetN() - 1] > kFitMinPt))
+        throw std::runtime_error("Mu4Stitch: graph " + name + " is an interpolate-at-all-pT bin but has no point above "
+                                 + Form("%g", kFitMinPt) + " GeV");
 }
 
 // I(pT): linear in pT between neighbouring points, constant outside the outermost points.
@@ -127,6 +140,15 @@ inline double Combine(const TGraph* g, double pt, double fit_value)
     const double w = FitWeight(pt);
     if (w >= 1.0) return fit_value;
     return (1.0 - w) * Interp(g, pt) + w * fit_value;
+}
+
+// The stitched eps for a muon in q*eta bin `q_eta_suffix` of `sample`: I everywhere in one of that
+// sample's interpolate-at-all-pT bins, else the low-pT stitch (fit at and above kFitMinPt).
+// `fit_value` = F evaluated by the caller.
+inline double Apply(const TGraph* g, const std::string& q_eta_suffix, Mu4FineQEta::Sample sample, double pt, double fit_value)
+{
+    if (Mu4FineQEta::IsInterpAllPt(q_eta_suffix, sample)) return Interp(g, pt);
+    return pt < kFitMinPt ? Combine(g, pt, fit_value) : fit_value;
 }
 
 // TF1 name -> its graph's name: "f_<rest>" -> "g_<rest>" (data fitter and FitMCSinglesEffcy alike).

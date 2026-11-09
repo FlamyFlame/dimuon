@@ -723,9 +723,10 @@ float RDFBasedHistFillingData::EvaluateSingleMuonEffcyPtFitted(const std::string
             // for the pp24 0.1 q*eta fits, which are clamped to the fit range (see the flag).
             const double x_eval = s_mu4_clamp_to_fit_range ? std::min<double>(pt, it->second->GetXmax()) : pt;
             double val = it->second->Eval(x_eval);
-            // pp24 low-pT stitch: points below 6 GeV, blended into the fit over 6-8 GeV.
-            if (s_mu4_low_pt_interp && pt < Mu4Stitch::kFitMinPt)
-                val = Mu4Stitch::Combine(s_effcy_pT_graph_map.at(key), pt, val);
+            // pp24 stitch: points below 6 GeV, blended into the fit over 6-8 GeV; points at all pT
+            // in the data interpolate-at-all-pT bins (Mu4FineQEta::InterpAllPtRanges(kData), doc D14/D18).
+            if (s_mu4_low_pt_interp)
+                val = Mu4Stitch::Apply(s_effcy_pT_graph_map.at(key), q_eta_suffix, Mu4FineQEta::Sample::kData, pt, val);
             if (val > 1.0) val = 1.0;   // cap: efficiency ≤ 1
             if (val < 0.01) val = 0.01; // defensive floor (below-threshold extrapolation)
             return static_cast<float>(val);
