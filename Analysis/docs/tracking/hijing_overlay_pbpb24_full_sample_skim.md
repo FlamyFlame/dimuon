@@ -242,7 +242,12 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
   `HijingEventParams_Hijing_event_params.m_b`, first 2000 events read over xrootd
   (`root://lcg-se01.icepp.jp:1094//dpm/.../EVNT.47677975._000001.pool.root.1`): **ip12p b = 0.00 fm for every
   event** (mean 0.00, rms 0.00); control ip9_12 (`EVNT.47677969._000001`): b ∈ [9, 12] fm, mean 10.57, rms 0.87.
-  ⇒ `bmin 12` without `bmax` generated HEAD-ON (b = 0) Pb+Pb collisions. The "12+" sample is the MOST central
+  ⇒ `bmin 12` without `bmax` generated HEAD-ON (b = 0) Pb+Pb collisions.
+- Also in the evgen job log (evgen task 47677975, PanDA job 6904421252, `log.47677975._000001.job.log.tgz` →
+  `log.generate`): the HIJING init commands are `efrm 5360, frame CMS, proj/targ A, iap/izp/iat/izt 208/82, bmin 12,
+  ihpr2 4 0, ihpr2 12 2, ihpr2 21 1` (no bmax); per event `b = 0 fm`, HepMC HeavyIon `impact=0`, np=201 nt=205
+  (≈ all 416 nucleons participate). The BigPanDA task page only shows `--jobConfig=860253`; the setting is visible
+  via a job's log files (log.generate) or the JO on cvmfs/MCJobOptions. The "12+" sample is the MOST central
   possible, not peripheral.
 - Affects all five 12+ requests (72837, 72849, 72867, 72888, 72899). Skims proceed (each dataset is skimmed as
   produced); whether b12+ is usable is a user/production decision.
