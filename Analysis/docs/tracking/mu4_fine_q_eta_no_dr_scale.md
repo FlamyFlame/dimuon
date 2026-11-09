@@ -35,6 +35,9 @@ edge get different ε. That drives the plateaus, the closure failures and the η
 ### 2. Top-level equations
 ε_trig^pair = ε(pT₁, q·η₁) ε(pT₂, q·η₂) ε_ΔR(ΔR; cell)
 ε(pT, q·η) per charge and per 0.1 q·η bin: F(pT) (erf+log fit, form `fit_only`) or the stitch of `mu4_low_pt_interp_dr_fine_pt.md` §2 (form `interp`).
+  In the stitched form, in the 0.1 bins of `Mu4FineQEta::InterpAllPtRanges(sample)` (ONE LIST PER SAMPLE, data and MC, D18; MC 15 bins, data none as of
+  2026-11-08) ε = I(pT), the linear interpolation of the measured points, at ALL pT (constant outside the first/last point); the fit is still made and plotted.
+  Consequence: the region-B SF = ε_data/ε_MC mixes forms in those bins (data fit / MC interpolation) — accepted by the user with D18.
 ε_ΔR(ΔR; cell) = f_cell(ΔR) for ΔR < 1, = f_cell(1) for ΔR ≥ 1 (user 2026-11-06). NO division by C or by any plateau.
 ### 3. Steps
 (a) q·η axis: width 0.1 over [−2.4, 2.2), bins lying fully inside a gap window are not bins (no muons), derived from
@@ -74,6 +77,36 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   Cause: the low-ε edge near |η| ≈ 1 moves with pT, because stiffer muons bend less (MC 0.02 scan: edge at q·η ≈ 0.96 at 6–8 GeV, ≈ 1.04 at 22–60 GeV, ε 0.60 → 0.99 across it).
 - D9 (agent) step-3 rename applied through `DrCorrPlateauModeDir`, so `closure/` uses `3_paireta_bin/` too. Output tree: `mc_based/step1_singles_data_mc/`,
   `mc_based/mu4_{low_pt_interp,fit_only}_pair_pt_{coarse,fine}/`, `mc_based/closure_comparison_2x2/`. C screens kept as fit-sanity tests.
+- D13 (USER 2026-11-08, supersedes the high-pT half of D4) 4 log pT bins 8 -> 60 GeV (every 5th `pT_bins_60` edge: 8, 13.24, 21.91, 36.26, 60), data AND MC.
+  Why: with 2 points above 8 GeV the 4-parameter fit is unconstrained at high pT and hides non-monotonic structure (R4: L1 edges move as kappa/pT through the
+  0.1 bins). Cost: data 36-60 GeV has a median of 12 probes per 0.1 bin (min 1-3), carried by the errors. Scratch test R5: summed chi2 on the 4 points MC 2300 -> 1667, data 509 -> 397.
+- D14 (USER 2026-11-08; LIST, CRITERION, TOKEN AND "ONE LIST" RULE SUPERSEDED BY D18 -- kept as history) in the "problematic" 0.1 bins the applied (stitched) eps is the linear interpolation of the measured points at ALL pT (constant beyond the
+  first/last point); the fit is still made and still drawn in the Step-1 plots ("to visualize why the fit is bad"). Propagated to Step 3 (dR fit) and the closure.
+  Bin list = `Mu4FineQEta::HighPtInterpRanges()` (14 of 44): (-2.2,-2.1) (-1.1,-1.0) (0.3,0.4) (0.4,0.5) (0.6,0.7) (0.8,0.9) (0.9,1.0) (1.0,1.1) (1.2,1.3) (1.3,1.4)
+  (1.4,1.5) (1.5,1.6) (2.0,2.1) (2.1,2.2). Criterion (agent, reported to the user): on the 4-bin fits, some point above 8 GeV in data OR MC, either charge, with
+  |F/p - 1| > 3 % AND > 3 sigma (`plotting_codes/trig_effcy/list_mu4_high_pt_interp_bins.C`). ONE list for data and MC and both charges (the region-B SF
+  eps_data/eps_MC keeps one form; the detector effect is charge-symmetric in q*eta). Fit-only chain unchanged (pure fit = the reference). Form token
+  `interp_lt6_blend_6_8_fit_hiptinterp14_913a3ba4` (count + FNV-1a membership checksum; consumers refuse older stitched products). CheckGraph throws if a
+  flagged-bin graph has no point above 8 GeV. DATA CONSEQUENCE, CONFIRMED BY THE USER 2026-11-08 ("same list for data"): in flagged bins data eps above the last
+  T&P point (~40-46 GeV) is that point held flat, often low-statistics (8 data graphs end at 1.000 +0/-0.06..0.17; (2.0,2.1) mu+ ends 0.667 +0.15/-0.18), which
+  enters the crossx data/MC SF in pair-pT bins 7-8; only (0.3,0.4) and (0.9,1.0) were flagged by data. Entry point `Mu4Stitch::Apply` at all three stitch sites
+  (FillMCTrigEffHists MCEffEvaluator, SingleMuEffEvaluator, RDFBasedHistFillingData crossx lookup).
+- D15 (USER 2026-11-08) MC singles stay at [4.5, 60] (D9/D11 of mu_pt45_gap125_pairpt9_adoption.md) FOR NOW. Not physics-driven: reversing it needs a 4.0 GeV MC
+  NTuple mode + refill of every MC trig-eff chain. Lower-priority future to-do (Remaining Work).
+- D16 (USER 2026-11-08) EVERY single-muon mu4 efficiency plot with the 44 fine-q*eta subplots also gets a split version in a `split/` subdirectory next to it:
+  4 PNGs per charge (q*eta [-2.4,-1), [-1,0), [0,1), [1,2.2]), y zoomed per panel. Covers: data pT turn-on fits (mu4/pT_fitting/pp24/), fit/data ratios and
+  applied eps (mu4/{fit_over_data,applied_eff_low_pt_interp}/<sample>/), Step 1 (MC+fit, MC vs data), truth vs reco (old `split_no_fit/` -> `split/`).
+- D17 (USER 2026-11-08) fine-q*eta Step-1 layout: MC-data comparison is secondary while the fit is poor in many slices. `<mc_based*>/step1_singles/` =
+  MC points + MC fit (as applied) with a fit/MC ratio pad (+ split/); the MC vs data plots move to `step1_singles/mc_vs_data/` (+ split/). Coarse/Medium/Pb+Pb unchanged.
+- D14 SELECTION TO BE RE-DERIVED (USER 2026-11-08): the fit can mismodel a slice over the WHOLE pT range (MC q*eta < -2: the low-pT shape; elsewhere the
+  precise low-pT points pull the fit), so the interpolate-everywhere bins must be chosen on all points, by a systematic criterion (chi2 threshold, or >= N points
+  with |fit/points - 1| > t), calibrated on clearly problematic slices; "at least for MC". PENDING the new Step-1 plots + a criterion study -> user choice.
+- D18 (USER 2026-11-08) interpolate-at-all-pT bins: ONE LIST PER SAMPLE (data, MC), same criterion: >= 3 points (all pT) with |F/p - 1| > 1 % AND > 3 sigma in
+  either charge (F = fit as applied). Chosen by the user from a scan calibrated on the named problematic MC slices (q*eta < -2 x4, (-1.1,-1.0), (0.9,1.0), (1.0,1.1)) vs
+  12 clean slices: only this criterion and chi2/ndf > 9 flag all of them and none of the clean ones. MC: 15 bins (-2.4..-2.0 x4, (-1.1,-1.0), (0.6,0.7),
+  (0.9..1.5) x6, (1.9..2.2) x3); data: none (data chi2/ndf <= 6). Reason for separate lists (user): a fit failure can be a real detector effect (both samples) or
+  MC mis-simulation (MC only). The user may revisit the data criterion after checking the plots. `Mu4FineQEta::InterpAllPtRanges(Sample)`, token
+  `..._allpt_mc15_ef457a60_data0_811c9dc5`. FINAL fit/interp assignment STILL PENDING the user's check (dR fit + closure PAUSED, user 2026-11-08).
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -145,8 +178,19 @@ Reference = the 4 stride-5 points above 8 GeV. Sum chi2 over 88 cells: MC A (liv
 Doubling helps but does not fix the transition cells: (1.0,1.1) mu- chi2 220 / 46 / 90, (0.9,1.0) mu- 120 / 113 / 93. Data probes per 0.1 bin at 21.9-36.3 GeV:
 median ~97 (min 25); at 36.3-60 GeV median 12 (min 1-3).
 
+### R6 — per-bin fit quality on the 4-bin singles (all pT; failing point = |F/p - 1| > 1 % and > 3 sigma), basis for the fit / interp assignment
+The stitched form already interpolates below 6 GeV, so per bin the choice only changes 6-8 GeV (blend vs interpolation) and >= 8 GeV (fit vs interpolation).
+- MC, all 15 flagged bins have failing points INSIDE 6-8 GeV (and most below 6 GeV): the fit shape is wrong over the turn-on/plateau junction, so "interpolate
+  beyond 8 GeV only" would keep a mismodelled 6-8 GeV blend -> suggested category "interpolate at all pT" for all 15.
+- MC bins failing ONLY at high pT (single point, below the >=3 rule): (0.4,0.5) mu- 44 GeV +6 %; (1.5,1.6) mu- 44 GeV +4 % (its other fail is < 6 GeV, already interpolated)
+  -> candidates for "interpolate beyond 8 GeV" (needs a continuous hand-over at 8 GeV, e.g. blend fit -> interpolation up to the first high-pT point).
+- Data: no bin reaches 3 failing points. Single/double failures: (0.3,0.4) mu- 10 GeV -4 %; (0.9,1.0) mu- 26 GeV -19 % (high-pT only -> "beyond 8 GeV" candidates);
+  (1.1,1.2) mu+ 6 GeV +6 %; (1.2,1.3) mu+ 6-7 GeV +5/+4 %; (1.9,2.0) mu- 7-8 GeV +4/-3 % (6-8 GeV only).
+
 ## Remaining Work
 - Stale files under live names: `*_nocorr_9eta` closures (coarse q·η, 10-15), `closure/..._nocorr_mu4fitonly.root` (10-31), Step-4 fits (10-15). `plots/.../mu4/{no_corr,tag_gap_study}` are coarse-era and also in `mu4_coarse_q_eta_bin_obsolete/`: USER to decide on removal.
+- LOWER-PRIORITY FUTURE (user 2026-11-08, D15): MC mu4 singles down to 4 GeV like data (new 4.0 GeV MC NTuple mode with distinct suffix, refill Step 1,
+  MC fit [4, 60], rerun all MC trig-eff chains). MC starting at 4.5 is a rerun-cost choice, not a physics one.
 - **FUTURE, NOT NOW (user 2026-11-06): the pp24 Medium WP and the Pb+Pb HIJING overlay results must be rerun with the fine q·η binning.
   For Pb+Pb also re-evaluate the statistics in the (pT, q·η) bins first.** (User wrote "PP24 median", read as Medium WP.)
 
@@ -164,3 +208,25 @@ median ~97 (min 25); at 36.3-60 GeV median 12 (min 1-3).
   existing fit files, writes nothing but PNGs. /review-plot.
 - F5 move the 4 `*_coarse_q_eta_bin_obsolete` plot dirs into `plots/pp_trigger_efficiency/coarse_q_eta_bin_obsolete/`; fix path references.
 Status: F2, F5 done; F4 done, /review-plot APPROVED it.2 (`.claude/logs/review-plot-20261107-231349-mu4-qeta-split-plots.md`; found a pre-existing bug in plot_mc_trig_eff.cxx ~L955: gmc keeps its stored TF1, so the 44-panel original also draws the uncapped full-range fit, not fixed); F1 (live pT axis change) and F3 (fit form) AWAITING USER on R4/R5 evidence.
+2026-11-08 F1 ADOPTED (D13). Plan: (1) back up the 2-bin products/plots as `*_hipt2bin_obsolete` (singles fit files data + MC reco + truth; plot trees
+mc_based, mc_based_truth_binned, mu4/{fit_over_data,applied_eff_low_pt_interp,pT_fitting}); (2) `Mu4FineQEta::kPtStrideHigh` 10 -> 5; (3) rerun: data fitter,
+FitMCSinglesEffcy reco, the 4 chains (interp/coarse first), truth-binned chain, plot_pp24_mu4_applied_eff, 2x2 closure comparison, split plots. Crossx NOT rerun.
+Reviews: /review-analysis-code (one constant + comments), /review-plot on the regenerated sets.
+2026-11-08 (cont.): user added D14 (interp at all pT in problematic bins) and D15 (MC stays 4.5 for now). Done: 4-bin singles refits (data, MC reco, MC truth;
+20:23), D14 code + compile + functional test (flagged bin: applied = interp(points) at all pT; unflagged: unchanged). Next: /review-analysis-code it.2 on D13+D14,
+then the 4 chains + truth chain + plots (scratchpad rerun driver), then /review-plot.
+2026-11-08 21:3x: user requests D16/D17 + diagnosis 3 pT lines + re-derived D14 selection. Chains STOPPED (first chain interp/coarse had finished on the
+>8 GeV list: superseded). Code-review it.3 WARNING fixed (CheckGraph tests the bare graph name; verified throws for decorated MC + data names).
+Plan: subagent S1 = plot_pp24_mu4_applied_eff.cxx split versions; S2 = plot_mu4_singles_qeta_split.cxx (MC+fit/MC primary step1 full+split, reco + truth space;
+mc_vs_data split relocation; truth-vs-reco split -> split/; data pT-fit split); me = plot_mc_trig_eff.cxx step1 dir (fine only), plot_mc_singles_2d_effcy dir,
+diagnosis 3 lines, criterion study -> ask user; then chains + truth chain + plots, /review-plot.
+2026-11-08 ~22:00: D16/D17 plots made (S1: plot_pp24_mu4_applied_eff.cxx splits, 64 PNGs; S2: plot_mu4_singles_qeta_split.cxx C/B/A/F, 44 PNGs); Step-1-only
+reruns via new opt-in MCTRIGEFF_STEP1_ONLY in plot_mc_trig_eff.cxx (reco -> step1_singles/mc_vs_data/; truth-vs-reco 44-panel via TvR::PlotStep1). INCIDENT: the
+first truth-space MCTRIGEFF_STEP1_ONLY run did not stop (Steps 1/2 are reco-only, the return sat inside that block) and rewrote
+dr_correction_plateaus_pp24_full_truthbin.root + truth step-3 plots from the UNCHANGED 11-06 truth Step-3 hists (content equivalent; truth chain to be rerun
+anyway); fixed (truth space returns at once). Removed a truth-space MC-vs-data split that S2 made on my brief: it violates the recorded rule that a truth-binned MC
+eps has no data analogue. Superseded layout dirs moved to plots/pp_trigger_efficiency/hipt_2bin_obsolete/superseded_layout_20261108/. Diagnosis: 3 pT lines
+(top two merged). R6 table -> user. dR fit + closure PAUSED until the user finalizes the per-bin fit / interpolation assignment.
+Merged subagent scratch docs (deleted): S1 = split grid N = bins + 1 (info pad counted), groups by bin centre with a size-sum throw, split y zoom, left margin
+0.21 in splits, labels/markers follow IsInterpAllPt(suffix, sample of the source); S2 = shared DrawSet() for C (MC + fit, fit/MC), B (MC vs data, reco only),
+F (data + fit, fit/data); full C plot 7x7 with 4 parameter pads; truth-space legend "MC, P(mu4 | reconstructed mu), binned in truth pT, q.eta, charge".
