@@ -12,6 +12,8 @@
 #   TIMEOUT after MAX_ITER polls.
 # Usage (from SkimCode/run_pythia_fullsim_HIJING_overlay, after lsetup panda rucio + ROOT setup):
 #   bash ../scripts/overlay_full_watch.sh [POLL_MIN=30] [MAX_ITER=96]
+#   AUTO_SUBMIT=1 (env): submit newly READY datasets inside the loop instead of exiting (needs
+#   `source ../setup_25.sh; lsetup panda rucio` in the calling shell).
 POLL_MIN=${1:-30}
 MAX_ITER=${2:-96}
 OVERLAP_BASELINE=16
@@ -44,7 +46,15 @@ for ((i = 1; i <= MAX_ITER; i++)); do
 		echo "ACTION: ok=$ok inflight=$pend ready=$ready skim-bad=$bad warnings=$warn overlaps=$ov"; exit 1
 	fi
 	if [[ "$ready" -gt 0 ]]; then
-		echo "ACTION: $ready newly READY datasets to submit (ok=$ok inflight=$pend)"; exit 0
+		if [[ "${AUTO_SUBMIT:-0}" == 1 ]]; then
+			# needs pathena in the env (source ../setup_25.sh; lsetup panda) -- same step as Runbook 3
+			sub=$(python3 ../scripts/overlay_full_bookkeeping.py submit 2>&1); echo "$sub" >> "$LOG"
+			if echo "$sub" | grep -q "SUBMIT FAILED"; then echo "ACTION: auto-submit failed (see $LOG)"; exit 1; fi
+			echo "iter $i: auto-submitted $(echo "$sub" | grep -c 'skim jediTaskID') datasets" >> "$LOG"
+			pend=$((pend + ready))
+		else
+			echo "ACTION: $ready newly READY datasets to submit (ok=$ok inflight=$pend)"; exit 0
+		fi
 	fi
 	if [[ "$pend" -eq 0 ]]; then
 		echo "DONE: all $ok skimmed datasets available_ok on LGD"; exit 0
