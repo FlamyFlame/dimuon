@@ -107,6 +107,11 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   (0.9..1.5) x6, (1.9..2.2) x3); data: none (data chi2/ndf <= 6). Reason for separate lists (user): a fit failure can be a real detector effect (both samples) or
   MC mis-simulation (MC only). The user may revisit the data criterion after checking the plots. `Mu4FineQEta::InterpAllPtRanges(Sample)`, token
   `..._allpt_mc15_ef457a60_data0_811c9dc5`. FINAL fit/interp assignment STILL PENDING the user's check (dR fit + closure PAUSED, user 2026-11-08).
+- D19 (USER 2026-11-08) ALTERNATIVE single-muon mu4 eps plots (fit, data + MC, full + split, new subdirectory, no plot review): pT axis = pT_bins_8 below
+  8 GeV + 4 LOG BINS 8 -> 80 GeV (8, 14.23, 25.30, 44.99, 80) -- the user confirmed this reading and the refill it needs (filled axes stop at 60 GeV).
+  Opt-in, suffixed, nominal untouched: data = plotting_codes/trig_effcy/pt80_study/fill_pp24_tp_pt80.C (RDFBasedHistFillingPP subclass, nominal T&P
+  selection verbatim, + nominal-axis copy as a reproduction check) -> pp_2024/trig_eff_pt80_study/tp_pp24_single_mu4_pt80.root; MC = FillMCTrigEffHists Step 1
+  with MCTRIGEFF_SINGLES_PT80=1 -> mc_trig_eff_hists_pp24_full_singles_pt80.root. Fits: same TF1 form/limits/FitBest, range extended to 80 GeV.
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -187,8 +192,22 @@ The stitched form already interpolates below 6 GeV, so per bin the choice only c
 - Data: no bin reaches 3 failing points. Single/double failures: (0.3,0.4) mu- 10 GeV -4 %; (0.9,1.0) mu- 26 GeV -19 % (high-pT only -> "beyond 8 GeV" candidates);
   (1.1,1.2) mu+ 6 GeV +6 %; (1.2,1.3) mu+ 6-7 GeV +5/+4 %; (1.9,2.0) mu- 7-8 GeV +4/-3 % (6-8 GeV only).
 
+### R7 — D19 alternative (4 log bins 8-80 GeV) and a data-input provenance finding
+- Outputs: plots `plots/pp_trigger_efficiency/mu4/alt_pt80_4logbins_8_80/{data_pp24,mc_pp24_full}/eff_pt_in_q_eta_bins_<chg>.png` + `split/`; fits
+  `pp_2024/trig_eff_pt80_study/single_mu_effcy_pT_fit_pt80.root`, `mc_trig_eff/singles_fits/single_mu_effcy_pT_fit_mc_pp24_full_pt80.root` (stamped, 176 fits,
+  0 unconverged). Macro `plotting_codes/trig_effcy/pt80_study/fit_plot_mu4_pt80.cxx`. MC weight above 45 GeV: 0.05 % of the denominator, above 80 GeV: 0.
+- MC provenance: the alternative Step-1 equals the nominal one bin by bin below 8 GeV and in its total incl. overflow (exact).
+- DATA PROVENANCE FINDING (open, reported to the user): the nominal data T&P histograms
+  `pp_2024/histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid.root` (2026-09-09) PREDATE the current input ntuple
+  `muon_pairs_pp_2024_single_mu4_mindR_0_02_res_cut_v2.root` (2026-10-13). The nominal-selection copy filled today from the current ntuple has +0.09 % probes
+  (mu+ den 484090 vs 483665, num 342059 vs 341765; mu- den 484925 vs 484555, num 340308 vs 340056); ~95 % of differing bins GAIN entries. The 10-12 GRL change
+  (pp24_grl_v144_lumi_lb_exclusion.md) only REMOVES run 488456 LB 84-220, so it alone does not explain the gain: cause not identified. Every nominal data mu4 eps
+  (incl. this doc's fits) is therefore on the 09-09 ntuple population. The alternative uses the current ntuple.
+
 ## Remaining Work
 - Stale files under live names: `*_nocorr_9eta` closures (coarse q·η, 10-15), `closure/..._nocorr_mu4fitonly.root` (10-31), Step-4 fits (10-15). `plots/.../mu4/{no_corr,tag_gap_study}` are coarse-era and also in `mu4_coarse_q_eta_bin_obsolete/`: USER to decide on removal.
+- OPEN (2026-11-08, R7): nominal data T&P histograms (09-09) are older than the input ntuple (10-13); +0.09 % probes, cause unidentified -> user to decide
+  on an investigation / refill of the nominal data T&P (blast radius: data fits -> crossx).
 - LOWER-PRIORITY FUTURE (user 2026-11-08, D15): MC mu4 singles down to 4 GeV like data (new 4.0 GeV MC NTuple mode with distinct suffix, refill Step 1,
   MC fit [4, 60], rerun all MC trig-eff chains). MC starting at 4.5 is a rerun-cost choice, not a physics one.
 - **FUTURE, NOT NOW (user 2026-11-06): the pp24 Medium WP and the Pb+Pb HIJING overlay results must be rerun with the fine q·η binning.
@@ -230,3 +249,6 @@ eps has no data analogue. Superseded layout dirs moved to plots/pp_trigger_effic
 Merged subagent scratch docs (deleted): S1 = split grid N = bins + 1 (info pad counted), groups by bin centre with a size-sum throw, split y zoom, left margin
 0.21 in splits, labels/markers follow IsInterpAllPt(suffix, sample of the source); S2 = shared DrawSet() for C (MC + fit, fit/MC), B (MC vs data, reco only),
 F (data + fit, fit/data); full C plot 7x7 with 4 parameter pads; truth-space legend "MC, P(mu4 | reconstructed mu), binned in truth pT, q.eta, charge".
+2026-11-08 ~23:00: D19 alternative 8-80 GeV plots in progress (fill data + MC, then fit + plot macro). dR fit / closure still PAUSED.
+2026-11-08 ~23:30: D19 done (R7). Diagnosis: data-driven 2D maps added (eff_map_q_eta_vs_pt_data_pp24_<chg>.png; data cells with < 10 probes left empty;
+z range per sample from its lowest cell). Data provenance finding R7 reported. dR fit / closure still PAUSED.
