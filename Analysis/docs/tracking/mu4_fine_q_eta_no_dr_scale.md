@@ -252,3 +252,5 @@ F (data + fit, fit/data); full C plot 7x7 with 4 parameter pads; truth-space leg
 2026-11-08 ~23:00: D19 alternative 8-80 GeV plots in progress (fill data + MC, then fit + plot macro). dR fit / closure still PAUSED.
 2026-11-08 ~23:30: D19 done (R7). Diagnosis: data-driven 2D maps added (eff_map_q_eta_vs_pt_data_pp24_<chg>.png; data cells with < 10 probes left empty;
 z range per sample from its lowest cell). Data provenance finding R7 reported. dR fit / closure still PAUSED.
+2026-11-08 23:30 (user): the 2D diagnosis maps are now ONE wide panel over the full filled q*eta axis [-2.4, 2.4] at its native granularity (4800x1000 px),
+dotted lines at the 0.1 analysis bin edges; MC and data, both charges.
