@@ -1,0 +1,191 @@
+# HIJING overlay Pb+Pb-2024 FULL sample: ntuple processing + configuration QA
+
+## Objective
+
+Run the ntuple processing (NTP) on every HIJING-overlay FULL-production dataset that is skimmed and
+on the LGD farm (`available_ok` in `merging-record.txt`), and make QA / sanity-check plots that would
+expose a production MISCONFIGURATION of any of the four DSID dimensions (pT-hat slice, isospin,
+impact parameter b, vertex z) or of other analysis-relevant inputs — the kind of problem the "12+"
+b = 0 fm finding was (`hijing_overlay_pbpb24_full_sample_skim.md` R3). **QA, not final results**: do
+NOT wait for the in-flight skims, do NOT port the recent pp MC procedure updates (another session).
+The NTP input setting must be DYNAMIC: a rerun picks up every dataset farmed since.
+
+Plots: `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sample_qa/<category>/`.
+
+## Physics Procedure
+
+1. **Sample.** e8599 nPDF Pythia8 HardQCD DiMu (4 isospin beams pp/pn/np/nn × 6 pT-hat slices) ×
+   (vertex z ∈ {−71.2, −28.5, −4.8, 18.9, 61.6} mm, x = −0.7, y = −0.6 mm) × (HIJING b ∈ {0–5, 5–9,
+   9–12, "12+"} fm). "12+" (860253) is b = 0 fm in truth (skim doc R3) → kept, but never mixed into
+   any combination; shown only as its own series in per-b QA, labelled as b = 0.
+2. **Input set (dynamic).** One NTP run per CONFIG SET: set A = the 15 (z, b ∈ {0–5, 5–9, 9–12})
+   configs; set B = the 5 "12+" configs. Per (beam, slice) the chain = every NTUP part of every merge
+   tid of the set's configs whose dataset is recorded in `merging-record.txt` (entries == AOD events)
+   with the recorded part count; anything else on disk is excluded and reported. Missing (beam, slice)
+   or configs are allowed (QA); recorded in the meta tree and the run log.
+3. **Weight (MC always AMI-weighted).** Per event
+   `w = σ·ε_filt(e8599 nPDF, beam, slice) [nb] × r_iso(beam) / N(beam, slice) × w_z`,
+   r_iso = 4:6:6:9 / 25, N = events of that (beam, slice) chained over the whole set (event-count mix
+   of the b intervals, user 2026-11-09). **Vertex-z weight (user 2026-10-29, reconfirmed 2026-11-09):**
+   the production is uniform over z; w_z = f_z / (N_z / N_g) per group g = (beam, slice, b),
+   f_z = 0.08 : 0.23 : 0.38 : 0.23 : 0.08 for z = −71.2 / −28.5 / −4.8 / 18.9 / 61.6 mm (Gaussian
+   μ = −4.8, σ = 47.4 mm), renormalized over the z points PRESENT in g. Σ_g w = σε r_iso N_g/N. Stored
+   separately as `ev_w_vtxz` so per-z plots can divide it out.
+4. **Centrality.** Reco-level QA in centrality classes from FCal ΣE_T with the **2023 FCal edges**
+   (`FCal_ET_Bins_PbPb2023`; placeholder for 2024 — `docs/placeholder.md`): 0–10, 10–20, 20–30,
+   30–50 % (+ 50–80 % only if b 9–12 populates it with usable statistics). Truth-level-only QA (truth
+   pair mass, origin categories, truth pair pT) has no b/centrality dependence → shown per b, no
+   centrality bins (user 2026-11-09).
+5. **Muons.** Pythia muons ONLY (NTP is truth-seeded on Pythia truth muons, barcode < 200000 generator
+   block; HIJING muons never enter). Truth quantities = Pythia truth muons; reco quantities = reco
+   muons truth-matched (prob > 0.5, barcode) to a Pythia truth muon AND passing all good-muon cuts
+   (Tight WP incl. |Δp/p| one-sided, |d0| < 2 mm, |z0 sinθ| < 2 mm).
+6. **mu4 trigger-efficiency mode (D15 of `mu4_fine_q_eta_no_dr_scale.md` baked in from the start).**
+   A dedicated NTP mode (single-muon MC-trigger tree) with the reco good-muon pT threshold at
+   **4.0 GeV** (distinct output suffix); every other mode keeps 4.5 GeV. Only the single-muon mu4
+   efficiency may read it.
+7. **QA quantities** (Tight WP; coarse binnings from their single sources: `pair_pt_coarse_bins`,
+   `pair_eta_proj_ranges_coarse_incl_gap`, `q_eta_proj_ranges_coarse_incl_gap`):
+   - vertex: reco PV z per z config and combined (w_z), truth vertex z, reco x, y; muon d0,
+     z0 sinθ MC vs Pb+Pb 2024 data (data = muons of signal-region OS pairs of the existing pbpb24 pair
+     trees, shape, in the ±2 mm window, centrality bins) + MC N−1 (IP cut off) tails.
+   - pair pT: truth signal-fiducial pair pT summed and per slice, per z, per b, per beam (isospin);
+     reco Tight signal-region pair pT in centrality classes.
+   - single-muon mu4 ε (Tight, coarse q·η, pT from 4 GeV, centrality classes).
+   - single-muon reco ε (Tight; truth pT, truth q·η coarse; centrality classes) vs the Run 2 MC fits
+     (`MuonRecoEffcyRun2MC_tight.root`, colleague's exact fits).
+   - truth 0–4 GeV pair mass, origin-categorized, OS and SS, per b: both truth muons pT > 4.5,
+     |η| < 2.4, gap cuts on truth q·η, truth pair pT > 9 GeV, |η^pair| < 2.2, no resonance veto.
+   - others: pT-hat per slice (stitching), centrality per b, event/weight table per config.
+8. **Negative constraints.** No HIJING muon in any plot. Never combine "12+" with the other b. Never
+   re-invent a binning. The 4.0 GeV threshold only in the mu4 mode. No result here is final
+   (no crossx/R_AA use).
+
+## Context
+
+- Skim/bookkeeping (owner of the farm, `merging-record.txt`): `hijing_overlay_pbpb24_full_sample_skim.md`.
+- Overlay NTP: `docs/pythia_fullsim_overlay.md`; truth-seeded MC trig: memory `project_mc_trigeff_truth_seeded`.
+- pp24 FULL farm reading precedent (`fullsim_farm_via_xrootd`): `pythia_fullsim_pp24_full_sample_skim.md`.
+
+## Design Decisions
+
+- D1 (user 2026-11-09): w_z applied in combined plots (supersedes "stick to uniform" reading).
+- D2 (user 2026-11-09): per-b only for b QA; elsewhere sum b 0–5/5–9/9–12 with AMI weight, no "12+";
+  reco QA centrality-binned (2023 FCal edges); truth QA per b, no centrality.
+- D3 (user 2026-11-09): d0/z0 data comparison = existing pbpb24 data, in-window, + MC N−1.
+- D4 (user 2026-11-09): truth-mass selection = signal fiducial minus the mass window.
+- D5: config set = one NTP run; per-event config indices (`ev_cfg_vtxz`, `ev_cfg_b`, `ev_beam`,
+  `ev_kin`) + event vertex on the overlay muon object; one event tree for vertex QA. Reason: one
+  normalization N(beam, slice) per set (D2) needs all configs in one job.
+- D6: input = farm glob ∩ `merging-record.txt` (+ part count check) → dynamic, never a partial dataset.
+
+## Implementation Plan
+
+1. [x] NTP: config-set input + record filter + w_z + config/vertex fields + event tree + 2023-edge
+   centrality (full sample) + `reco_mu_pt_min` 4.0 mode. → /review-analysis-code (§2, §3, §5, §6).
+2. [x] Test on a small subset (nevents_max), check weights/indices.
+3. [x] Run NTP: {pair, single_muon, mc_trig_single_muon_mupt4} × {set A, set B} (Condor).
+4. [x] QA macros + plots (diagnosis plots, exempt from /review-plot).
+5. [x] Docs: pythia_fullsim_overlay.md, placeholder.md (centrality 2024 MC note), this doc.
+
+## Progress Log
+
+### 2026-11-09 step 1–2 (NTP code + smoke tests)
+- Code: `FullSimSampleType.h` (OverlayPbPb24* grid: z, tags, f_z, b tags, ConfigSet "b0to12"/"b12p"), `Muon.h`
+  (`MuonOverlayCfgExtra`: ev_cfg_vtxz, ev_cfg_b, ev_beam, ev_kin, ev_w_vtxz, ev_vtx_x/y/z, ev_truth_vtx_z on the overlay
+  muon only), `MuonPairPbPb.h` (GetCentrality* public), `PythiaAlgCoreT.{h,c}` (ReadOverlayMergingRecord, config-set
+  chaining + part-count + entries checks, EXCLUDED report, w_z, `cfgset_counts`, per-event cur_* via GetTreeNumber,
+  `fullsim_only_kin`, `fullsim_reco_mu_pt_min` 4.0 guard, suffixes `_cfgset_<set>`, `_kin<k>`, `_mupt4`),
+  `PythiaFullSimExtras.c` (PassMuonMediumCuts uses the knob), `PythiaFullSimOverlayExtras.h` (vtx binding, `event_tree`,
+  2023-edge centrality in config-set mode). Run script `NTupleProcessingCode/run_pythia_fullsim_overlay_full_sample.sh MODE SET [KIN]`;
+  Condor `submit_pythia_fullsim_overlay_full_sample_condor.sh` (frozen code snapshot under `<sample>/logs/`).
+- Smoke (NEVENTS_MAX=300): pair kin0/kin2, single_muon kin0, mc_trig mupt4 kin0 OK. w_z checked by hand (e.g. b5–9 two z
+  at 18k: 0.516/1.484). mupt4 tree: Tight 4.0–4.5 GeV 345, <4.0 0; nominal single_muon: no medium muon <4.5.
+  Throughput ~30 ev/s → per-slice Condor jobs. Farm: 154 recorded datasets (A 2.12 M, B 0.68 M events).
+- /review-analysis-code it.1 FAIL (2 WARNING: exclusion not reported; ev_kin tied to fill_kn_trees_fullsim) → fixed; it.2 running.
+- QA macros delegated (scratch docs `_sub_overlay_qa_eff_1.md`, `_sub_overlay_qa_kin_1.md`):
+  `plotting_codes/overlay_full_sample_qa/plot_overlay_full_qa_{efficiencies,kinematics}.C`.
+
+### 2026-11-09 step 3 (Condor) + step 4 (QA macros, dev)
+- /review-analysis-code it.2 PASS (0 CRITICAL/WARNING; log `.claude/logs/review-analysis-code-20261109-172915-overlay-full-cfgset-ntp.md`).
+- Condor cluster 40 (24 jobs) KILLED: ACLiC recompiled inside every job (snapshot path resolves to /gpfs/mnt/atlasgpfs01/usatlas/data/...
+  on the nodes, ≠ the /usatlas/u/... path it was compiled under) → concurrent recompiles corrupted the .so (ld errors, crashes in 11 jobs).
+  Fix: snapshot compiled under its `readlink -f` path; jobs load the prebuilt `PythiaAnalysisClasses_h.so` (env `NTP_LOAD`, run script
+  default unchanged). Local test of the .so-load path OK (no recompile). Resubmitted: cluster **41**, logs
+  `<sample>/logs/ntp_20261109_175952/`.
+- QA macros (from sub-agent scratch docs, merged):
+  - `plot_overlay_full_qa_efficiencies.C(reco_file, mu4_file, outdir, useTight=true, show_ctr50_80=-1)` → `trig_eff/`, `reco_eff/`
+    (+`medium_wp/`). pT axis = the existing single-muon mu4 axis `pT_bins_8`+`pT_bins_60` (4–60 GeV, duplicate 8.0 edge dropped);
+    reco ε starts at the 4.5 edge. q·η = `q_eta_proj_ranges_coarse_incl_gap`. Centrality = PbPbBaseClass "default" with 0–5/5–10 merged.
+    Errors weighted-binomial; bins with N_eff < 10 not drawn. 50–80 % drawn only if ≥ half its cells pass. Run 2 Tight TF1 overlay:
+    our q·η bin → containing Run 2 bin; 30–50 / 50–80 % show both Run 2 sub-range curves (never averaged); fitted range only (3.5–20 GeV).
+    Throws if a "12+" muon is in the input.
+  - `plot_overlay_full_qa_kinematics.C(setA_files, setB_files, outdir, with_data=true)` → `vertex/`, `impact_parameter/`, `pair_pt/`,
+    `truth_mass/`, `other/`. In-macro checks: set membership, w_vtxz > 0, N−1 (Tight w/o IP) ∧ IP == stored pass_tight (0 mismatch).
+    One pair-pT axis (`pair_pt_coarse_bins`). 50–80 % only if ≥ 200 raw MC signal-region pairs. Vertex panels zoomed around the request
+    values + `vertex_summary.csv` (mean/rms/min/max/far counts) so a displaced vertex is not hidden. Data d0/z0 = pbpb24
+    `_single_mu4_mindR_0_02` sign2, pair_pass_tight + crossx signal region. Log y only for pair pT and N−1 IP tails (commented).
+  - Smoke numbers (kin2): reco vtx x −0.701, y −0.601 mm (rms 0.010); reco − pinned z −0.004 mm; truth − pinned z ≤ 3e-6 mm.
+- Not possible from NTP output: pT-hat distribution (`pTHat`/`QHard`/`mHat` = 0 in fullsim; the NTUP has no pT-hat branch either) →
+  slice stitching checked with `pair_pt/truth_pair_pt_per_slice.png` instead.
+
+### 2026-11-09 step 3 results + step 4 (efficiency plots final, kinematics preview)
+- Cluster 41: 23/24 OK (rc 0, "written"); pair b0to12 kin1 died after input init (`basic_string: construction from null`,
+  transient? same slice OK in the other modes) → retried alone, cluster 42 (running). Validation: every output's cfgset_counts
+  total == event_tree rows == merging-record total per slice (A 273k/476k/378k/286k/270k/439k; B 92.2k/85.99k/139.98k/90k/128.49k/
+  139.96k). hadd → `..._cfgset_b0to12_single_muon.root` (2 122 000 ev, 3 273 460 µ), `..._mc_trig_cfgset_b0to12_mupt4_single_muon.root`
+  (2 122 000 ev, 3 531 361 µ), `..._cfgset_b12p.root` (676 620 ev, 344 831 OS pairs).
+- Efficiency QA (final inputs) → `plots/hijing_overlay_full_sample_qa/{trig_eff,reco_eff}/`. 50–80 % drawn (96.5 % of cells N_eff ≥ 10,
+  from the b 9–12 tail). Reco ε (Tight) 0.65–0.80 in 0–10 %, close to the Run 2 fits; low-pT turn-on slower than Run 2 in |qη| < 1.5;
+  ordered with b (central lowest). mu4 ε starts at 4 GeV, plateau ≈ 0.9; b 0–5 / 0–10 % ≈ 10 % lower (≈ 0.80–0.85).
+- Kinematics preview (set A without kin1 + set B, `_devtest_kin_preview/`): FOUND a normalization artifact in the per-b / per-z
+  comparisons — subsets cover different (slice, beam) cells while farming is partial (b 5–9 looked 0.25× b 0–5 at high pT).
+  FIX in `plot_overlay_full_qa_kinematics.C`: per-subset renormalization w_S = weight·N_set(kin,beam)/N_S(kin,beam) (from
+  cfgset_counts) and ratios to a reference from the SAME cells (DrawWithRatio `refs`); truth mass per b uses w_bnorm. Coverage
+  printed: b0 19, b1 16, b2 20, b12p 20 of 24 cells; z −71.2 20, −28.5 20, −4.8 14, 18.9 0, 61.6 1.
+  After fix: per-z ratios flat; per-b: b 0–5, 9–12 flat, b 5–9 ≈ 0.8 above 50 GeV, "12+"(b=0) +15 % at 9–12 GeV then ≈ 0.8 → truth-level
+  b dependence must not exist → under investigation (HIJING-muon leak into the Pythia truth list in central events? per-cell
+  truth multiplicities per b).
+- Vertex: every farmed (z, b): truth = pinned z (≤ 3e-6 mm), reco x −0.70, y −0.60 mm (rms 0.01), reco − truth z rms 0.01 mm, 0 events
+  > 1 mm. Centrality per b: b 0–5 → 0–10 %, 5–9 → 10–30 %, 9–12 → 30–65 %, "12+" → 0 % (b = 0 confirmed). 50–80 % class = the b 9–12
+  tail only (≈ 50–65 %). d0 (signal region, in window): data more peaked at 0 than Pythia-matched MC in all centralities (observation).
+
+### 2026-11-09 step 3–4 final
+- Retry cluster 42 OK (pair b0to12 kin1: 476 000 ev, 179 220 OS) → the cluster-41 failure was transient. hadd
+  `..._cfgset_b0to12.root`: 2 122 000 ev, 1 047 194 OS pairs (== record). Final kinematics plots made from the full inputs.
+- Final coverage (slice, beam cells of 24): b 0–5 23, 5–9 18, 9–12 24, "12+" 20; z −71.2 24, −28.5 24, −4.8 15, 18.9 0, 61.6 1.
+- Per-b truth pair pT (same-cell ratios): flat for all b within errors, incl. "12+"; b 5–9 ≈ 0.85 ± 0.1 above 50 GeV (18 cells,
+  statistical). The preview deviation of "12+" was caused by the missing slice-1 file → NO truth-level b dependence (the HIJING-leak
+  check was stopped as unnecessary). Per-z: flat. Per isospin beam: flat (np +40 % ± 30 % in the last bin, statistical).
+- Slice stitching (truth pair pT per slice): smooth sum, each slice contributes in its expected range.
+
+## Results & Observations
+
+QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconfiguration found** besides the known "12+" = b 0 (R3).
+- **Vertex z / x / y:** every farmed (z, b) is pinned exactly as requested (truth z = request to float precision; reco x −0.700,
+  y −0.600 mm, rms 0.01 mm; reco − truth z rms 0.01 mm; 0 events with |Δz| > 1 mm) (`vertex/vertex_summary.csv`).
+  The combined-z w_z fractions cannot yet reproduce f_z because z = 18.9 is unfarmed and 61.6 has one cell (f renormalized over
+  present z per group) — expected until the production completes.
+- **Impact parameter:** centrality (2023 edges) b 0–5 → 0–10 %, 5–9 → 10–30 %, 9–12 → 30–65 %, "12+" → 0 % (b = 0). The 50–80 %
+  class is only the b 9–12 tail (≈ 50–65 %); 65–80 % is unpopulated until a true b > 12 sample exists.
+- **pT-hat / isospin / b / z:** truth pair pT flat across beams, b and z (same-cell comparison); slices stitch smoothly.
+  pT-hat itself is not stored in the fullsim NTP / NTUP.
+- **Truth 0–4 GeV mass:** same origin composition for all b (single b dominant 1–3 GeV; J/ψ, ω/φ resonances).
+- **Reco ε (Tight):** 0.65–0.80 in 0–10 %, near the Run 2 MC fits; slower low-pT turn-on than Run 2 in |qη| < 1.5; ordered with b.
+- **mu4 ε (Tight, from 4 GeV):** plateau ≈ 0.9; b 0–5 / 0–10 % about 10 % lower (≈ 0.80–0.85) — occupancy dependence, to be
+  compared with data T&P when the overlay trig-eff chain is ported.
+- **d0, z0 sinθ (signal-region muons, in window):** Pb+Pb 2024 data are more peaked at 0 than Pythia-matched MC in every
+  centrality class (core ≈ 4.7 vs 3.1 normalized height for d0). Not resolved: data contain non-HF / background muons (more prompt),
+  and/or the MC IP resolution differs. Possible follow-up: MC prompt (resonance) muons vs data J/ψ-window muons.
+
+## Remaining Work
+- Rerun steps 3–4 as more datasets are farmed: `NTupleProcessingCode/submit_pythia_fullsim_overlay_full_sample_condor.sh`, then
+  hadd (drop `_kin<k>`), then the two macros (defaults = the hadded files). Input selection is automatic (merging-record.txt).
+- When the production is complete: set `allow_missing_slices = false` in the run script for any non-QA use.
+- Optional follow-ups for the user: d0/z0 data–MC core difference; mu4 ε central-b drop vs data; pT-hat not stored (NTP change if wanted).
+- Cleanup (deletion was not permitted to the agent): smoke-test NTP outputs `<sample>/*_smoketest.root`, dev plots
+  `plots/hijing_overlay_full_sample_qa/_devtest_{eff,kin,kin_preview}/`; per-slice inputs `<sample>/*_kin[0-5]*.root` (hadded).
+
+## Latest Stage
+
+2026-11-09: steps 1–5 DONE for the 154 datasets farmed at 17:39 EST. Next = periodic reruns (Remaining Work).
