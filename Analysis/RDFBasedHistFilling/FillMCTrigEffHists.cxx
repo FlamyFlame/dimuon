@@ -263,6 +263,8 @@ inline std::vector<double> RangesToEdges(const QEtaBinning& ranges) {
 // Opt-in alternative Step-1 single-muon pT axis (D19): MCTRIGEFF_SINGLES_PT80=1.
 constexpr int kPt80NBins = 4;
 inline bool SinglesPt80() { return gSystem->Getenv("MCTRIGEFF_SINGLES_PT80") != nullptr; }
+// Opt-in diagnosis axis (D24): UNIFORM 0.02 q*eta bins over [-2.4, 2.4] (the nominal axis is 0.01 / 0.02 / 0.1).
+inline bool SinglesQEta002() { return gSystem->Getenv("MCTRIGEFF_SINGLES_QETA002") != nullptr; }
 
 Binnings MakeBinnings() {
     ParamsSet pms;
@@ -282,6 +284,11 @@ Binnings MakeBinnings() {
     }
 
     b.q_eta = ParamsSet::makeEtaTrigEffcyBinning(1);
+    if (SinglesQEta002()) {
+        b.q_eta.clear();
+        for (int i = 0; i <= 240; ++i) b.q_eta.push_back(-2.4 + 0.02 * i);
+        b.q_eta.back() = 2.4;
+    }
 
     const int nphi = 128;
     b.phi.resize(nphi + 1);
@@ -632,6 +639,8 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                         int overlay_year = 24, int ctr_bin = 0) {
     using namespace MCTrigEff;
 
+    if (SinglesQEta002() && (do_step3 || do_step4 || do_sanity || corrected_mc || sf_closure))
+        throw std::invalid_argument("FillMCTrigEffHists: MCTRIGEFF_SINGLES_QETA002 is a Step-1-only (nominal MC) diagnosis axis");
     if (SinglesPt80() && (do_step3 || do_step4 || do_sanity || corrected_mc || sf_closure))
         throw std::invalid_argument("FillMCTrigEffHists: MCTRIGEFF_SINGLES_PT80 is a Step-1-only (nominal MC) alternative axis");
     if ((int)do_step3 + (int)do_step4 + (int)do_sanity > 1)
@@ -1468,7 +1477,8 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
 
     // ---------- write ----------
     const std::string gap_tag = kApplyGapCut ? "" : "_nogapcut";
-    const std::string ptbin_tag = MCTrigEffPairPt::FileSuffix() + (SinglesPt80() ? "_singles_pt80" : "");
+    const std::string ptbin_tag = MCTrigEffPairPt::FileSuffix() + (SinglesPt80() ? "_singles_pt80" : "")
+                                   + (SinglesQEta002() ? "_singles_qeta002" : "");
     const std::string out_name = DrCorrHistFile(cfg.products, use_tight_wp,
                                  corr_suf + gap_tag + ptbin_tag +
                                  (do_sanity ? "_sanity" : do_step4 ? "_step4"

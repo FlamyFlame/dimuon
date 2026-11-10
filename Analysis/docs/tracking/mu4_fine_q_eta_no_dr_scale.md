@@ -306,3 +306,15 @@ Regenerate every split dir; no physics change (drawing only).
 plot_pp24_mu4_applied_eff.cxx (DrawSide removed; in-panel legend in DrawOverlay / DrawFitOverData), charge set in pt80_study/fit_plot_mu4_pt80.cxx and both
 alt_fit_study macros. Rerun all five producers: 64 + 112 + 28 + 56 + 28 PNGs; no split PNG outside *_obsolete is older than the rerun. The study macros refit
 on the way: the three alt-form summaries are byte-identical to the pre-rerun copies. Drawing only, no physics change. dR fit / closure still PAUSED.
+2026-11-09 (user) D24 PLAN: the full-q*eta 2D diagnosis maps (`mu4/diagnosis_q_eta_edge_vs_pt/eff_map_q_eta_vs_pt_{mc_pp24_full,data_pp24}_mu{plus,minus}_full_q_eta.png`)
+must use UNIFORM 0.02 q*eta bins everywhere. The nominal filled axis is 0.01 for |q*eta|<0.2, 0.02 in 0.2-1.4, 0.1 for 1.4<|q*eta|<2.2 (and -2.4..-1.4), so the
+forward 0.1 cells cannot be split from the existing hists -> refill with an opt-in, suffixed 0.02 axis (nominal untouched; diagnosis only): data =
+`plotting_codes/trig_effcy/qeta002_study/fill_pp24_tp_qeta002.C` (copy of fill_pp24_tp_pt80.C, nominal pT axis, 240 uniform q*eta bins) ->
+pp_2024/trig_eff_qeta002_study/tp_pp24_single_mu4_qeta002.root; MC = FillMCTrigEffHists Step 1 with MCTRIGEFF_SINGLES_QETA002=1 ->
+mc_trig_eff_hists_pp24_full_singles_qeta002.root (Step-1-only guard like PT80). Then the map macro reads these two files for the `_full_q_eta` PNGs only
+(the two-window maps keep the nominal axis; dotted 0.1 edges stay). Drawing/diagnosis only, no physics change; no /review-plot (diagnosis).
+2026-11-09 (user) D24b: gray dotted 0.1 q*eta edge lines in ALL 2D maps (full-range + two-window) get SetLineWidth(2) (were width 1, hard to see). Drawing only.
+2026-11-09 D24 DONE: refills finished (data qeta002 file: 240 bins, probes 484090 vs nominal 483665 = +0.09 %, the known ntuple offset; MC Step-1 denom integral
+49.7177 = nominal, identical). Macro rerun: the 4 `*_full_q_eta.png` (data + MC, mu+/-) are now uniform 0.02 q*eta (BuildMap on the qeta002 files); the 4 two-window
+maps keep the nominal axis; all gray dotted 0.1-edge lines SetLineWidth(2) (D24b). Code: FillMCTrigEffHists.cxx (MCTRIGEFF_SINGLES_QETA002, Step-1 only, suffix
+_singles_qeta002), qeta002_study/fill_pp24_tp_qeta002.C, plot_mu4_qeta_edge_vs_pt_diagnosis.cxx. Diagnosis only; /review-analysis-code on the filler flag NOT yet run.

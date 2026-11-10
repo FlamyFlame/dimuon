@@ -34,6 +34,10 @@ namespace QEtaDiag {
 const std::string kOut = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/mu4/diagnosis_q_eta_edge_vs_pt/";
 const std::string kData = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid.root";
 const std::string kMC = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_full_sample/mc_trig_eff/hists/mc_trig_eff_hists_pp24_full.root";
+// D24 (user 2026-11-09): the full-range maps use UNIFORM 0.02 q*eta bins everywhere (nominal axis: 0.01 / 0.02 / 0.1);
+// separate opt-in refills of the same selections (qeta002_study/fill_pp24_tp_qeta002.C; FillMCTrigEffHists Step 1 with MCTRIGEFF_SINGLES_QETA002=1).
+const std::string kData002 = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/trig_eff_qeta002_study/tp_pp24_single_mu4_qeta002.root";
+const std::string kMC002 = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_full_sample/mc_trig_eff/hists/mc_trig_eff_hists_pp24_full_singles_qeta002.root";
 // The analysis high-pT grouping (Mu4FineQEta::kPtStrideHigh over ParamsSet::pT_bins_60), with its two
 // highest bins merged for readability (user 2026-11-08).
 const int kStride = Mu4FineQEta::kPtStrideHigh;
@@ -289,44 +293,54 @@ void ShiftStudy(TFile* fd, TFile* fm)
     const double kMinProbes = 10;
     for (int is = 0; is < 2; ++is)   // 0 = MC, 1 = data
     for (int ic = 0; ic < 2; ++ic) {
-        TH2* hn = dynamic_cast<TH2*>(is ? fd->Get(Form("h_pt2nd_vs_q_eta2nd_%s_2mu4_sepr", sgn[ic])) : fm->Get(Form("h_mc_pt_vs_q_eta_num_%s", chg[ic])));
-        TH2* hd = dynamic_cast<TH2*>(is ? fd->Get(Form("h_pt2nd_vs_q_eta2nd_%s_mu4_sepr", sgn[ic]))  : fm->Get(Form("h_mc_pt_vs_q_eta_denom_%s", chg[ic])));
-        if (!hn || !hd) throw std::runtime_error("map: missing hist");
-        // ONE wide panel over the full filled q*eta axis (user 2026-11-08): every filled q*eta bin
-        // (0.01-0.02 in the barrel / transition, 0.1 forward) keeps ~10 px at 4800 px width.
-        TCanvas cm(Form("c_map_%d_%d", is, ic), "", 4800, 1000);
-        std::vector<double> xe;
-        for (int i = 1; i <= hn->GetNbinsX() + 1; ++i) xe.push_back(hn->GetXaxis()->GetBinLowEdge(i));
-        auto* m = new TH2D(Form("m_%d_%d", is, ic), "", (int)xe.size() - 1, xe.data(), (int)pe2.size() - 1, pe2.data());
-        double zmin = 1.0;
-        for (int i = 1; i <= m->GetNbinsX(); ++i)
-            for (int k = 0; k + 1 < (int)pe2.size(); ++k) {
-                double sn = 0, sd = 0;
-                for (int j = 1; j <= hn->GetNbinsY(); ++j) {
-                    if (hn->GetYaxis()->GetBinWidth(j) < 1e-9) continue;
-                    const double y = hn->GetYaxis()->GetBinCenter(j);
-                    if (y < pe2[k] || y >= pe2[k + 1]) continue;
-                    sn += hn->GetBinContent(i, j); sd += hd->GetBinContent(i, j);
+        // map = num/den summed over the filled pT bins of each pe2 group, in the q*eta bins of the given hists
+        auto BuildMap = [&](TFile* fdat, TFile* fmc, const char* nm, double& zmin_out) -> TH2D* {
+            TH2* hn = dynamic_cast<TH2*>(is ? fdat->Get(Form("h_pt2nd_vs_q_eta2nd_%s_2mu4_sepr", sgn[ic])) : fmc->Get(Form("h_mc_pt_vs_q_eta_num_%s", chg[ic])));
+            TH2* hd = dynamic_cast<TH2*>(is ? fdat->Get(Form("h_pt2nd_vs_q_eta2nd_%s_mu4_sepr", sgn[ic]))  : fmc->Get(Form("h_mc_pt_vs_q_eta_denom_%s", chg[ic])));
+            if (!hn || !hd) throw std::runtime_error("map: missing hist");
+            std::vector<double> xe;
+            for (int i = 1; i <= hn->GetNbinsX() + 1; ++i) xe.push_back(hn->GetXaxis()->GetBinLowEdge(i));
+            auto* mm = new TH2D(Form("%s_%d_%d", nm, is, ic), "", (int)xe.size() - 1, xe.data(), (int)pe2.size() - 1, pe2.data());
+            zmin_out = 1.0;
+            for (int i = 1; i <= mm->GetNbinsX(); ++i)
+                for (int k = 0; k + 1 < (int)pe2.size(); ++k) {
+                    double sn = 0, sd = 0;
+                    for (int j = 1; j <= hn->GetNbinsY(); ++j) {
+                        if (hn->GetYaxis()->GetBinWidth(j) < 1e-9) continue;
+                        const double y = hn->GetYaxis()->GetBinCenter(j);
+                        if (y < pe2[k] || y >= pe2[k + 1]) continue;
+                        sn += hn->GetBinContent(i, j); sd += hd->GetBinContent(i, j);
+                    }
+                    if (sd <= 0 || (is == 1 && sd < kMinProbes)) continue;
+                    mm->SetBinContent(i, k + 1, sn / sd);
+                    zmin_out = std::min(zmin_out, sn / sd);
                 }
-                if (sd <= 0 || (is == 1 && sd < kMinProbes)) continue;
-                m->SetBinContent(i, k + 1, sn / sd);
-                zmin = std::min(zmin, sn / sd);
-            }
+            return mm;
+        };
+        double zmin_w = 1.0, zmin = 1.0;
+        std::unique_ptr<TFile> fd2(TFile::Open(kData002.c_str())), fm2(TFile::Open(kMC002.c_str()));
+        if (!fd2 || fd2->IsZombie() || !fm2 || fm2->IsZombie()) throw std::runtime_error("cannot open the 0.02 q*eta inputs (D24)");
+        TH2D* m = BuildMap(fd, fm, "m_win", zmin_w);     // nominal axis -> two-window maps
+        TH2D* mf = BuildMap(fd2.get(), fm2.get(), "m_full", zmin);   // uniform 0.02 -> full-range map
+        zmin_w = std::min(0.5, std::floor(10 * zmin_w) / 10);
+        // ONE wide panel over the full q*eta axis (user 2026-11-08), uniform 0.02 bins (user 2026-11-09)
+        TCanvas cm(Form("c_map_%d_%d", is, ic), "", 4800, 1000);
         // one colour range per sample, from its own lowest cell (floored to 0.1, at most 0.5)
         zmin = std::min(0.5, std::floor(10 * zmin) / 10);
         gPad->SetLogy(); gPad->SetLeftMargin(0.045); gPad->SetRightMargin(0.085); gPad->SetBottomMargin(0.12); gPad->SetTopMargin(0.09);
-        m->SetMinimum(zmin - 1e-6); m->SetMaximum(1.0);
-        m->GetXaxis()->SetTitle("q#upoint#eta"); m->GetYaxis()->SetTitle("p_{T} [GeV]");
-        m->GetZaxis()->SetTitle(is ? "#varepsilon_{data}(mu4)" : "#varepsilon_{MC}(mu4)");
-        m->GetXaxis()->SetNdivisions(524);
-        for (TAxis* ax : {m->GetXaxis(), m->GetYaxis(), m->GetZaxis()}) { ax->SetLabelSize(0.045); ax->SetTitleSize(0.05); }
-        m->GetXaxis()->SetTitleOffset(1.0); m->GetYaxis()->SetTitleOffset(0.4); m->GetZaxis()->SetTitleOffset(0.32);
-        m->GetYaxis()->SetMoreLogLabels(); m->GetYaxis()->SetNoExponent();
-        m->Draw("colz");
+        mf->SetMinimum(zmin - 1e-6); mf->SetMaximum(1.0);
+        mf->GetXaxis()->SetTitle("q#upoint#eta"); mf->GetYaxis()->SetTitle("p_{T} [GeV]");
+        mf->GetZaxis()->SetTitle(is ? "#varepsilon_{data}(mu4)" : "#varepsilon_{MC}(mu4)");
+        mf->GetXaxis()->SetNdivisions(524);
+        for (TAxis* ax : {mf->GetXaxis(), mf->GetYaxis(), mf->GetZaxis()}) { ax->SetLabelSize(0.045); ax->SetTitleSize(0.05); }
+        mf->GetXaxis()->SetTitleOffset(1.0); mf->GetYaxis()->SetTitleOffset(0.4); mf->GetZaxis()->SetTitleOffset(0.32);
+        mf->GetYaxis()->SetMoreLogLabels(); mf->GetYaxis()->SetNoExponent();
+        mf->Draw("colz");
+        m->SetMinimum(zmin_w - 1e-6); m->SetMaximum(1.0);
         // 0.1 analysis q*eta bin edges, for reading the maps against the per-bin turn-ons
         for (const auto& r : Mu4FineQEta::Ranges()) {
             auto* l = new TLine(r.first, pe2.front(), r.first, pe2.back());
-            l->SetLineStyle(3); l->SetLineColor(kGray + 2); l->Draw();
+            l->SetLineStyle(3); l->SetLineWidth(2); l->SetLineColor(kGray + 2); l->Draw();
         }
         TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.055);
         t.DrawLatex(0.045, 0.935, is ? Form("pp 2024 data, tag-and-probe, Tight, %s", tex[ic])
@@ -350,7 +364,7 @@ void ShiftStudy(TFile* fd, TFile* fm)
             for (const auto& r : Mu4FineQEta::Ranges())
                 if (r.first > win[iw].first && r.first < win[iw].second) {
                     auto* l = new TLine(r.first, pe2.front(), r.first, pe2.back());
-                    l->SetLineStyle(3); l->SetLineColor(kGray + 2); l->Draw();
+                    l->SetLineStyle(3); l->SetLineWidth(2); l->SetLineColor(kGray + 2); l->Draw();
                 }
             TLatex tw; tw.SetNDC(); tw.SetTextFont(42); tw.SetTextSize(0.04);
             tw.DrawLatex(0.11, 0.93, is ? Form("pp 2024 data, tag-and-probe, Tight, %s", tex[ic])
