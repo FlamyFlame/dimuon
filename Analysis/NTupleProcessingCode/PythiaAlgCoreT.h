@@ -355,6 +355,46 @@ public:
     // Needs a valid grid proxy. Endpoint: BNL door, port 1096, "//pnfs" (memory reference_lgd_pfn_endpoint).
     bool fullsim_farm_via_xrootd = false;
 
+    // ---- HIJING-overlay FULL production: CONFIG-SET input (hijing_overlay_pbpb24_full_sample_ntp_qa.md) ----
+    // Non-empty = read the Pb+Pb-2024 FULL production as one config set ("b0to12" | "b12p",
+    // FullSimSampleType.h OverlayPbPb24ConfigSet). Per (beam, slice) the chain holds every NTUP part of
+    // every merge tid of the set's configs that is RECORDED in <input dir>/merging-record.txt (entries
+    // verified == AOD events by the skim bookkeeping) with the recorded part count -- so a rerun picks up
+    // whatever has been farmed since, and never a half-farmed dataset. Missing (beam, slice) are skipped
+    // (QA use; requires allow_missing_slices for the pp beam). Weight = sigma*eps * r_iso / N(beam, slice
+    // over the whole set) * w_z (Gaussian vertex-z weight, FullSimSampleType.h). Output suffix
+    // "_cfgset_<name>" is appended automatically. Requires hijing, isTestSample = false, overlay year 24.
+    std::string overlay_config_set;
+    // Process ONE pT-hat slice only (-1 = all). Normalization is per (beam, slice), so per-slice outputs
+    // are hadd-able. Output suffix "_kin<k>" appended automatically.
+    int fullsim_only_kin = -1;
+    // Reco good-muon pT threshold [GeV]. 4.5 = the analysis cut (every mode). 4.0 is allowed ONLY for the
+    // single-muon MC-trigger tree (store_mc_trigger && output_single_muon_tree): the mu4 turn-on fit
+    // starts at 4 GeV like data (mu4_fine_q_eta_no_dr_scale.md D15). Output suffix "_mupt4".
+    double fullsim_reco_mu_pt_min = 4.5;
+
+    std::string FullsimAutoSuffix() const {
+        std::string x;
+        if (!overlay_config_set.empty()) x += "_cfgset_" + overlay_config_set;
+        if (fullsim_only_kin >= 0)       x += "_kin" + std::to_string(fullsim_only_kin);
+        if (fullsim_reco_mu_pt_min != 4.5) {
+            if (fullsim_reco_mu_pt_min != 4.0)
+                throw std::runtime_error("fullsim_reco_mu_pt_min must be 4.5 (nominal) or 4.0 (mu4 trigger-efficiency mode)");
+            x += "_mupt4";
+        }
+        return x;
+    }
+    // per (kin, beam): config-set index of every chained file (chain order) and its w_z
+    std::vector<std::vector<std::vector<int>>>    fullsim_file_cfg_kn_beam;
+    std::vector<std::vector<std::vector<double>>> fullsim_file_wz_kn_beam;
+    // current event (set in the fullsim event loop; read by the overlay Extras)
+    int    cur_cfg_vtxz = -1, cur_cfg_b = -1, cur_beam = -1, cur_kin = -1;
+    // config-set bookkeeping written to the output tree "cfgset_counts" (one row per chained
+    // (kin, beam, config)): the record of what this run actually read
+    struct CfgSetCount { int kin, beam, cfg_vtxz, cfg_b; long long n_events; double w_vtxz; };
+    std::vector<CfgSetCount> fullsim_cfgset_counts;
+    double cur_w_vtxz = 1.;
+
     // ---- AMI provenance (BLOCKING; see InitInputFullsim and FullSimSampleType.h) ----
     // The AMI weight is that of the PYTHIA EVGEN a sample was simulated from (never of its AOD
     // chain, never of a copy inside the sample directory). `ami_evgen` is DERIVED from

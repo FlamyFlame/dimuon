@@ -8,6 +8,9 @@
 #include <stdexcept>
 #include <fstream>
 #include <sstream>
+#include <map>
+#include <set>
+#include <cstdio>
 #include <algorithm>   // std::find (AMI DSID provenance check)
 #include <ctime>
 #include <glob.h>     // fullsim_farm_via_xrootd: expand the local farm glob
@@ -68,6 +71,11 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitParams_PythiaCore() {
             throw std::runtime_error("PythiaAlgCoreT: store_reco_seeded_pairs is incompatible with "
                                      "store_mc_trigger / output_single_muon_tree");
     }
+    // 4.0 GeV reco threshold = the mu4 trigger-efficiency single-muon mode ONLY (PythiaAlgCoreT.h).
+    if (fullsim_reco_mu_pt_min != 4.5 && !(store_mc_trigger && this->output_single_muon_tree && !store_reco_seeded_pairs))
+        throw std::runtime_error("PythiaAlgCoreT: fullsim_reco_mu_pt_min != 4.5 is allowed only for the single-muon "
+                                 "MC-trigger tree (store_mc_trigger && output_single_muon_tree)");
+    (void)FullsimAutoSuffix();   // validates fullsim_reco_mu_pt_min early
     if (is_fullsim || is_fullsim_overlay) {
         nKinRanges = 6;
         kinRanges  = {8.f, 14.f, 24.f, 40.f, 70.f, 125.f, 300.f};
@@ -558,6 +566,38 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputTruthExternal_Py
 // InitInputFullsim_PythiaCore
 // ---------------------------------------------------------------------------
 
+// Overlay FULL production: the datasets the skim bookkeeping has farmed AND verified
+// (hijing_overlay_pbpb24_full_sample_skim.md, `overlay_full_bookkeeping.py lgd`): one line per merge tid,
+//   "<ntup base>.NTUP.root | <DID> -> LGD symlink farm <ntup base>.NTUP.partAA-BB | <date> | <N> entries[ !!! MISMATCH]".
+// Returns ntup base (without ".NTUP.root") -> {number of parts, entries}. A MISMATCH line is fatal:
+// the bookkeeping must resolve it before anything reads the dataset.
+struct OverlayFarmRecord { int nparts; long long entries; };
+inline std::map<std::string, OverlayFarmRecord> ReadOverlayMergingRecord(const std::string& dir) {
+    std::map<std::string, OverlayFarmRecord> rec;
+    std::ifstream in(dir + "merging-record.txt");
+    if (!in.good()) throw std::runtime_error("ReadOverlayMergingRecord: cannot open " + dir + "merging-record.txt");
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.find_first_not_of(" \t") == std::string::npos) continue;
+        if (line.find("MISMATCH") != std::string::npos)
+            throw std::runtime_error("ReadOverlayMergingRecord: MISMATCH line in merging-record.txt: " + line);
+        const size_t e = line.find(".NTUP.root");
+        const size_t pp = line.find(".NTUP.part");
+        const size_t ne = line.rfind(" entries");
+        if (e == std::string::npos || pp == std::string::npos || ne == std::string::npos)
+            throw std::runtime_error("ReadOverlayMergingRecord: unparsable line: " + line);
+        const std::string base = line.substr(0, e);
+        int a = 0, b = 0;
+        if (std::sscanf(line.c_str() + pp, ".NTUP.part%d-%d", &a, &b) != 2 || a != 1 || b < 1)
+            throw std::runtime_error("ReadOverlayMergingRecord: bad part range in: " + line);
+        const size_t bar = line.rfind('|', ne);
+        const long long n = std::stoll(line.substr(bar + 1, ne - bar - 1));
+        if (rec.count(base)) throw std::runtime_error("ReadOverlayMergingRecord: duplicate record for " + base);
+        rec[base] = {b, n};
+    }
+    return rec;
+}
+
 template <class PairT, class MuonT, class Derived, class... Extras>
 void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCore() {
     // kn_batch is unused for fullsim (all ranges processed together)
@@ -574,6 +614,42 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
         ami_weight_kn_beam[i].assign(nBeamTypes, 0.);
     }
 
+    // ---- overlay FULL production, config-set input (see PythiaAlgCoreT.h overlay_config_set) ----
+    const bool cfgset = !overlay_config_set.empty();
+    std::vector<std::pair<int,int>> cfg_list;        // (iz, ib) per config-set index
+    std::map<std::string, OverlayFarmRecord> farm_rec;
+    if (cfgset) {
+        if (fullsim_sample_type != FullSimSampleType::hijing || isTestSample || overlay_pbpb_year != 24)
+            throw std::runtime_error("InitInputFullsim: overlay_config_set requires the HIJING overlay FULL "
+                                     "production (hijing, isTestSample=false, overlay_pbpb_year=24)");
+        cfg_list = OverlayPbPb24ConfigSet(overlay_config_set);
+        farm_rec = ReadOverlayMergingRecord(fullsim_input_dir);
+        std::cout << "InitInputFullsim: config set '" << overlay_config_set << "' (" << cfg_list.size()
+                  << " configs); merging-record.txt lists " << farm_rec.size() << " farmed datasets" << std::endl;
+        // Report every farmed dataset of the set's configs that is NOT in the record (excluded: not
+        // verified yet, or dropped by the bookkeeping) -- exclusion must never be silent.
+        fullsim_cfgset_counts.clear();
+        for (const auto& [iz, ib] : cfg_list) {
+            glob_t g;
+            const std::string pat = fullsim_input_dir + "*.FullSimHIJINGOverlayPbPb24." + OverlayPbPb24ConfigTag(iz, ib) + ".tid*.NTUP.part*.root";
+            if (glob(pat.c_str(), 0, nullptr, &g) == 0) {
+                std::set<std::string> bases;
+                for (size_t k = 0; k < g.gl_pathc; ++k) {
+                    std::string f = g.gl_pathv[k];
+                    f = f.substr(f.rfind('/') + 1);
+                    bases.insert(f.substr(0, f.find(".NTUP.part")));
+                }
+                globfree(&g);
+                for (const auto& b : bases)
+                    if (!farm_rec.count(b)) std::cout << "InitInputFullsim: EXCLUDED (on farm, not in merging-record.txt): " << b << std::endl;
+            }
+        }
+    }
+    fullsim_file_cfg_kn_beam.assign(nKinRanges, std::vector<std::vector<int>>(nBeamTypes));
+    fullsim_file_wz_kn_beam.assign(nKinRanges, std::vector<std::vector<double>>(nBeamTypes));
+    if (fullsim_only_kin >= nKinRanges)
+        throw std::runtime_error("InitInputFullsim: fullsim_only_kin out of range");
+
     const std::string file_tag = FullSimSampleFileTag(fullsim_sample_type, overlay_pbpb_year);
     // Beam content follows the SIMULATED SYSTEM, not the file layout: pp-conditions
     // fullsim = pp collisions = the pp beam alone; the HIJING overlay = Pb+Pb = the 4
@@ -586,6 +662,8 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
     for (int ikin = 0; ikin < nKinRanges; ikin++) {
         int kin_lo = static_cast<int>(kinRanges.at(ikin));
         int kin_hi = static_cast<int>(kinRanges.at(ikin + 1));
+
+        if (fullsim_only_kin >= 0 && ikin != fullsim_only_kin) continue;   // other slices: no chain at all
 
         for (int ibeam = 0; ibeam < nBeamTypes; ibeam++) {
             if (!four_beams && ibeam != 0) continue;
@@ -607,7 +685,7 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
             const std::string fparts = fbase + ".part*.root";
 
             std::ifstream fin(fname);
-            const bool have_single = fin.good();
+            const bool have_single = !cfgset && fin.good();   // config-set mode: farm only (merge-tid names)
             fin.close();
 
             // Ambiguous input is never intentional: a stale local hadded file would silently
@@ -627,7 +705,44 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
             TChain* ch = new TChain("HeavyIonD3PD", "HeavyIonD3PD");
             // TChain::Add expands the glob and returns the number of files matched.
             int add_ret = 0;
-            if (have_single) add_ret = ch->Add(fname.c_str());
+            if (cfgset) {
+                // every RECORDED merge tid of every config of the set, parts in order; part count must match
+                const std::string pre = "Pythia_5p36TeV_" + beam_names.at(ibeam) + "_hQCD_DiMu_pTH"
+                    + std::to_string(kin_lo) + "_" + std::to_string(kin_hi) + ".FullSimHIJINGOverlayPbPb24.";
+                for (int ic = 0; ic < (int)cfg_list.size(); ++ic) {
+                    const std::string cpre = pre + OverlayPbPb24ConfigTag(cfg_list[ic].first, cfg_list[ic].second) + ".tid";
+                    for (const auto& [base, r] : farm_rec) {
+                        if (base.rfind(cpre, 0) != 0) continue;
+                        glob_t g;
+                        const std::string pat = fullsim_input_dir + base + ".NTUP.part*.root";
+                        const int gr = glob(pat.c_str(), 0, nullptr, &g);
+                        const int nfound = (gr == 0) ? (int)g.gl_pathc : 0;
+                        if (nfound != r.nparts) {
+                            if (gr == 0) globfree(&g);
+                            throw std::runtime_error("InitInputFullsim: " + base + ": merging-record lists "
+                                + std::to_string(r.nparts) + " parts, farm has " + std::to_string(nfound));
+                        }
+                        for (size_t k = 0; k < g.gl_pathc; ++k) {
+                            std::string path = g.gl_pathv[k];
+                            if (fullsim_farm_via_xrootd) {
+                                char buf[4096];
+                                const ssize_t len = readlink(g.gl_pathv[k], buf, sizeof(buf) - 1);
+                                if (len <= 0) { globfree(&g); throw std::runtime_error("fullsim_farm_via_xrootd: not a symlink: " + path); }
+                                buf[len] = '\0';
+                                const std::string target(buf);
+                                if (target.rfind("/pnfs/", 0) != 0 && target.rfind("//pnfs/", 0) != 0) { globfree(&g); throw std::runtime_error("fullsim_farm_via_xrootd: symlink target is not /pnfs: " + target); }
+                                path = "root://dcgftp.usatlas.bnl.gov:1096/" + target;
+                            }
+                            const int nadd = ch->Add(path.c_str());
+                            if (nadd != 1) { globfree(&g); throw std::runtime_error("InitInputFullsim: cannot add " + path); }
+                            add_ret += nadd;
+                            fullsim_file_cfg_kn_beam[ikin][ibeam].push_back(ic);
+                        }
+                        globfree(&g);
+                    }
+                }
+            }
+            else if (have_single) add_ret = ch->Add(fname.c_str());
             else if (!fullsim_farm_via_xrootd) add_ret = ch->Add(fparts.c_str());
             else {
                 // same glob (sorted, as TChain's), each symlink resolved to its /pnfs target and read
@@ -669,6 +784,47 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
             }
             ch->SetMakeClass(1);
             Long64_t nent = ch->GetEntries();
+            if (cfgset) {
+                // entries per file (TChain tree offsets), per config, per b group -> w_z per file
+                const auto& fcfg = fullsim_file_cfg_kn_beam[ikin][ibeam];
+                const Long64_t* off = ch->GetTreeOffset();
+                if ((int)fcfg.size() != ch->GetNtrees() || !off)
+                    throw std::runtime_error("InitInputFullsim: config-set file bookkeeping out of step with the chain");
+                std::vector<long long> n_cfg(cfg_list.size(), 0);
+                for (int k = 0; k < (int)fcfg.size(); ++k) n_cfg[fcfg[k]] += off[k+1] - off[k];
+                // cross-check against the recorded entries, per config (sum over its merge tids)
+                std::vector<long long> n_rec(cfg_list.size(), 0);
+                const std::string pre = "Pythia_5p36TeV_" + beam_names.at(ibeam) + "_hQCD_DiMu_pTH"
+                    + std::to_string(kin_lo) + "_" + std::to_string(kin_hi) + ".FullSimHIJINGOverlayPbPb24.";
+                for (int ic = 0; ic < (int)cfg_list.size(); ++ic) {
+                    const std::string cpre = pre + OverlayPbPb24ConfigTag(cfg_list[ic].first, cfg_list[ic].second) + ".tid";
+                    for (const auto& [base, r] : farm_rec) if (base.rfind(cpre, 0) == 0) n_rec[ic] += r.entries;
+                    if (n_rec[ic] != n_cfg[ic])
+                        throw std::runtime_error("InitInputFullsim: entries of config " + OverlayPbPb24ConfigTag(cfg_list[ic].first, cfg_list[ic].second)
+                            + " " + pre + ": chained " + std::to_string(n_cfg[ic]) + " != recorded " + std::to_string(n_rec[ic]));
+                }
+                // w_z = f_z / (N_z / N_g), g = b interval; f renormalized over the z points present in g
+                std::vector<double> wz_cfg(cfg_list.size(), 1.);
+                for (int ib = 0; ib < (int)OverlayPbPb24BTags().size(); ++ib) {
+                    long long Ng = 0; double fsum = 0.;
+                    for (int ic = 0; ic < (int)cfg_list.size(); ++ic)
+                        if (cfg_list[ic].second == ib && n_cfg[ic] > 0) { Ng += n_cfg[ic]; fsum += OverlayPbPb24VtxZFrac().at(cfg_list[ic].first); }
+                    for (int ic = 0; ic < (int)cfg_list.size(); ++ic)
+                        if (cfg_list[ic].second == ib && n_cfg[ic] > 0)
+                            wz_cfg[ic] = (OverlayPbPb24VtxZFrac().at(cfg_list[ic].first) / fsum)
+                                       / (static_cast<double>(n_cfg[ic]) / static_cast<double>(Ng));
+                }
+                auto& fwz = fullsim_file_wz_kn_beam[ikin][ibeam];
+                fwz.clear();
+                for (int k = 0; k < (int)fcfg.size(); ++k) fwz.push_back(wz_cfg[fcfg[k]]);
+                for (int ic = 0; ic < (int)cfg_list.size(); ++ic)
+                    if (n_cfg[ic] > 0) fullsim_cfgset_counts.push_back({ikin, ibeam, cfg_list[ic].first, cfg_list[ic].second, n_cfg[ic], wz_cfg[ic]});
+                std::cout << "  config-set pTH" << kin_lo << "_" << kin_hi << " " << beam_names.at(ibeam) << ":";
+                for (int ic = 0; ic < (int)cfg_list.size(); ++ic)
+                    if (n_cfg[ic] > 0) std::cout << " " << OverlayPbPb24ConfigTag(cfg_list[ic].first, cfg_list[ic].second)
+                                                 << "=" << n_cfg[ic] << "(w_z=" << wz_cfg[ic] << ")";
+                std::cout << std::endl;
+            }
             evChains_kn_beam[ikin][ibeam] = ch;
             nentries_kn_beam[ikin][ibeam] = nent;
             nentries_kn_sum[ikin] += nent;
@@ -859,7 +1015,7 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::OutputTreePathHook() {
         output_dir = "/usatlas/u/yuhanguo/usatlasdata/pythia_truth_full_sample/" + ecom_subdir + "/";
     }
 
-    this->output_file_path = output_dir + outfile_name + apply_suffix + local_suffix + trig_suffix + this->extra_output_suffix + ".root";
+    this->output_file_path = output_dir + outfile_name + apply_suffix + local_suffix + trig_suffix + FullsimAutoSuffix() + this->extra_output_suffix + ".root";
 }
 
 template <class PairT, class MuonT, class Derived, class... Extras>
@@ -881,7 +1037,7 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::OutputHistPathHook() {
         output_dir = "/usatlas/u/yuhanguo/usatlasdata/pythia_truth_full_sample/" + ecom_subdir + "/";
     }
 
-    this->output_hist_file_path = output_dir + outhistfile_name + apply_suffix + local_suffix + trig_suffix + this->extra_output_suffix + ".root";
+    this->output_hist_file_path = output_dir + outhistfile_name + apply_suffix + local_suffix + trig_suffix + FullsimAutoSuffix() + this->extra_output_suffix + ".root";
 }
 
 // ---------------------------------------------------------------------------
@@ -1078,6 +1234,9 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
     // Fullsim branch: loop over all kn × beam, call ProcessEventFullsimHook per event
     if (is_fullsim || is_fullsim_overlay) {
         const std::vector<std::string> beam_names = {"pp", "pn", "np", "nn"};
+        const bool cfgset = !overlay_config_set.empty();
+        const std::vector<std::pair<int,int>> cfg_list =
+            cfgset ? OverlayPbPb24ConfigSet(overlay_config_set) : std::vector<std::pair<int,int>>{};
 
         for (int ikin = 0; ikin < nKinRanges; ikin++) {
             int kin_lo = static_cast<int>(kinRanges.at(ikin));
@@ -1138,6 +1297,18 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
                         throw std::runtime_error("InitInputFullsim/loop: cannot load entry " + std::to_string(jev)
                             + " of pTH" + std::to_string(ikin) + " beam " + std::to_string(ibeam)
                             + " (file not openable) -- refusing to skip it (N_beam would be wrong)");
+                    // Per-event production configuration (config-set mode): which file -> which (z, b),
+                    // and the vertex-z weight folded into the event weight (Physics Procedure §3).
+                    cur_beam = ibeam;
+                    cur_kin  = ikin;   // unconditional (current_ikin is only set with fill_kn_trees_fullsim)
+                    if (cfgset) {
+                        const int tn = ch->GetTreeNumber();
+                        const int ic = fullsim_file_cfg_kn_beam.at(ikin).at(ibeam).at(tn);
+                        cur_cfg_vtxz = cfg_list.at(ic).first;
+                        cur_cfg_b    = cfg_list.at(ic).second;
+                        cur_w_vtxz   = fullsim_file_wz_kn_beam.at(ikin).at(ibeam).at(tn);
+                        fullsim_weight_factor = ami_w * nom_ratio / static_cast<double>(N_proc) * cur_w_vtxz;
+                    }
                     int nb = ch->GetEntry(jev);
                     // A READ ERROR (nb < 0) is fatal: the event would be skipped while still counted in
                     // N_beam (= GetEntries), biasing sigma*eff/N per slice -- slice-dependent, does not cancel.

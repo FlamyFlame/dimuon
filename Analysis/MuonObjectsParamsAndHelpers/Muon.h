@@ -116,6 +116,19 @@ struct MuonPowhegFullSimWTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, Muon
 struct MuonPythiaFullSimOverlayNoTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPythiaExtra, MuonPbPbExtra {};
 struct MuonPowhegFullSimOverlayNoTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPowhegExtra, MuonPbPbExtra {};
 
-struct MuonPythiaFullSimOverlayWTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPythiaExtra, MuonPbPbExtra, MuonRecoProvExtra {};
+// HIJING-overlay FULL production: per-event production configuration + event vertex, so QA and
+// downstream code can split / reweight by (vertex z, impact parameter b, isospin beam, pT-hat slice)
+// (docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md). -1 / 0 defaults = not set (test samples).
+struct MuonOverlayCfgExtra {
+    int   ev_cfg_vtxz{-1};  // index into OverlayPbPb24VtxZmm()  (FullSimSampleType.h)
+    int   ev_cfg_b{-1};     // index into OverlayPbPb24BTags()   (3 = "12+", b = 0 fm in truth)
+    int   ev_beam{-1};      // 0 pp, 1 pn, 2 np, 3 nn
+    int   ev_kin{-1};       // pT-hat slice index (kinRanges)
+    float ev_w_vtxz{1.f};   // vertex-z weight already folded into ev_weight / pair weight
+    float ev_vtx_x{1e6}, ev_vtx_y{1e6}, ev_vtx_z{1e6};  // reco vertex [0] (mm)
+    float ev_truth_vtx_z{1e6};                          // truth vertex [0] (mm)
+};
+
+struct MuonPythiaFullSimOverlayWTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPythiaExtra, MuonPbPbExtra, MuonRecoProvExtra, MuonOverlayCfgExtra {};
 struct MuonPowhegFullSimOverlayWTruth : MuonBase, MuonRecoExtra, MuonFullsimExtra, MuonMCTruthKinExtra, MuonPowhegExtra, MuonPbPbExtra {};
 

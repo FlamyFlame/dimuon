@@ -27,6 +27,17 @@ year — chaining several z / b points is a physics decision (b intervals carry 
 
 **Vertex-z weight (Pb+Pb 2024 FULL production, user decision 2026-10-29):** the production is UNIFORM over the 5 z points; when combining them, apply a per-event weight w_z = f_z / (N_z/N) per beam × slice × b group, f_z = 0.08 : 0.23 : 0.38 : 0.23 : 0.08 for z = −71.2 / −28.5 / −4.8 / 18.9 / 61.6 mm (Gaussian μ = −4.8, σ = 47.4 mm). Not implemented yet — `docs/placeholder.md` item 12.
 
+**FULL production (Pb+Pb 2024, since 2026-11-09): NTP config-set mode** — `NTupleProcessingCode/run_pythia_fullsim_overlay_full_sample.sh MODE SET [KIN]`
+(Condor: `submit_pythia_fullsim_overlay_full_sample_condor.sh`, frozen code snapshot, per-slice jobs → hadd). SET = `b0to12` (5 z × b 0–5/5–9/9–12) or
+`b12p` (5 z × "12+", generated with b = 0 fm — never combined with b0to12). Input is DYNAMIC: every dataset recorded in `merging-record.txt` of
+`pythia_fullsim_hijing_overlay_full_sample/` (LGD farm, read over xrootd), with part-count and entry checks; unrecorded farm files are reported
+`EXCLUDED`. Weight = σε(e8599 nPDF)·r_iso(4:6:6:9)/N(beam, slice over the set)·w_z (vertex-z Gaussian weight, placeholder item 12). Centrality =
+2023 FCal edges (placeholder item 15). Per-muon fields `ev_cfg_vtxz`, `ev_cfg_b`, `ev_beam`, `ev_kin`, `ev_w_vtxz`, `ev_vtx_x/y/z`, `ev_truth_vtx_z`;
+output trees `event_tree` (one row per event) and `cfgset_counts` (events + w_z per kin/beam/config). MODE `mc_trig_single_muon_mupt4` = the
+single-muon MC-trigger tree with the reco good-muon pT threshold at **4.0 GeV** (`fullsim_reco_mu_pt_min`, suffix `_mupt4`; only legal there, every
+other mode 4.5) so the mu4 turn-on fit can start at 4 GeV (mu4_fine_q_eta_no_dr_scale.md D15). Outputs `muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts[_mc_trig]_cfgset_<SET>[_mupt4][_single_muon].root`.
+QA plots: `plotting_codes/overlay_full_sample_qa/`, tracking `hijing_overlay_pbpb24_full_sample_ntp_qa.md`. RDF hist filling / reco-eff / trig-eff chains are NOT yet ported to it.
+
 **Current limitation:** All paths point to test samples. Both test samples have 6 NTUP files (one per pT-hat slice, ~10k events each, pp beam only): pbpb23 (r17618) and, since
 2026-10-15, pbpb24 (r17913; the temporary `allow_missing_slices = (year == 24)` of the single-slice period is deleted — a missing slice is fatal again). When full overlay samples become
 available, update `FullSimSampleType.h` paths and the Condor `.sub` file queue count.

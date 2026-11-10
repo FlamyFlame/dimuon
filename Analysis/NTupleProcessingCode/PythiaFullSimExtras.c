@@ -241,7 +241,9 @@ bool PythiaFullSimExtras<PairT, MuonT, Derived>::PassMuonMediumCuts(const muon_t
     if (fabs(muon.eta) > 2.4) return false;
     // Reco threshold 4.0 -> 4.5 GeV (user decision 2026-09-08,
     // mu_pt45_gap125_pairpt9_adoption.md §3(a)); mirrors DimuonDataAlgCoreT::PassCuts_DataCore.
-    if (muon.pt < 4.5) return false;
+    // fullsim_reco_mu_pt_min = 4.5 in every mode except the single-muon mu4 trigger-efficiency tree
+    // (4.0, mu4_fine_q_eta_no_dr_scale.md D15; guarded in PythiaAlgCoreT::InitParams).
+    if (muon.pt < self().fullsim_reco_mu_pt_min) return false;
 
     // ONE-SIDED cut by definition (user, 2026-07-16): dP/P < thrsh; the negative tail
     // (41% of reco muons negative, 2.6% below -0.12) is KEPT. Matches the corrected data

@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <stdexcept>
+#include <utility>
 
 // `noovl` = the r17663 NO-OVERLAY diagnostic sample: Pythia pp collisions reconstructed
 // with the SAME PbPb23-conditions pass as the HIJING overlay (Athena 24.0.58,
@@ -204,6 +205,32 @@ inline std::string FullSimOverlayConfigTag(int pbpb_year) {
     return pbpb_year == 24 ? "vtxz-71_2mm_b0_5fm"    // r17864: vtx (-0.7,-0.6,-71.2) mm, ip0_5
                            : "vtxz-3_3mm_b0_5fm";    // r17618: vtx (-0.6,-0.4,-3.3) mm,  ip0_5
 }
+
+// PB+PB-2024 FULL-PRODUCTION CONFIGURATION GRID (docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md;
+// request table in hijing_overlay_pbpb24_full_sample_skim.md). 5 pinned vertex z points x 4 HIJING b
+// intervals. The "12+" interval (HITS 860253 ip12p) was generated with b = 0 fm (skim doc R3) -> it is
+// its OWN config set and is never combined with the other three.
+// Vertex-z weight (user decision 2026-10-29, reconfirmed 2026-11-09): the production is UNIFORM in z;
+// combined plots/products reweight to a Gaussian beam spot (mu = -4.8, sigma = 47.4 mm) with the
+// fractions below, w_z = f_z / (N_z / N_g) per (beam, slice, b) group g, f renormalized over the z
+// points present in g (PythiaAlgCoreT::InitInputFullsim_PythiaCore).
+inline const std::vector<double>&      OverlayPbPb24VtxZmm()   { static const std::vector<double> v = {-71.2, -28.5, -4.8, 18.9, 61.6}; return v; }
+inline const std::vector<std::string>& OverlayPbPb24VtxZTags() { static const std::vector<std::string> v = {"vtxz-71_2mm", "vtxz-28_5mm", "vtxz-4_8mm", "vtxz18_9mm", "vtxz61_6mm"}; return v; }
+inline const std::vector<double>&      OverlayPbPb24VtxZFrac() { static const std::vector<double> v = {0.08, 0.23, 0.38, 0.23, 0.08}; return v; }
+inline const std::vector<std::string>& OverlayPbPb24BTags()    { static const std::vector<std::string> v = {"b0_5fm", "b5_9fm", "b9_12fm", "b12pfm"}; return v; }
+inline const std::vector<std::string>& OverlayPbPb24BLabels()  { static const std::vector<std::string> v = {"b 0-5 fm", "b 5-9 fm", "b 9-12 fm", "\"12+\" (b = 0 fm)"}; return v; }
+// Config set: "b0to12" = the 15 (z, b in {0-5, 5-9, 9-12}) configs; "b12p" = the 5 "12+" (b = 0) configs.
+// Returns (z index, b index) pairs; the config tag is OverlayPbPb24VtxZTags()[iz] + "_" + OverlayPbPb24BTags()[ib].
+inline std::vector<std::pair<int,int>> OverlayPbPb24ConfigSet(const std::string& set_name) {
+    std::vector<int> bs;
+    if (set_name == "b0to12") bs = {0, 1, 2};
+    else if (set_name == "b12p") bs = {3};
+    else throw std::runtime_error("OverlayPbPb24ConfigSet: unknown set '" + set_name + "' (b0to12 | b12p)");
+    std::vector<std::pair<int,int>> v;
+    for (int ib : bs) for (int iz = 0; iz < (int)OverlayPbPb24VtxZTags().size(); ++iz) v.push_back({iz, ib});
+    return v;
+}
+inline std::string OverlayPbPb24ConfigTag(int iz, int ib) { return OverlayPbPb24VtxZTags().at(iz) + "_" + OverlayPbPb24BTags().at(ib); }
 
 // NTUP file tag, baked into the skimmed NTUP file names on disk
 // (SkimCode/run_pythia_fullsim_HIJING_overlay/grid_sub*.sh, OUT_TAG).

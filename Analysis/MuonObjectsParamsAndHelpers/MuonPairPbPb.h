@@ -28,6 +28,7 @@ protected:
   	static const std::vector<float> FCal_ET_Bins_PbPb2023;
   	static const std::vector<float> FCal_ET_Bins_PbPb2024;
   	  
+public:   // read-only FCal -> centrality lookups (used by the overlay NTP, PythiaFullSimOverlayExtras.h)
   	static int GetCentrality(float fcalET, const std::vector<float> & fCal_centr_boundaries);
   	static int GetCentralityPbPb2015(float FCal_Et);
   	static int GetCentralityPbPb2023(float FCal_Et);
