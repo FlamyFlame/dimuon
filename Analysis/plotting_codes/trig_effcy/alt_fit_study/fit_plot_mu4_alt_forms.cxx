@@ -8,6 +8,10 @@
 //            with the vertex L_v OUTSIDE [0, L(pT_max)]: monotonic over the fitted range. The allowed set
 //            is two disjoint intervals, so each graph is fitted twice (vertex below / above the range) and
 //            the lower chi2 is kept.
+//   fermi_linlog (D27, user 2026-11-10): eps = P / [1 + exp((x0 - pT)/w)] * [1 + c L]   -- the Fermi turn-on with the
+//            nominal's log-linear plateau term; Fermi limits as D21 (P [0.3,1.2], x0 [0,10], w [0.01,10]), c in [-0.3, 0.1]
+//            as the nominal (D11). It is the REFERENCE ("nominal") of the fit-form comparison from D27 on; the analysis
+//            still APPLIES erf x [1 + c L].
 // As nominal: the same num/den 2D hists, 0.1 q*eta bins and live pT grouping (Mu4FineQEta), fit range
 // [p0, 60] with p0 = data 4 GeV / MC 4.5 GeV (D8/D9/D11), option EX0, multi-start (lowest chi2 among
 // converged), the fit drawn and compared as applied (Split::AppliedFit). Erf limits as nominal
@@ -35,10 +39,12 @@ const double kPtMax = 60.0;
 const std::string kErf = "[2]*0.5*(1.0+TMath::Erf((x-[0])/(sqrt(2.0)*[1])))";
 std::string Lexpr(double p0) { return Form("TMath::Log(1.0+(x-%g)/%g)", p0, p0); }
 
-enum class Kind { InvPt2, LogQuad };
-std::string Tag(Kind k) { return k == Kind::InvPt2 ? "invpt2" : "logquad_monotone"; }
+enum class Kind { InvPt2, LogQuad, FermiLin };
+std::string Tag(Kind k) { return k == Kind::InvPt2 ? "invpt2" : k == Kind::LogQuad ? "logquad_monotone" : "fermi_linlog"; }
+std::string PlotDir(Kind k) { return k == Kind::FermiLin ? "alt_fit_fermi_linlog" : "alt_fit_erf_" + Tag(k); }
 std::string Formula(Kind k, double p0)
 {
+    if (k == Kind::FermiLin) return "[0]/(1.0+TMath::Exp(([1]-x)/[2]))*(1.0+[3]*" + Lexpr(p0) + ")";
     if (k == Kind::InvPt2) return kErf + Form("*(1.0+[3]*(%g/x)+[4]*(%g/x)*(%g/x))", p0, p0, p0);
     const std::string L = Lexpr(p0);
     return kErf + "*(1.0+[3]*(" + L + "-[4])*(" + L + "-[4]))";
@@ -58,12 +64,22 @@ const Split::FitForm& FormOf(Kind k)
             if (std::string(t->GetTitle()) != Formula(Kind::LogQuad, t->GetXmin())) throw std::runtime_error(std::string("alt_forms: ") + t->GetName() + " is not logquad");
         },
         {{"P", 2, "%.3f"}, {"m [GeV]", 0, "%.2f"}, {"s [GeV]", 1, "%.2f"}, {"a", 3, "%.3f"}, {"L_{v}", 4, "%.2f"}}};
-    return k == Kind::InvPt2 ? inv : lq;
+    static const Split::FitForm fl{
+        {"#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)]", "    #times [1 + c ln(1 + (p_{T}-%g)/%g)]"},
+        [](const TF1* t) {
+            if (std::string(t->GetTitle()) != Formula(Kind::FermiLin, t->GetXmin())) throw std::runtime_error(std::string("alt_forms: ") + t->GetName() + " is not fermi_linlog");
+        },
+        {{"P", 0, "%.3f"}, {"x_{0} [GeV]", 1, "%.2f"}, {"w [GeV]", 2, "%.2f"}, {"c", 3, "%.3f"}}};
+    return k == Kind::InvPt2 ? inv : k == Kind::LogQuad ? lq : fl;
 }
 
 TF1* MakeTF1(Kind k, const std::string& name, double p0)
 {
     auto* f = new TF1(name.c_str(), Formula(k, p0).c_str(), p0, kPtMax);
+    if (k == Kind::FermiLin) {
+        f->SetParLimits(0, 0.3, 1.2); f->SetParLimits(1, 0.0, 10.0); f->SetParLimits(2, 0.01, 10.0); f->SetParLimits(3, -0.3, 0.1);
+        return f;
+    }
     f->SetParLimits(0, 0, 10);
     f->SetParLimits(1, 0.01, 50);
     f->SetParLimits(2, 0.5, 1.2);
@@ -81,18 +97,20 @@ int FitBestK(Kind k, TGraphAsymmErrors* g, TF1* f, double p0)
     if (k == Kind::LogQuad) lv_ranges = {{-5.0, 0.0}, {Lmax, Lmax + 5.0}};
     double best = 1e300, best_any = 1e300;
     std::vector<double> bp, ap; std::pair<double, double> blv{0, 0}, alv{0, 0}; int any_st = -1;
+    const int np = f->GetNpar();
     for (const auto& lv : lv_ranges) {
         if (k == Kind::LogQuad) f->SetParLimits(4, lv.first, lv.second);
         for (double P : {0.6, 0.75, 0.9, 1.0})
             for (double m : {1., 3., 4., 5.})
                 for (double sg : {0.5, 1., 2.5})
                     for (double sh : {0.0, 0.05}) {
-                        if (k == Kind::InvPt2) f->SetParameters(m, sg, P, -sh, 0.);
+                        if (k == Kind::FermiLin) { if (sg == 2.5) continue; f->SetParameters(P, m < 2 ? 4.5 : m, sg == 0.5 ? 0.3 : 0.7, sh); }   // x0 {3,4,5,4.5}, w {0.3,0.7}
+                        else if (k == Kind::InvPt2) f->SetParameters(m, sg, P, -sh, 0.);
                         else f->SetParameters(m, sg, P, sh, lv.first < 0 ? -1.0 : Lmax + 1.0);
                         const int st = g->Fit(f, (opt + "N").c_str());
                         const double c2 = f->GetChisquare();
-                        if (st == 0 && c2 < best) { best = c2; bp.assign(f->GetParameters(), f->GetParameters() + 5); blv = lv; }
-                        if (c2 < best_any) { best_any = c2; any_st = st; ap.assign(f->GetParameters(), f->GetParameters() + 5); alv = lv; }
+                        if (st == 0 && c2 < best) { best = c2; bp.assign(f->GetParameters(), f->GetParameters() + np); blv = lv; }
+                        if (c2 < best_any) { best_any = c2; any_st = st; ap.assign(f->GetParameters(), f->GetParameters() + np); alv = lv; }
                     }
     }
     const bool ok = !bp.empty();
@@ -137,7 +155,7 @@ void Run(Kind k, bool data, FILE* sum)
     if (!Mu4FineQEta::IsStamped(fnom)) throw std::runtime_error("alt_forms: nominal fit file is not a 0.1 q*eta file");
     const std::string fitout = data ? kStudyDir + "single_mu_effcy_pT_fit_" + tag + ".root"
                                     : kMCFitDir + "single_mu_effcy_pT_fit_mc_pp24_full_" + tag + ".root";
-    const std::string plotdir = kPlotBase + "alt_fit_erf_" + tag + "/" + (data ? "data_pp24/" : "mc_pp24_full/");
+    const std::string plotdir = kPlotBase + PlotDir(k) + "/" + (data ? "data_pp24/" : "mc_pp24_full/");   // unused for the reference form
     Split::RequireDataArea(plotdir);
     const double p0 = data ? 4.0 : Mu4FineQEta::kAnalysisMinPt;
     const char* chg[2] = {"muplus", "muminus"};
@@ -170,7 +188,7 @@ void Run(Kind k, bool data, FILE* sum)
         }
         std::cout << "[alt_forms] " << tag << " " << lab << " " << chg[ic] << ": " << all.size() << " fits, " << nbad << " unconverged" << std::endl;
         const std::string fitline = k == Kind::InvPt2 ? "fit: erf #times [1 + b u + d u^{2}], u = p_{0}/p_{T}"
-                                                      : "fit: erf #times monotonic quadratic in L";
+                                  : k == Kind::LogQuad ? "fit: erf #times monotonic quadratic in L" : "fit: Fermi #times [1 + c L]";
         Split::SetStyle st = data
             ? Split::SetStyle{Split::RatioKind::FitOverPts, Split::kDataColor, kBlue + 1, 20, "efficiency", "fit / data", "data fit",
                               Split::kDataLeg, "", "fit", {"pp 2024 data, Tight muons, " + Split::kChargeTex[ic], fitline}}
@@ -179,12 +197,20 @@ void Run(Kind k, bool data, FILE* sum)
                               {"Pythia8 pp, #sqrt{s} = 5.36 TeV (2024 conditions)", "Tight muons, " + Split::kChargeTex[ic], fitline}};
         st.charge = Split::kChargeTex[ic];
         st.form = &FormOf(k);
-        const std::string stem = std::string("eff_pt_in_q_eta_bins_") + chg[ic];
-        Split::DrawSet(Split::OutPath(plotdir, stem + ".png"), tag + lab + chg[ic], all, st);
+        // D27: Fermi x [1 + c L] is the comparison REFERENCE -> the reference directories and file names
+        //      (data mu4/pT_fitting/pp24/, MC mc_based/step1_singles/); the other forms -> their alt_fit_* dirs
+        const bool ref = k == Kind::FermiLin;
+        const std::string refDir = data ? kPlotBase + "pT_fitting/pp24/" : kDA + "dimuon_data/plots/pp_trigger_efficiency/mc_based/step1_singles/";
+        const std::string dirFull = ref ? refDir : plotdir;
+        const std::string stem = !ref ? std::string("eff_pt_in_q_eta_bins_") + chg[ic]
+                               : data ? std::string("trg_effcy_pT_fitting_2mu4_") + (ic == 0 ? "mu+" : "mu-")
+                                      : std::string("step1_eff_pt_in_q_eta_bins_") + chg[ic];
+        const std::string splitStem = !ref || data ? stem : std::string("step1_eff_pt_") + chg[ic];
+        Split::DrawSet(Split::OutPath(dirFull, stem + ".png"), tag + lab + chg[ic], all, st);
         for (const auto& gr : grp) {
             std::vector<Split::Item> sub;
             for (int i : gr.idx) sub.push_back(all[i]);
-            Split::DrawSet(Split::OutPath(plotdir + "split/", stem + "_q_eta_" + gr.tag + ".png"), tag + "s" + lab + chg[ic] + gr.tag, sub, st, true);
+            Split::DrawSet(Split::OutPath(dirFull + "split/", splitStem + "_q_eta_" + gr.tag + ".png"), tag + "s" + lab + chg[ic] + gr.tag, sub, st, true);
         }
     }
     fout.Close();
@@ -192,18 +218,19 @@ void Run(Kind k, bool data, FILE* sum)
 
 }  // namespace AltForms
 
-void fit_plot_mu4_alt_forms()
+void fit_plot_mu4_alt_forms(const std::string& only = "")   // only = a form tag to run just that one
 {
     using namespace AltForms;
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0); gStyle->SetOptTitle(0);
     Split::kXhi = kPtMax;
     gSystem->mkdir(kStudyDir.c_str(), kTRUE);
-    for (Kind k : {Kind::InvPt2, Kind::LogQuad}) {
+    for (Kind k : {Kind::InvPt2, Kind::LogQuad, Kind::FermiLin}) {
+        if (!only.empty() && Tag(k) != only) continue;
         const std::string sp = kStudyDir + Tag(k) + "_vs_nominal_summary.txt";
         FILE* sum = fopen(sp.c_str(), "w");
         if (!sum) throw std::runtime_error("alt_forms: cannot write " + sp);
-        fprintf(sum, "# %s vs nominal (erf x [1+cL]); n_fail = points with |F/p-1| > 1%% and > 3 sigma (D18), F as applied\n", Tag(k).c_str());
+        fprintf(sum, "# %s vs erf x [1+cL] (the form the analysis applies); n_fail = points with |F/p-1| > 1%% and > 3 sigma (D18), F as applied\n", Tag(k).c_str());
         Run(k, true, sum);
         Run(k, false, sum);
         fclose(sum);

@@ -44,11 +44,14 @@ constexpr double kHighPtMin = 8.0;   // = the first of the 4 log high-pT edges (
 bool gHighPt = false;
 
 struct FormDef { std::string tag, label; Color_t col; Style_t mk; };
+// D27 (user 2026-11-10): the comparison's reference ("nominal") is Fermi x [1 + c L]; erf x [1 + c L] (the form the
+// analysis currently APPLIES, tag "" = the analysis fit files) is alternative 1.
 const std::vector<FormDef> kForms = {
-    {"",                 "nominal: erf #times [1 + c L]",                 kBlack,      20},
-    {"fermi_poly2log",   "Fermi #times [1 + c_{1}L + c_{2}L^{2}]",        kBlue + 1,   21},
-    {"invpt2",           "erf #times [1 + b u + d u^{2}], u = p_{0}/p_{T}", kRed + 1,  22},
-    {"logquad_monotone", "erf #times monotonic quadratic in L",           kGreen + 2,  33},
+    {"fermi_linlog",     "nominal: Fermi #times [1 + c L]",                       kBlack,      20},
+    {"",                 "alt. 1: erf #times [1 + c L]",                          kOrange + 7, 34},
+    {"fermi_poly2log",   "alt. 2: Fermi #times [1 + c_{1}L + c_{2}L^{2}]",        kBlue + 1,   21},
+    {"invpt2",           "alt. 3: erf #times [1 + b u + d u^{2}], u = p_{0}/p_{T}", kRed + 1,  22},
+    {"logquad_monotone", "alt. 4: erf #times monotonic quadratic in L",           kGreen + 2,  33},
 };
 const char* kChg[2] = {"muplus", "muminus"};
 const char* kSign[2] = {"sign1", "sign2"};
@@ -203,7 +206,7 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
     if (!out) throw std::runtime_error("cannot write " + kTable);
     if (high_pt) fprintf(out, "# per 0.1 q*eta slice: b [%%] +- sigma_b [%%], r^2 [%%^2]; points with pT >= %g GeV only, equal weights\n", kHighPtMin);
     else fprintf(out, "# per 0.1 q*eta slice: b [%%] +- sigma_b [%%], r^2 [%%^2]; w_i = signal-leg pT spectrum (%s)\n", kSpectra.c_str());
-    fprintf(out, "# forms: 0 nominal erf x [1+cL] | 1 Fermi x [1+c1L+c2L^2] | 2 erf x [1+bu+du^2] | 3 erf x monotone quad(L)\n");
+    fprintf(out, "# forms: 0 nominal Fermi x [1+cL] | 1 erf x [1+cL] (applied by the analysis) | 2 Fermi x [1+c1L+c2L^2] | 3 erf x [1+bu+du^2] | 4 erf x monotone quad(L)\n");
     for (int is = 0; is < 2; ++is)
         for (int ic = 0; ic < 2; ++ic) {
             fprintf(out, "\n## %s %s\n%-12s", is == 0 ? "data" : "MC", kChg[ic], "q*eta");
@@ -259,7 +262,7 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
                     }
                     double hi = yhi[m][is];
                     if (leg) hi = ylo[m][is] + (hi - ylo[m][is]) / 0.72;   // room for the legend above the points
-                    DrawPanel(T, is, ic, m, {0, 1, 2, 3}, qr, ylo[m][is], hi, mt[m], keep, leg);
+                    DrawPanel(T, is, ic, m, {0, 1, 2, 3, 4}, qr, ylo[m][is], hi, mt[m], keep, leg);
                     TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(20);
                     t.DrawLatex(0.12, 0.93, Form("%s, %s, Tight muons, %s", stex[is], kChgTex[ic], wtex));
                     if (leg) { leg->Draw(); keep.push_back(leg); }
@@ -271,8 +274,8 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
         for (int m = 0; m < 2; ++m)
             for (int is = 0; is < 2; ++is) {
                 std::vector<TObject*> keep;
-                TCanvas c(Form("pf_%d_%d_%d", ic, m, is), "", 2000, 1300);
-                c.Divide(2, 2, 0.002, 0.002);
+                TCanvas c(Form("pf_%d_%d_%d", ic, m, is), "", 2700, 1300);
+                c.Divide(3, 2, 0.002, 0.002);   // 5 forms: ncols = ceil(sqrt 5) = 3
                 for (size_t f = 0; f < kForms.size(); ++f) {
                     c.cd(1 + f);
                     gPad->SetMargin(0.12, 0.03, 0.13, 0.10);
@@ -310,7 +313,7 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
                         leg->SetBorderSize(0); leg->SetFillStyle(1001); leg->SetFillColor(kWhite); leg->SetTextFont(43); leg->SetTextSize(17);
                     }
                     const double hi = leg ? clo[is] + (chi[is] - clo[is]) / 0.72 : chi[is];
-                    DrawPanel(T, is, ic, 2, {0, 1, 2, 3}, qr, clo[is], hi, ct, keep, leg);
+                    DrawPanel(T, is, ic, 2, {0, 1, 2, 3, 4}, qr, clo[is], hi, ct, keep, leg);
                     TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(20);
                     t.DrawLatex(0.10, 0.93, Form("%s, %s, Tight muons", stex[is], kChgTex[ic]));
                     if (leg) { leg->Draw(); keep.push_back(leg); }
@@ -320,8 +323,8 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
             }
             for (int is = 0; is < 2; ++is) {
                 std::vector<TObject*> keep;
-                TCanvas c(Form("chp_%d_%d", ic, is), "", 2000, 1300);
-                c.Divide(2, 2, 0.002, 0.002);
+                TCanvas c(Form("chp_%d_%d", ic, is), "", 2700, 1300);
+                c.Divide(3, 2, 0.002, 0.002);
                 for (size_t f = 0; f < kForms.size(); ++f) {
                     c.cd(1 + f); gPad->SetMargin(0.12, 0.03, 0.13, 0.10);
                     DrawPanel(T, is, ic, 2, {(int)f}, qr, clo[is], chi[is], ct, keep, nullptr);
@@ -340,7 +343,7 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
         fprintf(o2, "# per form: number of 0.1 q*eta slices (of 44 per charge) with >= 1 A | B | C point, with any; total A, B, C points\n");
         for (int is = 0; is < 2; ++is)
             for (size_t f = 0; f < kForms.size(); ++f) {
-                fprintf(o2, "%-5s %-18s", is == 0 ? "data" : "MC", kForms[f].tag.empty() ? "nominal" : kForms[f].tag.c_str());
+                fprintf(o2, "%-5s %-18s", is == 0 ? "data" : "MC", kForms[f].tag.empty() ? "erf_linlog" : kForms[f].tag.c_str());
                 for (int ic = 0; ic < 2; ++ic) {
                     int sA = 0, sB = 0, sC = 0, sAny = 0, tA = 0, tB = 0, tC = 0;
                     for (const auto& v : T[is][ic][f]) { sA += v.nA > 0; sB += v.nB > 0; sC += v.nC > 0; sAny += (v.nA + v.nB + v.nC) > 0; tA += v.nA; tB += v.nB; tC += v.nC; }
@@ -348,7 +351,7 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
                 }
                 fprintf(o2, "\n");
             }
-        fprintf(o2, "\n# per slice (nA,nB,nC) per form 0..3, mu+ | mu-\n");
+        fprintf(o2, "\n# per slice (nA,nB,nC) per form 0..4 (Fermi-lin, erf-lin, Fermi-quad, invpt2, logquad), mu+ | mu-\n");
         for (int is = 0; is < 2; ++is) {
             fprintf(o2, "## %s\n", is == 0 ? "data" : "MC");
             for (size_t k = 0; k < qr.size(); ++k) {

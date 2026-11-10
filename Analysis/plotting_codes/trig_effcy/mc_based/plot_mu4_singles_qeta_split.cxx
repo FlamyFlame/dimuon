@@ -51,6 +51,10 @@ namespace Split {
 
 const char* kDataRoot = "/usatlas/u/yuhanguo/usatlasdata/";
 const std::string kPlotRoot = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/";
+// D27 (user 2026-11-10): the reference plot directories (mu4/pT_fitting/pp24/, mc_based/step1_singles/) show the
+// Fermi x [1 + c L] study fit (alt_fit_study/fit_plot_mu4_alt_forms.cxx); the erf x [1 + c L] fit the analysis
+// still APPLIES is drawn here, in the alternative directory. Truth-binned Step 1 stays erf (no Fermi fit there).
+const std::string kErfAltDir = kPlotRoot + "mu4/alt_fit_erf_linlog/";
 const char* kSample = "pp_full";
 const std::vector<std::string> kCharges  = {"muplus", "muminus"};
 const std::vector<std::string> kDataSign = {"sign1", "sign2"};        // sign1 = mu+, sign2 = mu-
@@ -624,7 +628,8 @@ void PlotC(bool truth)
     TFile* f = LoadMC(truth, id, "split C");
     const auto& qr = Mu4FineQEta::RangesOf(f);
     const auto grp = Mu4FineQEta::SplitGroups(qr);
-    const std::string base = kPlotRoot + (truth ? "mc_based_truth_binned/truth_binned_only/step1_singles/" : "mc_based/step1_singles/");
+    const std::string base = truth ? kPlotRoot + "mc_based_truth_binned/truth_binned_only/step1_singles/" : kErfAltDir + "mc_pp24_full/";
+    const std::string fullName = truth ? "step1_eff_pt_in_q_eta_bins_" : "eff_pt_in_q_eta_bins_";
     for (size_t ic = 0; ic < 2; ++ic) {
         std::vector<Item> all;
         for (const auto& r : qr) {
@@ -636,13 +641,13 @@ void PlotC(bool truth)
                     "", "fit", MCHead(id, truth, ic)};
         st.charge = kChargeTex[ic];
         // truth space: the headline states the binning; the population is still reconstructed muons
-        const auto stats = DrawSet(OutPath(base, "step1_eff_pt_in_q_eta_bins_" + kCharges[ic] + ".png"), "C" + std::string(truth ? "t_" : "r_") + kCharges[ic], all, st);
+        const auto stats = DrawSet(OutPath(base, fullName + kCharges[ic] + ".png"), "C" + std::string(truth ? "t_" : "r_") + kCharges[ic], all, st);
         std::cout << "STATS " << (truth ? "truth" : "reco") << " " << kCharges[ic] << "\n  q_eta_lo q_eta_hi chi2/ndf max|fit/MC-1| n(|fit/MC-1|>0.05)\n";
         for (const auto& s : stats) std::cout << Form("  %5.1f %5.1f %7.2f %7.4f %d", s.r.first, s.r.second, s.chi2ndf, s.maxdev, s.nout) << std::endl;
         for (size_t k = 0; k < grp.size(); ++k) {
             std::vector<Item> sub;
             for (int i : grp[k].idx) sub.push_back(all[i]);
-            DrawSet(OutPath(base + "split/", SplitName(kCharges[ic], grp[k].tag.c_str())), "Cs" + std::string(truth ? "t_" : "r_") + kCharges[ic] + "_" + grp[k].tag, sub, st, true);
+            DrawSet(OutPath(base + "split/", truth ? SplitName(kCharges[ic], grp[k].tag.c_str()) : fullName + kCharges[ic] + "_q_eta_" + grp[k].tag + ".png"), "Cs" + std::string(truth ? "t_" : "r_") + kCharges[ic] + "_" + grp[k].tag, sub, st, true);
         }
     }
 }
@@ -684,9 +689,20 @@ void PlotF()
     TFile* fdat = LoadData();
     const auto& qr = Mu4FineQEta::RangesOf(fdat);
     const auto grp = Mu4FineQEta::SplitGroups(qr);
-    const std::string dir = kPlotRoot + "mu4/pT_fitting/pp24/split/";
+    const std::string dir = kErfAltDir + "data_pp24/";
     const char* chtag[2] = {"mu+", "mu-"};
     for (size_t ic = 0; ic < 2; ++ic) {
+        std::vector<Item> all;
+        for (const auto& r : qr) {
+            const std::string nm = kDataSign[ic] + "_2mu4_sepr_py_" + pairToSuffix(r) + "_divided";
+            all.push_back({r, CloneG(Get<TGraphAsymmErrors>(fdat, "g_pt2nd_vs_q_eta2nd_" + nm)), nullptr, Get<TF1>(fdat, "f_pt2nd_vs_q_eta2nd_" + nm)});
+        }
+        {
+            SetStyle st{RatioKind::FitOverPts, kDataColor, kBlue + 1, 20, "efficiency", "fit / data", "data fit",
+                        kDataLeg, "", "fit", {"pp 2024 data, " + kChargeTex[ic]}};
+            st.charge = kChargeTex[ic];
+            DrawSet(OutPath(dir, std::string("eff_pt_in_q_eta_bins_") + kCharges[ic] + ".png"), "Ff_" + kCharges[ic], all, st);
+        }
         for (size_t k = 0; k < grp.size(); ++k) {
             std::vector<Item> sub;
             for (int i : grp[k].idx) {
@@ -697,7 +713,7 @@ void PlotF()
             SetStyle st{RatioKind::FitOverPts, kDataColor, kBlue + 1, 20, "efficiency", "fit / data", "data fit",
                         kDataLeg, "", "fit", {"pp 2024 data, " + kChargeTex[ic]}};
             st.charge = kChargeTex[ic];
-            DrawSet(OutPath(dir, std::string("trg_effcy_pT_fitting_2mu4_") + chtag[ic] + "_q_eta_" + grp[k].tag + ".png"), "F_" + kCharges[ic] + "_" + grp[k].tag, sub, st, true);
+            DrawSet(OutPath(dir + "split/", std::string("eff_pt_in_q_eta_bins_") + kCharges[ic] + "_q_eta_" + grp[k].tag + ".png"), "F_" + kCharges[ic] + "_" + grp[k].tag, sub, st, true);
         }
     }
 }

@@ -144,6 +144,18 @@ edge get different ε. That drives the plateaus, the closure failures and the η
 - D26 (USER 2026-11-10) fit plots (Split::DrawSet, full + split): the bare fit function min(F, 1) is drawn DASHED from 3.8 GeV up to the first measured
   point (where the analysis holds the value), x axis from 3.7 GeV; flagged points are no longer also drawn black underneath; open (type B) markers
   have line width 2 (ROOT styles 53-56); NEW type C = |F/y - 1| > 7 % regardless of significance, magenta filled, precedence C > A > B.
+- D27 (USER 2026-11-10) fit-form COMPARISON reference = Fermi x [1 + c L] (eps = P/[1+exp((x0-pT)/w)] [1 + c ln(1+(pT-p0)/p0)], new study fit,
+  P [0.3,1.2], x0 [0,10], w [0.01,10], c [-0.3,0.1], same inputs/range/EX0/multi-start; fit_plot_mu4_alt_forms.cxx("fermi_linlog") -> pp_2024/trig_eff_alt_fit_study/
+  single_mu_effcy_pT_fit_fermi_linlog.root + mc_trig_eff/singles_fits/..._fermi_linlog.root). Its plots are in the REFERENCE dirs (data mu4/pT_fitting/pp24/,
+  MC mc_based/step1_singles/, full + split, reference file names); erf x [1 + c L] plots moved to mu4/alt_fit_erf_linlog/{data_pp24,mc_pp24_full}/ (alt. 1).
+  Comparison order: nominal Fermi-lin, alt.1 erf-lin, alt.2 Fermi-quad, alt.3 erf invpt2, alt.4 erf monotone quad. ANALYSIS UNCHANGED (user: "do not
+  change analysis yet, we still need to determine a nominal fit form"): fitters / evaluators / every applied product are still erf x [1 + c L].
+  CAVEAT: a rerun of SingleMuEffcyPtTurnOnFitter (pp) or plot_mc_trig_eff.cxx Step 1 rewrites the reference-dir full plots with erf.
+  HISTORY (user asked 2026-11-10 "since when is erf nominal"; git): the fitter has had both forms since fe39d5bc (2025-10-28); the pp entry point
+  single_muon_trig_effcy_pT_fitting() always set erf_plus_log, the Pb+Pb one fermi_plus_log (ccee2b3f, 2025-12-12; still so). The pp CONSUMER
+  (crossx fill) read trg_effcy_pT_fitting_to_fermi_plus_log/ (a 2025-10-29 Fermi fit) from ec6cf5f3 (2025-11-05) until c38f9cee (2026-06-11), which
+  switched it to erf_plus_log without saying so in its message (pp_pipeline_implementation.md item 5 only records "PbPb fermi_plus_log, PP erf_plus_log").
+  So: Pb+Pb = Fermi + log throughout; pp = Fermi + log until 2026-06-11, erf + log since.
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -365,3 +377,5 @@ chi^2/ndf plots + counts. Diagnosis plots. dR fit / closure still PAUSED.
 2026-11-10 D26 DONE: all fit plots regenerated (64/56/28/28 PNGs, refit summaries byte-identical); counts with type C in
 fit_impact_metrics_problem_points.txt: data slices with a C point 24-30 of 44 per charge for every form (mostly the 36-60 GeV points, 1-28 probes),
 MC C slices nominal 9/8, Fermi 4/4, invpt2 0/1, logquad 6/7 (mu+/mu-).
+2026-11-10 D27 DONE: Fermi x [1+cL] fitted (176 fits, 0 unconverged); reference/alt plot dirs rearranged; 5-form impact metrics, chi2, problem counts
+regenerated. MC problem slices (any type, mu+/mu-): Fermi-lin 18/21, erf-lin 22/23, Fermi-quad 14/10, invpt2 10/5, logquad 19/18. Analysis unchanged.
