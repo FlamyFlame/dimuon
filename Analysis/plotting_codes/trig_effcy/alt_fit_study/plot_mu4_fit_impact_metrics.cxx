@@ -67,7 +67,7 @@ std::string Base(bool data, int ic, const std::pair<float, float>& r)
                 : std::string("mc_pt_vs_q_eta_") + kChg[ic] + "_" + pairToSuffix(r);
 }
 
-struct Val { double b = 0, eb = 0, r2 = 0, chi2ndf = 0; int nA = 0, nB = 0; };   // nA/nB: problematic points (Split::ProblemType, D25), all pT
+struct Val { double b = 0, eb = 0, r2 = 0, chi2ndf = 0; int nA = 0, nB = 0, nC = 0; };   // nA/nB: problematic points (Split::ProblemType, D25), all pT
 // [sample 0=data 1=MC][charge][form][slice]
 using Table = std::vector<std::vector<std::vector<std::vector<Val>>>>;
 
@@ -94,7 +94,7 @@ Val Metrics(const TGraphAsymmErrors* g, const TF1* f, const TH2D* spec, const st
     if (sw <= 0.) throw std::runtime_error(what + ": no signal muons in this slice");
     Val v;
     v.chi2ndf = f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.;
-    for (int i = 0; i < g->GetN(); ++i) { const int t = Split::ProblemType(f, g, i); v.nA += t == 1; v.nB += t == 2; }
+    for (int i = 0; i < g->GetN(); ++i) { const int t = Split::ProblemType(f, g, i); v.nA += t == 1; v.nB += t == 2; v.nC += t == 3; }
     double vb = 0.;
     for (int i = 0; i < g->GetN(); ++i) {
         const double y = g->GetY()[i];
@@ -336,26 +336,26 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
         const std::string tc = kTableBase + "_problem_points.txt";
         FILE* o2 = fopen(tc.c_str(), "w");
         if (!o2) throw std::runtime_error("cannot write " + tc);
-        fprintf(o2, "# D25 problematic points: A = |F/y-1| > 1%% and > 3 sigma; B = |F/y-1| > 5%% and > 2 sigma (A takes precedence)\n");
-        fprintf(o2, "# per form: number of 0.1 q*eta slices (of 44 per charge) with >= 1 A point | >= 1 B-only point | >= 1 A or B point; total A, B points\n");
+        fprintf(o2, "# D25 problematic points: C = |F/y-1| > 7%% (any significance); A = |F/y-1| > 1%% and > 3 sigma; B = |F/y-1| > 5%% and > 2 sigma; precedence C > A > B\n");
+        fprintf(o2, "# per form: number of 0.1 q*eta slices (of 44 per charge) with >= 1 A | B | C point, with any; total A, B, C points\n");
         for (int is = 0; is < 2; ++is)
             for (size_t f = 0; f < kForms.size(); ++f) {
                 fprintf(o2, "%-5s %-18s", is == 0 ? "data" : "MC", kForms[f].tag.empty() ? "nominal" : kForms[f].tag.c_str());
                 for (int ic = 0; ic < 2; ++ic) {
-                    int sA = 0, sB = 0, sAny = 0, tA = 0, tB = 0;
-                    for (const auto& v : T[is][ic][f]) { sA += v.nA > 0; sB += v.nB > 0; sAny += (v.nA + v.nB) > 0; tA += v.nA; tB += v.nB; }
-                    fprintf(o2, "  %s: slices A %2d B %2d any %2d | points A %3d B %3d", kChg[ic], sA, sB, sAny, tA, tB);
+                    int sA = 0, sB = 0, sC = 0, sAny = 0, tA = 0, tB = 0, tC = 0;
+                    for (const auto& v : T[is][ic][f]) { sA += v.nA > 0; sB += v.nB > 0; sC += v.nC > 0; sAny += (v.nA + v.nB + v.nC) > 0; tA += v.nA; tB += v.nB; tC += v.nC; }
+                    fprintf(o2, "  %s: slices A %2d B %2d C %2d any %2d | points A %3d B %3d C %3d", kChg[ic], sA, sB, sC, sAny, tA, tB, tC);
                 }
                 fprintf(o2, "\n");
             }
-        fprintf(o2, "\n# per slice (nA,nB) per form 0..3, mu+ | mu-\n");
+        fprintf(o2, "\n# per slice (nA,nB,nC) per form 0..3, mu+ | mu-\n");
         for (int is = 0; is < 2; ++is) {
             fprintf(o2, "## %s\n", is == 0 ? "data" : "MC");
             for (size_t k = 0; k < qr.size(); ++k) {
                 fprintf(o2, "[%5.1f,%5.1f]", qr[k].first, qr[k].second);
                 for (int ic = 0; ic < 2; ++ic) {
                     fprintf(o2, "  ");
-                    for (size_t f = 0; f < kForms.size(); ++f) fprintf(o2, " (%d,%d)", T[is][ic][f][k].nA, T[is][ic][f][k].nB);
+                    for (size_t f = 0; f < kForms.size(); ++f) fprintf(o2, " (%d,%d,%d)", T[is][ic][f][k].nA, T[is][ic][f][k].nB, T[is][ic][f][k].nC);
                     if (ic == 0) fprintf(o2, "  |");
                 }
                 fprintf(o2, "\n");

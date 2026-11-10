@@ -141,6 +141,9 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   > 3 sigma; type B |F/y - 1| > 5 % and > 2 sigma (A takes precedence). Split fit plots (Split::DrawSet, FitOverPts: nominal MC C reco + truth, data F,
   pt80, alt forms) draw ordinary points black, the fit blue, A points red filled, B-only points red open, in the main and the ratio pad
   (Split::ProblemType). chi^2/ndf vs q*eta for the 4 forms (overlay + per-form, one y range) in mu4/fit_form_impact_metrics/chi2_ndf/.
+- D26 (USER 2026-11-10) fit plots (Split::DrawSet, full + split): the bare fit function min(F, 1) is drawn DASHED from 3.8 GeV up to the first measured
+  point (where the analysis holds the value), x axis from 3.7 GeV; flagged points are no longer also drawn black underneath; open (type B) markers
+  have line width 2 (ROOT styles 53-56); NEW type C = |F/y - 1| > 7 % regardless of significance, magenta filled, precedence C > A > B.
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -359,3 +362,6 @@ _singles_qeta002), qeta002_study/fill_pp24_tp_qeta002.C, plot_mu4_qeta_edge_vs_p
 arrows when most slices sit at ~0 -> [5th, 95th] percentile. Diagnosis plots (no /review-plot). dR fit / closure still PAUSED.
 2026-11-10 D25 DONE (R11): ProblemType marking in the split drawer, all 4 split producers rerun (64/56/28/28 PNGs; alt-form summaries byte-identical),
 chi^2/ndf plots + counts. Diagnosis plots. dR fit / closure still PAUSED.
+2026-11-10 D26 DONE: all fit plots regenerated (64/56/28/28 PNGs, refit summaries byte-identical); counts with type C in
+fit_impact_metrics_problem_points.txt: data slices with a C point 24-30 of 44 per charge for every form (mostly the 36-60 GeV points, 1-28 probes),
+MC C slices nominal 9/8, Fermi 4/4, invpt2 0/1, logquad 6/7 (mu+/mu-).

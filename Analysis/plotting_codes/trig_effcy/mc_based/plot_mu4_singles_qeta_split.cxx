@@ -56,7 +56,8 @@ const std::vector<std::string> kCharges  = {"muplus", "muminus"};
 const std::vector<std::string> kDataSign = {"sign1", "sign2"};        // sign1 = mu+, sign2 = mu-
 const std::vector<std::string> kChargeTex = {"#mu^{+}", "#mu^{-}"};
 const Color_t kMCColor = kRed + 1, kDataColor = kBlack;
-const double kXlo = 4.0;
+const double kXlo = 3.7;   // axis start: the fit function is drawn from kCurveLo (user 2026-11-10)
+const double kCurveLo = 3.8;
 double kXhi = 60.0;   // settable: the D19 alternative (pt80_study/) draws to 80 GeV
 const int kPanelW = 700, kPanelH = 600;
 
@@ -389,8 +390,9 @@ double AppliedFit(const TF1* f, const TGraph* g, double x)
 // PROBLEMATIC POINTS (user 2026-11-10, D25), sigma = the point's error on the side of the fit (as
 // list_mu4_high_pt_interp_bins.C, floor 1e-4):
 //   type A: |F/y - 1| > 1 % AND |F - y| > 3 sigma      (significant)
-//   type B: |F/y - 1| > 5 % AND |F - y| > 2 sigma      (large); a point passing both counts as A
-// returns 1 = A, 2 = B only, 0 = fine
+//   type B: |F/y - 1| > 5 % AND |F - y| > 2 sigma      (large)
+//   type C: |F/y - 1| > 7 %, whatever the significance (bad); precedence C > A > B
+// returns 3 = C, 1 = A, 2 = B, 0 = fine
 int ProblemType(const TF1* f, const TGraphAsymmErrors* g, int i)
 {
     const double y = g->GetY()[i];
@@ -398,13 +400,15 @@ int ProblemType(const TF1* f, const TGraphAsymmErrors* g, int i)
     const double F = AppliedFit(f, g, g->GetX()[i]);
     const double e = std::max(F > y ? g->GetErrorYhigh(i) : g->GetErrorYlow(i), 1e-4);
     const double rel = std::fabs(F / y - 1.), ns = std::fabs(F - y) / e;
+    if (rel > 0.07) return 3;
     if (rel > 0.01 && ns > 3.) return 1;
     if (rel > 0.05 && ns > 2.) return 2;
     return 0;
 }
-const Color_t kProblemColor = kRed + 1;
+const Color_t kProblemColor = kRed + 1, kBadColor = kMagenta + 1;
 const char* kLegProblemA = "|fit/y #minus 1| > 1% and > 3#sigma";
 const char* kLegProblemB = "|fit/y #minus 1| > 5% and > 2#sigma (open)";
+const char* kLegProblemC = "|fit/y #minus 1| > 7%";
 
 TGraphAsymmErrors* FitOverPoints(const TF1* f, const TGraphAsymmErrors* g)
 {
@@ -429,7 +433,7 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
     std::vector<Stat> stats;
     const double piv = items.at(0).fit->GetXmin();
     if (split && st.charge.empty()) throw std::runtime_error("DrawSet: split PNGs need SetStyle::charge (panel labels)");
-    TGraphAsymmErrors *lp = nullptr, *lo_ = nullptr; TGraph* lf = nullptr;
+    TGraphAsymmErrors *lp = nullptr, *lo_ = nullptr; TGraph *lf = nullptr, *lext = nullptr;
     for (int ip = 0; ip < n; ++ip) {
         const Item& it = items[ip];
         (st.form ? *st.form : ErfLogForm()).check(it.fit);
@@ -438,13 +442,16 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
         const bool mark = split && st.kind == RatioKind::FitOverPts;
         StyleG(it.pts, mark ? kBlack : st.ptsCol, st.ptsMk);
         if (it.other) StyleG(it.other, kBlack, 20);
-        TGraphAsymmErrors *pA = nullptr, *pB = nullptr, *rA = nullptr, *rB = nullptr;
+        TGraphAsymmErrors *pA = nullptr, *pB = nullptr, *rA = nullptr, *rB = nullptr, *pC = nullptr, *rC = nullptr;
+        std::vector<double> flaggedX;   // x of the red points: removed from the black graphs, or the black marker shows inside an open one
         if (mark) {
             pA = new TGraphAsymmErrors(); pB = new TGraphAsymmErrors(); rA = new TGraphAsymmErrors(); rB = new TGraphAsymmErrors();
+            pC = new TGraphAsymmErrors(); rC = new TGraphAsymmErrors();
             for (int i = 0; i < it.pts->GetN(); ++i) {
                 const int t = ProblemType(it.fit, it.pts, i);
                 if (!t) continue;
-                TGraphAsymmErrors* p = t == 1 ? pA : pB; TGraphAsymmErrors* r = t == 1 ? rA : rB;
+                flaggedX.push_back(it.pts->GetX()[i]);
+                TGraphAsymmErrors* p = t == 1 ? pA : t == 2 ? pB : pC; TGraphAsymmErrors* r = t == 1 ? rA : t == 2 ? rB : rC;
                 const double x = it.pts->GetX()[i], y = it.pts->GetY()[i];
                 const int k = p->GetN();
                 p->SetPoint(k, x, y);
@@ -453,8 +460,10 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
                 r->SetPoint(k, x, q); r->SetPointError(k, 0., 0., e, e);
             }
             StyleG(pA, kProblemColor, st.ptsMk); StyleG(rA, kProblemColor, st.ptsMk, 0.9);
-            const Style_t open = st.ptsMk == 21 ? 25 : st.ptsMk == 20 ? 24 : st.ptsMk == 22 ? 26 : 27;
+            // open counterpart with marker line width 2 (ROOT styles 53-56 = 24-27 drawn with width 2)
+            const Style_t open = st.ptsMk == 21 ? 54 : st.ptsMk == 20 ? 53 : st.ptsMk == 22 ? 55 : 56;
             StyleG(pB, kProblemColor, open, 1.2); StyleG(rB, kProblemColor, open, 1.1);
+            StyleG(pC, kBadColor, st.ptsMk, 1.1); StyleG(rC, kBadColor, st.ptsMk, 1.0);
         }
         const double x0 = Mu4FineQEta::FitEvalMin(it.fit, it.pts);
         auto* gline = new TGraph(300);
@@ -464,6 +473,15 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
             gline->SetPoint(i, x, y); lo = std::min(lo, y); hi = std::max(hi, y);
         }
         gline->SetLineColor(mark ? kBlue + 1 : st.curveCol); gline->SetLineWidth(2);
+        // below the first measured point the analysis holds the value (AppliedFit); the bare fit function
+        // min(F, 1) is drawn there DASHED down to kCurveLo, to compare its shape with the lowest point (D26)
+        auto* gext = new TGraph(60);
+        for (int i = 0; i < 60; ++i) {
+            const double x = kCurveLo * std::pow(x0 / kCurveLo, i / 59.0), y = std::min(it.fit->Eval(x), 1.0);
+            gext->SetPoint(i, x, y); lo = std::min(lo, y); hi = std::max(hi, y);
+        }
+        gext->SetLineColor(gline->GetLineColor()); gext->SetLineWidth(2); gext->SetLineStyle(2);
+        lext = gext;
         Pad10(lo, hi);
         lp = it.pts; lo_ = it.other; lf = gline;
         // split: minimal legend in the last panel = markers, curve + fitted form, the cap (D23)
@@ -474,10 +492,12 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
             le.push_back({it.pts, st.legPts, "PE"});
             if (it.other) le.push_back({it.other, st.legOther, "PE"});
             le.push_back({gline, st.legFit + ":  " + Form(F.eq[0].c_str(), piv, piv), "L"});
+            if (mark) le.insert(le.begin() + 1 + (it.other ? 1 : 0), {pC, kLegProblemC, "P"});
             if (mark) le.insert(le.begin() + 1 + (it.other ? 1 : 0), {pB, kLegProblemB, "P"});
             if (mark) le.insert(le.begin() + 1 + (it.other ? 1 : 0), {pA, kLegProblemA, "P"});
             for (size_t k = 1; k < F.eq.size(); ++k) le.push_back({nullptr, Form(F.eq[k].c_str(), piv, piv), ""});
             le.push_back({nullptr, "efficiency = min(#varepsilon(p_{T}), 1)", ""});
+            le.push_back({gext, "fit below the lowest point (not applied)", "L"});
             MakeRoom(le, lo, hi);
         }
         TGraphAsymmErrors* rat = st.kind == RatioKind::FitOverPts ? FitOverPoints(it.fit, it.pts) : RatioInDataBins(it.pts, it.other);
@@ -496,25 +516,41 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
         s.top->cd();
         TH1F* f1 = s.top->DrawFrame(kXlo, lo, kXhi, hi); StyleAxes(f1, false, st.ytitle.c_str());
         UnitLine(lo, hi);
-        gline->Draw("L same"); if (it.other) it.other->Draw("PZ same"); it.pts->Draw("PZ same");
-        if (mark) { if (pA->GetN()) pA->Draw("PZ same"); if (pB->GetN()) pB->Draw("PZ same"); }
+        // black graphs without the flagged points (same x, so they are found exactly)
+        auto withoutFlagged = [&](const TGraphAsymmErrors* g) {
+            auto* c = new TGraphAsymmErrors();
+            c->SetMarkerStyle(g->GetMarkerStyle()); c->SetMarkerColor(g->GetMarkerColor()); c->SetMarkerSize(g->GetMarkerSize());
+            c->SetLineColor(g->GetLineColor()); c->SetLineWidth(g->GetLineWidth());
+            for (int i = 0; i < g->GetN(); ++i) {
+                const double x = g->GetX()[i];
+                if (std::any_of(flaggedX.begin(), flaggedX.end(), [x](double v) { return std::fabs(v - x) < 1e-9; })) continue;
+                const int k = c->GetN();
+                c->SetPoint(k, x, g->GetY()[i]);
+                c->SetPointError(k, g->GetErrorXlow(i), g->GetErrorXhigh(i), g->GetErrorYlow(i), g->GetErrorYhigh(i));
+            }
+            return c;
+        };
+        gext->Draw("L same"); gline->Draw("L same"); if (it.other) it.other->Draw("PZ same");
+        if (mark) { auto* ok = withoutFlagged(it.pts); if (ok->GetN()) ok->Draw("PZ same"); } else it.pts->Draw("PZ same");
+        if (mark) { if (pA->GetN()) pA->Draw("PZ same"); if (pB->GetN()) pB->Draw("PZ same"); if (pC->GetN()) pC->Draw("PZ same"); }
         Label(s.top, split ? st.charge + ",  " + QLabel(it.r) : QLabel(it.r));
         if (legHere) DrawLeg(le);
         s.bot->cd();
         TH1F* f2 = s.bot->DrawFrame(kXlo, rlo, kXhi, rhi); StyleAxes(f2, true, st.rtitle.c_str(), "p_{T} [GeV]");
         UnitLine(rlo, rhi);
-        rat->Draw("PZ same");
-        if (mark) { if (rA->GetN()) rA->Draw("PZ same"); if (rB->GetN()) rB->Draw("PZ same"); }
+        if (mark) { auto* rok = withoutFlagged(rat); if (rok->GetN()) rok->Draw("PZ same"); } else rat->Draw("PZ same");
+        if (mark) { if (rA->GetN()) rA->Draw("PZ same"); if (rB->GetN()) rB->Draw("PZ same"); if (rC->GetN()) rC->Draw("PZ same"); }
     }
     if (!split) {
     // legend pad
     TextPad(c, n, g, tag);
     Head(st.head);
     const double ytop = 0.93 - 0.075 * st.head.size() - 0.03;
-    auto* leg = new TLegend(0.04, std::max(0.03, ytop - 0.17 * (2 + (lo_ ? 1 : 0))), 0.96, ytop);
+    auto* leg = new TLegend(0.04, std::max(0.03, ytop - 0.17 * (3 + (lo_ ? 1 : 0))), 0.96, ytop);
     leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetTextFont(43); leg->SetTextSize(27);
     leg->AddEntry(lp, st.legPts.c_str(), "PE");
     leg->AddEntry(lf, st.legFit.c_str(), "L");
+    leg->AddEntry(lext, "fit below the lowest point (not applied)", "L");
     if (lo_) leg->AddEntry(lo_, st.legOther.c_str(), "PE");
     leg->Draw();
     // parameter pad(s)
