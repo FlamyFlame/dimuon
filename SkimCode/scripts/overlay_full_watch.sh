@@ -36,12 +36,14 @@ for ((i = 1; i <= MAX_ITER; i++)); do
 	rm -f "$ITER_OUT"
 	python3 ../scripts/overlay_full_bookkeeping.py refresh --no-rucio > /dev/null 2>&1   # pick up new farms
 	ov=$(grep -oP 'duplicated events!\): \K[0-9]+' ${BK}/summary.txt)
-	warn=$(grep -c -E "ORPHAN|CHANGED|NAME-MISMATCH|TAG-MISMATCH|ENTRY-MISMATCH|UNPARSED" ${BK}/summary.txt)
-	bad=$(awk -F'\t' 'NR>2 && $19 ~ /^skim:(failed|broken|exhausted|aborted)/' ${BK}/bookkeeping.tsv | wc -l)
-	ready=$(awk -F'\t' 'NR>2 && $19 == "READY_unskimmed"' ${BK}/bookkeeping.tsv | wc -l)
+	# CHANGED (production retried a merge we skimmed) is handled automatically: re-skim once READY again
+	warn=$(grep -c -E "ORPHAN|NAME-MISMATCH|TAG-MISMATCH|ENTRY-MISMATCH|UNPARSED" ${BK}/summary.txt)
+	changed=$(grep -c "^  CHANGED" ${BK}/summary.txt)
+	bad=$(awk -F'\t' 'NR>2 && $19 ~ /^skim:(failed|broken|exhausted|aborted)/ && $19 !~ /CHANGED/' ${BK}/bookkeeping.tsv | wc -l)
+	ready=$(awk -F'\t' 'NR>2 && ($19 == "READY_unskimmed" || ($19 ~ /\+CHANGED$/ && $12 ~ /^(done|finished)$/ && $21 !~ /^(|ready|pending|running|scouting)$/))' ${BK}/bookkeeping.tsv | wc -l)
 	pend=$(awk -F'\t' 'NR>2 && $19 ~ /^skim:/' ${BK}/bookkeeping.tsv | wc -l)
 	ok=$(awk -F'\t' 'NR>2 && $19 ~ /^available_ok/' ${BK}/bookkeeping.tsv | wc -l)
-	echo "iter $i: available_ok $ok, skim-in-flight $pend, READY_unskimmed $ready, skim-bad $bad, warnings $warn, overlaps $ov" >> "$LOG"
+	echo "iter $i: available_ok $ok, skim-in-flight $pend, READY_unskimmed $ready, skim-bad $bad, warnings $warn, changed $changed, overlaps $ov" >> "$LOG"
 	if [[ "$bad" -gt 0 && "${AUTO_SUBMIT:-0}" == 1 ]]; then
 		# known mechanical failure (pilot 1104 workdir overflow, first attempt) -> resubmit; else stop
 		fx=$(python3 ../scripts/overlay_full_bookkeeping.py autofix 2>&1); frc=$?; echo "$fx" >> "$LOG"

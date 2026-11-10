@@ -18,7 +18,7 @@ Bookkeeping unit = merge task (jeditaskid).  READY <=> merge status in {done, fi
 (user decision 2026-11-08).  Never: exhausted (dataset still open), broken/failed, pending/
 registered/running, aborted.
 """
-import argparse, collections, json, os, re, subprocess, sys, time, urllib.request
+import argparse, collections, glob, json, os, re, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BK_DIR = os.path.join(HERE, '..', 'run_pythia_fullsim_HIJING_overlay', 'pbpb24_full_sample')
@@ -133,7 +133,7 @@ def read_record():
             p = [x.strip() for x in line.split('|')]
             if len(p) >= 4 and p[0].endswith('.root'):
                 m = re.match(r'(\d+) entries', p[3])
-                rec[p[0]] = (int(m.group(1)) if m else -1, 'MISMATCH' in line)
+                rec[p[0]] = (int(m.group(1)) if m else -1, 'MISMATCH' in line, p[1].split(' -> ')[0].strip())
     return rec
 
 
@@ -258,7 +258,9 @@ def refresh(args):
         r['skim_tid'] = last['skim_tid'] if last else ''
         r['skim_status'] = skim_status.get(r['skim_tid'], '') if last else ''
         r['ntup'] = ntup_name(r)
-        ent, mism = rec.get(r['ntup'], (None, False))
+        ent, mism, rdid = rec.get(r['ntup'], (None, False, ''))
+        if last and ent is not None and rdid != f"{last['outDS']}_EXT0":
+            ent, mism = None, False      # farm holds a SUPERSEDED skim (re-skim in flight); lgd swaps it
         r['ntup_entries'] = '' if ent is None else ent
         if r['merge_status'] == 'aborted':
             r['stage'] = 'aborted'
@@ -339,6 +341,15 @@ def submit(args):
                 sys.exit(f"merge {r['merge_tid']}: last skim status '{r['skim_status']}' is not terminal-bad; refusing")
     else:
         todo = [r for r in rows if r['merge_status'] in READY and r['merge_tid'] not in skim]
+        # production retried a merge after we skimmed it (CHANGED) and it is READY again -> FULL re-skim of the
+        # (grown) dataset under the next VER_TAG; lgd later swaps the farm (old links removed first, no overlap)
+        reskim = [r for r in rows if r['merge_status'] in READY and r['merge_tid'] in skim
+                  and 'CHANGED' in r['stage'] and r['skim_status'] not in ('', 'ready', 'pending', 'running', 'scouting')]
+        for r in reskim:
+            last_v = skim[r['merge_tid']][-1]['ver_tag']
+            n = int(last_v.rsplit('.v', 1)[1]) + 1
+            r['_ver_tag'] = f"{last_v.rsplit('.v', 1)[0]}.v{n}"
+        todo += reskim
     if args.merge:
         todo = [r for r in todo if r['merge_tid'] in set(args.merge)]
     if args.limit:
@@ -355,7 +366,8 @@ def submit(args):
         assert fname == r['ntup'], (fname, r['ntup'])
         # pathena: container name (outDS + '/') must be < 120 chars with --mergeOutput, so the outDS
         # is the SHORT form; grid_monitor --mode overlay_full maps it back to the NTUP name `fname`.
-        outds = f"user.yuhang.NTUP.OvlPbPb{COND_YEAR}.{sample}.{r['cfg']}.tid{r['merge_tid']}.{ver_tag}."
+        vt = r.get('_ver_tag', ver_tag)
+        outds = f"user.yuhang.NTUP.OvlPbPb{COND_YEAR}.{sample}.{r['cfg']}.tid{r['merge_tid']}.{vt}."
         assert len(outds) + 1 < 120, outds
         cmd = ['pathena', '--trf',
                f'TRIGRATES_RUNMODE=ppmcfullsim_hioverlay24 TRIGRATES_OUTPUT_FILE={fname} athena.py TrigRates_CA.py '
@@ -363,16 +375,16 @@ def submit(args):
                '--inDS', f"mc23_5p36TeV:{r['aod_dataset']}", '--outDS', outds, '--mergeOutput',
                '--nFilesPerJob', str(args.nfiles_per_job), '--extOutFile', fname, f'--excludeFile={excl}'] + args.extra
         if args.dry_run:
-            print(' '.join(cmd)); continue
+            print(f'[{vt}] ' + ' '.join(cmd)); continue
         o = subprocess.run(cmd, capture_output=True, text=True)
         log = o.stdout + o.stderr
-        with open(os.path.join(BK_DIR, f'submit_{ver_tag}.log'), 'a') as f:
+        with open(os.path.join(BK_DIR, f'submit_{vt}.log'), 'a') as f:
             f.write(f"=== {time.strftime('%F %T')} merge {r['merge_tid']}\n{log}\n")
         m = re.search(r'new jediTaskID=(\d+)', log)
         if not m:
-            print(f"SUBMIT FAILED merge {r['merge_tid']} (see submit_{ver_tag}.log)"); continue
+            print(f"SUBMIT FAILED merge {r['merge_tid']} (see submit_{vt}.log)"); continue
         with open(SKIM_STATE, 'a') as f:
-            f.write('\t'.join([r['merge_tid'], m.group(1), ver_tag, time.strftime('%F'), r['nfiles_finished'],
+            f.write('\t'.join([r['merge_tid'], m.group(1), vt, time.strftime('%F'), r['nfiles_finished'],
                                r['nevents_used'], r['aod_dataset'], outds]) + '\n')
         print(f"merge {r['merge_tid']} -> skim jediTaskID {m.group(1)}")
 
@@ -420,10 +432,12 @@ def lgd(args):
     rules = read_rules()
     rec = read_record()
     for r in rows:
-        if not r['skim_tid'] or r['skim_status'] not in SKIM_OK or r['ntup'] in rec:
+        if not r['skim_tid'] or r['skim_status'] not in SKIM_OK:
             continue
         outds = skim[r['merge_tid']][-1]['outDS']
         did = f'{outds}_EXT0'
+        if r['ntup'] in rec and rec[r['ntup']][2] == did:
+            continue                                   # farm already holds the latest skim
         rid = rules.get(did)
         if not rid:
             rc, out = sh(['rucio', 'list-rules', f'user.yuhang:{did}'])
@@ -446,6 +460,14 @@ def lgd(args):
             print(f"PFN PROBLEM merge {r['merge_tid']}: {len(pfns)} pfns, visible "
                   f"{sum(os.path.exists(p) for p in pfns)}"); continue
         base = r['ntup'][:-len('.root')]               # ...tid<merge>.NTUP
+        if r['ntup'] in rec:
+            # SUPERSEDED skim in the farm: remove ALL its links and its record line BEFORE linking the new one,
+            # so old (partial) and new (full) NTUPs of one merge dataset can never be chained together
+            for old in glob.glob(os.path.join(NTUP_DIR, f'{base}.part*.root')):
+                os.remove(old)
+            keep = [l for l in open(RECORD) if not l.startswith(r['ntup'] + ' |')]
+            open(RECORD, 'w').writelines(keep)
+            print(f"SWAP merge {r['merge_tid']}: superseded farm ({rec[r['ntup']][2]}) removed")
         for i, p in enumerate(pfns, 1):
             link = os.path.join(NTUP_DIR, f'{base}.part{i:02d}.root')
             if os.path.islink(link) or os.path.exists(link):
@@ -473,6 +495,8 @@ def autofix(args):
     for r in rows:
         if r['skim_status'] not in ('failed', 'broken', 'exhausted', 'aborted'):
             continue
+        if 'CHANGED' in r['stage']:
+            continue            # production retried the merge: handled by the re-skim path of `submit`
         last = skim[r['merge_tid']][-1]
         if last['skim_tid'] != r['skim_tid']:
             continue            # already resubmitted; bookkeeping.tsv predates it (next refresh updates)

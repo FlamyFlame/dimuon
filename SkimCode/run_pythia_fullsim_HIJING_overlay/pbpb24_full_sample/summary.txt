@@ -1,32 +1,32 @@
-# refreshed 2026-11-09 07:13 EST
+# refreshed 2026-11-10 09:18 EST
 # per request: merge tasks by stage (events in brackets = nevents_used)
 
-72900 r17913 vtxz-71_2mm_b0_5fm     configs_with_ready_output 14/24 | available_ok 7 [136000], not_ready:broken 2 [3000], not_ready:failed 2 [0], not_ready:pending 8 [0], skim:running 5 [117000], skim:scouting 2 [61000]
-72752 r18090 vtxz-71_2mm_b5_9fm     configs_with_ready_output 24/24 | available_ok 7 [100000], skim:pending 2 [72000], skim:running 12 [261000], skim:scouting 3 [73000]
-72832 r18091 vtxz-71_2mm_b9_12fm    configs_with_ready_output 23/24 | available_ok 17 [349000], not_ready:broken 3 [7000], skim:running 5 [109000], skim:scouting 1 [36000]
-72837 r18092 vtxz-71_2mm_b12pfm     configs_with_ready_output 22/24 | available_ok 12 [253980], not_ready:broken 3 [3000], not_ready:exhausted 1 [10000], not_ready:pending 1 [0], skim:pending 3 [71990], skim:running 6 [100480], skim:scouting 1 [24000]  !! BAD_CONFIG:HIJING_860253_ip12p_generated_b=0fm(doc_R3)
-72838 r18093 vtxz-28_5mm_b0_5fm     configs_with_ready_output 24/24 | available_ok 14 [251000], not_ready:pending 72 [0], skim:running 9 [231000], skim:scouting 1 [24000], aborted 24
-72847 r18094 vtxz-28_5mm_b5_9fm     configs_with_ready_output 22/24 | available_ok 14 [230000], not_ready:pending 2 [0], skim:done 1 [18000], skim:pending 2 [69000], skim:running 5 [147000]
-72848 r18095 vtxz-28_5mm_b9_12fm    configs_with_ready_output 23/24 | available_ok 21 [436000], not_ready:pending 1 [0], skim:running 2 [34000]
-72849 r18096 vtxz-28_5mm_b12pfm     configs_with_ready_output  0/24 | not_ready:pending 23 [0], not_ready:scouting 1 [0]  !! BAD_CONFIG:HIJING_860253_ip12p_generated_b=0fm(doc_R3)
-72850 r18097 vtxz-4_8mm_b0_5fm      configs_with_ready_output 17/24 | available_ok 11 [196000], not_ready:broken 1 [3000], not_ready:exhausted 4 [39000], not_ready:pending 170 [0], skim:running 6 [83000], aborted 25
-72865 r18103 vtxz-4_8mm_b5_9fm      configs_with_ready_output  2/24 | available_ok 1 [8000], not_ready:pending 21 [0], not_ready:scouting 1 [0], skim:running 1 [18000], aborted 24
-72866 r18104 vtxz-4_8mm_b9_12fm     configs_with_ready_output  2/24 | READY_unskimmed 2 [22000], not_ready:pending 22 [0], aborted 24
+72900 r17913 vtxz-71_2mm_b0_5fm     configs_with_ready_output 14/24 | available_ok 11 [245000], not_ready:broken 2 [3000], not_ready:failed 2 [0], not_ready:pending 8 [0], skim:pending 1 [35000], skim:running 2 [34000]
+72752 r18090 vtxz-71_2mm_b5_9fm     configs_with_ready_output 24/24 | available_ok 7 [100000], skim:pending 11 [249000], skim:running 5 [132000], skim:scouting 1 [25000]
+72832 r18091 vtxz-71_2mm_b9_12fm    configs_with_ready_output 23/24 | available_ok 19 [398000], not_ready:broken 3 [7000], not_ready:running 1 [5000], skim:pending 1 [36000], skim:running 3 [60000]
+72837 r18092 vtxz-71_2mm_b12pfm     configs_with_ready_output 22/24 | available_ok 17 [336470], not_ready:broken 3 [3000], not_ready:exhausted 1 [10000], not_ready:pending 1 [0], skim:pending 3 [81980], skim:running 1 [8000], skim:scouting 1 [24000]  !! BAD_CONFIG:HIJING_860253_ip12p_generated_b=0fm(doc_R3)
+72838 r18093 vtxz-28_5mm_b0_5fm     configs_with_ready_output 24/24 | available_ok 20 [394000], not_ready:pending 71 [0], not_ready:registered 1 [0], skim:pending 1 [36000], skim:running 3 [76000], aborted 24
+72847 r18094 vtxz-28_5mm_b5_9fm     configs_with_ready_output 24/24 | available_ok 19 [373000], skim:pending 2 [50000], skim:running 3 [77000]
+72848 r18095 vtxz-28_5mm_b9_12fm    configs_with_ready_output 24/24 | available_ok 23 [496000], skim:running 1 [10000]
+72849 r18096 vtxz-28_5mm_b12pfm     configs_with_ready_output  2/24 | available_ok 1 [18000], not_ready:pending 19 [0], not_ready:registered 1 [0], not_ready:running 1 [16000], not_ready:scouting 1 [0], skim:done 1 [8000]  !! BAD_CONFIG:HIJING_860253_ip12p_generated_b=0fm(doc_R3)
+72850 r18097 vtxz-4_8mm_b0_5fm      configs_with_ready_output 15/24 | available_ok 13 [214000], not_ready:broken 1 [3000], not_ready:pending 166 [0], not_ready:registered 3 [0], not_ready:running 5 [105000], not_ready:running+CHANGED 2 [33000], skim:running 2 [39000], aborted 25
+72865 r18103 vtxz-4_8mm_b5_9fm      configs_with_ready_output  7/24 | available_ok 6 [66000], not_ready:pending 17 [0], skim:pending 1 [18000], aborted 24
+72866 r18104 vtxz-4_8mm_b9_12fm     configs_with_ready_output  6/24 | available_ok 6 [68000], not_ready:assigning 1 [0], not_ready:pending 15 [0], not_ready:registered 2 [0], aborted 24
 72867 r18105 vtxz-4_8mm_b12pfm      configs_with_ready_output  0/24 | not_ready:pending 24 [0], aborted 24  !! BAD_CONFIG:HIJING_860253_ip12p_generated_b=0fm(doc_R3)
-72869 r18106 vtxz18_9mm_b0_5fm      configs_with_ready_output  0/24 | not_ready:pending 288 [0]
-72886 r18107 vtxz18_9mm_b5_9fm      configs_with_ready_output  0/24 | not_ready:pending 24 [0]
+72869 r18106 vtxz18_9mm_b0_5fm      configs_with_ready_output  0/24 | not_ready:pending 281 [0], not_ready:registered 7 [0]
+72886 r18107 vtxz18_9mm_b5_9fm      configs_with_ready_output  0/24 | not_ready:pending 21 [0], not_ready:registered 3 [0]
 72887 r18108 vtxz18_9mm_b9_12fm     configs_with_ready_output  0/24 | not_ready:pending 24 [0]
 72888 r18109 vtxz18_9mm_b12pfm      configs_with_ready_output  0/24 | not_ready:pending 24 [0]  !! BAD_CONFIG:HIJING_860253_ip12p_generated_b=0fm(doc_R3)
-72889 r18110 vtxz61_6mm_b0_5fm      configs_with_ready_output  0/24 | not_ready:pending 385 [0]
-72897 r18111 vtxz61_6mm_b5_9fm      configs_with_ready_output  0/24 | not_ready:pending 24 [0]
-72898 r18112 vtxz61_6mm_b9_12fm     configs_with_ready_output  1/24 | available_ok 1 [18000], not_ready:pending 23 [0]
-72899 r18113 vtxz61_6mm_b12pfm      configs_with_ready_output 18/24 | available_ok 27 [321150], not_ready:exhausted 9 [87000], not_ready:pending 1 [0], skim:pending 1 [14000], skim:running 5 [104800], skim:scouting 1 [12000]  !! BAD_CONFIG:HIJING_860253_ip12p_generated_b=0fm(doc_R3)
+72889 r18110 vtxz61_6mm_b0_5fm      configs_with_ready_output  0/24 | not_ready:pending 380 [0], not_ready:registered 5 [0]
+72897 r18111 vtxz61_6mm_b5_9fm      configs_with_ready_output  0/24 | not_ready:pending 22 [0], not_ready:registered 2 [0]
+72898 r18112 vtxz61_6mm_b9_12fm     configs_with_ready_output  1/24 | available_ok 1 [18000], not_ready:pending 21 [0], not_ready:registered 2 [0]
+72899 r18113 vtxz61_6mm_b12pfm      configs_with_ready_output 18/24 | available_ok 31 [404150], not_ready:exhausted 9 [87000], not_ready:pending 1 [0], skim:running 3 [47800]  !! BAD_CONFIG:HIJING_860253_ip12p_generated_b=0fm(doc_R3)
 
-TOTAL: READY_unskimmed 2 [22000], aborted 121 [0], available_ok 132 [2299130], not_ready:broken 9 [16000], not_ready:exhausted 14 [136000], not_ready:failed 2 [0], not_ready:pending 1137 [0], not_ready:scouting 2 [0], skim:done 1 [18000], skim:pending 8 [226990], skim:running 56 [1205280], skim:scouting 9 [230000]
+TOTAL: aborted 121 [0], available_ok 174 [3130620], not_ready:assigning 1 [0], not_ready:broken 9 [16000], not_ready:exhausted 10 [97000], not_ready:failed 2 [0], not_ready:pending 1095 [0], not_ready:registered 26 [0], not_ready:running 7 [126000], not_ready:running+CHANGED 2 [33000], not_ready:scouting 1 [0], skim:done 1 [8000], skim:pending 20 [505980], skim:running 23 [483800], skim:scouting 2 [49000]
 
 EVNT ranges checked: 1365 simul tasks over 57 EVNT datasets: overlaps between STARTED simul tasks (duplicated events!): 16; overlaps involving not-started placeholders: 1862
 
-WARNINGS (16):
+WARNINGS (18):
   OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53149332 (req 72752, done) [0,4) vs simul 53149729 (req 72832, done) [3,7)
   OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53155907 (req 72837, done) [7,11) vs simul 53158456 (req 72838, done) [10,14)
   OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53158896 (req 72848, done) [18,22) vs simul 53159017 (req 72849, ready) [21,25)
@@ -43,3 +43,5 @@ WARNINGS (16):
   OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53181508 (req 72867, ready) [24,27) vs simul 53183915 (req 72869, ready) [26,29)
   OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53183915 (req 72869, ready) [26,29) vs simul 53184174 (req 72886, ready) [28,31)
   OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53184403 (req 72887, ready) [31,34) vs simul 53184603 (req 72888, ready) [33,36)
+  CHANGED merge 53160726: skimmed at 700 merge-input files/7000 ev, now 1100/11000
+  CHANGED merge 53160719: skimmed at 2000 merge-input files/20000 ev, now 2200/22000

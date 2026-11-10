@@ -26,8 +26,9 @@ modifying analysis code (another agent's job).
    still OPEN, may grow), `broken`/`failed` (no output in rucio), `pending`/`registered`/`running`,
    `aborted` (obsolete placeholders — e.g. 72838's 24 s4684 chains, 72850's 25).
 4. **Event count of every dataset is the ACTUAL one** (`neventsUsedTot` of the merge task = rucio
-   `events`), recorded at skim time; a `finished` task can be retried by production later → the
-   refresh compares nfiles/events with the recorded value and flags CHANGED (then re-skim the delta).
+   `events`), recorded at skim time; a `finished` task can be retried by production later (happened
+   2026-11-10) → the refresh flags CHANGED; once READY again the WHOLE dataset is re-skimmed (next VER_TAG)
+   and the farm swapped (superseded links removed first) — never old + new together.
 5. **No duplicated events**: all 20 requests draw from the same e8599 EVNT datasets at different
    file offsets. The refresh checks that the [offset, offset+nFiles) EVNT file ranges of all
    non-aborted simul tasks are disjoint per EVNT dataset.
@@ -183,6 +184,19 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 4. [ ] LGD rules + farm + entry check for all skimmed; bookkeeping updated; storage estimate (task 4).
 
 ## Progress Log
+
+### 2026-11-10 production retried two `finished` merges (CHANGED) → re-skim path
+- Watch iter 41 (2026-11-10 09:07): 72850 merges **53160726** (7000 → 11000 ev) and **53160719** (20000 → 22000 ev),
+  `finished` when skimmed, were retried by production and are `running` again (dataset open, growing). Their
+  v1 skims 53551532 / 53551525 had never started (pending, no output, no farm) → KILLED (pandaclient killTask) so
+  they cannot skim an arbitrary snapshot of a growing dataset.
+- New handling (Physics Procedure §4): a CHANGED merge is re-skimmed IN FULL under the next VER_TAG once it is
+  READY again (`submit` picks it up; watcher counts it as READY); `lgd` then SWAPS the farm — removes every
+  `<base>.partNN.root` link and the record line of the superseded skim BEFORE linking the new one (old partial
+  and new full NTUPs of one merge are never both in the farm); `refresh` ignores a record whose DID is not the
+  latest skim's. The old LGD rule is kept (cleanup later). CHANGED no longer stops the watcher; failure handling
+  (`bad`, `autofix`) skips CHANGED rows.
+- Status at iter 41: 174 `available_ok` (3.13 M events), 46 skims in flight, 0 mismatches.
 
 ### 2026-11-09 second 1104 failure → autofix
 - Skim **53550962** (72837 pp pTH40_70, merge 53155898, "12+"/b=0) failed the same way: 18/18 files, AGLT2, pilot
