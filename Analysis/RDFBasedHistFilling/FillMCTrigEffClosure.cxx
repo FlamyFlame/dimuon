@@ -381,7 +381,10 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // closure tests a dR correction against a different single-muon efficiency than it was
     // derived for. The Step-3 file carries the form (absent = fit only, every product before
     // 2026-10-31).
-    {
+    // The opt-in signal-leg spectra (below) apply no efficiency at all, so they do not need this guard.
+    const char* leg_env = gSystem->Getenv("MCTRIGEFF_CLOSURE_LEG_SPECTRA");
+    const bool leg_spectra = leg_env && std::string(leg_env) == "1";
+    if (!leg_spectra) {
         const std::string s3 = DrCorrHistFile(cfg, use_tight_wp, MCTrigEffPairPt::FileSuffix() + "_step3");
         std::unique_ptr<TFile> f3(TFile::Open(s3.c_str(), "READ"));
         if (!f3 || f3->IsZombie())
@@ -558,6 +561,53 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     versions.emplace("all_os", d);
     versions.emplace("signal", d.Filter(MCTrigEffPairSel::SingleBSignalCutsReco(),
                                         "data-like single-b signal cuts"));
+
+    // ---------------------------------------------------------------- OPT-IN: signal-leg spectra
+    // MCTRIGEFF_CLOSURE_LEG_SPECTRA=1 (mu4_fine_q_eta_no_dr_scale.md D24): the per-LEG (pT, q*eta)
+    // spectrum of the closure's SIGNAL denominator -- the same pairs, the same selection, the same MC
+    // weight as h_closure_signal_den, no trigger requirement -- one 2D histogram per charge. It is the
+    // pT weight w_i of the per-slice single-muon fit-impact metrics (bias b, excess spread r^2). Writes
+    // its OWN file (suffix _signal_leg_spectra) and returns: nothing nominal is booked or overwritten.
+    if (leg_spectra) {
+        const int npt = 760;   // log bins 4 -> 80 GeV (finer than any single-muon fit point), integrated downstream
+        std::vector<double> lpt(npt + 1);
+        for (int i = 0; i <= npt; ++i) lpt[i] = 4.0 * std::pow(80.0 / 4.0, double(i) / npt);
+        const int nqe = 480;   // 0.01 in q*eta over [-2.4, 2.4]: every 0.1 analysis slice is a whole number of bins
+        auto sig = versions.at("signal")
+                       .Define("qeta1", "float(b1_charge) * b1_eta").Define("qeta2", "float(b2_charge) * b2_eta");
+        std::vector<ROOT::RDF::RResultPtr<TH2D>> hs;
+        const char* chg[2] = {"muplus", "muminus"};
+        for (int ic = 0; ic < 2; ++ic) {
+            const int q = ic == 0 ? +1 : -1;
+            const std::string nm = std::string("h_signal_leg_pt_vs_q_eta_") + chg[ic];
+            ROOT::RDF::TH2DModel m(nm.c_str(), ";p_{T} [GeV];q#upoint#eta", npt, lpt.data(), nqe, -2.4, 2.4);
+            // both legs of a pair enter; each leg in its own charge's histogram
+            auto n1 = sig.Filter(Form("b1_charge == %d", q)).Histo2D(m, "b1_pt", "qeta1", "weight");
+            ROOT::RDF::TH2DModel m2((nm + "_leg2").c_str(), "", npt, lpt.data(), nqe, -2.4, 2.4);
+            auto n2 = sig.Filter(Form("b2_charge == %d", q)).Histo2D(m2, "b2_pt", "qeta2", "weight");
+            hs.push_back(n1); hs.push_back(n2);
+        }
+        auto npairs = versions.at("signal").Count();
+        const std::string out_ls = DrCorrClosureFile(cfg, use_tight_wp, "_signal_leg_spectra");
+        gSystem->mkdir(gSystem->DirName(out_ls.c_str()), kTRUE);
+        TFile fls(out_ls.c_str(), "RECREATE");
+        if (fls.IsZombie()) throw std::runtime_error("FillMCTrigEffClosure: cannot open " + out_ls);
+        for (int ic = 0; ic < 2; ++ic) {
+            auto* h = (TH2D*)hs[2 * ic]->Clone(std::string("h_signal_leg_pt_vs_q_eta_").append(chg[ic]).c_str());
+            h->Add(hs[2 * ic + 1].GetPtr());
+            h->Write();
+        }
+        TNamed("provenance", Form("per-leg (b_pt, b_charge*b_eta) of the closure SIGNAL denominator: pair tree %s:%s | "
+                                  "base selection: %s | pair cells pT [%g,%g) eta [%g,%g) | signal cuts: %s | weight = MC weight | "
+                                  "binning space: %s | pairs: %llu",
+                                  pair_file.c_str(), kPairTree, base_sel.c_str(), pt_lo, pt_hi, eta_filt_lo, eta_filt_hi,
+                                  MCTrigEffPairSel::SingleBSignalCutsReco().c_str(), MCTrigEffBinning::Describe().c_str(),
+                                  (unsigned long long)*npairs)).Write();
+        MCTrigEffBinning::WriteStamp(&fls);
+        fls.Close();
+        std::cout << "  [leg spectra] " << *npairs << " signal pairs -> " << out_ls << std::endl;
+        return;
+    }
 
     // ---------------------------------------------------------------- the per-pair weight
     // Evaluated ONCE, on the triggered node, before the version split ("signal" is a subset of

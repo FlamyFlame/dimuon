@@ -130,6 +130,13 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   "efficiency = min(eps(pT), 1)"), white-filled, with that panel's y maximum raised so the points stay below it. Split panels of
   plot_pp24_mu4_applied_eff.cxx are 560 px wide (was 420 + side column). The headline (sample / Tight / charge) is gone: sample = the marker label, charge = panel label.
   Full 44-panel figures unchanged (they keep their parameter pads).
+- D24 (USER 2026-11-10) fit-form IMPACT metrics per (charge, 0.1 q*eta slice), replacing chi2/ndf as the judge (chi2 = significance, not size):
+  d_i = F/y_i - 1 (F as applied), b = sum w_i d_i (signed bias), r^2 = sum w_i [d_i^2 - (sigma_i/y_i)^2] (spread above the statistical floor),
+  sigma_b = sqrt(sum w_i^2 (sigma_i/y_i)^2). Two weightings: (a) w_i = signal-muon pT spectrum (pT-integrated impact; low-pT dominated);
+  (b) USER-requested high-pT view: only the 4 points above 8 GeV, w_i = 1/4 (the high-pT SHAPE feeds the pair-pT dependence of crossx / R_AA).
+  Weights from a NEW opt-in fill: FillMCTrigEffClosure with MCTRIGEFF_CLOSURE_LEG_SPECTRA=1 -> closure/mc_trig_eff_closure_pp24_full_signal_leg_spectra.root
+  (per-leg (pT, q*eta) of the closure SIGNAL denominator: same pairs, selection and MC weight as h_closure_signal_den, no trigger; returns early,
+  skips the Step-3 form guard because it applies no efficiency). Same w_i for data and MC. Macro alt_fit_study/plot_mu4_fit_impact_metrics.cxx(high_pt).
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -240,6 +247,22 @@ wide erf (s ~ 4-5 GeV) against the u terms with d at its +1 limit (4 bins), leav
 (-2.3,-2.2), (-2.0,-1.9)). Barrel / transition bins are smooth (e.g. 0.2-1.0). The monotonic log-quadratic cannot follow the low-pT dips or the falling transition bins.
 Summaries: pp_2024/trig_eff_alt_fit_study/{invpt2,logquad_monotone}_vs_nominal_summary.txt.
 
+### R10 -- D24 impact metrics, 4 fit forms (88 slices = 44 x 2 charges per sample)
+Plots plots/pp_trigger_efficiency/mu4/fit_form_impact_metrics/{signal_weighted_all_pt,high_pt_gt8_equal_weight}/{overlay_<chg>.png, per_form/<b|r2>_<data|mc>_<chg>.png};
+tables pp_2024/trig_eff_alt_fit_study/fit_impact_metrics_{signal_weighted_all_pt,high_pt_gt8_equal_weight}.txt. y range = [5th, 95th] percentile over forms and
+charges (0 in view), outliers as arrows with value. Forms f0 nominal, f1 Fermi x poly2(L), f2 erf x [1+bu+du^2], f3 erf x monotone quad(L).
+| view | sample | rms b f0/f1/f2/f3 [%] | slices |b| > 2 sigma_b f0/f1/f2/f3 |
+|---|---|---|---|
+| signal-weighted | MC | 0.35 / 0.18 / 0.09 / 0.22 | 8 / 5 / 0 / 5 |
+| signal-weighted | data | 0.47 / 0.33 / 0.31 / 0.42 | 0 / 0 / 0 / 0 |
+| pT > 8, equal w | MC | 1.44 / 0.73 / 0.65 / 1.01 | 28 / 7 / 5 / 20 |
+| pT > 8, equal w | data | 4.27 / 2.97 / 4.83 / 3.98 | 2 / 1 / 3 / 2 |
+- MC: f2 is best in both views; the nominal form has a coherent high-pT bias of +1-1.7 % for q*eta > 1.2 (mu-), i.e. pair-pT-dependent, and the
+  transition slices (-1.1,-1.0), (0.9,1.1) at -2.5..-7 %. Signal-weighted, every form is < 0.1 % in most barrel slices; the forward q*eta < -2 and
+  the transition slices carry it.
+- Data: above 8 GeV the deviations are statistics-dominated (1-3 of 88 slices beyond 2 sigma_b for every form; rms b 3-5 % = noise), so data cannot
+  discriminate between the forms at high pT. Signal-weighted data |b| <= ~1 % except a few slices; f1/f2 best.
+
 ## Remaining Work
 - Stale files under live names: `*_nocorr_9eta` closures (coarse q·η, 10-15), `closure/..._nocorr_mu4fitonly.root` (10-31), Step-4 fits (10-15). `plots/.../mu4/{no_corr,tag_gap_study}` are coarse-era and also in `mu4_coarse_q_eta_bin_obsolete/`: USER to decide on removal.
 - OPEN (2026-11-08, R7): nominal data T&P histograms (09-09) are older than the input ntuple (10-13); +0.09 % probes, cause unidentified -> user to decide
@@ -318,3 +341,5 @@ mc_trig_eff_hists_pp24_full_singles_qeta002.root (Step-1-only guard like PT80). 
 49.7177 = nominal, identical). Macro rerun: the 4 `*_full_q_eta.png` (data + MC, mu+/-) are now uniform 0.02 q*eta (BuildMap on the qeta002 files); the 4 two-window
 maps keep the nominal axis; all gray dotted 0.1-edge lines SetLineWidth(2) (D24b). Code: FillMCTrigEffHists.cxx (MCTRIGEFF_SINGLES_QETA002, Step-1 only, suffix
 _singles_qeta002), qeta002_study/fill_pp24_tp_qeta002.C, plot_mu4_qeta_edge_vs_pt_diagnosis.cxx. Diagnosis only; /review-analysis-code on the filler flag NOT yet run.
+2026-11-10 D24 DONE (R10): opt-in signal-leg spectra fill (508570 signal pairs), impact-metric macro, both views. First y range (3 IQR) produced too many
+arrows when most slices sit at ~0 -> [5th, 95th] percentile. Diagnosis plots (no /review-plot). dR fit / closure still PAUSED.
