@@ -67,7 +67,7 @@ std::string Base(bool data, int ic, const std::pair<float, float>& r)
                 : std::string("mc_pt_vs_q_eta_") + kChg[ic] + "_" + pairToSuffix(r);
 }
 
-struct Val { double b = 0, eb = 0, r2 = 0; };
+struct Val { double b = 0, eb = 0, r2 = 0, chi2ndf = 0; int nA = 0, nB = 0; };   // nA/nB: problematic points (Split::ProblemType, D25), all pT
 // [sample 0=data 1=MC][charge][form][slice]
 using Table = std::vector<std::vector<std::vector<std::vector<Val>>>>;
 
@@ -93,6 +93,8 @@ Val Metrics(const TGraphAsymmErrors* g, const TF1* f, const TH2D* spec, const st
     }
     if (sw <= 0.) throw std::runtime_error(what + ": no signal muons in this slice");
     Val v;
+    v.chi2ndf = f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.;
+    for (int i = 0; i < g->GetN(); ++i) { const int t = Split::ProblemType(f, g, i); v.nA += t == 1; v.nB += t == 2; }
     double vb = 0.;
     for (int i = 0; i < g->GetN(); ++i) {
         const double y = g->GetY()[i];
@@ -124,7 +126,8 @@ void DrawPanel(const Table& T, int is, int ic, int metric, const std::vector<int
     fr->GetXaxis()->SetTitle("q#upoint#eta"); fr->GetYaxis()->SetTitle(ytitle);
     for (TAxis* a : {fr->GetXaxis(), fr->GetYaxis()}) { a->SetLabelFont(43); a->SetTitleFont(43); a->SetLabelSize(20); a->SetTitleSize(23); }
     fr->GetYaxis()->SetTitleOffset(1.9); fr->GetXaxis()->SetTitleOffset(1.2);
-    auto* z = new TLine(-2.45, 0., 2.25, 0.); z->SetLineStyle(2); z->SetLineColor(kGray + 2); z->Draw(); keep.push_back(z);
+    const double yref = metric == 2 ? 1. : 0.;
+    auto* z = new TLine(-2.45, yref, 2.25, yref); z->SetLineStyle(2); z->SetLineColor(kGray + 2); z->Draw(); keep.push_back(z);
     const double dx = forms.size() > 1 ? 0.018 : 0.;
     for (size_t kf = 0; kf < forms.size(); ++kf) {
         const int f = forms[kf];
@@ -132,7 +135,7 @@ void DrawPanel(const Table& T, int is, int ic, int metric, const std::vector<int
         for (size_t k = 0; k < qr.size(); ++k) {
             const Val& v = T[is][ic][f][k];
             const double x = 0.5 * (qr[k].first + qr[k].second) + (kf - 0.5 * (forms.size() - 1)) * dx;
-            const double y = metric == 0 ? 100. * v.b : 1e4 * v.r2;
+            const double y = metric == 0 ? 100. * v.b : metric == 1 ? 1e4 * v.r2 : v.chi2ndf;
             const double ey = metric == 0 ? 100. * v.eb : 0.;
             if (y > yhi || y < ylo) {   // outlier: arrow at the edge, value printed beside it
                 const bool up = y > yhi;
@@ -280,5 +283,85 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
                 c.SaveAs((kPlots + "per_form/" + mtag[m] + "_" + stag[is] + "_" + kChg[ic] + ".png").c_str());
                 for (auto* o : keep) delete o;
             }
+    }
+
+    // ---- chi^2/ndf vs q*eta (weighting-independent: written once, from the all-pT run) and the D25 counts
+    if (!high_pt) {
+        const std::string dch = kPlotsBase + "chi2_ndf/";
+        gSystem->mkdir((dch + "per_form/").c_str(), kTRUE);
+        double clo[2], chi[2];
+        for (int is = 0; is < 2; ++is) {
+            std::vector<double> v;
+            for (int ic = 0; ic < 2; ++ic) for (size_t f = 0; f < kForms.size(); ++f) for (const auto& x : T[is][ic][f]) v.push_back(x.chi2ndf);
+            RobustRange(v, clo[is], chi[is]);
+            clo[is] = 0.;   // chi^2/ndf >= 0
+        }
+        const char* ct = "#chi^{2}/ndf of the fit";
+        for (int ic = 0; ic < 2; ++ic) {
+            {
+                std::vector<TObject*> keep;
+                TCanvas c(Form("ch_%d", ic), "", 2000, 700);
+                c.Divide(2, 1, 0.002, 0.002);
+                for (int is = 0; is < 2; ++is) {
+                    c.cd(1 + is); gPad->SetMargin(0.10, 0.03, 0.13, 0.10);
+                    TLegend* leg = nullptr;
+                    if (is == 1) {
+                        leg = new TLegend(0.12, 0.70, 0.97, 0.89); leg->SetNColumns(2);
+                        leg->SetBorderSize(0); leg->SetFillStyle(1001); leg->SetFillColor(kWhite); leg->SetTextFont(43); leg->SetTextSize(17);
+                    }
+                    const double hi = leg ? clo[is] + (chi[is] - clo[is]) / 0.72 : chi[is];
+                    DrawPanel(T, is, ic, 2, {0, 1, 2, 3}, qr, clo[is], hi, ct, keep, leg);
+                    TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(20);
+                    t.DrawLatex(0.10, 0.93, Form("%s, %s, Tight muons", stex[is], kChgTex[ic]));
+                    if (leg) { leg->Draw(); keep.push_back(leg); }
+                }
+                c.SaveAs((dch + "overlay_" + kChg[ic] + ".png").c_str());
+                for (auto* o : keep) delete o;
+            }
+            for (int is = 0; is < 2; ++is) {
+                std::vector<TObject*> keep;
+                TCanvas c(Form("chp_%d_%d", ic, is), "", 2000, 1300);
+                c.Divide(2, 2, 0.002, 0.002);
+                for (size_t f = 0; f < kForms.size(); ++f) {
+                    c.cd(1 + f); gPad->SetMargin(0.12, 0.03, 0.13, 0.10);
+                    DrawPanel(T, is, ic, 2, {(int)f}, qr, clo[is], chi[is], ct, keep, nullptr);
+                    TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(20);
+                    t.DrawLatex(0.12, 0.93, Form("%s, %s:  %s", stex[is], kChgTex[ic], kForms[f].label.c_str()));
+                }
+                c.SaveAs((dch + "per_form/chi2_" + stag[is] + "_" + kChg[ic] + ".png").c_str());
+                for (auto* o : keep) delete o;
+            }
+        }
+        // counts: slices (of 44 per charge) with >= 1 problematic point
+        const std::string tc = kTableBase + "_problem_points.txt";
+        FILE* o2 = fopen(tc.c_str(), "w");
+        if (!o2) throw std::runtime_error("cannot write " + tc);
+        fprintf(o2, "# D25 problematic points: A = |F/y-1| > 1%% and > 3 sigma; B = |F/y-1| > 5%% and > 2 sigma (A takes precedence)\n");
+        fprintf(o2, "# per form: number of 0.1 q*eta slices (of 44 per charge) with >= 1 A point | >= 1 B-only point | >= 1 A or B point; total A, B points\n");
+        for (int is = 0; is < 2; ++is)
+            for (size_t f = 0; f < kForms.size(); ++f) {
+                fprintf(o2, "%-5s %-18s", is == 0 ? "data" : "MC", kForms[f].tag.empty() ? "nominal" : kForms[f].tag.c_str());
+                for (int ic = 0; ic < 2; ++ic) {
+                    int sA = 0, sB = 0, sAny = 0, tA = 0, tB = 0;
+                    for (const auto& v : T[is][ic][f]) { sA += v.nA > 0; sB += v.nB > 0; sAny += (v.nA + v.nB) > 0; tA += v.nA; tB += v.nB; }
+                    fprintf(o2, "  %s: slices A %2d B %2d any %2d | points A %3d B %3d", kChg[ic], sA, sB, sAny, tA, tB);
+                }
+                fprintf(o2, "\n");
+            }
+        fprintf(o2, "\n# per slice (nA,nB) per form 0..3, mu+ | mu-\n");
+        for (int is = 0; is < 2; ++is) {
+            fprintf(o2, "## %s\n", is == 0 ? "data" : "MC");
+            for (size_t k = 0; k < qr.size(); ++k) {
+                fprintf(o2, "[%5.1f,%5.1f]", qr[k].first, qr[k].second);
+                for (int ic = 0; ic < 2; ++ic) {
+                    fprintf(o2, "  ");
+                    for (size_t f = 0; f < kForms.size(); ++f) fprintf(o2, " (%d,%d)", T[is][ic][f][k].nA, T[is][ic][f][k].nB);
+                    if (ic == 0) fprintf(o2, "  |");
+                }
+                fprintf(o2, "\n");
+            }
+        }
+        fclose(o2);
+        std::cout << "  problem-point table -> " << tc << std::endl;
     }
 }

@@ -386,6 +386,26 @@ double AppliedFit(const TF1* f, const TGraph* g, double x)
     const double x0 = Mu4FineQEta::FitEvalMin(f, g);
     return std::min(f->Eval(std::min(std::max(x, x0), f->GetXmax())), 1.0);
 }
+// PROBLEMATIC POINTS (user 2026-11-10, D25), sigma = the point's error on the side of the fit (as
+// list_mu4_high_pt_interp_bins.C, floor 1e-4):
+//   type A: |F/y - 1| > 1 % AND |F - y| > 3 sigma      (significant)
+//   type B: |F/y - 1| > 5 % AND |F - y| > 2 sigma      (large); a point passing both counts as A
+// returns 1 = A, 2 = B only, 0 = fine
+int ProblemType(const TF1* f, const TGraphAsymmErrors* g, int i)
+{
+    const double y = g->GetY()[i];
+    if (y <= 0.) return 0;
+    const double F = AppliedFit(f, g, g->GetX()[i]);
+    const double e = std::max(F > y ? g->GetErrorYhigh(i) : g->GetErrorYlow(i), 1e-4);
+    const double rel = std::fabs(F / y - 1.), ns = std::fabs(F - y) / e;
+    if (rel > 0.01 && ns > 3.) return 1;
+    if (rel > 0.05 && ns > 2.) return 2;
+    return 0;
+}
+const Color_t kProblemColor = kRed + 1;
+const char* kLegProblemA = "|fit/y #minus 1| > 1% and > 3#sigma";
+const char* kLegProblemB = "|fit/y #minus 1| > 5% and > 2#sigma (open)";
+
 TGraphAsymmErrors* FitOverPoints(const TF1* f, const TGraphAsymmErrors* g)
 {
     auto* r = new TGraphAsymmErrors();
@@ -414,8 +434,28 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
         const Item& it = items[ip];
         (st.form ? *st.form : ErfLogForm()).check(it.fit);
         if (it.fit->GetXmin() != piv) throw std::runtime_error("fit pivot differs between panels");
-        StyleG(it.pts, st.ptsCol, st.ptsMk);
+        // split fit plots mark the problematic points in red (D25): ordinary points black, curve blue
+        const bool mark = split && st.kind == RatioKind::FitOverPts;
+        StyleG(it.pts, mark ? kBlack : st.ptsCol, st.ptsMk);
         if (it.other) StyleG(it.other, kBlack, 20);
+        TGraphAsymmErrors *pA = nullptr, *pB = nullptr, *rA = nullptr, *rB = nullptr;
+        if (mark) {
+            pA = new TGraphAsymmErrors(); pB = new TGraphAsymmErrors(); rA = new TGraphAsymmErrors(); rB = new TGraphAsymmErrors();
+            for (int i = 0; i < it.pts->GetN(); ++i) {
+                const int t = ProblemType(it.fit, it.pts, i);
+                if (!t) continue;
+                TGraphAsymmErrors* p = t == 1 ? pA : pB; TGraphAsymmErrors* r = t == 1 ? rA : rB;
+                const double x = it.pts->GetX()[i], y = it.pts->GetY()[i];
+                const int k = p->GetN();
+                p->SetPoint(k, x, y);
+                p->SetPointError(k, it.pts->GetErrorXlow(i), it.pts->GetErrorXhigh(i), it.pts->GetErrorYlow(i), it.pts->GetErrorYhigh(i));
+                const double q = AppliedFit(it.fit, it.pts, x) / y, e = q * 0.5 * (it.pts->GetErrorYlow(i) + it.pts->GetErrorYhigh(i)) / y;
+                r->SetPoint(k, x, q); r->SetPointError(k, 0., 0., e, e);
+            }
+            StyleG(pA, kProblemColor, st.ptsMk); StyleG(rA, kProblemColor, st.ptsMk, 0.9);
+            const Style_t open = st.ptsMk == 21 ? 25 : st.ptsMk == 20 ? 24 : st.ptsMk == 22 ? 26 : 27;
+            StyleG(pB, kProblemColor, open, 1.2); StyleG(rB, kProblemColor, open, 1.1);
+        }
         const double x0 = Mu4FineQEta::FitEvalMin(it.fit, it.pts);
         auto* gline = new TGraph(300);
         double lo = 1e9, hi = -1e9; Extent(it.pts, lo, hi); if (it.other) Extent(it.other, lo, hi);
@@ -423,7 +463,7 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
             const double x = x0 * std::pow(kXhi / x0, i / 299.0), y = AppliedFit(it.fit, it.pts, x);
             gline->SetPoint(i, x, y); lo = std::min(lo, y); hi = std::max(hi, y);
         }
-        gline->SetLineColor(st.curveCol); gline->SetLineWidth(2);
+        gline->SetLineColor(mark ? kBlue + 1 : st.curveCol); gline->SetLineWidth(2);
         Pad10(lo, hi);
         lp = it.pts; lo_ = it.other; lf = gline;
         // split: minimal legend in the last panel = markers, curve + fitted form, the cap (D23)
@@ -434,12 +474,14 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
             le.push_back({it.pts, st.legPts, "PE"});
             if (it.other) le.push_back({it.other, st.legOther, "PE"});
             le.push_back({gline, st.legFit + ":  " + Form(F.eq[0].c_str(), piv, piv), "L"});
+            if (mark) le.insert(le.begin() + 1 + (it.other ? 1 : 0), {pB, kLegProblemB, "P"});
+            if (mark) le.insert(le.begin() + 1 + (it.other ? 1 : 0), {pA, kLegProblemA, "P"});
             for (size_t k = 1; k < F.eq.size(); ++k) le.push_back({nullptr, Form(F.eq[k].c_str(), piv, piv), ""});
             le.push_back({nullptr, "efficiency = min(#varepsilon(p_{T}), 1)", ""});
             MakeRoom(le, lo, hi);
         }
         TGraphAsymmErrors* rat = st.kind == RatioKind::FitOverPts ? FitOverPoints(it.fit, it.pts) : RatioInDataBins(it.pts, it.other);
-        StyleG(rat, st.ptsCol, st.ptsMk, 0.9);
+        StyleG(rat, mark ? kBlack : st.ptsCol, st.ptsMk, 0.9);
         if (st.kind == RatioKind::FitOverPts) {
             Stat s{it.r, it.fit->GetNDF() > 0 ? it.fit->GetChisquare() / it.fit->GetNDF() : 0., 0., 0};
             for (int i = 0; i < rat->GetN(); ++i) {
@@ -455,12 +497,14 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
         TH1F* f1 = s.top->DrawFrame(kXlo, lo, kXhi, hi); StyleAxes(f1, false, st.ytitle.c_str());
         UnitLine(lo, hi);
         gline->Draw("L same"); if (it.other) it.other->Draw("PZ same"); it.pts->Draw("PZ same");
+        if (mark) { if (pA->GetN()) pA->Draw("PZ same"); if (pB->GetN()) pB->Draw("PZ same"); }
         Label(s.top, split ? st.charge + ",  " + QLabel(it.r) : QLabel(it.r));
         if (legHere) DrawLeg(le);
         s.bot->cd();
         TH1F* f2 = s.bot->DrawFrame(kXlo, rlo, kXhi, rhi); StyleAxes(f2, true, st.rtitle.c_str(), "p_{T} [GeV]");
         UnitLine(rlo, rhi);
         rat->Draw("PZ same");
+        if (mark) { if (rA->GetN()) rA->Draw("PZ same"); if (rB->GetN()) rB->Draw("PZ same"); }
     }
     if (!split) {
     // legend pad

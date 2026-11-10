@@ -137,6 +137,10 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   Weights from a NEW opt-in fill: FillMCTrigEffClosure with MCTRIGEFF_CLOSURE_LEG_SPECTRA=1 -> closure/mc_trig_eff_closure_pp24_full_signal_leg_spectra.root
   (per-leg (pT, q*eta) of the closure SIGNAL denominator: same pairs, selection and MC weight as h_closure_signal_den, no trigger; returns early,
   skips the Step-3 form guard because it applies no efficiency). Same w_i for data and MC. Macro alt_fit_study/plot_mu4_fit_impact_metrics.cxx(high_pt).
+- D25 (USER 2026-11-10) PROBLEMATIC POINTS, sigma = the point's error on the side of the fit (as list_mu4_high_pt_interp_bins.C): type A |F/y - 1| > 1 % and
+  > 3 sigma; type B |F/y - 1| > 5 % and > 2 sigma (A takes precedence). Split fit plots (Split::DrawSet, FitOverPts: nominal MC C reco + truth, data F,
+  pt80, alt forms) draw ordinary points black, the fit blue, A points red filled, B-only points red open, in the main and the ratio pad
+  (Split::ProblemType). chi^2/ndf vs q*eta for the 4 forms (overlay + per-form, one y range) in mu4/fit_form_impact_metrics/chi2_ndf/.
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -263,6 +267,16 @@ charges (0 in view), outliers as arrows with value. Forms f0 nominal, f1 Fermi x
 - Data: above 8 GeV the deviations are statistics-dominated (1-3 of 88 slices beyond 2 sigma_b for every form; rms b 3-5 % = noise), so data cannot
   discriminate between the forms at high pT. Signal-weighted data |b| <= ~1 % except a few slices; f1/f2 best.
 
+### R11 -- D25 problematic-point counts (slices of 44 per charge with >= 1 A or B point, mu+ / mu-; total A, B points both charges)
+| form | data slices | data points A / B | MC slices | MC points A / B |
+|---|---|---|---|---|
+| nominal erf x [1 + c L] | 9 / 10 | 7 / 22 | 22 / 23 | 168 / 11 |
+| Fermi x poly2(L) | 2 / 4 | 1 / 5 | 13 / 9 | 73 / 3 |
+| erf x [1 + b u + d u^2] | 4 / 4 | 3 / 9 | 10 / 5 | 25 / 2 |
+| erf x monotone quad(L) | 8 / 7 | 4 / 16 | 19 / 18 | 118 / 10 |
+Per-slice (nA, nB) table: pp_2024/trig_eff_alt_fit_study/fit_impact_metrics_problem_points.txt. Data problems are mostly type B (large, low significance);
+MC mostly type A (significant). chi^2/ndf: MC nominal up to ~37 (q*eta < -2, transition, > 1.9); invpt2 <= ~6 except (1.0,1.1) mu- 20.5.
+
 ## Remaining Work
 - Stale files under live names: `*_nocorr_9eta` closures (coarse q·η, 10-15), `closure/..._nocorr_mu4fitonly.root` (10-31), Step-4 fits (10-15). `plots/.../mu4/{no_corr,tag_gap_study}` are coarse-era and also in `mu4_coarse_q_eta_bin_obsolete/`: USER to decide on removal.
 - OPEN (2026-11-08, R7): nominal data T&P histograms (09-09) are older than the input ntuple (10-13); +0.09 % probes, cause unidentified -> user to decide
@@ -343,3 +357,5 @@ maps keep the nominal axis; all gray dotted 0.1-edge lines SetLineWidth(2) (D24b
 _singles_qeta002), qeta002_study/fill_pp24_tp_qeta002.C, plot_mu4_qeta_edge_vs_pt_diagnosis.cxx. Diagnosis only; /review-analysis-code on the filler flag NOT yet run.
 2026-11-10 D24 DONE (R10): opt-in signal-leg spectra fill (508570 signal pairs), impact-metric macro, both views. First y range (3 IQR) produced too many
 arrows when most slices sit at ~0 -> [5th, 95th] percentile. Diagnosis plots (no /review-plot). dR fit / closure still PAUSED.
+2026-11-10 D25 DONE (R11): ProblemType marking in the split drawer, all 4 split producers rerun (64/56/28/28 PNGs; alt-form summaries byte-identical),
+chi^2/ndf plots + counts. Diagnosis plots. dR fit / closure still PAUSED.
