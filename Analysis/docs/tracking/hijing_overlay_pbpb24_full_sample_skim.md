@@ -185,6 +185,14 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 ## Progress Log
 
+### 2026-11-10 re-skim path working; third CHANGED merge (farmed one)
+- 53160719 (now 24000 ev) and 53160726 (12000 ev) returned to `done` → auto re-skimmed in full as Nov2026.v2:
+  skims 53583766, 53588273.
+- 53160610 (72850 nn pTH40_70) had been skimmed + FARMED at 7000 ev (v1 53551474, available_ok), then production
+  retried it → `done` with 8000 ev. Watch iter 13 stopped on a spurious ENTRY-MISMATCH (farm 7000 vs CURRENT AOD
+  8000). Fix: the entry check compares with the AOD events AT SKIM TIME (skim_state); the retry is the CHANGED
+  flag's job → v2 re-skim + lgd SWAP (first exercise of the swap). Status iter 13: 177 available_ok, 50 in flight.
+
 ### 2026-11-10 production retried two `finished` merges (CHANGED) → re-skim path
 - Watch iter 41 (2026-11-10 09:07): 72850 merges **53160726** (7000 → 11000 ev) and **53160719** (20000 → 22000 ev),
   `finished` when skimmed, were retried by production and are `running` again (dataset open, growing). Their

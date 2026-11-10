@@ -270,9 +270,10 @@ def refresh(args):
             r['stage'] = 'READY_unskimmed'
         elif ent is None:
             r['stage'] = f"skim:{r['skim_status']}"
-        elif mism or ent != r['nevents_used']:
+        elif mism or ent != int(last['aod_events']):
+            # reference = AOD events AT SKIM TIME (a later production retry is the CHANGED flag's job)
             r['stage'] = 'DOWNLOADED_MISMATCH'
-            warnings.append(f"ENTRY-MISMATCH {r['ntup']}: NTUP {ent} vs AOD events {r['nevents_used']}")
+            warnings.append(f"ENTRY-MISMATCH {r['ntup']}: NTUP {ent} vs AOD events at skim time {last['aod_events']}")
         else:
             r['stage'] = 'available_ok'
         if last and (int(last['aod_events']) != r['nevents_used'] or int(last['merge_in_nfiles']) != r['nfiles_finished']):
