@@ -7,7 +7,7 @@
 // i.e. the Fermi turn-on with a 2nd-order polynomial in the nominal log variable (nominal: erf x
 // [1 + c L]). Everything else as nominal: the same num/den 2D hists (nominal data T&P file, nominal MC
 // Step 1), 0.1 q*eta bins and live pT grouping (Mu4FineQEta::Ranges / PtEdges / MakeGraph), fit range
-// and pivot p0 = data 4 GeV / MC 4.5 GeV (D8/D9/D11), option EX0 and a multi-start grid (lowest chi2
+// and pivot p0 = 4 GeV for data and (since D33) MC, option EX0 and a multi-start grid (lowest chi2
 // among converged), as Mu4FineQEta::FitBest. Limits (agent, D21): P [0.3, 1.2], x0 [0, 10] GeV,
 // w [0.01, 10] GeV, c1 and c2 [-0.5, 0.5].
 // Outputs: fits  pp_2024/trig_eff_alt_fit_study/single_mu_effcy_pT_fit_fermi_poly2log.root,
@@ -125,10 +125,10 @@ void Run(const Sample& S, FILE* sum)
     TFile fout(S.fitout.c_str(), "RECREATE");
     if (fout.IsZombie()) throw std::runtime_error("fermi_poly2log: cannot write " + S.fitout);
     Mu4FineQEta::WriteStamp(&fout);
-    TNamed("fit_form", ("Fermi x [1 + c1 L + c2 L^2], L = ln(1+(pT-p0)/p0); " + Formula(S.data ? 4.0 : Mu4FineQEta::kAnalysisMinPt)).c_str()).Write();
+    TNamed("fit_form", ("Fermi x [1 + c1 L + c2 L^2], L = ln(1+(pT-p0)/p0); " + Formula(S.data ? 4.0 : Mu4FineQEta::kMCMinPt)).c_str()).Write();
     const auto& qr = Mu4FineQEta::Ranges();
     const auto grp = Mu4FineQEta::SplitGroups(qr);
-    const double p0 = S.data ? 4.0 : Mu4FineQEta::kAnalysisMinPt;
+    const double p0 = S.data ? 4.0 : Mu4FineQEta::kMCMinPt;   // MC inputs checked in the preflight (D33)
     fprintf(sum, "\n# %s: per q*eta bin and charge -- chi2/ndf nominal (erf x [1+cL]) vs this form; n points failing the D18 test (|F/p-1|>1%% & >3 sigma)\n", S.label.c_str());
     int nflag_nom = 0, nflag_new = 0;
     for (int ic = 0; ic < 2; ++ic) {
@@ -186,6 +186,11 @@ void fit_plot_mu4_fermi_poly2log()
     Split::kXhi = kPtMax;
     gSystem->mkdir(gSystem->DirName(kDataFit.c_str()), kTRUE);
     const std::string sumpath = gSystem->DirName(kDataFit.c_str()) + std::string("/fermi_poly2log_vs_nominal_summary.txt");
+    // PREFLIGHT before any output is touched (D33): MC Step 1 filled from kMCMinPt, nominal MC fits start there
+    {
+        TFile* fi = OpenR(kMCIn);  Mu4FineQEta::RequireMCSingleMinPt(fi, Mu4FineQEta::kMCMinPt, "fermi_poly2log");
+        TFile* fn = OpenR(kMCNomFit); Mu4FineQEta::RequireMCFitLowEdge(fn, Mu4FineQEta::kMCMinPt, "fermi_poly2log");
+    }
     FILE* sum = fopen(sumpath.c_str(), "w");
     if (!sum) throw std::runtime_error("fermi_poly2log: cannot write " + sumpath);
     Run({true,  kDataIn, kDataNomFit, kDataFit, kPlots + "data_pp24/", "data"}, sum);

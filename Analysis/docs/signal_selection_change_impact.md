@@ -166,7 +166,10 @@ Truth analog: same with `truth_*` variables + `from_same_b` and `truth_pt > 4.5`
   > (`docs/tracking/mu_pt45_gap125_pairpt9_adoption.md`), in data AND MC, so **every** NTuple
   > stage had to be reprocessed -- pp24 both modes, Pb+Pb 2023/2024/2025/2026, the Pythia fullsim,
   > the HIJING overlay, and the Pythia/POWHEG truth productions. It is mode-dependent in data
-  > (the trigger-efficiency mode stays at 4.0, decision D8). Note this also drags POWHEG
+  > (the trigger-efficiency mode stays at 4.0, decision D8; likewise the pp24 fullsim MC single-muon
+  > MC-trigger tree has a 4.0 GeV mode `_mupt4`, `run_pythia_fullsim_single_muon_mc_trig_mupt4_full_sample.sh`,
+  > read by MC trig-eff Step 1 of the Tight 0.1 q*eta products since 2026-11-11, mu4_fine_q_eta_no_dr_scale.md D33 --
+  > rerun it with the other MC-trigger NTuple passes). Note this also drags POWHEG
   > fullsim back into the blast radius, which the all-vertex change below had carved out:
   > that carve-out rested on the change being reco-only, and a truth-pT cut is not.
   >

@@ -16,6 +16,7 @@
 #include <TGraphAsymmErrors.h>
 #include <TH1D.h>
 #include <TH2.h>
+#include <TKey.h>
 #include <TNamed.h>
 #include <TString.h>
 
@@ -43,8 +44,8 @@
 // pT. The filled axis stays ParamsSet::pT_bins_8 + pT_bins_60 and the grouping takes a subset of
 // its edges, so nothing is refilled. Chosen on the data statistics (doc D4): [4, 4.5) for data
 // probes only, 6 log bins 4.5 -> 8 (6 GeV stays an edge, Mu4EffLowPtStitch.h needs it), 4 log bins
-// 8 -> 60 (doc D13: 2 bins left the fit unconstrained above 8 GeV and hid the moving L1 edges, R4). MC, which has no point below 4.5 GeV and far more statistics, keeps the three filled
-// bins of the first group: they pin the fit at the bottom of its range.
+// 8 -> 60 (doc D13: 2 bins left the fit unconstrained above 8 GeV and hid the moving L1 edges, R4). MC (since D33 also from
+// 4 GeV, one [4, 4.5) bin as data) has far more statistics and keeps the three filled bins of the 4.5-4.95 group.
 //
 // FIT. Option EX0 (doc D5): ROOT's graph fit otherwise uses the effective variance
 // ey^2 + (f' ex)^2, and a step placed inside a point's x width then costs nothing. On MC cells
@@ -58,6 +59,37 @@ constexpr int kPtStrideHigh  = 5;      // pT_bins_60: 20 log bins -> 4 (user 202
 constexpr double kSlopeMin   = -0.3;   // log-term slope: may fall (user 2026-11-06, doc D11)
 constexpr double kSlopeMax   = 0.1;    // as the coarse fits
 constexpr double kAnalysisMinPt = 4.5;
+// MC single-muon Step-1 threshold of the 0.1 q*eta products (user 2026-11-11, doc D33): the MC mu4 singles start at
+// 4 GeV like the data probes (_mupt4 NTuple mode, reco + truth pT > 4.0); fit range [4, 60], log pivot 4.0, as data.
+// Pairs (Steps 2-4, closure, crossx) keep kAnalysisMinPt. Step 1 writes it into its output (MCSingleMinPtKey), and
+// FitMCSinglesEffcy refuses a Step-1 file made with another threshold.
+constexpr double kMCMinPt = 4.0;
+inline const char* MCSingleMinPtKey() { return "mu4_mc_single_min_pt"; }
+// A study fitter compares with the NOMINAL MC fit file: every f_mc_* TF1 there must start at `want` (refit first).
+inline void RequireMCFitLowEdge(TDirectory* fit_file, double want, const std::string& who)
+{
+    int n = 0;
+    TIter next(fit_file->GetListOfKeys());
+    while (auto* k = (TKey*)next()) {
+        if (std::string(k->GetClassName()) != "TF1" || std::string(k->GetName()).rfind("f_mc_", 0) != 0) continue;
+        std::unique_ptr<TF1> f((TF1*)k->ReadObj());
+        if (std::fabs(f->GetXmin() - want) > 1e-9)
+            throw std::runtime_error(who + Form(": nominal MC fit %s in %s starts at %g GeV, not %g -- refit FitMCSinglesEffcy first",
+                                                f->GetName(), fit_file->GetName(), f->GetXmin(), want));
+        ++n;
+    }
+    if (n == 0) throw std::runtime_error(who + ": no f_mc_* TF1 in " + std::string(fit_file->GetName()));
+}
+// Every MC turn-on fitter calls this on the Step-1 histogram file it reads: the fit's low edge / pivot must be the
+// threshold the hists were filled with (TNamed absent = kAnalysisMinPt, every Step-1 file before D33).
+inline void RequireMCSingleMinPt(TDirectory* step1_file, double want, const std::string& who)
+{
+    auto* t = step1_file ? dynamic_cast<TNamed*>(step1_file->Get(MCSingleMinPtKey())) : nullptr;
+    const double filled = t ? std::stod(t->GetTitle()) : kAnalysisMinPt;
+    if (std::fabs(filled - want) > 1e-9)
+        throw std::runtime_error(who + Form(": the Step-1 file %s was filled from %g GeV but this fit starts at %g GeV -- refill Step 1",
+                                            step1_file ? step1_file->GetName() : "(null)", filled, want));
+}
 inline const char* FitOption() { return "QREX0"; }
 
 inline const char* StampKey()   { return "mu4_q_eta_binning"; }
@@ -210,7 +242,8 @@ inline std::string NotInHoleExpr(const std::string& q_eta)
     return e;
 }
 
-// `for_data`: the data axis (adds [4, 4.5)); the MC axis keeps the first group's filled bins.
+// `for_data`: the data axis; the MC axis is the same plus the first group above 4.5 kept as its 3 filled bins.
+// Both start with ONE [4, 4.5) bin (MC since D33, user 2026-11-11).
 inline std::vector<double> PtEdges(bool for_data)
 {
     static const ParamsSet pms{};
@@ -220,9 +253,11 @@ inline std::vector<double> PtEdges(bool for_data)
     while (i0 < lo.size() && std::fabs(lo[i0] - kAnalysisMinPt) > 1e-6) ++i0;
     if (i0 == lo.size() || (lo.size() - 1 - i0) % kPtStrideLow != 0 || (hi.size() - 1) % kPtStrideHigh != 0)
         throw std::runtime_error("Mu4FineQEta::PtEdges: the pT grouping does not divide pT_bins_8 / pT_bins_60");
+    if (std::fabs(lo.front() - kMCMinPt) > 1e-6)
+        throw std::runtime_error("Mu4FineQEta::PtEdges: pT_bins_8 does not start at kMCMinPt");
     std::vector<double> e;
-    if (for_data) e.push_back(lo.front());
-    else for (size_t i = i0; i < i0 + kPtStrideLow; ++i) e.push_back(lo[i]);
+    e.push_back(lo.front());
+    if (!for_data) for (size_t i = i0; i < i0 + kPtStrideLow; ++i) e.push_back(lo[i]);
     for (size_t i = for_data ? i0 : i0 + kPtStrideLow; i < lo.size(); i += kPtStrideLow) e.push_back(lo[i]);
     for (size_t i = kPtStrideHigh; i < hi.size(); i += kPtStrideHigh) e.push_back(hi[i]);
     return e;
@@ -402,8 +437,8 @@ inline bool UsedForMC(const std::string& sample, bool use_tight_wp, bool correct
 }
 
 // Lower evaluation limit of a turn-on in a stamped file: the first measured point. Nothing constrains
-// the fit below it. MC's first point is at ~4.57 GeV and data's at ~4.2 GeV, so this holds F only
-// over 4.5-4.57 GeV in MC (doc D7).
+// the fit below it. Data's first point is at ~4.2 GeV; MC's too since D33 (was ~4.57 GeV, doc D7); in the D28-excluded
+// MC bins it is the first kept point (5.2-6.3 GeV).
 inline double FitEvalMin(const TF1* f, const TGraph* g)
 {
     if (!g || g->GetN() < 1) throw std::runtime_error(std::string("Mu4FineQEta: no graph for ") + f->GetName());

@@ -196,6 +196,8 @@ else
         NTP_SINGLE="run_pythia_fullsim_single_muon_full_sample.sh"
         NTP_TRIG="run_pythia_fullsim_mc_trig_full_sample.sh"
         NTP_TRIG_SINGLE="run_pythia_fullsim_single_muon_mc_trig_full_sample.sh"
+        # Step 1 of the Tight 0.1 q*eta products reads the 4 GeV mode (_mupt4; mu4_fine_q_eta_no_dr_scale.md D33)
+        NTP_TRIG_SINGLE_PT4="run_pythia_fullsim_single_muon_mc_trig_mupt4_full_sample.sh"
     else
         NTP_NOMINAL="run_pythia_fullsim.sh"
         NTP_SINGLE="run_pythia_fullsim_single_muon.sh"
@@ -211,6 +213,7 @@ else
     if (( ENABLE_MC_TRIG_EFF )); then
         BACKUP_TARGETS+=("${SAMPLE_DIR}/muon_pairs_pythia_fullsim_pp24${CUT}_mc_trig${SFX}.root")
         BACKUP_TARGETS+=("${SAMPLE_DIR}/muon_pairs_pythia_fullsim_pp24${CUT}_mc_trig_single_muon${SFX}.root")
+        [[ "$SAMPLE" == "full" ]] && BACKUP_TARGETS+=("${SAMPLE_DIR}/muon_pairs_pythia_fullsim_pp24${CUT}_mc_trig_mupt4_single_muon${SFX}.root")
     fi
     # Backups go to <sample>/backup/ (fullsim_sample_layout.sh), never beside the live file.
     for f in "${BACKUP_TARGETS[@]}"; do
@@ -237,6 +240,11 @@ else
         log "[Stage 3] NTP mc-trig  (${NTP_TRIG}, ${NTP_TRIG_SINGLE})"
         ( cd "${NTP_DIR}" && "${NEV_ENV[@]}" bash "${NTP_TRIG}" )        || fail "NTP mc_trig failed"
         ( cd "${NTP_DIR}" && "${NEV_ENV[@]}" bash "${NTP_TRIG_SINGLE}" ) || fail "NTP mc_trig single-muon failed"
+        if [[ "$SAMPLE" == "full" ]]; then
+            # xrootd farm reads (NFS reads of the LGD files hung, 2026-11-10): needs a grid proxy for the whole pass
+            voms-proxy-info -exists -valid 12:00 >/dev/null 2>&1 || fail "the _mupt4 NTP reads the farm over xrootd: grid proxy missing or < 12 h left"
+            ( cd "${NTP_DIR}" && "${NEV_ENV[@]}" bash "${NTP_TRIG_SINGLE_PT4}" ) || fail "NTP mc_trig single-muon 4 GeV failed"
+        fi
     else
         log "[Stage 3] SKIPPED — MC trig-eff disabled (ENABLE_MC_TRIG_EFF=0)"
     fi
@@ -275,6 +283,14 @@ if (( ENABLE_MC_TRIG_EFF )); then
     n_mct=$(tree_entries "$MCTRIG_PAIR" "muon_pair_tree_kin0_sign2") || n_mct=0
     [[ "${n_mct:-0}" -gt 0 ]] || fail "mc_trig NTP ${MCTRIG_PAIR} is EMPTY (Stage 3 silent throw)."
     log "  mc_trig pair tree kin0_sign2: ${n_mct} entries  ✅"
+    if [[ "$SAMPLE" == "full" ]]; then   # the 4 GeV single-muon mode (D33)
+        MCTRIG_SINGLE_PT4="${SAMPLE_DIR}/muon_pairs_pythia_fullsim_pp24${CUT}_mc_trig_mupt4_single_muon${SFX}.root"
+        [[ -f "$MCTRIG_SINGLE_PT4" ]] || fail "mc_trig 4 GeV single-muon NTP missing: ${MCTRIG_SINGLE_PT4}"
+        (( SKIP_NTP )) || require_fresh "${NTP_STAMP}" "$MCTRIG_SINGLE_PT4"
+        n_pt4=$(tree_entries "$MCTRIG_SINGLE_PT4" "muon_tree") || n_pt4=0
+        [[ "${n_pt4:-0}" -gt 0 ]] || fail "mc_trig 4 GeV single-muon NTP ${MCTRIG_SINGLE_PT4} is EMPTY."
+        log "  mc_trig 4 GeV single-muon tree: ${n_pt4} entries  ✅"
+    fi
 fi
 
 # --- Stage 5: RDF histogram filling -------------------------------------------------------

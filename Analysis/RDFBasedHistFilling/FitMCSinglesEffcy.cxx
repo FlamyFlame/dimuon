@@ -19,6 +19,9 @@
 //   population may be wider than the one it is applied to.
 //   Both are evaluated only above 4.5 GeV, where the analysis lives, and pT_bins_8 forces
 //   4.5 to be a bin edge so the two maps stay bit-identical there.
+//   SINCE D33 (user 2026-11-11, mu4_fine_q_eta_no_dr_scale.md) the pp24 Tight 0.1 q*eta products have NO such
+//   difference: their Step 1 is filled from 4 GeV (_mupt4 NTuple mode) and fitted on [4, 60] with pivot 4.0, as data;
+//   the pair-level eps_dR is still measured on the 4.5 GeV population. Coarse products keep the above.
 //
 // Everything else is a true mirror:
 //   pp      -> erf_plus_log  (data pp nominal;   fitter lines 183-219, entry 451-457)
@@ -91,13 +94,13 @@ enum FittingMode { erf_plus_log, fermi_plus_log };
 
 TF1* FitTurnOn(TGraphAsymmErrors* g, FittingMode mode, const std::string& fname, int& fit_status,
                bool fine_q_eta) {
-    // Low edge 4.5 GeV, per D9: MC has no muons below 4.5 at all. This does NOT mirror the data
-    // fitter, which deliberately stays at 4.0 -- see this file's header for the ONE DELIBERATE
-    // DIFFERENCE (D11) and why it is not drift.
+    // Low edge 4.5 GeV, per D9 (coarse products; their MC Step 1 has no muons below 4.5). The pp24 0.1 q*eta
+    // products start at Mu4FineQEta::kMCMinPt = 4.0 like the data fitter (mu4_fine_q_eta_no_dr_scale.md D33).
     // The pivot of the log correction term IS pT_min and is COMPOSED from it
     // rather than retyped -- the two used to be independent "4.0" literals in both fitters,
     // which is precisely how a range change silently leaves the pivot behind.
-    const double pT_min = 4.5;
+    // fit range low edge = log pivot: 4.5 GeV, or Mu4FineQEta::kMCMinPt = 4.0 for the 0.1 q*eta products (D33, as data)
+    const double pT_min = fine_q_eta ? Mu4FineQEta::kMCMinPt : Mu4FineQEta::kAnalysisMinPt;
     const double pT_max = 60;
     const std::string pivot = Form("%g", pT_min);
 
@@ -242,6 +245,8 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
         return;
     }
     MCTrigEffBinning::CheckStamp(fin, "FitMCSinglesEffcy input");   // throws on a mixed space
+    // the Step-1 threshold the hists were filled with must be the fit's low edge (D33)
+    Mu4FineQEta::RequireMCSingleMinPt(fin, fine_q_eta ? Mu4FineQEta::kMCMinPt : Mu4FineQEta::kAnalysisMinPt, "FitMCSinglesEffcy");
     TFile* fout = TFile::Open(outfile_name.c_str(), "RECREATE");
     if (!fout || fout->IsZombie()) {
         std::cerr << "FitMCSinglesEffcy: cannot open output " << outfile_name << std::endl;

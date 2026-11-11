@@ -718,7 +718,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
               << (cfg.is_overlay ? ", centrality " + cfg.ctr_cut("ctr") : std::string())
               << std::endl;
     std::cout << "  pair file:    " << cfg.pair_file << std::endl;
-    std::cout << "  singles file: " << cfg.singles_file << std::endl;
+    std::cout << "  singles file: " << cfg.singles_file << " (pp24 Tight 0.1 q*eta Step 1: the _mupt4 file, see below)" << std::endl;
 
     // TRUTH FIDUCIAL (round 7, DEFAULT -- see header). Applied on TOP of the data-like reco
     // cuts, to the muon itself and, for pairs, to BOTH legs (the pair is two muons that each
@@ -726,7 +726,21 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     // single-muon tree, lg_/ot_ aliases on the pair trees; Step 3 uses
     // MCTrigEffPairSel::TruthFiducial() (inside Step3PairSelection). Threshold 4 -> 4.5 GeV (D4):
     // all three variants MUST carry the same number.
-    const std::string kTruthFidSingle = "truth_pt > 4.5 && fabs(truth_eta) < 2.4";
+    // STEP 1 of the 0.1 q*eta products (pp24 Tight, Mu4FineQEta::UsedForMC) starts at Mu4FineQEta::kMCMinPt = 4 GeV
+    // (user 2026-11-11, mu4_fine_q_eta_no_dr_scale.md D33): reco AND truth threshold of the single-muon map, read
+    // from the 4.0 GeV NTuple mode (_mupt4; its pass_* flags carry pT > 4.0). Pairs keep 4.5 everywhere.
+    const bool kStep1Pt4 = Mu4FineQEta::UsedForMC(sample, use_tight_wp, corrected_mc);
+    const double kSingleMinPt = kStep1Pt4 ? Mu4FineQEta::kMCMinPt : Mu4FineQEta::kAnalysisMinPt;
+    std::string singles_file = cfg.singles_file;   // the single-muon tree Step 1 / the sanity check read
+    if (kStep1Pt4 && !do_step3 && !do_step4) {   // only Step 1 (+ the sanity check) reads the single-muon tree
+        if (sample != "pp_full") throw std::logic_error("FillMCTrigEffHists: the 4 GeV Step-1 input exists for pp_full only");
+        singles_file = cfg.dir + "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_mc_trig_mupt4_single_muon_full.root";
+        if (gSystem->AccessPathName(singles_file.c_str()))
+            throw std::runtime_error("FillMCTrigEffHists: 4 GeV single-muon input missing (run "
+                                     "NTupleProcessingCode/run_pythia_fullsim_single_muon_mc_trig_mupt4_full_sample.sh): " + singles_file);
+        std::cout << "  singles file (Step 1 from " << kSingleMinPt << " GeV, D33): " << singles_file << std::endl;
+    }
+    const std::string kTruthFidSingle = Form("truth_pt > %g && fabs(truth_eta) < 2.4", kSingleMinPt);
     const std::string kTruthFidLeg    = "lg_truth_pt > 4.5 && fabs(lg_truth_eta) < 2.4 && "
                                         "ot_truth_pt > 4.5 && fabs(ot_truth_eta) < 2.4";
 
@@ -815,7 +829,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     // STEP 1 IS THE ONE PLACE THAT KEEPS THE PER-MUON FLAG: it is a single-muon map, there is no
     // pair, and the ANY-vertex per-muon impact-parameter form is the correct analogue
     // (PythiaFullSimExtras.c PassMuonMediumCuts). Do NOT put pair_wp here.
-    const std::string sel_single = wp_col + " && pt > 4.5 && fabs(eta) < 2.4 && " + kTruthFidSingle
+    const std::string sel_single = wp_col + Form(" && pt > %g && fabs(eta) < 2.4 && ", kSingleMinPt) + kTruthFidSingle
                                  + (kApplyGapCut ? " && " + kGapSingle : std::string());
     // overlay: one centrality bin only (0-5% nominal, doc D2; test sample is b=0-5 fm)
     const std::string sel_single_full = cfg.is_overlay
@@ -923,7 +937,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         //     the same event loop; the comparison overlay is variant-vs-variant (NOT vs data --
         //     data has neither truth nor an equivalent vertex requirement).
         // =====================================================================
-        rdf_store.emplace_back(std::make_unique<ROOT::RDataFrame>("muon_tree", cfg.singles_file));
+        rdf_store.emplace_back(std::make_unique<ROOT::RDataFrame>("muon_tree", singles_file));
         ROOT::RDF::RNode ds = *rdf_store.back();
         {   // n_vtx is REQUIRED here. Without it the `n_vtx == 1` filter cannot be built, and
             // silently dropping the requirement would turn the sanity check into a no-op that
@@ -931,7 +945,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
             const auto cols = ds.GetColumnNames();
             if (std::find(cols.begin(), cols.end(), "n_vtx") == cols.end())
                 throw std::runtime_error(
-                    "FillMCTrigEffHists(do_sanity): the single-muon tree " + cfg.singles_file +
+                    "FillMCTrigEffHists(do_sanity): the single-muon tree " + singles_file +
                     " has no n_vtx branch. Re-run the store_mc_trigger single-muon NTP with the "
                     "round-7 vertex propagation (PythiaFullSimExtras: vtx_ntrk -> n_vtx).");
         }
@@ -1126,7 +1140,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         // =====================================================================
         // (A) Step 1 (§3.1): singles tree, per charge, denom/num
         // =====================================================================
-        rdf_store.emplace_back(std::make_unique<ROOT::RDataFrame>("muon_tree", cfg.singles_file));
+        rdf_store.emplace_back(std::make_unique<ROOT::RDataFrame>("muon_tree", singles_file));
         ROOT::RDF::RNode ds = *rdf_store.back();
         ds = ds.Define("q_eta", "(float)(charge * eta)")   // RECO q*eta: the gap cut (a selection)
                .Define("w", "(double)ev_weight")
@@ -1506,6 +1520,8 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     for (auto& kv : hists2D) kv.second->Write(kv.first.c_str());
     for (auto& kv : hists3D) kv.second->Write(kv.first.c_str());
     MCTrigEffBinning::WriteStamp(&fout);
+    if (!do_step3 && !do_step4 && !do_sanity)   // the Step-1 single-muon threshold (D33), checked by FitMCSinglesEffcy
+        TNamed(Mu4FineQEta::MCSingleMinPtKey(), Form("%g", kSingleMinPt)).Write();
     if (evaluator) {  // the eps_MC form the Step-3/4 numerator was inverse-weighted with + the forward MC exclusion (D28)
         TNamed(Mu4Stitch::FormKey(), Mu4Stitch::FormToken(evaluator->low_pt_interp).c_str()).Write();
         Mu4FineQEta::WriteExclusion(&fout, Mu4FineQEta::ExclusionToken(kMu4Fine));

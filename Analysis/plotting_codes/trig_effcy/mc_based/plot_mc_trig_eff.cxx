@@ -1242,8 +1242,10 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             } else {
                 TH2D* h2n = GetObj<TH2D>(fmc, "h_mc_pt_vs_q_eta_" + NUMK + "_" + kCharges[ic]);
                 TH2D* h2d = GetObj<TH2D>(fmc, "h_mc_pt_vs_q_eta_" + DENK + "_" + kCharges[ic]);
-                rnum = h2n->ProjectionX(Form("px_num_%s_%d", v.tag.c_str(), ic));
-                rden = h2d->ProjectionX(Form("px_den_%s_%d", v.tag.c_str(), ic));
+                // only muons the Step-2 legs can be (pT >= 4.5): the 0.1 q*eta Step 1 starts at 4 GeV (D33)
+                const int jy0 = h2n->GetYaxis()->FindBin(Mu4FineQEta::kAnalysisMinPt + 1e-6), jy1 = h2n->GetNbinsY() + 1;
+                rnum = h2n->ProjectionX(Form("px_num_%s_%d", v.tag.c_str(), ic), jy0, jy1);
+                rden = h2d->ProjectionX(Form("px_den_%s_%d", v.tag.c_str(), ic), jy0, jy1);
             }
             rnum = Coarsen(rnum, Form("rb_ref_n_%s_%d", v.tag.c_str(), ic));
             rden = Coarsen(rden, Form("rb_ref_d_%s_%d", v.tag.c_str(), ic));

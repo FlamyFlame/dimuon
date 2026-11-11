@@ -857,7 +857,7 @@ ParamsSet::ParamsSet(){
     //     applied to, and cutting probes at 4.5 would delete ~40 % of the 4->6 GeV mu4 rise and
     //     leave the turn-on midpoint outside the fitted range in 63-80 % of q*eta cells,
     //     degenerate in (mean, sigma) with NO existing warning able to detect it.
-    //   * MC has nothing below 4.5 at all (D9), so it must START on a bin edge. Were 4.5 to fall
+    //   * coarse-product MC has nothing below 4.5 at all (D9; the pp24 0.1 q*eta Step 1 starts at 4 since D33), so it must START on a bin edge. Were 4.5 to fall
     //     inside a bin, MC would get one ~29 %-filled bin whose graph point sits at the bin CENTRE
     //     while its survivors' mean is higher -- an x-shift exactly where the turn-on is steepest.
     // Total bin count is unchanged (20), and above 4.5 the data and MC maps stay bit-identical,

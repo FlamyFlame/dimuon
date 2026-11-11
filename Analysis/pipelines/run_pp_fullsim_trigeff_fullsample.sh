@@ -23,6 +23,8 @@ PP_TRIG=/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/
 
 MCTRIG_PAIR="${FULL}muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_mc_trig_full.root"
 MCTRIG_SINGLE="${FULL}muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_mc_trig_single_muon_full.root"
+# Step 1 of the Tight 0.1 q*eta products reads the 4 GeV mode (mu4_fine_q_eta_no_dr_scale.md D33); Medium keeps the file above
+MCTRIG_SINGLE_PT4="${FULL}muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_mc_trig_mupt4_single_muon_full.root"
 
 ts(){ date "+%Y-%m-%d %H:%M:%S"; }
 log(){ echo "[$(ts)] $*"; }
@@ -54,6 +56,12 @@ val_tree "$MCTRIG_PAIR" "muon_pair_tree_kin0_sign2"
 log "[2] mc_trig single-muon NTP"
 ( cd "$NTP_DIR" && bash run_pythia_fullsim_single_muon_mc_trig_full_sample.sh ) || fail "mc_trig single-muon NTP script failed"
 val_tree "$MCTRIG_SINGLE" "muon_tree"
+
+log "[2b] mc_trig single-muon NTP, reco muon pT > 4 GeV (_mupt4, D33; xrootd farm reads)"
+voms-proxy-info -exists -valid 12:00 >/dev/null 2>&1 || fail "the _mupt4 NTP reads the farm over xrootd: grid proxy missing or < 12 h left"
+[[ -f "$MCTRIG_SINGLE_PT4" ]] && { bak="${FULL}backup/$(basename "${MCTRIG_SINGLE_PT4%.root}")_$(date +%Y%m%d_%H%M%S).root"; mkdir -p "${FULL}backup"; mv "$MCTRIG_SINGLE_PT4" "$bak"; log "  backed up -> backup/$(basename "$bak")"; }
+( cd "$NTP_DIR" && bash run_pythia_fullsim_single_muon_mc_trig_mupt4_full_sample.sh ) || fail "mc_trig single-muon 4 GeV NTP script failed"
+val_tree "$MCTRIG_SINGLE_PT4" "muon_tree"
 
 # --- Stage 10 chain (pp_full) ---
 if [[ -d "$PP_TRIG" ]]; then

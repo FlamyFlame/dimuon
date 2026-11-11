@@ -45,6 +45,9 @@ root -b -l << ROOTEOF
 	PythiaFullSimAnalysis py(0);
 	// isTestSample stays FALSE (default) = the FULL production. Do NOT set it true.
 	py.fullsim_input_dir_override = "${FARM_DIR}";
+	// xrootd reads of the farm's /pnfs targets (needs a valid grid proxy): plain NFS reads of the LGD files hung
+	// forever in D state on 2026-11-10 (2h20, 17 s CPU), as for the overlay (run_pythia_fullsim_overlay_full_sample.sh)
+	py.fullsim_farm_via_xrootd    = true;
 	py.expected_ami_dsids         = {803015, 803016, 803017, 803018, 803019, 803020};
 	py.fill_kn_trees_fullsim      = true;
 	py.store_mc_trigger           = true;

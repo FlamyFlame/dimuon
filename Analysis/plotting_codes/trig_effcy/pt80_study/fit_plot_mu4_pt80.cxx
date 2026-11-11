@@ -4,7 +4,7 @@
 // the 4 log bins 8 -> 80 GeV of the alternative fills (read from the filled axis, never retyped).
 // 0.1 q*eta bins (Mu4FineQEta::Ranges), graphs from Mu4FineQEta::MakeGraph, TF1 form, parameter
 // limits, start grid and options as the nominal fitters (SingleMuEffcyPtTurnOnFitter / FitMCSinglesEffcy,
-// Mu4FineQEta::FitBest), fit range [pT_min, 80]: data pT_min = 4 (D8/D11), MC 4.5 (D9/D11).
+// Mu4FineQEta::FitBest), fit range [pT_min, 80]: data and (since D33) MC pT_min = 4.
 // Inputs : pp_2024/trig_eff_pt80_study/tp_pp24_single_mu4_pt80.root (fill_pp24_tp_pt80.C)
 //          pythia_fullsim_full_sample/mc_trig_eff/hists/mc_trig_eff_hists_pp24_full_singles_pt80.root
 // Outputs: fits  pp_2024/trig_eff_pt80_study/single_mu_effcy_pT_fit_pt80.root,
@@ -93,6 +93,7 @@ struct Sample { bool data; std::string in, fitout, plotdir, label; };
 void Run(const Sample& S)
 {
     TFile* fin = OpenR(S.in);
+    if (!S.data) Mu4FineQEta::RequireMCSingleMinPt(fin, Mu4FineQEta::kMCMinPt, "pt80");   // D33: refill the _singles_pt80 Step 1 first
     const char* chg[2] = {"muplus", "muminus"};
     const char* sg[2]  = {"sign1", "sign2"};
     TFile fout(S.fitout.c_str(), "RECREATE");
@@ -112,7 +113,7 @@ void Run(const Sample& S)
                                             : std::string("mc_pt_vs_q_eta_") + chg[ic] + "_" + pairToSuffix(r);
             TGraphAsymmErrors* g = Mu4FineQEta::MakeGraph(hn, hd, r, edges, "g_" + base);
             TGraphAsymmErrors* gx = S.data ? nullptr : Mu4FineQEta::SplitMCExcluded(g, r);   // MC mis-simulation points (doc D28): not fitted
-            TF1* f = MakeTF1("f_" + base, S.data ? 4.0 : Mu4FineQEta::kAnalysisMinPt);
+            TF1* f = MakeTF1("f_" + base, S.data ? 4.0 : Mu4FineQEta::kMCMinPt);
             if (Mu4FineQEta::FitBest(g, f) != 0) { ++nbad; std::cerr << "WARNING pt80: no start converged for " << f->GetName() << std::endl; }
             fout.cd(); g->Write(); f->Write();
             if (gx && gx->GetN() > 0) gx->Write();
