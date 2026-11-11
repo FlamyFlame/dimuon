@@ -17,8 +17,8 @@
 //   true : only the points with lower edge >= 8 GeV (the 4 high-pT bins), EQUAL weights w_i = 1/4 -> is the
 //          high-pT SHAPE, which propagates into the pair-pT dependence of crossx / R_AA, mismodelled?
 //
-// Forms: nominal erf x [1 + c L]; D21 Fermi x [1 + c1 L + c2 L^2]; D22 erf x [1 + b u + d u^2];
-// D22 erf x monotonic quadratic in L. Inputs: the existing fit files; nothing is refitted.
+// Forms (D27/D30/D32): reference Fermi x [1 + c L]; erf x [1 + c L] (applied by the analysis); Fermi x [1 + c1 L + c2 L^2];
+// Fermi x [1 + b u + d u^2]; Fermi x monotonic quadratic in L. Inputs: the existing fit files; nothing is refitted.
 // Outputs (diagnosis, PNG only):
 //   plots/pp_trigger_efficiency/mu4/fit_form_impact_metrics/overlay_<chg>.png  (2x2: {b, r^2} x {data, MC}, forms overlaid)
 //   .../per_form/<metric>_<sample>_<chg>.png                                    (4 subplots, one per form, one y range)
@@ -27,7 +27,6 @@
 // =================================================================================================
 #include "../mc_based/plot_mu4_singles_qeta_split.cxx"
 
-#include <array>
 #include <TArrow.h>
 #include <TGraphErrors.h>
 #include <TH2D.h>
@@ -51,15 +50,11 @@ const std::vector<FormDef> kForms = {
     {"fermi_linlog",     "nominal: Fermi #times [1 + c L]",                       kBlack,      20},
     {"",                 "alt. 1: erf #times [1 + c L]",                          kOrange + 7, 34},
     {"fermi_poly2log",   "alt. 2: Fermi #times [1 + c_{1}L + c_{2}L^{2}]",        kBlue + 1,   21},
-    {"invpt2",           "alt. 3: erf #times [1 + b u + d u^{2}], u = p_{0}/p_{T}", kRed + 1,  22},
-    {"logquad_monotone", "alt. 4: erf #times monotonic quadratic in L",           kGreen + 2,  33},
-    // D30 (user 2026-11-10): Fermi versions of alt. 3 / alt. 4, for the pairwise erf-vs-Fermi comparison
-    {"fermi_invpt2",           "alt. 5: Fermi #times [1 + b u + d u^{2}]",         kMagenta + 1, 23},
-    {"fermi_logquad_monotone", "alt. 6: Fermi #times monotonic quadratic in L",    kAzure + 1,   29},
+    // D30/D32 (user 2026-11-10/11): Fermi beat erf for every plateau term, the erf study alternatives were removed;
+    // erf x [1 + c L] stays only because the analysis still APPLIES it
+    {"fermi_invpt2",           "alt. 3: Fermi #times [1 + b u + d u^{2}], u = p_{0}/p_{T}", kRed + 1,   22},
+    {"fermi_logquad_monotone", "alt. 4: Fermi #times monotonic quadratic in L",            kGreen + 2, 33},
 };
-// erf vs Fermi pairs (index into kForms): same plateau term, different turn-on
-const std::vector<std::array<int, 2>> kErfFermiPairs = {{1, 0}, {3, 5}, {4, 6}};
-const std::vector<std::string> kPairTitle = {"[1 + c L]", "[1 + b u + d u^{2}], u = p_{0}/p_{T}", "monotonic quadratic in L"};
 const char* kChg[2] = {"muplus", "muminus"};
 const char* kSign[2] = {"sign1", "sign2"};
 const char* kChgTex[2] = {"#mu^{+}", "#mu^{-}"};
@@ -214,7 +209,7 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
     if (!out) throw std::runtime_error("cannot write " + kTable);
     if (high_pt) fprintf(out, "# per 0.1 q*eta slice: b [%%] +- sigma_b [%%], r^2 [%%^2]; points with pT >= %g GeV only, equal weights\n", kHighPtMin);
     else fprintf(out, "# per 0.1 q*eta slice: b [%%] +- sigma_b [%%], r^2 [%%^2]; w_i = signal-leg pT spectrum (%s)\n", kSpectra.c_str());
-    fprintf(out, "# forms: 0 nominal Fermi x [1+cL] | 1 erf x [1+cL] (applied by the analysis) | 2 Fermi x [1+c1L+c2L^2] | 3 erf x [1+bu+du^2] | 4 erf x monotone quad(L) | 5 Fermi x [1+bu+du^2] | 6 Fermi x monotone quad(L)\n");
+    fprintf(out, "# forms: 0 nominal Fermi x [1+cL] | 1 erf x [1+cL] (applied by the analysis) | 2 Fermi x [1+c1L+c2L^2] | 3 Fermi x [1+bu+du^2] | 4 Fermi x monotone quad(L)\n");
     for (int is = 0; is < 2; ++is)
         for (int ic = 0; ic < 2; ++ic) {
             fprintf(out, "\n## %s %s\n%-12s", is == 0 ? "data" : "MC", kChg[ic], "q*eta");
@@ -282,8 +277,8 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
         for (int m = 0; m < 2; ++m)
             for (int is = 0; is < 2; ++is) {
                 std::vector<TObject*> keep;
-                TCanvas c(Form("pf_%d_%d_%d", ic, m, is), "", 2700, 1950);
-                c.Divide(3, 3, 0.002, 0.002);   // 7 forms: ncols = ceil(sqrt 7) = 3
+                TCanvas c(Form("pf_%d_%d_%d", ic, m, is), "", 2700, 1300);
+                c.Divide(3, 2, 0.002, 0.002);   // 5 forms: ncols = ceil(sqrt 5) = 3
                 for (size_t f = 0; f < kForms.size(); ++f) {
                     c.cd(1 + f);
                     gPad->SetMargin(0.12, 0.03, 0.13, 0.10);
@@ -331,8 +326,8 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
             }
             for (int is = 0; is < 2; ++is) {
                 std::vector<TObject*> keep;
-                TCanvas c(Form("chp_%d_%d", ic, is), "", 2700, 1950);
-                c.Divide(3, 3, 0.002, 0.002);
+                TCanvas c(Form("chp_%d_%d", ic, is), "", 2700, 1300);
+                c.Divide(3, 2, 0.002, 0.002);
                 for (size_t f = 0; f < kForms.size(); ++f) {
                     c.cd(1 + f); gPad->SetMargin(0.12, 0.03, 0.13, 0.10);
                     DrawPanel(T, is, ic, 2, {(int)f}, qr, clo[is], chi[is], ct, keep, nullptr);
@@ -343,40 +338,10 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
                 for (auto* o : keep) delete o;
             }
         }
-        // PAIRWISE erf vs Fermi (D30): per charge, 3 columns (plateau term) x 2 rows (data, MC), chi^2/ndf vs q*eta, the two
-        // turn-ons overlaid; the slice counts of problematic points in each panel's legend
         auto slices = [&](int is, int ic, int f, int& s1, int& s2, int& p1, int& p2) {
             s1 = s2 = p1 = p2 = 0;
             for (const auto& v : T[is][ic][f]) { s1 += v.nA > 0; s2 += (v.nA + v.nB) > 0; p1 += v.nA; p2 += v.nB; }
         };
-        for (int ic = 0; ic < 2; ++ic) {
-            std::vector<TObject*> keep;
-            TCanvas c(Form("pw_%d", ic), "", 2700, 1300);
-            c.Divide(3, 2, 0.002, 0.002);
-            for (int is = 0; is < 2; ++is)
-                for (size_t kp = 0; kp < kErfFermiPairs.size(); ++kp) {
-                    c.cd(1 + kp + 3 * is); gPad->SetMargin(0.12, 0.03, 0.13, 0.10);
-                    const auto& pr = kErfFermiPairs[kp];
-                    std::vector<double> v;
-                    for (int jc = 0; jc < 2; ++jc) for (int f : pr) for (const auto& x : T[is][jc][f]) v.push_back(x.chi2ndf);
-                    double lo, hi; RobustRange(v, lo, hi); lo = 0.;
-                    hi = lo + (hi - lo) / 0.70;   // room for the legend
-                    auto* leg = new TLegend(0.14, 0.72, 0.97, 0.89);
-                    leg->SetBorderSize(0); leg->SetFillStyle(1001); leg->SetFillColor(kWhite); leg->SetTextFont(43); leg->SetTextSize(17);
-                    DrawPanel(T, is, ic, 2, {pr[0], pr[1]}, qr, lo, hi, ct, keep, nullptr);
-                    // legend: turn-on, then slices with >= 1 type-1 point / points of type 1 + type 2
-                    for (int f : pr) {
-                        int s1, s2, p1, p2; slices(is, ic, f, s1, s2, p1, p2);
-                        auto* gm = new TGraph(); gm->SetMarkerStyle(kForms[f].mk); gm->SetMarkerColor(kForms[f].col); gm->SetMarkerSize(1.1); keep.push_back(gm);
-                        leg->AddEntry(gm, Form("%s:  type-1 pts %d in %d slices, + 2.5#minus3#sigma pts %d", f == pr[0] ? "erf" : "Fermi", p1, s1, p2), "P");
-                    }
-                    leg->Draw(); keep.push_back(leg);
-                    TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(19);
-                    t.DrawLatex(0.12, 0.93, Form("%s, %s:  turn-on #times %s", stex[is], kChgTex[ic], kPairTitle[kp].c_str()));
-                }
-            c.SaveAs((dch + "pairwise_erf_vs_fermi_" + kChg[ic] + ".png").c_str());
-            for (auto* o : keep) delete o;
-        }
         // counts: slices (of 44 per charge) with >= 1 problematic point
         const std::string tc = kTableBase + "_problem_points.txt";
         FILE* o2 = fopen(tc.c_str(), "w");
@@ -393,25 +358,7 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
                 }
                 fprintf(o2, "\n");
             }
-        fprintf(o2, "\n# erf vs Fermi pairs (D30), both charges summed: type-1 points / slices with type 1 | chi2/ndf median, sum\n");
-        for (int is = 0; is < 2; ++is)
-            for (size_t kp = 0; kp < kErfFermiPairs.size(); ++kp)
-                for (int f : kErfFermiPairs[kp]) {
-                    int P1 = 0, S1 = 0, P2 = 0, S2 = 0; std::vector<double> c2;
-                    for (int ic = 0; ic < 2; ++ic) {
-                        int s1, s2, p1, p2; slices(is, ic, f, s1, s2, p1, p2); P1 += p1; S1 += s1; P2 += p2; S2 += s2;
-                        for (const auto& v : T[is][ic][f]) c2.push_back(v.chi2ndf);
-                    }
-                    std::sort(c2.begin(), c2.end());
-                    double s = 0; for (int ic = 0; ic < 2; ++ic) for (const auto& v : T[is][ic][f]) s += v.chi2ndf;
-                    int better = 0;
-                    const int other = f == kErfFermiPairs[kp][0] ? kErfFermiPairs[kp][1] : kErfFermiPairs[kp][0];
-                    for (int ic = 0; ic < 2; ++ic) for (size_t k = 0; k < qr.size(); ++k) better += T[is][ic][f][k].chi2ndf < T[is][ic][other][k].chi2ndf;
-                    fprintf(o2, "%-5s %-25s %-6s type1 %3d in %2d slices | +type2 %3d (slices >2.5sig %2d) | chi2/ndf median %6.2f mean %6.2f | lower chi2/ndf in %2d/88\n",
-                            is == 0 ? "data" : "MC", kPairTitle[kp].c_str(), f == kErfFermiPairs[kp][0] ? "erf" : "Fermi", P1, S1, P2, S2,
-                            c2[c2.size() / 2], s / c2.size(), better);
-                }
-        fprintf(o2, "\n# per slice (n1,n2) per form 0..6 (Fermi-lin, erf-lin, Fermi-quad, erf-invpt2, erf-logquad, Fermi-invpt2, Fermi-logquad), mu+ | mu-\n");
+        fprintf(o2, "\n# per slice (n1,n2) per form 0..4 (Fermi-lin, erf-lin, Fermi-quad, Fermi-invpt2, Fermi-logquad), mu+ | mu-\n");
         for (int is = 0; is < 2; ++is) {
             fprintf(o2, "## %s\n", is == 0 ? "data" : "MC");
             for (size_t k = 0; k < qr.size(); ++k) {
