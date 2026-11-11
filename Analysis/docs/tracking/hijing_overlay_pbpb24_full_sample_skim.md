@@ -185,6 +185,17 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 ## Progress Log
 
+### 2026-11-11 brokerage-exhausted skim
+- Skim 53550909 (72837 pn pTH14_24, merge 53155692, "12+"/b=0) `exhausted`: 20/34 files done at IN2P3-CC, then
+  "no candidates. brokerage failed … timeout while in pending since 2026/11/09 18:51" — 0 failed jobs. Input
+  (201.9 GB, 34 files) fully replicated ONLY at IN2P3-CC_DATADISK (CPPM 6/34, CERN-PROD 9/34). `retryTask` refused
+  ("not accepted if the task is in exhausted status and production role is missing") → FULL re-skim
+  Nov2026.v2, 1 file/job, AGLT2 excluded → skim **53609304**. The partial v1 output (20000 ev) is never farmed.
+  If brokerage fails again: replicate the input AOD to BNL (rucio rule) before the next attempt.
+- `autofix` extended: latest skim `exhausted` with no failed jobs and a brokerage errordialog → full re-skim
+  (counts toward MAX_FAILED_ATTEMPTS = 3).
+- Status iter 15 (2026-11-11 14:23): 193 available_ok, 46 in flight.
+
 ### 2026-11-11 site-side failure #3 (looping jobs) → generalized autofix
 - v2 re-skim of 53160610 (skim 53592860) failed: 8/8 files, all jobs at MPPMU, pilot 1150 "Looping job killed by
   pilot" (3 attempts); v1 of the same dataset had succeeded elsewhere → site problem. Resubmitted as Nov2026.v3,

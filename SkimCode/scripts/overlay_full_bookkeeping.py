@@ -495,7 +495,7 @@ def autofix(args):
     SITE_ERRORS (exe code 0) -> resubmit under the next VER_TAG, excluding every site where any earlier attempt
     of this merge failed with such an error (+ AGLT2, 1 file/job once a 1104 was seen). After MAX_FAILED_ATTEMPTS
     failed attempts, or any other error -> NEEDS-HUMAN (exit 1). Seen: 1104 at AGLT2 (heavy b=0/b0-5 events,
-    2026-11-09), 1150 looping jobs at MPPMU (2026-11-11)."""
+    2026-11-09), 1150 looping jobs at MPPMU (2026-11-11), exhausted after a brokerage timeout (2026-11-11)."""
     rows = read_bk()
     skim = read_skim_state()
     todo, other = [], []
@@ -513,6 +513,16 @@ def autofix(args):
             d = get_json(f"{PANDA}/jobs/?jeditaskid={e['skim_tid']}&jobstatus=failed&json&limit=500")
             jobs = d.get('jobs', d) if isinstance(d, dict) else d
             if not jobs:
+                if k == len(lines) - 1:
+                    # no failed job: e.g. 'exhausted' after a brokerage timeout (no site for the remaining files;
+                    # input only at IN2P3-CC, 53550909, 2026-11-11). A user cannot retry an exhausted task
+                    # (needs production role) -> FULL re-skim under the next VER_TAG; the partial output is never
+                    # farmed (lgd links only done/finished skims)
+                    t = (get_json(f"{PANDA}/task/{e['skim_tid']}/?json").get('task') or {})
+                    dia = t.get('errordialog') or ''
+                    if t.get('status') == 'exhausted' and ('brokerage' in dia or 'no candidates' in dia):
+                        nfail += 1
+                        latest_ok, latest_codes = True, {('brokerage', 0)}
                 continue
             codes = {(j.get('piloterrorcode'), j.get('exeerrorcode')) for j in jobs}
             siteside = all(c in SITE_ERRORS and x == 0 for c, x in codes)
