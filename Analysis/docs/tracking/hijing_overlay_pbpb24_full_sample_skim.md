@@ -185,6 +185,18 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 ## Progress Log
 
+### 2026-11-11 site-side failure #3 (looping jobs) → generalized autofix
+- v2 re-skim of 53160610 (skim 53592860) failed: 8/8 files, all jobs at MPPMU, pilot 1150 "Looping job killed by
+  pilot" (3 attempts); v1 of the same dataset had succeeded elsewhere → site problem. Resubmitted as Nov2026.v3,
+  excludedSite [MPPMU, AGLT2] → skim **53601172** (params verified). Farm still holds the v1 7000-ev skim (no swap
+  until a re-skim succeeds).
+- `autofix` generalized: all failed jobs of the latest skim have pilot errors in SITE_ERRORS {1104, 1150} (exe 0)
+  → next VER_TAG, excludedSite = all sites where earlier attempts failed that way (+AGLT2 and 1 file/job once a
+  1104 was seen); ≥ 3 failed attempts or any other error → NEEDS-HUMAN. Detection checked on 53592860 (1150,
+  MPPMU), 53550962 / 53551761 (1104, AGLT2).
+- Status watch iter 22 (2026-11-11): 187 available_ok, 47 in flight; auto-submitted since 11-10: 53160759, 53184539
+  and others (see skim_state).
+
 ### 2026-11-10 re-skim path working; third CHANGED merge (farmed one)
 - 53160719 (now 24000 ev) and 53160726 (12000 ev) returned to `done` → auto re-skimmed in full as Nov2026.v2:
   skims 53583766, 53588273.

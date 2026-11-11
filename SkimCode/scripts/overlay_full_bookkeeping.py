@@ -486,33 +486,59 @@ def lgd(args):
         print(f"farm merge {r['merge_tid']}: {len(pfns)} parts, {n} entries (AOD {aod}){tag}")
 
 
+SITE_ERRORS = {1104: 'User work directory too large', 1150: 'Looping job killed by pilot'}
+MAX_FAILED_ATTEMPTS = 3
+
+
 def autofix(args):
-    """Mechanical recovery of ONE known failure mode: a first-attempt skim (VER_TAG Nov2026.v1) that failed with
-    every failed job = pilot error 1104 'User work directory too large' (heavy b=0 / b0-5 events, 2 files/job at
-    AGLT2) -> resubmit as Nov2026.v2, nFilesPerJob 1, AGLT2 excluded. Anything else is left for a human (exit 1)."""
+    """Mechanical recovery of SITE-SIDE skim failures: every failed job of the latest skim has a pilot error in
+    SITE_ERRORS (exe code 0) -> resubmit under the next VER_TAG, excluding every site where any earlier attempt
+    of this merge failed with such an error (+ AGLT2, 1 file/job once a 1104 was seen). After MAX_FAILED_ATTEMPTS
+    failed attempts, or any other error -> NEEDS-HUMAN (exit 1). Seen: 1104 at AGLT2 (heavy b=0/b0-5 events,
+    2026-11-09), 1150 looping jobs at MPPMU (2026-11-11)."""
     rows = read_bk()
     skim = read_skim_state()
-    fixable, other = [], []
+    todo, other = [], []
     for r in rows:
         if r['skim_status'] not in ('failed', 'broken', 'exhausted', 'aborted'):
             continue
         if 'CHANGED' in r['stage']:
             continue            # production retried the merge: handled by the re-skim path of `submit`
-        last = skim[r['merge_tid']][-1]
-        if last['skim_tid'] != r['skim_tid']:
+        lines = skim[r['merge_tid']]
+        if lines[-1]['skim_tid'] != r['skim_tid']:
             continue            # already resubmitted; bookkeeping.tsv predates it (next refresh updates)
-        d = get_json(f"{PANDA}/jobs/?jeditaskid={last['skim_tid']}&jobstatus=failed&json&limit=500")
-        jobs = d.get('jobs', d) if isinstance(d, dict) else d
-        codes = {(j.get('piloterrorcode'), j.get('exeerrorcode')) for j in jobs}
-        if last['ver_tag'] == VER_TAG and jobs and codes == {(1104, 0)}:
-            fixable.append(r['merge_tid'])
+        sites, codes_all, nfail = set(), set(), 0
+        latest_ok, latest_codes = False, set()
+        for k, e in enumerate(lines):
+            d = get_json(f"{PANDA}/jobs/?jeditaskid={e['skim_tid']}&jobstatus=failed&json&limit=500")
+            jobs = d.get('jobs', d) if isinstance(d, dict) else d
+            if not jobs:
+                continue
+            codes = {(j.get('piloterrorcode'), j.get('exeerrorcode')) for j in jobs}
+            siteside = all(c in SITE_ERRORS and x == 0 for c, x in codes)
+            nfail += 1
+            if siteside:
+                sites |= {j.get('computingsite') for j in jobs}
+                codes_all |= {c for c, _ in codes}
+            if k == len(lines) - 1:
+                latest_ok = siteside
+                latest_codes = codes
+        if latest_ok and nfail < MAX_FAILED_ATTEMPTS:
+            if 1104 in codes_all:
+                sites.add('AGLT2')
+            v = lines[-1]['ver_tag']
+            todo.append((r['merge_tid'], f"{v.rsplit('.v', 1)[0]}.v{int(v.rsplit('.v', 1)[1]) + 1}",
+                         1 if 1104 in codes_all else 2, sorted(s for s in sites if s)))
         else:
-            other.append(f"{r['merge_tid']} (skim {last['skim_tid']} {last['ver_tag']} {r['skim_status']}, errors {sorted(codes, key=str)[:4]})")
+            other.append(f"{r['merge_tid']} (skim {lines[-1]['skim_tid']} {lines[-1]['ver_tag']} {r['skim_status']}, "
+                         f"{nfail} failed attempts, latest errors {sorted(latest_codes, key=str)[:4] if nfail else '?'})")
     for o in other:
         print(f'NEEDS-HUMAN {o}')
-    if fixable:
-        a = argparse.Namespace(resubmit=fixable, ver_tag='Nov2026.v2', nfiles_per_job=1,
-                               extra=['--excludedSite=AGLT2'], merge=None, limit=None, dry_run=args.dry_run)
+    for mtid, vt, nfpj, excl in todo:
+        print(f'AUTOFIX merge {mtid}: {vt}, nFilesPerJob {nfpj}, excludedSite {excl}')
+        a = argparse.Namespace(resubmit=[mtid], ver_tag=vt, nfiles_per_job=nfpj,
+                               extra=[f"--excludedSite={','.join(excl)}"] if excl else [],
+                               merge=None, limit=None, dry_run=args.dry_run)
         submit(a)
     sys.exit(1 if other else 0)
 
