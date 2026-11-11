@@ -103,6 +103,11 @@ inline void CheckGraph(const TGraph* g, const std::string& name)
         below  |= x[i] < kInterpMaxPt;
         inside |= x[i] >= kInterpMaxPt && x[i] < kFitMinPt;
     }
+    // MC bins whose points below >= kInterpMaxPt are EXCLUDED as mis-simulation (Mu4FineQEta::MCExclusions, doc D28):
+    // no point below kInterpMaxPt by construction; I(pT) is then held at the first kept point, like below any first point.
+    // Those muons are also out of the Step-3 / closure populations (MCTrigEffPairSel::ForwardLowPtExclusionPair).
+    const std::string bare = name.substr(0, name.find(' '));
+    if (!below && Mu4FineQEta::NameMCExcludedPtMax(bare) >= kInterpMaxPt - 1e-9) below = true;
     if (!below || !inside)
         throw std::runtime_error("Mu4Stitch: graph " + name + " has no point below "
                                  + Form("%g", kInterpMaxPt) + " GeV or none in ["

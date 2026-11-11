@@ -147,6 +147,18 @@ std::string RangeText(double lo, double hi, const char* var, const char* unit = 
     return Form("%.3g < %s < %.3g%s", lo, var, hi, unit);
 }
 
+// Excluded MC points (Mu4FineQEta MC mis-simulation exclusion): blue open markers, never fitted. The fit files
+// carry them beside the fitted graph as <name>_excluded (only when non-empty); absent = nothing drawn.
+const Color_t kExclColor = kBlue + 1;
+const char* kLegExcl = "excluded: MC mis-simulation (not fitted)";
+TGraphAsymmErrors* ExclOf(TFile* f, const std::string& gname)
+{
+    auto* g = dynamic_cast<TGraphAsymmErrors*>(f->Get((gname + Mu4FineQEta::ExcludedSuffix()).c_str()));
+    if (!g || g->GetN() == 0) return nullptr;
+    auto* c = (TGraphAsymmErrors*)g->Clone(); c->GetListOfFunctions()->Clear();
+    return c;
+}
+
 // =============================================================================== Step 1
 void PlotStep1(const std::string& outdir, const std::string& head)
 {
@@ -162,10 +174,17 @@ void PlotStep1(const std::string& outdir, const std::string& head)
     const int nrow = (int)std::ceil((double)np / ncol);
     for (const std::string chg : {"muplus", "muminus"}) {
         const std::string tag = "s1_" + chg;
-        TCanvas c(("c_" + tag).c_str(), "", 520 * ncol, 430 * nrow + 160);
-        const double hd = 160.0 / (430 * nrow + 160);
+        // header strip grows by two legend rows when this PNG shows excluded points (the pads keep their size)
+        bool pre_excl = false;
+        for (int ip = 0; ip < np; ++ip)
+            for (TFile* f : {fr, ft}) pre_excl |= (ExclOf(f, "g_mc_pt_vs_q_eta_" + chg + "_" + pairToSuffix(qr[ip])) != nullptr);
+        const int extra_px = pre_excl ? 125 : 0;
+        TCanvas c(("c_" + tag).c_str(), "", 520 * ncol, 430 * nrow + 160 + extra_px);
+        const double hd = (160.0 + extra_px) / (430 * nrow + 160 + extra_px);
+        const double hd_leg = 160.0 / (430 * nrow + 160 + extra_px);   // the main legend's own strip
         TGraphAsymmErrors* gleg[2] = {nullptr, nullptr};
         TF1* fleg[2] = {nullptr, nullptr};
+        bool any_excl = false;   // some panel of this PNG shows excluded points -> legend entries
         for (int ip = 0; ip < np; ++ip) {
             TPad* p = GridPad(c, ip, nrow, ncol, hd, tag);
             p->SetLogx();
@@ -181,6 +200,12 @@ void PlotStep1(const std::string& outdir, const std::string& head)
                 fn->SetLineColor(sp->col); fn->SetLineStyle(sp->ls); fn->SetLineWidth(2);
                 g->Draw("PZ same");
                 fn->Draw("same");
+                if (auto* ge = ExclOf(f, "g_mc_pt_vs_q_eta_" + sfx)) {   // blue open: reco circle, truth square
+                    ge->SetMarkerColor(kExclColor); ge->SetLineColor(kExclColor);
+                    ge->SetMarkerStyle(sp->truth ? 54 : 53); ge->SetMarkerSize(1.2); ge->SetLineWidth(2);
+                    ge->Draw("PZ same");
+                    any_excl = true;
+                }
                 gleg[is] = g; fleg[is] = fn; ++is;
             }
             PanelLabel(RangeText(qr[ip].first, qr[ip].second, "q#eta"), 0.20, 0.30);
@@ -189,13 +214,23 @@ void PlotStep1(const std::string& outdir, const std::string& head)
         Headline(head + ",  " + (chg == "muplus" ? "#mu^{+}" : "#mu^{-}"),
                  "fit: #varepsilon = #varepsilon_{0} #upoint #frac{1}{2}[1 + erf((p_{T} - #mu)/(#sqrt{2}#sigma))]"
                  " #upoint [1 + c #upoint ln(1 + (p_{T} - 4.5)/4.5)]");
-        auto* leg = new TLegend(0.60, 1.0 - 0.95 * hd, 0.99, 0.995);
+        auto* leg = new TLegend(0.60, 1.0 - 0.95 * hd_leg, 0.99, 0.995);
         leg->SetNColumns(2); leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetTextFont(42);
         leg->SetTextSize(0.016);
         leg->AddEntry(gleg[0], "MC, binned in reco p_{T}, q#eta", "PE");
         leg->AddEntry(fleg[0], "fit (reco-binned)", "L");
         leg->AddEntry(gleg[1], "MC, binned in truth p_{T}, q#eta, charge", "PE");
         leg->AddEntry(fleg[1], "fit (truth-binned)", "L");
+        if (any_excl) {
+            auto* l1 = new TGraphAsymmErrors(); l1->SetMarkerColor(kExclColor); l1->SetLineColor(kExclColor);
+            l1->SetMarkerStyle(53); l1->SetMarkerSize(1.2); l1->SetLineWidth(2);
+            auto* l2 = (TGraphAsymmErrors*)l1->Clone(); l2->SetMarkerStyle(54);
+            auto* legx = new TLegend(0.60, 1.0 - 0.97 * hd, 0.99, 1.0 - 0.95 * hd_leg);
+            legx->SetBorderSize(0); legx->SetFillStyle(0); legx->SetTextFont(42); legx->SetTextSize(0.016);
+            legx->AddEntry(l1, (std::string(kLegExcl) + ", reco").c_str(), "P");
+            legx->AddEntry(l2, (std::string(kLegExcl) + ", truth").c_str(), "P");
+            legx->Draw();
+        }
         leg->Draw();
         const std::string out = outdir + "step1_singles/step1_eff_pt_in_q_eta_bins_" + chg + ".png";
         gSystem->mkdir(gSystem->DirName(out.c_str()), kTRUE);

@@ -153,7 +153,8 @@ void FillMCTrigEffPairEff(const std::string& sample = "pp_full", bool use_tight_
 
     // Built ONCE, before the sign loop: they are the same for both signs, and assigning them
     // inside the loop made the provenance stamp record whichever sign happened to run last.
-    const std::string base_sel_text = MCTrigEffPairSel::Step3PairSelection(true);
+    // forward exclusion follows the q*eta binning of the eps_MC loaded above (doc D28)
+    const std::string base_sel_text = MCTrigEffPairSel::Step3PairSelection(true, eps_mc->fine_q_eta);
     const std::string cell_sel_text =
         Form("b_pair_pt >= %.10g && b_pair_pt < %.10g && abs_pair_eta < %.10g",
              pt_edges.front(), pt_edges.back(), eta_edges.back());
@@ -346,6 +347,7 @@ void FillMCTrigEffPairEff(const std::string& sample = "pp_full", bool use_tight_
     gSystem->mkdir(gSystem->DirName(out_name.c_str()), kTRUE);
     TFile fout(out_name.c_str(), "RECREATE");
     if (fout.IsZombie()) throw std::runtime_error("FillMCTrigEffPairEff: cannot open " + out_name);
+    Mu4FineQEta::WriteExclusion(&fout, Mu4FineQEta::ExclusionToken(eps_mc->fine_q_eta));   // forward MC exclusion (D28)
     for (auto& kv : H) kv.second->Write(kv.first.c_str());
     MCTrigEffBinning::WriteStamp(&fout);
 

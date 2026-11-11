@@ -24,9 +24,10 @@
 // loops over; see the N_slice block below for what that check can and cannot detect.
 //
 // THE SAMPLE IS THE TRIGGER-EFFICIENCY PROCEDURES' OWN. The selection is
-// MCTrigEffPairSel::Step3PairSelection(true) -- byte-identical to the population the DeltaR
-// correction (mc_trigger_efficiency.md 3.3) and the single-value pair efficiency
-// (mc_trigeff_single_value_pair_eff.md) are measured on, with NO trigger requirement and no
+// MCTrigEffPairSel::Step3PairSelection(true, false) -- the population the DeltaR correction
+// (mc_trigger_efficiency.md 3.3) and the single-value pair efficiency (mc_trigeff_single_value_pair_eff.md)
+// were measured on with the ROUND-7 forward veto (pT > 7 || q*eta > -2); since 2026-11-10 the pp24 0.1 q*eta
+// chains use the D28 exclusion instead (mu4_fine_q_eta_no_dr_scale.md), ~0.1 % of signal pairs differ. NO trigger requirement and no
 // signal-region pair-pT cut. That is what makes these counts a statement about the statistics
 // those two procedures would gain, rather than about some other population. Read from the per-kn
 // pair trees `muon_pair_tree_kin{N}_sign{M}` that the ntuple processing already writes
@@ -658,7 +659,7 @@ void mc_pthat_slice_mass_statistics(const std::string& sample = "pp_full",
     const std::vector<double>    m_axis = MassAxis();
 
     const std::string pair_wp_col = MCTrigEffPairSel::PairWpBranch(use_tight_wp);
-    const std::string base_sel    = MCTrigEffPairSel::Step3PairSelection(true);
+    const std::string base_sel    = MCTrigEffPairSel::Step3PairSelection(true, /*mu4_fine_q_eta: request-sizing studies keep the round-7 veto*/ false);
 
     std::cout << "\n============ mc_pthat_slice_mass_statistics: " << sample << " / " << wp_text
               << " muons ============\n"
@@ -902,10 +903,10 @@ void mc_pthat_slice_mass_statistics(const std::string& sample = "pp_full",
         os << "#   \"how many pairs will N events give me\". These are NOT yields: slices are\n";
         os << "#   mixed with very different weights.\n";
         os << "#\n";
-        os << "# SELECTION = MCTrigEffPairSel::Step3PairSelection(true) -- byte-identical to the\n";
-        os << "#   population the DeltaR correction (docs/tracking/mc_trigger_efficiency.md 3.3)\n";
-        os << "#   and the single-value pair efficiency\n";
-        os << "#   (docs/tracking/mc_trigeff_single_value_pair_eff.md) are measured on:\n";
+        os << "# SELECTION = MCTrigEffPairSel::Step3PairSelection(true, false) -- the population the DeltaR\n";
+        os << "#   correction (docs/tracking/mc_trigger_efficiency.md 3.3) and the single-value pair efficiency\n";
+        os << "#   (docs/tracking/mc_trigeff_single_value_pair_eff.md) were measured on with the ROUND-7 forward\n";
+        os << "#   veto; the pp24 0.1 q*eta chains now use the D28 exclusion (~0.1 % of signal pairs differ):\n";
         os << "#     " << base_sel << "\n";
         os << "#   i.e. of BOTH muons: the pair-level " << wp_text << " flag (both legs' combined\n";
         os << "#   quality + WP bit + IDCuts + MuonCuts, one-sided dp/p < 0.12, d0/z0, AND the pp\n";

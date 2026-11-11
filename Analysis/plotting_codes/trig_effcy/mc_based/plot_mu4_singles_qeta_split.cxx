@@ -276,6 +276,21 @@ TGraphAsymmErrors* RatioInDataBins(const TGraphAsymmErrors* gm, const TGraphAsym
     return r;
 }
 
+const Color_t kProblemColor = kRed + 1, kExclColor = kBlue + 1;
+const char* kLegProblemA = "|fit/y #minus 1| > 1% and > 3#sigma";
+const char* kLegProblemB = "|fit/y #minus 1| > 1% and 2.5#minus3#sigma (open)";
+const char* kLegExcl     = "excluded: MC mis-simulation (not fitted)";
+// open counterpart of a filled marker, line width 2 (ROOT styles 53-56 = 24-27 drawn with width 2)
+Style_t OpenOf(Style_t mk) { return mk == 21 ? 54 : mk == 20 ? 53 : mk == 22 ? 55 : 56; }
+// the excluded-points graph of an MC fit file, if any (FitMCSinglesEffcy / the study fitters write <g>_excluded)
+TGraphAsymmErrors* ExclOf(TFile* f, const std::string& gname)
+{
+    auto* g = dynamic_cast<TGraphAsymmErrors*>(f->Get((gname + Mu4FineQEta::ExcludedSuffix()).c_str()));
+    if (!g) return nullptr;
+    auto* c = (TGraphAsymmErrors*)g->Clone(); c->GetListOfFunctions()->Clear();
+    return c;
+}
+
 std::string OutPath(const std::string& dir, const std::string& fname)
 {
     RequireDataArea(dir);
@@ -302,19 +317,39 @@ void PlotA()
             const Grid g = SplitGridFor(n);
             const std::string tag = "A_" + kCharges[ic] + "_" + grp[k].tag;
             TCanvas c(("c_" + tag).c_str(), "", g.W, g.H);
+            // excluded MC points (doc D28) of this PNG: blue open (reco circle, truth square); legend only if present
+            bool anyEx = false;
+            for (int i : grp[k].idx) {
+                const std::string nm = "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + pairToSuffix(qr[i]);
+                for (TFile* ff : {fr, ft}) { auto* e = ExclOf(ff, nm); anyEx |= (e && e->GetN() > 0); }
+            }
             for (int ip = 0; ip < n; ++ip) {
                 const auto& r = qr[grp[k].idx[ip]];
                 const std::string sfx = kCharges[ic] + "_" + pairToSuffix(r);
                 auto* gr = CloneG(Get<TGraphAsymmErrors>(fr, "g_mc_pt_vs_q_eta_" + sfx));
                 auto* gt = CloneG(Get<TGraphAsymmErrors>(ft, "g_mc_pt_vs_q_eta_" + sfx));
                 StyleG(gr, kBlack, 20); StyleG(gt, kRed + 1, 24);
+                auto* er = ExclOf(fr, "g_mc_pt_vs_q_eta_" + sfx);
+                auto* et = ExclOf(ft, "g_mc_pt_vs_q_eta_" + sfx);
+                if (er && er->GetN() == 0) er = nullptr;
+                if (et && et->GetN() == 0) et = nullptr;
+                if (er) StyleG(er, kExclColor, 53, 1.2);
+                if (et) StyleG(et, kExclColor, 54, 1.2);
+                TGraphAsymmErrors* rex = nullptr;
+                if (er && et) { int nu = 0; rex = TruthOverReco(et, er, nu); StyleG(rex, kExclColor, 53, 1.1); }
                 int nunm = 0;
                 auto* rat = TruthOverReco(gt, gr, nunm);
                 if (nunm) std::cout << "  [" << tag << "] " << QLabel(r) << ": " << nunm << " reco point(s) without truth partner" << std::endl;
                 StyleG(rat, kBlack, 20, 0.9);
-                double lo = 1e9, hi = -1e9; Extent(gr, lo, hi); Extent(gt, lo, hi); Pad10(lo, hi);
-                const std::vector<LegEnt> le = {{gr, "MC, binned in reco p_{T}, q#upoint#eta", "PE"},
-                                                {gt, "MC, binned in truth p_{T}, q#upoint#eta, charge", "PE"}};
+                double lo = 1e9, hi = -1e9; Extent(gr, lo, hi); Extent(gt, lo, hi); if (er) Extent(er, lo, hi); if (et) Extent(et, lo, hi); Pad10(lo, hi);
+                std::vector<LegEnt> le = {{gr, "MC, binned in reco p_{T}, q#upoint#eta", "PE"},
+                                          {gt, "MC, binned in truth p_{T}, q#upoint#eta, charge", "PE"}};
+                if (anyEx) {
+                    auto* l1 = new TGraphAsymmErrors(); StyleG(l1, kExclColor, 53, 1.2);
+                    auto* l2 = new TGraphAsymmErrors(); StyleG(l2, kExclColor, 54, 1.2);
+                    le.push_back({l1, std::string(kLegExcl) + ", reco", "P"});
+                    le.push_back({l2, std::string(kLegExcl) + ", truth", "P"});
+                }
                 const bool last = ip == n - 1;
                 if (last) MakeRoom(le, lo, hi);
                 double hr = 0.025;
@@ -328,12 +363,15 @@ void PlotA()
                 TH1F* f1 = s.top->DrawFrame(kXlo, lo, kXhi, hi); StyleAxes(f1, false, "#varepsilon_{MC}(mu4)");
                 UnitLine(lo, hi);
                 gr->Draw("PZ same"); gt->Draw("PZ same");
+                if (er) er->Draw("PZ same");
+                if (et) et->Draw("PZ same");
                 Label(s.top, kChargeTex[ic] + ",  " + QLabel(r));
                 if (last) DrawLeg(le);
                 s.bot->cd();
                 TH1F* f2 = s.bot->DrawFrame(kXlo, rlo, kXhi, rhi); StyleAxes(f2, true, "truth / reco", "p_{T} [GeV]");
                 UnitLine(rlo, rhi);
                 rat->Draw("PZ same");
+                if (rex) rex->Draw("PZ same");
             }
             c.SaveAs(OutPath(dir, SplitName(kCharges[ic], grp[k].tag.c_str())).c_str());
         }
@@ -374,7 +412,9 @@ const FitForm& ErfLogForm()
 }
 
 enum class RatioKind { FitOverPts, PtsOverOther };
-struct Item { std::pair<float, float> r; TGraphAsymmErrors* pts; TGraphAsymmErrors* other; TF1* fit; };
+// excl: MC points excluded from every efficiency evaluation (Mu4FineQEta MC mis-simulation exclusion, doc D28),
+//       drawn as blue open markers for illustration only; nullptr / empty = none
+struct Item { std::pair<float, float> r; TGraphAsymmErrors* pts; TGraphAsymmErrors* other; TF1* fit; TGraphAsymmErrors* excl = nullptr; };
 struct SetStyle {
     RatioKind kind; Color_t ptsCol, curveCol; int ptsMk;
     std::string ytitle, rtitle, fitName, legPts, legOther, legFit;
@@ -391,12 +431,12 @@ double AppliedFit(const TF1* f, const TGraph* g, double x)
     const double x0 = Mu4FineQEta::FitEvalMin(f, g);
     return std::min(f->Eval(std::min(std::max(x, x0), f->GetXmax())), 1.0);
 }
-// PROBLEMATIC POINTS (user 2026-11-10, D25), sigma = the point's error on the side of the fit (as
-// list_mu4_high_pt_interp_bins.C, floor 1e-4):
-//   type A: |F/y - 1| > 1 % AND |F - y| > 3 sigma      (significant)
-//   type B: |F/y - 1| > 5 % AND |F - y| > 2 sigma      (large)
-//   type C: |F/y - 1| > 7 %, whatever the significance (bad); precedence C > A > B
-// returns 3 = C, 1 = A, 2 = B, 0 = fine
+// PROBLEMATIC POINTS, sigma = the point's error on the side of the fit (as list_mu4_high_pt_interp_bins.C,
+// floor 1e-4). User 2026-11-10 (D29, replaces the A/B/C set of D25/D26):
+//   type 1: |F/y - 1| > 1 % AND |F - y| > 3 sigma               (red filled)
+//   type 2: |F/y - 1| > 1 % AND 2.5 sigma < |F - y| <= 3 sigma  (red open: what a 2.5 sigma threshold would add)
+// returns 1, 2, or 0 = fine. Points excluded from the fits (Item::excl) are not in the graph and never typed.
+const double kProblemRel = 0.01, kProblemSig = 3.0, kProblemSigLoose = 2.5;
 int ProblemType(const TF1* f, const TGraphAsymmErrors* g, int i)
 {
     const double y = g->GetY()[i];
@@ -404,15 +444,12 @@ int ProblemType(const TF1* f, const TGraphAsymmErrors* g, int i)
     const double F = AppliedFit(f, g, g->GetX()[i]);
     const double e = std::max(F > y ? g->GetErrorYhigh(i) : g->GetErrorYlow(i), 1e-4);
     const double rel = std::fabs(F / y - 1.), ns = std::fabs(F - y) / e;
-    if (rel > 0.07) return 3;
-    if (rel > 0.01 && ns > 3.) return 1;
-    if (rel > 0.05 && ns > 2.) return 2;
+    if (rel <= kProblemRel) return 0;
+    if (ns > kProblemSig) return 1;
+    if (ns > kProblemSigLoose) return 2;
     return 0;
 }
-const Color_t kProblemColor = kRed + 1, kBadColor = kMagenta + 1;
-const char* kLegProblemA = "|fit/y #minus 1| > 1% and > 3#sigma";
-const char* kLegProblemB = "|fit/y #minus 1| > 5% and > 2#sigma (open)";
-const char* kLegProblemC = "|fit/y #minus 1| > 7%";
+bool HasExcl(const std::vector<Item>& v) { for (const auto& it : v) if (it.excl && it.excl->GetN() > 0) return true; return false; }
 
 TGraphAsymmErrors* FitOverPoints(const TF1* f, const TGraphAsymmErrors* g)
 {
@@ -438,6 +475,9 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
     const double piv = items.at(0).fit->GetXmin();
     if (split && st.charge.empty()) throw std::runtime_error("DrawSet: split PNGs need SetStyle::charge (panel labels)");
     TGraphAsymmErrors *lp = nullptr, *lo_ = nullptr; TGraph *lf = nullptr, *lext = nullptr;
+    // legend entry for the excluded points only in a PNG that shows some (user 2026-11-10)
+    TGraphAsymmErrors* exclLeg = nullptr;
+    if (HasExcl(items)) { exclLeg = new TGraphAsymmErrors(); StyleG(exclLeg, kExclColor, OpenOf(st.ptsMk), 1.2); }
     for (int ip = 0; ip < n; ++ip) {
         const Item& it = items[ip];
         (st.form ? *st.form : ErfLogForm()).check(it.fit);
@@ -446,16 +486,15 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
         const bool mark = split && st.kind == RatioKind::FitOverPts;
         StyleG(it.pts, mark ? kBlack : st.ptsCol, st.ptsMk);
         if (it.other) StyleG(it.other, kBlack, 20);
-        TGraphAsymmErrors *pA = nullptr, *pB = nullptr, *rA = nullptr, *rB = nullptr, *pC = nullptr, *rC = nullptr;
+        TGraphAsymmErrors *pA = nullptr, *pB = nullptr, *rA = nullptr, *rB = nullptr;
         std::vector<double> flaggedX;   // x of the red points: removed from the black graphs, or the black marker shows inside an open one
         if (mark) {
             pA = new TGraphAsymmErrors(); pB = new TGraphAsymmErrors(); rA = new TGraphAsymmErrors(); rB = new TGraphAsymmErrors();
-            pC = new TGraphAsymmErrors(); rC = new TGraphAsymmErrors();
             for (int i = 0; i < it.pts->GetN(); ++i) {
                 const int t = ProblemType(it.fit, it.pts, i);
                 if (!t) continue;
                 flaggedX.push_back(it.pts->GetX()[i]);
-                TGraphAsymmErrors* p = t == 1 ? pA : t == 2 ? pB : pC; TGraphAsymmErrors* r = t == 1 ? rA : t == 2 ? rB : rC;
+                TGraphAsymmErrors* p = t == 1 ? pA : pB; TGraphAsymmErrors* r = t == 1 ? rA : rB;
                 const double x = it.pts->GetX()[i], y = it.pts->GetY()[i];
                 const int k = p->GetN();
                 p->SetPoint(k, x, y);
@@ -464,14 +503,19 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
                 r->SetPoint(k, x, q); r->SetPointError(k, 0., 0., e, e);
             }
             StyleG(pA, kProblemColor, st.ptsMk); StyleG(rA, kProblemColor, st.ptsMk, 0.9);
-            // open counterpart with marker line width 2 (ROOT styles 53-56 = 24-27 drawn with width 2)
-            const Style_t open = st.ptsMk == 21 ? 54 : st.ptsMk == 20 ? 53 : st.ptsMk == 22 ? 55 : 56;
-            StyleG(pB, kProblemColor, open, 1.2); StyleG(rB, kProblemColor, open, 1.1);
-            StyleG(pC, kBadColor, st.ptsMk, 1.1); StyleG(rC, kBadColor, st.ptsMk, 1.0);
+            StyleG(pB, kProblemColor, OpenOf(st.ptsMk), 1.2); StyleG(rB, kProblemColor, OpenOf(st.ptsMk), 1.1);
+        }
+        // excluded MC points (doc D28): blue open, in the main pad and the ratio pad
+        const bool hasEx = it.excl && it.excl->GetN() > 0;
+        TGraphAsymmErrors* rEx = nullptr;
+        if (hasEx) {
+            StyleG(it.excl, kExclColor, OpenOf(st.ptsMk), 1.2);
+            rEx = st.kind == RatioKind::FitOverPts ? FitOverPoints(it.fit, it.excl) : RatioInDataBins(it.excl, it.other);
+            StyleG(rEx, kExclColor, OpenOf(st.ptsMk), 1.1);
         }
         const double x0 = Mu4FineQEta::FitEvalMin(it.fit, it.pts);
         auto* gline = new TGraph(300);
-        double lo = 1e9, hi = -1e9; Extent(it.pts, lo, hi); if (it.other) Extent(it.other, lo, hi);
+        double lo = 1e9, hi = -1e9; Extent(it.pts, lo, hi); if (it.other) Extent(it.other, lo, hi); if (hasEx) Extent(it.excl, lo, hi);
         for (int i = 0; i < 300; ++i) {
             const double x = x0 * std::pow(kXhi / x0, i / 299.0), y = AppliedFit(it.fit, it.pts, x);
             gline->SetPoint(i, x, y); lo = std::min(lo, y); hi = std::max(hi, y);
@@ -496,7 +540,7 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
             le.push_back({it.pts, st.legPts, "PE"});
             if (it.other) le.push_back({it.other, st.legOther, "PE"});
             le.push_back({gline, st.legFit + ":  " + Form(F.eq[0].c_str(), piv, piv), "L"});
-            if (mark) le.insert(le.begin() + 1 + (it.other ? 1 : 0), {pC, kLegProblemC, "P"});
+            if (exclLeg) le.insert(le.begin() + 1 + (it.other ? 1 : 0), {exclLeg, kLegExcl, "P"});
             if (mark) le.insert(le.begin() + 1 + (it.other ? 1 : 0), {pB, kLegProblemB, "P"});
             if (mark) le.insert(le.begin() + 1 + (it.other ? 1 : 0), {pA, kLegProblemA, "P"});
             for (size_t k = 1; k < F.eq.size(); ++k) le.push_back({nullptr, Form(F.eq[k].c_str(), piv, piv), ""});
@@ -514,7 +558,7 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
             }
             stats.push_back(s);
         }
-        double rlo = 1e9, rhi = -1e9; Extent(rat, rlo, rhi); Pad10(rlo, rhi); NiceRange(rlo, rhi);
+        double rlo = 1e9, rhi = -1e9; Extent(rat, rlo, rhi); if (rEx) Extent(rEx, rlo, rhi); Pad10(rlo, rhi); NiceRange(rlo, rhi);
         TPad* cell = CellPad(c, ip, g, tag);
         Sub s = MakeSub(cell, Form("%s_%d", tag.c_str(), ip));
         s.top->cd();
@@ -536,14 +580,16 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
         };
         gext->Draw("L same"); gline->Draw("L same"); if (it.other) it.other->Draw("PZ same");
         if (mark) { auto* ok = withoutFlagged(it.pts); if (ok->GetN()) ok->Draw("PZ same"); } else it.pts->Draw("PZ same");
-        if (mark) { if (pA->GetN()) pA->Draw("PZ same"); if (pB->GetN()) pB->Draw("PZ same"); if (pC->GetN()) pC->Draw("PZ same"); }
+        if (mark) { if (pA->GetN()) pA->Draw("PZ same"); if (pB->GetN()) pB->Draw("PZ same"); }
+        if (hasEx) it.excl->Draw("PZ same");
         Label(s.top, split ? st.charge + ",  " + QLabel(it.r) : QLabel(it.r));
         if (legHere) DrawLeg(le);
         s.bot->cd();
         TH1F* f2 = s.bot->DrawFrame(kXlo, rlo, kXhi, rhi); StyleAxes(f2, true, st.rtitle.c_str(), "p_{T} [GeV]");
         UnitLine(rlo, rhi);
         if (mark) { auto* rok = withoutFlagged(rat); if (rok->GetN()) rok->Draw("PZ same"); } else rat->Draw("PZ same");
-        if (mark) { if (rA->GetN()) rA->Draw("PZ same"); if (rB->GetN()) rB->Draw("PZ same"); if (rC->GetN()) rC->Draw("PZ same"); }
+        if (mark) { if (rA->GetN()) rA->Draw("PZ same"); if (rB->GetN()) rB->Draw("PZ same"); }
+        if (rEx) rEx->Draw("PZ same");
     }
     if (!split) {
     // legend pad
@@ -556,6 +602,7 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
     leg->AddEntry(lf, st.legFit.c_str(), "L");
     leg->AddEntry(lext, "fit below the lowest point (not applied)", "L");
     if (lo_) leg->AddEntry(lo_, st.legOther.c_str(), "PE");
+    if (exclLeg) leg->AddEntry(exclLeg, kLegExcl, "P");
     leg->Draw();
     // parameter pad(s)
     for (int pp = 0; pp < npp; ++pp) {
@@ -634,7 +681,8 @@ void PlotC(bool truth)
         std::vector<Item> all;
         for (const auto& r : qr) {
             const std::string sfx = kCharges[ic] + "_" + pairToSuffix(r);
-            all.push_back({r, CloneG(Get<TGraphAsymmErrors>(f, "g_mc_pt_vs_q_eta_" + sfx)), nullptr, Get<TF1>(f, "f_mc_pt_vs_q_eta_" + sfx)});
+            all.push_back({r, CloneG(Get<TGraphAsymmErrors>(f, "g_mc_pt_vs_q_eta_" + sfx)), nullptr, Get<TF1>(f, "f_mc_pt_vs_q_eta_" + sfx),
+                           ExclOf(f, "g_mc_pt_vs_q_eta_" + sfx)});
         }
         SetStyle st{RatioKind::FitOverPts, kMCColor, kMCColor, 21, "#varepsilon_{MC}(mu4)", "fit / MC", "MC fit",
                     truth ? "#splitline{MC, P(mu4 | reconstructed #mu),}{binned in truth p_{T}, q#upoint#eta, charge}" : "MC, P(mu4 | reconstructed #mu)",
@@ -671,7 +719,8 @@ void PlotB(bool truth)
                 const std::string sfx = pairToSuffix(r);
                 sub.push_back({r, CloneG(Get<TGraphAsymmErrors>(ffit, "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + sfx)),
                                CloneG(Get<TGraphAsymmErrors>(fdat, "g_pt2nd_vs_q_eta2nd_" + kDataSign[ic] + "_2mu4_sepr_py_" + sfx + "_divided")),
-                               Get<TF1>(ffit, "f_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + sfx)});
+                               Get<TF1>(ffit, "f_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + sfx),
+                               ExclOf(ffit, "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + sfx)});
             }
             SetStyle st{RatioKind::PtsOverOther, kMCColor, kMCColor, 21, "efficiency", "MC / data", "MC fit",
                         "MC, P(mu4 | reconstructed #mu)", kDataLeg, "fit", MCHead(id, truth, ic)};

@@ -134,13 +134,26 @@ inline std::string FiducialGapCut()
          + ParamsSet::PairFiducialEtaCutExpr("pair_eta");
 }
 
+// The forward low-pT MC exclusion of the Step-3 pair population, both legs, BINNING-space columns:
+//   0.1 q*eta products (pp24 Tight, Mu4FineQEta stamp): the per-0.1-bin MC mis-simulation exclusion
+//     (Mu4FineQEta::MCExclusions, doc mu4_fine_q_eta_no_dr_scale.md D28) -- the SAME points the mu4 fits drop;
+//   coarse products (overlay, Medium, corrected study): the round-7 veto pT > 7 || q*eta > -2.
+// `mu4_fine_q_eta` MUST be the stamp of the singles fit file the caller evaluates (IsStamped), so the
+// pairs excluded here are exactly the muons the turn-ons were not measured on.
+inline std::string ForwardLowPtExclusionPair(bool mu4_fine_q_eta)
+{
+    if (!mu4_fine_q_eta) return MCTrigEffBinning::ForwardLowPtVetoPair();
+    return Mu4FineQEta::MCExclusionKeepExpr("b1_pt", "b1_charge * b1_eta") + " && "
+         + Mu4FineQEta::MCExclusionKeepExpr("b2_pt", "b2_charge * b2_eta");
+}
+
 // The complete Step-3 pair selection. `apply_gap_cut` mirrors the MCTRIGEFF_NO_GAPCUT escape hatch
-// of the fill macro (nominal: ON).
+// of the fill macro (nominal: ON). `mu4_fine_q_eta`: see ForwardLowPtExclusionPair (no default, on purpose).
 // REQUIRES the binning-space columns (MCTrigEffBinning::DefinePairColumns): the forward low-pT
 // veto and the evaluation-domain requirement are defined on the BINNING variables (reco in reco
 // space -- byte-equivalent to ForwardLowPtVeto() -- truth in truth space; user, 2026-10-27).
 // Everything else here is a RECO selection in both spaces.
-inline std::string Step3PairSelection(bool apply_gap_cut = true)
+inline std::string Step3PairSelection(bool apply_gap_cut, bool mu4_fine_q_eta)
 {
     // `pair_wp` (NOT m1_wp && m2_wp): the pair flag additionally carries the pp SAME-VERTEX
     // requirement -- see the (wp) bullet in the header comment. It implies both per-muon flags by
@@ -148,7 +161,7 @@ inline std::string Step3PairSelection(bool apply_gap_cut = true)
     std::string sel = "pair_wp && "
                       "m1_pt > 4.5 && fabs(m1_eta) < 2.4 && "
                       "m2_pt > 4.5 && fabs(m2_eta) < 2.4 && " + TruthFiducial()
-                    + " && " + MCTrigEffBinning::ForwardLowPtVetoPair();
+                    + " && " + ForwardLowPtExclusionPair(mu4_fine_q_eta);
     if (apply_gap_cut) sel += " && " + FiducialGapCut() + " && " + EvalDomain();
     return sel;
 }

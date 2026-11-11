@@ -140,10 +140,12 @@ void Run(const Sample& S, FILE* sum)
             const std::string base = S.data ? std::string("pt2nd_vs_q_eta2nd_") + sg[ic] + "_2mu4_sepr_py_" + pairToSuffix(r) + "_divided"
                                             : std::string("mc_pt_vs_q_eta_") + chg[ic] + "_" + pairToSuffix(r);
             TGraphAsymmErrors* g = Mu4FineQEta::MakeGraph(hn, hd, r, Mu4FineQEta::PtEdges(S.data), "g_" + base);
+            TGraphAsymmErrors* gx = S.data ? nullptr : Mu4FineQEta::SplitMCExcluded(g, r);   // MC mis-simulation points (doc D28): not fitted
             TF1* f = MakeTF1("f_" + base, p0);
             if (FitBest5(g, f) != 0) { ++nbad; std::cerr << "WARNING fermi_poly2log: no start converged for " << f->GetName() << std::endl; }
             fout.cd(); g->Write(); f->Write();
-            all.push_back({r, g, nullptr, f});
+            if (gx && gx->GetN() > 0) gx->Write();
+            all.push_back({r, g, nullptr, f, gx});
             // nominal comparison on the nominal fit file's own graph and TF1 (same points)
             auto* gn = G<TGraphAsymmErrors>(fnom, "g_" + base);
             auto* fnm = G<TF1>(fnom, "f_" + base);

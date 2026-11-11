@@ -216,7 +216,7 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
     const FittingMode mode = (sample == "overlay") ? fermi_plus_log : erf_plus_log;
     // pp24 FULL sample: q*eta bins of width 0.1 (docs/tracking/mu4_fine_q_eta_no_dr_scale.md). The Medium
     // WP, the overlay and the corrected study stay coarse until they are rerun (doc Remaining Work).
-    const bool fine_q_eta = (sample == "pp_full") && use_tight_wp && !corrected_mc;
+    const bool fine_q_eta = Mu4FineQEta::UsedForMC(sample, use_tight_wp, corrected_mc);
     // CORRECTED-MC study (mc_trigger_efficiency.md round-7 contract item 5): fit the turn-ons of
     // the SF-corrected MC (numerator weighted by ε_data/ε_MC) with the SAME functional form,
     // parameter init/limits and fit options as the nominal MC, so the corrected and the nominal
@@ -306,9 +306,13 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
             // reproduce the nominal output bin-by-bin. Only the genuine corrected numerator needs
             // CorrectedEffGraph (see its header).
             TGraphAsymmErrors* g = nullptr;
+            TGraphAsymmErrors* g_excluded = nullptr;
             if (fine_q_eta) {
                 g = Mu4FineQEta::MakeGraph(h_num, h_den, range, Mu4FineQEta::PtEdges(false),
                                            "g_mc_pt_vs_q_eta_" + chg + "_" + q_eta_suffix);
+                // MC mis-simulation points (doc D28): out of the fit and of every consumer of `g`;
+                // written beside it as <g>_excluded, for the plots only
+                g_excluded = Mu4FineQEta::SplitMCExcluded(g, range);
             } else if (!corrected_mc || sf_closure) {
                 g = new TGraphAsymmErrors();
                 g->BayesDivide(h_num1D.get(), h_den1D.get());
@@ -342,6 +346,7 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
             fout->cd();
             fit->Write();
             g->Write();
+            if (g_excluded && g_excluded->GetN() > 0) g_excluded->Write();
         }
     }
 

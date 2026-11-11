@@ -2,7 +2,7 @@
 // 3 |eta^pair| cells (docs/tracking/additional_mc_request_jo_test.md, Physics Procedure §3d, D5).
 //
 // REFERENCE: the existing pp24 fullsim FULL sample, Step-3 MC trigger-efficiency pairs
-// (MCTrigEffPairSel::Step3PairSelection(true), RECO quantities) -- the population of the 4
+// (MCTrigEffPairSel::Step3PairSelection(true, false), RECO quantities) -- the population of the 4
 // reference tables cells_{pTH70_125,pTH125_300}_{m_lt_10,m_sig}.csv of
 // mc_pthat_slice_mass_statistics.cxx (reproduced here and checked against them).
 //
@@ -208,7 +208,7 @@ void mc_request_stats_boost(const char* new_dir, const char* out_dir, bool use_t
     gSystem->mkdir(out_dir, kTRUE);
 
     std::cout << "reference: " << ref_file << "\n  reco selection : "
-              << MCTrigEffPairSel::Step3PairSelection(true)
+              << MCTrigEffPairSel::Step3PairSelection(true, false)
               << "\n  truth analogue : " << TruthStep3Analogue() << std::endl;
 
     // ---- book everything, then run
@@ -234,7 +234,7 @@ void mc_request_stats_boost(const char* new_dir, const char* out_dir, bool use_t
                 .Alias("m2_pt", "m2.pt").Alias("m2_eta", "m2.eta").Alias("m2_charge", "m2.charge")
                 .Alias("m2_truth_pt", "m2.truth_pt").Alias("m2_truth_eta", "m2.truth_eta")
                 .Alias("c_pair_pt", "pair_pt").Alias("c_pair_eta", "pair_eta").Alias("c_minv", "minv")
-                .Filter(MCTrigEffPairSel::Step3PairSelection(true));
+                .Filter(MCTrigEffPairSel::Step3PairSelection(true, /*mu4_fine_q_eta: request-sizing studies keep the round-7 veto*/ false));
             ROOT::RDF::RNode tru = TruthAliases(base).Filter(TruthStep3Analogue());
             for (const auto& R : ranges) {
                 H[hkey("ref_reco", kn, s, R.token, "")]  = BookCells(reco, R, "rr" + tree + R.token, pe, ee);

@@ -111,10 +111,12 @@ void Run(const Sample& S)
             const std::string base = S.data ? std::string("pt2nd_vs_q_eta2nd_") + sg[ic] + "_2mu4_sepr_py_" + pairToSuffix(r) + "_divided"
                                             : std::string("mc_pt_vs_q_eta_") + chg[ic] + "_" + pairToSuffix(r);
             TGraphAsymmErrors* g = Mu4FineQEta::MakeGraph(hn, hd, r, edges, "g_" + base);
+            TGraphAsymmErrors* gx = S.data ? nullptr : Mu4FineQEta::SplitMCExcluded(g, r);   // MC mis-simulation points (doc D28): not fitted
             TF1* f = MakeTF1("f_" + base, S.data ? 4.0 : Mu4FineQEta::kAnalysisMinPt);
             if (Mu4FineQEta::FitBest(g, f) != 0) { ++nbad; std::cerr << "WARNING pt80: no start converged for " << f->GetName() << std::endl; }
             fout.cd(); g->Write(); f->Write();
-            all.push_back({r, g, nullptr, f});
+            if (gx && gx->GetN() > 0) gx->Write();
+            all.push_back({r, g, nullptr, f, gx});
         }
         std::cout << "[pt80] " << S.label << " " << chg[ic] << ": " << all.size() << " fits, " << nbad << " unconverged" << std::endl;
         Split::SetStyle st = S.data

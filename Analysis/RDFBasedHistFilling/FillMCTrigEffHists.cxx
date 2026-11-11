@@ -365,6 +365,7 @@ struct MCEffEvaluator {
     bool low_pt_interp = false;             // EFFECTIVE form
     std::map<std::string, TH2D*> ratio_map; // h_mc_pt_vs_q_eta_ratio_<muplus|muminus>
     const QEtaBinning* q_eta_ranges = nullptr;  // from the fit file's stamp (Mu4FineQEta.h)
+    bool fine_q_eta = false;                    // the fit file's Mu4FineQEta stamp (selects the forward exclusion)
     long long n_floor = 0;      // floor (0.02) firings
     long long n_fallback = 0;   // retired gap fallback; kept as a tripwire, must stay 0
     long long n_eval = 0;
@@ -398,6 +399,7 @@ struct MCEffEvaluator {
         if (tf1_map.empty())
             throw std::runtime_error("MCEffEvaluator: no f_mc_pt_vs_q_eta_* TF1s in " + fit_file);
         const bool fine = Mu4FineQEta::IsStamped(f);
+        fine_q_eta = fine;
         if (low_pt_interp) Mu4Stitch::CheckAxis();
         for (const auto& kv : tf1_map) {
             eval_min[kv.first] = kv.second->GetXmin();
@@ -753,9 +755,21 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     // (Kept byte-identical to the nominal macro: the corrected-MC study is only meaningful if the
     //  corrected and the original ΔR corrections are measured on EXACTLY the same sample.)
     constexpr bool kVetoFwdLowPt = true;
+    // 0.1 q*eta products (pp24 Tight): the veto is the per-0.1-bin MC mis-simulation exclusion instead
+    // (Mu4FineQEta::MCExclusions, doc mu4_fine_q_eta_no_dr_scale.md D28) -- the points the mu4 fits drop.
+    // Same rule as the stamp FitMCSinglesEffcy writes; Steps 3/4 check it against the loaded fit file.
+    const bool kMu4Fine = Mu4FineQEta::UsedForMC(sample, use_tight_wp, corrected_mc);
     const std::string kFwdVetoSingle = "(pt > 7 || charge * eta > -2)";
-    const std::string kFwdVetoLeg    = "(lg_pt > 7 || lg_charge * lg_eta > -2) && "
-                                       "(ot_pt > 7 || ot_charge * ot_eta > -2)";
+    const std::string kFwdVetoLeg    = kMu4Fine
+        ? Mu4FineQEta::MCExclusionKeepExpr("lg_pt", "lg_charge * lg_eta") + " && "
+          + Mu4FineQEta::MCExclusionKeepExpr("ot_pt", "ot_charge * ot_eta")
+        : "(lg_pt > 7 || lg_charge * lg_eta > -2) && "
+          "(ot_pt > 7 || ot_charge * ot_eta > -2)";
+    auto check_fine = [&](const MCEffEvaluator* ev) {
+        if (ev->fine_q_eta != kMu4Fine)
+            throw std::runtime_error("FillMCTrigEffHists: singles fit file q*eta binning (stamp) disagrees with "
+                                     "Mu4FineQEta::UsedForMC for this sample -- refit the singles first");
+    };
     // The PAIR form (Step 3) lives in MCTrigEffPairSel::Step3PairSelection, on the binning-space
     // columns (MCTrigEffBinning::ForwardLowPtVetoPair): reco in reco space, truth in truth space.
     (void)kFwdVetoSingle;   // defined for symmetry with the nominal macro; Step 1 is UNvetoed
@@ -986,6 +1000,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         // SAMPLE BEING INVERSE-WEIGHTED, and the sample being weighted here is the corrected one).
         evaluator = new MCEffEvaluator();  // heap: must outlive the lazy RDF loops
         evaluator->LoadFits(DrCorrSinglesFitFile(cfg.products, use_tight_wp, corr_suf), mu4_stitch);
+        check_fine(evaluator);
 
         for (const auto& tree : pair_trees) {
             rdf_store.emplace_back(std::make_unique<ROOT::RDataFrame>(tree, cfg.pair_file));
@@ -1241,6 +1256,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         // corrected mode -- §3.3 requires the ε of the sample being inverse-weighted.
         evaluator = new MCEffEvaluator();  // heap: must outlive the lazy RDF loops
         evaluator->LoadFits(DrCorrSinglesFitFile(cfg.products, use_tight_wp, corr_suf), mu4_stitch);
+        check_fine(evaluator);
 
         // pp: pair fires 2mu4; overlay (PbPb cross term): both legs mu4-matched
         const std::string trig_cond = cfg.is_overlay ? "m1_passmu4 && m2_passmu4" : "pass2mu4";
@@ -1263,7 +1279,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
             // fiducial, the round-7 forward veto (binning-space columns), the gap cut + pair-level
             // window and the evaluation domain. kVetoFwdLowPt is always on (it is part of it).
             static_assert(kVetoFwdLowPt, "the shared Step-3 selection carries the forward veto");
-            std::string sel = MCTrigEffPairSel::Step3PairSelection(kApplyGapCut);
+            std::string sel = MCTrigEffPairSel::Step3PairSelection(kApplyGapCut, kMu4Fine);
             if (cfg.is_overlay) sel += " && " + cfg.ctr_cut("avg_centrality");
             dp = dp.Filter(sel, tree + " step3 selection");
 
@@ -1432,7 +1448,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                            .Alias("m2_truth_pt", "m2.truth_pt").Alias("m2_truth_eta", "m2.truth_eta");
                     // Identical to the Step-3 string above (same population, one pT-hat slice)
                     dk = MCTrigEffBinning::DefinePairColumns(dk);
-                    std::string ksel = MCTrigEffPairSel::Step3PairSelection(kApplyGapCut);
+                    std::string ksel = MCTrigEffPairSel::Step3PairSelection(kApplyGapCut, kMu4Fine);
                     if (cfg.is_overlay) ksel += " && " + cfg.ctr_cut("avg_centrality");
                     dk = dk.Filter(ksel, ktree + " step3 selection (kn-split statistics)")
                            .Define("w2_pair_kn", "weight * weight");
@@ -1490,8 +1506,10 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     for (auto& kv : hists2D) kv.second->Write(kv.first.c_str());
     for (auto& kv : hists3D) kv.second->Write(kv.first.c_str());
     MCTrigEffBinning::WriteStamp(&fout);
-    if (evaluator)   // the eps_MC form the Step-3/4 numerator was inverse-weighted with
+    if (evaluator) {  // the eps_MC form the Step-3/4 numerator was inverse-weighted with + the forward MC exclusion (D28)
         TNamed(Mu4Stitch::FormKey(), Mu4Stitch::FormToken(evaluator->low_pt_interp).c_str()).Write();
+        Mu4FineQEta::WriteExclusion(&fout, Mu4FineQEta::ExclusionToken(kMu4Fine));
+    }
     fout.Close();
     std::cout << "FillMCTrigEffHists: wrote " << hists1D.size() << " TH1D + "
               << hists2D.size() << " TH2D + " << hists3D.size() << " TH3D to " << out_name << std::endl;

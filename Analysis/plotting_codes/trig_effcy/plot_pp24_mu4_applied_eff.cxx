@@ -25,6 +25,7 @@
 // =============================================================================
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -32,6 +33,7 @@
 
 #include <TCanvas.h>
 #include <TGraphAsymmErrors.h>
+#include <TFile.h>
 #include <TGraphErrors.h>
 #include <TH1F.h>
 #include <TLatex.h>
@@ -60,7 +62,35 @@ struct Source {
     std::string wp_text;      // headline
 };
 
-struct Evs { SingleMuEffEvaluator* applied; SingleMuEffEvaluator* fit; };
+// mc = the MC fit file (nullptr for data): it carries the points excluded as MC mis-simulation (blue open here)
+struct Evs { SingleMuEffEvaluator* applied; SingleMuEffEvaluator* fit; TFile* mc = nullptr; };
+
+const Color_t kExclColor = kBlue + 1;
+const char* kLegExcl = "excluded: MC mis-simulation (not fitted)";
+// the excluded-points graph <g_mc_pt_vs_q_eta_<charge>_<q*eta>>_excluded of a cell, or nullptr (data, coarse
+// bins, no excluded point). Owned by the cache (one clone per cell; drawn in many figures).
+TGraph* ExclPts(const Evs& e, int charge, const std::pair<float,float>& range)
+{
+    if (!e.mc) return nullptr;
+    const std::string nm = std::string("g_mc_pt_vs_q_eta_") + (charge > 0 ? "muplus" : "muminus") + "_"
+                         + pairToSuffix(range) + Mu4FineQEta::ExcludedSuffix();
+    static std::map<std::string, TGraph*> cache;
+    auto it = cache.find(nm);
+    if (it != cache.end()) return it->second;
+    TGraph* c = nullptr;
+    if (auto* g = dynamic_cast<TGraphAsymmErrors*>(e.mc->Get(nm.c_str())))
+        if (g->GetN() > 0) { c = (TGraph*)g->Clone(); c->GetListOfFunctions()->Clear(); }
+    return cache[nm] = c;
+}
+bool AnyExcl(const Evs& e, int charge, const std::vector<int>& idx)
+{
+    for (int i : idx) if (ExclPts(e, charge, (*e.applied->q_eta_ranges)[i])) return true;
+    return false;
+}
+void StyleExcl(TGraph* g, Style_t mk, double sz)
+{
+    g->SetMarkerColor(kExclColor); g->SetLineColor(kExclColor); g->SetMarkerStyle(mk); g->SetMarkerSize(sz); g->SetLineWidth(2);
+}
 
 TGraph* PointsOf(const Evs& e, int charge, const std::pair<float,float>& range)
 {
@@ -96,11 +126,14 @@ double RatioHalfRange(const Evs& e, int charge, double x_hi, bool with_applied)
     for (const auto& r : *e.applied->q_eta_ranges) {
         TGraph* g = PointsOf(e, charge, r);
         const double eta = CellEta(r, charge);
-        std::unique_ptr<TGraphErrors> a(RatioAtPoints(g, e.fit, eta, charge, x_hi, kXLo));
-        for (int i = 0; i < a->GetN(); ++i) dmax = std::max(dmax, std::fabs(a->GetY()[i] - 1.));
-        if (with_applied) {
-            std::unique_ptr<TGraphErrors> b(RatioAtPoints(g, e.applied, eta, charge, x_hi, kThreshold));
-            for (int i = 0; i < b->GetN(); ++i) dmax = std::max(dmax, std::fabs(b->GetY()[i] - 1.));
+        for (TGraph* gg : {g, ExclPts(e, charge, r)}) {   // measured + excluded points
+            if (!gg) continue;
+            std::unique_ptr<TGraphErrors> a(RatioAtPoints(gg, e.fit, eta, charge, x_hi, kXLo));
+            for (int i = 0; i < a->GetN(); ++i) dmax = std::max(dmax, std::fabs(a->GetY()[i] - 1.));
+            if (with_applied) {
+                std::unique_ptr<TGraphErrors> b(RatioAtPoints(gg, e.applied, eta, charge, x_hi, kThreshold));
+                for (int i = 0; i < b->GetN(); ++i) dmax = std::max(dmax, std::fabs(b->GetY()[i] - 1.));
+            }
         }
     }
     return std::ceil(dmax / 0.05 + 1e-9) * 0.05 * 1.05;
@@ -252,15 +285,19 @@ void DrawRatioPadContent(const Evs& e, const std::pair<float,float>& range, int 
                          double leg_bottom = -1., double fb = 0., double ft = 1.)
 {
     TGraph* g = PointsOf(e, charge, range);
+    TGraph* gx = ExclPts(e, charge, range);   // excluded MC points, nullptr if none
     const double eta = CellEta(range, charge);
     double y_lo = 1. - half, y_hi = 1. + half;
     if (zoom_y) {   // to the drawn points of this panel (1 kept in view for the unity line)
         double lo = 1., hi = 1.;
-        std::unique_ptr<TGraphErrors> f(RatioAtPoints(g, e.fit, eta, charge, x_hi, kXLo));
-        for (int i = 0; i < f->GetN(); ++i) { lo = std::min(lo, f->GetY()[i]); hi = std::max(hi, f->GetY()[i]); }
-        if (with_applied) {
-            std::unique_ptr<TGraphErrors> a(RatioAtPoints(g, e.applied, eta, charge, x_hi, kThreshold));
-            for (int i = 0; i < a->GetN(); ++i) { lo = std::min(lo, a->GetY()[i]); hi = std::max(hi, a->GetY()[i]); }
+        for (TGraph* gg : {g, gx}) {
+            if (!gg) continue;
+            std::unique_ptr<TGraphErrors> f(RatioAtPoints(gg, e.fit, eta, charge, x_hi, kXLo));
+            for (int i = 0; i < f->GetN(); ++i) { lo = std::min(lo, f->GetY()[i]); hi = std::max(hi, f->GetY()[i]); }
+            if (with_applied) {
+                std::unique_ptr<TGraphErrors> a(RatioAtPoints(gg, e.applied, eta, charge, x_hi, kThreshold));
+                for (int i = 0; i < a->GetN(); ++i) { lo = std::min(lo, a->GetY()[i]); hi = std::max(hi, a->GetY()[i]); }
+            }
         }
         PaddedRange(lo, hi, y_lo, y_hi);
     }
@@ -279,6 +316,14 @@ void DrawRatioPadContent(const Evs& e, const std::pair<float,float>& range, int 
     f->SetMarkerStyle(20); f->SetMarkerSize(0.7); f->SetMarkerColor(kBlue + 1); f->SetLineColor(kBlue + 1);
     f->Draw("P SAME"); keep.push_back(f);
     if (fit_out) *fit_out = f;
+    if (gx) {   // excluded points against the same models: blue open (circle vs fit, square vs applied)
+        if (with_applied) {
+            auto* xa = RatioAtPoints(gx, e.applied, eta, charge, x_hi, kThreshold);
+            StyleExcl(xa, 54, 1.2); xa->Draw("P SAME"); keep.push_back(xa);
+        }
+        auto* xf = RatioAtPoints(gx, e.fit, eta, charge, x_hi, kXLo);
+        StyleExcl(xf, 53, 1.2); xf->Draw("P SAME"); keep.push_back(xf);
+    }
 }
 
 // idx = the cells drawn (all for the full figure); split = a q*eta group with per-panel zoomed y ranges.
@@ -299,6 +344,8 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
     std::vector<TObject*> keep;
     TGraph* key_pts = nullptr; TGraph* key_app = nullptr; TGraph* key_fit = nullptr;
     TGraphErrors* key_rf = nullptr; TGraphErrors* key_ra = nullptr;
+    const bool any_ex = AnyExcl(e, charge, idx);   // legend entry only in a figure that shows excluded points
+    auto* exclLeg = new TGraph(); StyleExcl(exclLeg, 53, 1.2); keep.push_back(exclLeg);
     for (int k_ = 0; k_ < n; ++k_) {
         const int i = idx[k_];
         if (split) sp.panels[k_]->cd(); else c.cd(k_ + 1);
@@ -322,9 +369,15 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
             line->SetPoint(k, pt, e.applied->Eval((float)pt, (float)eta, charge));
             fit_line->SetPoint(k, pt, e.fit->Eval((float)pt, (float)eta, charge));
         }
+        TGraph* gxo = ExclPts(e, charge, ranges[i]);
         double y_lo = 0.0, y_hi = 1.15;
         if (split) {   // to the drawn points (with errors) and curves
             double lo = 1e9, hi = -1e9;
+            if (gxo)
+                for (int k = 0; k < gxo->GetN(); ++k) {
+                    if (gxo->GetX()[k] < kXLo || gxo->GetX()[k] > x_hi) continue;
+                    lo = std::min(lo, gxo->GetY()[k]); hi = std::max(hi, gxo->GetY()[k]);
+                }
             for (int k = 0; k < gp->GetN(); ++k) {
                 const double x = gp->GetX()[k], y = gp->GetY()[k];
                 if (x < kXLo || x > x_hi) continue;
@@ -345,6 +398,7 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
                   {fit_line, "fit:  " + fr_rows[0], "l"},
                   {nullptr, fr_rows[1], ""},
                   {nullptr, fr_rows[2], ""}};
+            if (any_ex) le.insert(le.begin() + 1, {exclLeg, kLegExcl, "p"});
             MakeRoom(LegBottom((int)le.size(), leg_top, top_px), 0.02, 0.88, y_lo, y_hi);
         }
         auto* fr = Frame("fr_" + tag, x_hi, y_lo, y_hi, "#varepsilon_{mu4}", true, 1.0, split ? 1.3 : 1.);
@@ -362,6 +416,7 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
 
         gp->SetMarkerStyle(20); gp->SetMarkerSize(0.7); gp->SetMarkerColor(kBlack); gp->SetLineColor(kBlack);
         gp->Draw("P SAME"); keep.push_back(gp);
+        if (gxo) { StyleExcl(gxo, 53, 1.2); gxo->Draw("P SAME"); }
 
         line->SetLineColor(kRed + 1); line->SetLineWidth(3); line->Draw("L SAME"); keep.push_back(line);
         fit_line->SetLineColor(kBlue + 1); fit_line->SetLineWidth(2); fit_line->Draw("L SAME"); keep.push_back(fit_line);
@@ -387,6 +442,7 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
     auto* leg = new TLegend(ar.x0, ar.y0, ar.x1, ar.y1);
     leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetTextSize(0.06 / nrows * ar.scale);
     leg->AddEntry(key_pts, S.label.c_str(), "pe");
+    if (any_ex) leg->AddEntry(exclLeg, kLegExcl, "p");
     // two rows everywhere: one line runs into the parameter table (plot review 2026-11-08)
     leg->AddEntry(key_app, Form("interpolated #varepsilon_{mu4} (< %g GeV; fit > %g GeV,", Mu4Stitch::kInterpMaxPt, Mu4Stitch::kFitMinPt), "l");
     leg->AddEntry((TObject*)nullptr, "or interpolated at all p_{T} where marked)", "");   // its own row
@@ -422,13 +478,16 @@ void DrawFitOverData(const Evs& e, const Source& S, int charge, bool zoom, const
         const bool leg_here = split && k_ == n - 1;
         const auto fr_rows = FormRows(e);
         const double leg_top = 0.84;
+        const bool any_ex = leg_here && AnyExcl(e, charge, idx);
         TGraphErrors* rf = nullptr;
         DrawRatioPadContent(e, ranges[i], charge, x_hi, half, S.ratio_title.c_str(), true, false, 1.15,
                             "r" + std::to_string(k_), keep, &rf, nullptr, split,
-                            leg_here ? LegBottom(4, leg_top, 300.) : -1., 0.20, 0.86);
-        if (leg_here)
-            DrawPanelLegend({{rf, S.ratio_title + ",  fit:", "pe"}, {nullptr, fr_rows[0], ""}, {nullptr, fr_rows[1], ""}, {nullptr, fr_rows[2], ""}},
-                            leg_top, 300., 0.23);
+                            leg_here ? LegBottom(any_ex ? 5 : 4, leg_top, 300.) : -1., 0.20, 0.86);
+        if (leg_here) {
+            std::vector<LegEntry> le = {{rf, S.ratio_title + ",  fit:", "pe"}, {nullptr, fr_rows[0], ""}, {nullptr, fr_rows[1], ""}, {nullptr, fr_rows[2], ""}};
+            if (any_ex) { auto* xl = new TGraph(); StyleExcl(xl, 53, 1.2); keep.push_back(xl); le.insert(le.begin() + 1, {xl, kLegExcl, "p"}); }
+            DrawPanelLegend(le, leg_top, 300., 0.23);
+        }
         TLatex tx; tx.SetNDC(); tx.SetTextFont(42); tx.SetTextSize(0.075);
         tx.DrawLatex(0.17, 0.89, (std::string(charge > 0 ? "#mu^{+}" : "#mu^{-}") + ",  "
                                   + QEtaLabel(ranges[i])).c_str());
@@ -465,7 +524,8 @@ void plot_pp24_mu4_applied_eff(bool use_tight_wp = true, std::string data_fit = 
         ev_fit.Load(S.src, S.fit_file, false);
         if (!ev.low_pt_interp)
             throw std::runtime_error("plot_pp24_mu4_applied_eff: the stitch is off (MCTRIGEFF_MU4_FIT_ONLY set?)");
-        const Evs e{&ev, &ev_fit};
+        TFile* fmc = S.src == SingleMuEffEvaluator::Src::kMCDirect ? TFile::Open(S.fit_file.c_str(), "READ") : nullptr;
+        const Evs e{&ev, &ev_fit, fmc};
         const std::string leaf = S.key + "/" + (use_tight_wp ? "" : "medium/");
         const std::string d1 = plot_dir + "applied_eff_low_pt_interp/" + leaf, d2 = plot_dir + "fit_over_data/" + leaf;
         gSystem->mkdir(d1.c_str(), kTRUE);

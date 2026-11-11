@@ -397,6 +397,11 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                 "inverse-weighted with mu4 eps form '" + s3_form + "' but this closure applies '"
                 + ap_form + "' -- refill Step 3 with the same form");
         std::cout << "  mu4 eps form: " << ap_form << " (matches " << s3 << ")" << std::endl;
+        // the forward MC exclusion (D28): the closure population must be the one the dR correction was measured on
+        const std::string s3_ex = Mu4FineQEta::ReadExclusion(f3.get()), ap_ex = Mu4FineQEta::ExclusionToken(eps_mc->fine_q_eta);
+        if (s3_ex != ap_ex)
+            throw std::runtime_error("FillMCTrigEffClosure: the Step-3 dR inputs " + s3 + " were measured with forward MC exclusion '"
+                                     + s3_ex + "' but this closure selects '" + ap_ex + "' -- refill Step 3");
     }
 
     // ---- eps_dR: one SeriesEval per corrected numerator (doc §3.2) --------------------------
@@ -405,6 +410,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // The cell-grid guard is applied to whichever h_fit_ok each entry was built on, so neither
     // variant can end up correcting a pair with another cell's curve while every histogram still
     // fills (.claude/CLAUDE.md §Binnings).
+    std::vector<std::string> dr_fit_files;   // every dR fit file a series applies (token check below)
     auto stamp = [](const std::string& f) {
         Long_t id = 0, sz = 0, fl = 0, mt = 0;
         if (gSystem->GetPathInfo(f.c_str(), &id, &sz, &fl, &mt) != 0)
@@ -428,9 +434,10 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                           std::string(" | ") + kCascadeKey + ": " + e->Describe() + "; "
                           + [&] {
                               std::string t;
-                              for (const auto& m : e->methods)
-                                  t += stamp(DrCorrFitFile(cfg, use_tight_wp, 3, m, kSignSeries,
-                                                           plateau_mode)) + "; ";
+                              for (const auto& m : e->methods) {
+                                  dr_fit_files.push_back(DrCorrFitFile(cfg, use_tight_wp, 3, m, kSignSeries, plateau_mode));
+                                  t += stamp(dr_fit_files.back()) + "; ";
+                              }
                               return t;
                           }()});
     }
@@ -441,6 +448,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
         for (const auto& m : kSeparateFormMethods) {
             auto* e = new DrCorrectionEvaluator();
             e->Load(cfg, use_tight_wp, m, kSignSeries, plateau_mode);
+            dr_fit_files.push_back(DrCorrFitFile(cfg, use_tight_wp, 3, m, kSignSeries, plateau_mode));
             series.push_back({m,
                               [e](double dr, double ppt, double peta) { return e->Eval(dr, ppt, peta); },
                               [e]() { e->PrintStats(); },
@@ -456,6 +464,17 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
         }
     }
 
+    // The dR fits APPLIED here must come from a Step 3 with the same mu4 eps form and the same forward MC
+    // exclusion (D28) as this closure; fit_dr_corrections copies both tokens from its Step-3 input.
+    for (const auto& path : leg_spectra ? std::vector<std::string>{} : dr_fit_files) {   // leg spectra apply no efficiency
+        std::unique_ptr<TFile> ff(TFile::Open(path.c_str(), "READ"));
+        if (!ff || ff->IsZombie()) throw std::runtime_error("FillMCTrigEffClosure: cannot open dR fit file " + path);
+        const std::string fx = Mu4FineQEta::ReadExclusion(ff.get()), ax = Mu4FineQEta::ExclusionToken(eps_mc->fine_q_eta);
+        const std::string fm = Mu4Stitch::ReadForm(ff.get()), am = Mu4Stitch::FormToken(eps_mc->low_pt_interp);
+        if (fx != ax || fm != am)
+            throw std::runtime_error("FillMCTrigEffClosure: dR fit file " + path + " has forward MC exclusion '" + fx + "', mu4 eps form '"
+                                     + fm + "' but this closure uses '" + ax + "', '" + am + "' -- refit the dR corrections");
+    }
     // Every series must be defined on THE CORRECTION's cell grid -- not on the presentation axis,
     // which is the cross-section's and deliberately finer (doc D8). A series whose fit file
     // describes another grid would correct a pair with another cell's curve while every histogram
@@ -497,6 +516,14 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // pair_trig_eff_*.root as a DIAGNOSTIC of how much of the pair inefficiency is single-muon
     // turn-on rather than close-by correlation.)
     std::vector<PairSeriesEval> pair_series;
+    if (!kPairCells.empty() && !leg_spectra) {   // same forward MC exclusion (D28) as this closure's population
+        std::unique_ptr<TFile> fp(TFile::Open(pair_eff_file.c_str(), "READ"));
+        if (!fp || fp->IsZombie()) throw std::runtime_error("FillMCTrigEffClosure: cannot open " + pair_eff_file);
+        const std::string pe_ex = Mu4FineQEta::ReadExclusion(fp.get()), ap_ex = Mu4FineQEta::ExclusionToken(eps_mc->fine_q_eta);
+        if (pe_ex != ap_ex)
+            throw std::runtime_error("FillMCTrigEffClosure: " + pair_eff_file + " was measured with forward MC exclusion '" + pe_ex
+                                     + "' but this closure selects '" + ap_ex + "' -- refill the single-value pair efficiency");
+    }
     for (const auto& WM : kPairCells) {
         const std::string suf = PairTrigEff::Mode(WM.second).suffix;
         const std::string key = "paireff_" + WM.first + suf;
@@ -528,7 +555,8 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     d = MCTrigEffBinning::DefinePairColumns(d);
 
     // EXACTLY the sample the dR correction was measured on (doc §3.1 / D3).
-    const std::string base_sel = MCTrigEffPairSel::Step3PairSelection(true);
+    // forward exclusion follows the q*eta binning of eps_MC (the singles the dR fit used; doc D28)
+    const std::string base_sel = MCTrigEffPairSel::Step3PairSelection(true, eps_mc->fine_q_eta);
     d = d.Filter(base_sel, "MC trigger-efficiency pair selection");
 
     // Outside the cell grid no correction exists, so those pairs cannot be part of a closure test
@@ -846,6 +874,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     if (fout.IsZombie()) throw std::runtime_error("FillMCTrigEffClosure: cannot open " + out_name);
     for (auto& kv : books) kv.second->Write(kv.first.c_str());
     TNamed(Mu4Stitch::FormKey(), Mu4Stitch::FormToken(eps_mc->low_pt_interp).c_str()).Write();
+    Mu4FineQEta::WriteExclusion(&fout, Mu4FineQEta::ExclusionToken(eps_mc->fine_q_eta));
 
     // Provenance travels WITH the histograms: which eps went into the weight, which fit series and
     // plateau mode, and the selection strings -- so a consumer never has to guess.

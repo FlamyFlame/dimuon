@@ -314,6 +314,26 @@ void MarkOffScale(TGraphAsymmErrors* g, double ylo, double yhi, Color_t col)
     }
 }
 
+// Excluded MC points (Mu4FineQEta MC mis-simulation exclusion): blue open markers, never fitted.
+// FitMCSinglesEffcy writes them beside the fitted graph as <name>_excluded (only when non-empty); a file
+// without such a graph (coarse q*eta, unstamped) gives nullptr = nothing drawn.
+const Color_t kExclColor = kBlue + 1;
+const char* kLegExcl = "excluded: MC mis-simulation (not fitted)";
+Style_t OpenOf(Style_t mk) { return mk == 21 ? 54 : mk == 20 ? 53 : mk == 22 ? 55 : 56; }
+TGraphAsymmErrors* ExclOf(TFile* f, const std::string& gname)
+{
+    if (!f) return nullptr;
+    auto* g = dynamic_cast<TGraphAsymmErrors*>(f->Get((gname + Mu4FineQEta::ExcludedSuffix()).c_str()));
+    if (!g || g->GetN() == 0) return nullptr;
+    auto* c = (TGraphAsymmErrors*)g->Clone(); c->GetListOfFunctions()->Clear();
+    return c;
+}
+// excluded MC / data in the data bins; nullptr when no excluded point falls in a data bin
+TGraphAsymmErrors* ExclRatio(const TGraphAsymmErrors* gex, const TGraphAsymmErrors* gd)
+{
+    try { return RatioInDataBins(gex, gd); } catch (const std::runtime_error&) { return nullptr; }
+}
+
 void DrawUnityLine(double xlo, double xhi)
 {
     auto* l = new TLine(xlo, 1.0, xhi, 1.0);
@@ -935,6 +955,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             throw std::runtime_error("step1 q.eta grid: " + std::to_string(q1_suffix.size()) +
                                      " bins + legend pad + fit pads exceed the grid");
         std::vector<TF1*> qeta_fits;   // the drawn MC turn-on per q.eta bin (for the fit pad)
+        bool any_excl = false;         // some panel of this PNG shows excluded MC points -> legend entry
         for (size_t iq = 0; iq < q1_suffix.size(); ++iq) {
             c.cd(static_cast<int>(iq) + 1);
             auto pads = SplitPadForRatio("s1q_" + kCharges[ic] + "_" + std::to_string(iq), true);
@@ -952,6 +973,11 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
                       "g_pt2nd_vs_q_eta2nd" + cfg.ctr + "_" + kDataSigns[ic] +
                       "_2mu4_sepr_py_" + q1_suffix[iq] + "_divided");
 
+            const std::string gq1 = "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + q1_suffix[iq];
+            TGraphAsymmErrors* gex_mc = ExclOf(ffit, gq1);                      // this sample, blue open
+            TGraphAsymmErrors* gex_blk = qeta_all_mc ? ExclOf(fblackmc, gq1) : nullptr;
+            TGraphAsymmErrors* gex_cmp = fcmp ? ExclOf(fcmp, gq1) : nullptr;
+            any_excl |= (gex_mc || gex_blk || gex_cmp);
             gmc = (TGraphAsymmErrors*)gmc->Clone();
             gda = (TGraphAsymmErrors*)gda->Clone();
             // Strip the black graph's stored fit when it is MC (same TF1-auto-draw trap as the
@@ -1000,6 +1026,9 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
                 gcmp->Draw("PZ same");
             }
             gmc->Draw("PZ same");
+            if (gex_cmp) { StyleGraph(gex_cmp, kExclColor, 55, 1.2); gex_cmp->Draw("PZ same"); }
+            if (gex_blk) { StyleGraph(gex_blk, kExclColor, 53, 1.2); gex_blk->Draw("PZ same"); }
+            if (gex_mc)  { StyleGraph(gex_mc,  kExclColor, OpenOf(21), 1.2); gex_mc->Draw("PZ same"); }
 
             TLatex tl;
             tl.SetNDC();
@@ -1020,6 +1049,10 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             StyleGraph(grat, kMCColor, 21, 0.7);
             grat->Draw("PZ same");
             MarkOffScale(grat, 0.5, 2.6, kMCColor);
+            if (gex_mc) {   // excluded MC / the same black series, blue open
+                auto* grex = ExclRatio(gex_mc, gda);
+                if (grex) { StyleGraph(grex, kExclColor, OpenOf(21), 1.2); grex->Draw("PZ same"); MarkOffScale(grex, 0.5, 2.6, kExclColor); }
+            }
             c.cd(static_cast<int>(iq) + 1);
         }
         // legend / label pad
@@ -1049,6 +1082,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             leg->AddEntry(gm, "MC, Pb+Pb 2023 conditions, no overlay", "lp");
             leg->AddEntry(gfit, "fit", "l");
             leg->AddEntry(gd, "MC, pp 2024 conditions", "lp");
+            if (any_excl) { auto* ge = new TGraphAsymmErrors(); StyleGraph(ge, kExclColor, OpenOf(21), 1.2); leg->AddEntry(ge, kLegExcl, "p"); }
             if (fcmp) {
                 auto* gc = new TGraphAsymmErrors(); StyleGraph(gc, kCmpColor, 22);
                 leg->AddEntry(gc, "MC, Pb+Pb 2023 conditions, with HIJING overlay", "lp");
@@ -1075,6 +1109,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
                 auto* gc = new TGraphAsymmErrors(); StyleGraph(gc, kCmpColor, 22);
                 leg->AddEntry(gc, cfg.cmp_text.c_str(), "lp");
             }
+            if (any_excl) { auto* ge = new TGraphAsymmErrors(); StyleGraph(ge, kExclColor, OpenOf(21), 1.2); leg->AddEntry(ge, kLegExcl, "p"); }
             leg->Draw();
         }
 

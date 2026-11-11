@@ -75,6 +75,7 @@ struct SingleMuEffEvaluator {
     bool low_pt_interp = false;                 // EFFECTIVE form (after the legacy switch)
     std::string ctr;                 // "" (pp) or "_ctr0_5" (PbPb 0-5%, doc D2); data key only
     const QEtaBinning* q_eta_ranges = nullptr;  // set by Load from the file's stamp
+    bool fine_q_eta = false;                    // the file's Mu4FineQEta stamp (selects the forward exclusion)
     // ATOMIC (2026-09-17): Eval() runs inside RDF lambdas under ImplicitMT (the crossx SF path);
     // a plain ++ lost ~0.4 % of the counts and made the "0 floored / 0 capped" guards untrustworthy.
     std::atomic<long long> n_floor{0}, n_cap{0}, n_eval{0};
@@ -101,6 +102,7 @@ struct SingleMuEffEvaluator {
         if (tf1_map.empty())
             throw std::runtime_error("SingleMuEffEvaluator: no TF1s in " + fit_file);
         const bool fine = Mu4FineQEta::IsStamped(ff);
+        fine_q_eta = fine;
         if (low_pt_interp) Mu4Stitch::CheckAxis();
         for (const auto& kv : tf1_map) {
             eval_min[kv.first] = kv.second->GetXmin();

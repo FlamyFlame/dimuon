@@ -154,6 +154,9 @@ inline bool NameHasInterpAllPtBin(const std::string& name)
     }
     return false;
 }
+// The MC exclusion bound (MCExcludedPtMax) of the 0.1 bin a turn-on object NAME carries as a whole token;
+// 0 for data names, non-excluded bins, and coarse names (a coarse bin suffix is never a 0.1-bin suffix).
+inline double NameMCExcludedPtMax(const std::string& name);
 // Membership checksum of a list (FNV-1a over the suffixes, in order): goes into the stitch form token,
 // so a re-derived list of the same SIZE but other bins still invalidates old products.
 inline std::string InterpAllPtChecksum(Sample s)
@@ -280,6 +283,122 @@ inline TGraphAsymmErrors* MakeGraph(const TH2* num, const TH2* den, const std::p
         g->SetPointEXhigh(i, hi - x);
     }
     return g;
+}
+
+// MC LOW-pT FORWARD EXCLUSION ("MC mis-simulation"; user 2026-11-10, doc D28). In the forward-negative 0.1
+// bins the r16578 MC turn-on is saturated: going DOWN in pT from 8 GeV the efficiency falls more and more
+// slowly and then rises, where a turn-on must fall ever faster (the mirror bins q*eta > 1.9 do). Those MC
+// points describe no real trigger and enter NO efficiency evaluation: not the mu4 fits (any form), not the
+// interpolation, not the Step-3 dR measurement, not the closure. They are plotted for illustration only.
+// Per 0.1 bin, excluded = pT below lo[i0 + n], lo = ParamsSet::pT_bins_8, lo[i0] = 4.5 GeV, n filled bins:
+//   [-2.4,-2.1) n = 9 (pT < 6.00):  first point, walking down, where the charge-averaged slope d eps/d ln pT
+//   [-2.1,-1.9) n = 6 (pT < 5.45):  changes sign or drops, by > 2 sigma (doc D28 table);
+//   [-1.9,-1.8) n = 3 (pT < 4.95):  the three lowest MC pT bins (user).
+// Both charges (charge-symmetric). Defined in pT_bins_8 edges, so a 4.0 GeV MC axis excludes its 4-4.5 GeV
+// points of these bins too. pp24 0.1 q*eta products only; the coarse path keeps the round-7 veto
+// (pT > 7 || q*eta > -2, MCTrigEffBinningSpace.h ForwardLowPtVetoPair).
+struct MCExclusion { std::pair<float, float> r; int n_filled_bins_above_4p5; };
+inline const std::vector<MCExclusion>& MCExclusions()
+{
+    static const std::vector<MCExclusion> v = {
+        {{-2.4f, -2.3f}, 9}, {{-2.3f, -2.2f}, 9}, {{-2.2f, -2.1f}, 9},
+        {{-2.1f, -2.0f}, 6}, {{-2.0f, -1.9f}, 6},
+        {{-1.9f, -1.8f}, 3}};
+    return v;
+}
+inline double MCExclusionPtMax(const MCExclusion& e)
+{
+    static const ParamsSet pms{};
+    const auto& lo = pms.pT_bins_8;
+    size_t i0 = 0;
+    while (i0 < lo.size() && std::fabs(lo[i0] - kAnalysisMinPt) > 1e-6) ++i0;
+    if (i0 + e.n_filled_bins_above_4p5 >= lo.size())
+        throw std::runtime_error("Mu4FineQEta::MCExclusionPtMax: beyond pT_bins_8");
+    return lo[i0 + e.n_filled_bins_above_4p5];
+}
+// excluded-pT upper bound of a 0.1 bin (0 = nothing excluded); throws for a range that is not a 0.1 bin
+inline double MCExcludedPtMax(const std::pair<float, float>& r)
+{
+    bool is_bin = false;
+    for (const auto& b : Ranges()) is_bin |= (std::fabs(b.first - r.first) < 1e-4f && std::fabs(b.second - r.second) < 1e-4f);
+    if (!is_bin) throw std::runtime_error("Mu4FineQEta::MCExcludedPtMax: not a 0.1 bin: " + pairToSuffix(r));
+    for (const auto& e : MCExclusions())
+        if (std::fabs(e.r.first - r.first) < 1e-4f && std::fabs(e.r.second - r.second) < 1e-4f) return MCExclusionPtMax(e);
+    return 0.;
+}
+inline const char* ExcludedSuffix() { return "_excluded"; }
+// Moves the excluded points of an MC graph (point bin upper edge <= the bound) into a new graph
+// <name>_excluded (returned, possibly empty) and removes them from `g`. Call right after MakeGraph, MC only.
+inline TGraphAsymmErrors* SplitMCExcluded(TGraphAsymmErrors* g, const std::pair<float, float>& r)
+{
+    const double t = MCExcludedPtMax(r);
+    auto* ex = new TGraphAsymmErrors();
+    ex->SetName((std::string(g->GetName()) + ExcludedSuffix()).c_str());
+    for (int i = g->GetN() - 1; i >= 0; --i) {
+        const double lo = g->GetX()[i] - g->GetErrorXlow(i), hi = g->GetX()[i] + g->GetErrorXhigh(i);
+        // the bound must be a bin edge of the graph, or a straddling point would stay fitted while the pair
+        // selection (pt < bound) drops part of its muons
+        if (lo < t - 1e-6 && hi > t + 1e-6)
+            throw std::runtime_error(std::string("Mu4FineQEta::SplitMCExcluded: exclusion bound is not a pT edge of ") + g->GetName());
+        if (!(hi <= t + 1e-6)) continue;
+        const int k = ex->GetN();
+        ex->SetPoint(k, g->GetX()[i], g->GetY()[i]);
+        ex->SetPointError(k, g->GetErrorXlow(i), g->GetErrorXhigh(i), g->GetErrorYlow(i), g->GetErrorYhigh(i));
+        g->RemovePoint(i);
+    }
+    ex->Sort();
+    if (g->GetN() < 4) throw std::runtime_error(std::string("Mu4FineQEta::SplitMCExcluded: < 4 points left in ") + g->GetName());
+    return ex;
+}
+// The exclusion as a condition on one leg (true = kept), for RDF selections in the binning space.
+inline std::string MCExclusionKeepExpr(const std::string& pt, const std::string& q_eta)
+{
+    std::string e = "true";
+    for (const auto& x : MCExclusions())
+        e += " && !(" + q_eta + " >= " + std::string(Form("%.10g", x.r.first)) + " && " + q_eta + " < "
+           + std::string(Form("%.10g", x.r.second)) + " && " + pt + " < " + std::string(Form("%.10g", MCExclusionPtMax(x))) + ")";
+    return "(" + e + ")";
+}
+inline double NameMCExcludedPtMax(const std::string& name)
+{
+    if (SampleOfName(name) != Sample::kMC) return 0.;
+    for (const auto& e : MCExclusions()) {
+        const std::string t = pairToSuffix(e.r);
+        for (size_t p = name.find(t); p != std::string::npos; p = name.find(t, p + 1)) {
+            const size_t q = p + t.size();
+            if (p > 0 && name[p - 1] == '_' && (q == name.size() || name[q] == '_')) return MCExclusionPtMax(e);
+        }
+    }
+    return 0.;
+}
+// PROVENANCE of the forward MC exclusion a pair-level product was made with (Step 3 -> dR fits, pair eff, closure):
+// TNamed ExclusionKey() = ExclusionToken(fine). "fine" carries a checksum of the bins + bounds, so a changed list
+// invalidates old products; ABSENT = the round-7 veto (every product before 2026-11-10).
+inline const char* ExclusionKey() { return "mu4_mc_fwd_exclusion"; }
+inline std::string ExclusionToken(bool fine)
+{
+    if (!fine) return "round7_pt7_qeta_m2";
+    unsigned int h = 2166136261u;
+    for (const auto& e : MCExclusions())
+        for (char c : pairToSuffix(e.r) + Form("<%.6g;", MCExclusionPtMax(e))) { h ^= (unsigned char)c; h *= 16777619u; }
+    return Form("d28_n%zu_%08x", MCExclusions().size(), h);
+}
+inline std::string ReadExclusion(TDirectory* d)
+{
+    auto* t = d ? dynamic_cast<TNamed*>(d->Get(ExclusionKey())) : nullptr;
+    return t ? std::string(t->GetTitle()) : ExclusionToken(false);
+}
+inline void WriteExclusion(TDirectory* d, const std::string& token)
+{
+    TDirectory* prev = gDirectory;
+    d->cd();
+    TNamed(ExclusionKey(), token.c_str()).Write();
+    if (prev) prev->cd();
+}
+// Which MC single-muon products use the 0.1 q*eta binning (FitMCSinglesEffcy writes the stamp by this rule).
+inline bool UsedForMC(const std::string& sample, bool use_tight_wp, bool corrected_mc)
+{
+    return sample == "pp_full" && use_tight_wp && !corrected_mc;
 }
 
 // Lower evaluation limit of a turn-on in a stamped file: the first measured point. Nothing constrains

@@ -1440,6 +1440,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     // the mu4 eps form the Step-3/4 numerator was inverse-weighted with travels with the fit, so
     // a consumer can refuse a dR correction derived with another eps (Mu4EffLowPtStitch.h)
     Mu4Stitch::CopyForm(fh, fout);
+    Mu4FineQEta::WriteExclusion(fout, Mu4FineQEta::ReadExclusion(fh));   // the forward MC exclusion (D28) travels too
     fout->Close();
     fh->Close();
 
