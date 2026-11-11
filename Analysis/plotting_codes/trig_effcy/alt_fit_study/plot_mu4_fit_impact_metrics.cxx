@@ -27,6 +27,7 @@
 // =================================================================================================
 #include "../mc_based/plot_mu4_singles_qeta_split.cxx"
 
+#include <array>
 #include <TArrow.h>
 #include <TGraphErrors.h>
 #include <TH2D.h>
@@ -52,12 +53,19 @@ const std::vector<FormDef> kForms = {
     {"fermi_poly2log",   "alt. 2: Fermi #times [1 + c_{1}L + c_{2}L^{2}]",        kBlue + 1,   21},
     {"invpt2",           "alt. 3: erf #times [1 + b u + d u^{2}], u = p_{0}/p_{T}", kRed + 1,  22},
     {"logquad_monotone", "alt. 4: erf #times monotonic quadratic in L",           kGreen + 2,  33},
+    // D30 (user 2026-11-10): Fermi versions of alt. 3 / alt. 4, for the pairwise erf-vs-Fermi comparison
+    {"fermi_invpt2",           "alt. 5: Fermi #times [1 + b u + d u^{2}]",         kMagenta + 1, 23},
+    {"fermi_logquad_monotone", "alt. 6: Fermi #times monotonic quadratic in L",    kAzure + 1,   29},
 };
+// erf vs Fermi pairs (index into kForms): same plateau term, different turn-on
+const std::vector<std::array<int, 2>> kErfFermiPairs = {{1, 0}, {3, 5}, {4, 6}};
+const std::vector<std::string> kPairTitle = {"[1 + c L]", "[1 + b u + d u^{2}], u = p_{0}/p_{T}", "monotonic quadratic in L"};
 const char* kChg[2] = {"muplus", "muminus"};
 const char* kSign[2] = {"sign1", "sign2"};
 const char* kChgTex[2] = {"#mu^{+}", "#mu^{-}"};
 
 TFile* Open(const std::string& p) { return Split::Open(p); }
+std::vector<int> AllForms() { std::vector<int> v; for (size_t i = 0; i < kForms.size(); ++i) v.push_back((int)i); return v; }
 
 std::string FitFile(bool data, const FormDef& f)
 {
@@ -70,7 +78,7 @@ std::string Base(bool data, int ic, const std::pair<float, float>& r)
                 : std::string("mc_pt_vs_q_eta_") + kChg[ic] + "_" + pairToSuffix(r);
 }
 
-struct Val { double b = 0, eb = 0, r2 = 0, chi2ndf = 0; int nA = 0, nB = 0, nC = 0; };   // nA/nB: problematic points (Split::ProblemType, D25), all pT
+struct Val { double b = 0, eb = 0, r2 = 0, chi2ndf = 0; int nA = 0, nB = 0; };   // problematic points (Split::ProblemType, D29), all pT: nA = type 1 (>1%, >3 sigma), nB = type 2 (>1%, 2.5-3 sigma)
 // [sample 0=data 1=MC][charge][form][slice]
 using Table = std::vector<std::vector<std::vector<std::vector<Val>>>>;
 
@@ -97,7 +105,7 @@ Val Metrics(const TGraphAsymmErrors* g, const TF1* f, const TH2D* spec, const st
     if (sw <= 0.) throw std::runtime_error(what + ": no signal muons in this slice");
     Val v;
     v.chi2ndf = f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.;
-    for (int i = 0; i < g->GetN(); ++i) { const int t = Split::ProblemType(f, g, i); v.nA += t == 1; v.nB += t == 2; v.nC += t == 3; }
+    for (int i = 0; i < g->GetN(); ++i) { const int t = Split::ProblemType(f, g, i); v.nA += t == 1; v.nB += t == 2; }
     double vb = 0.;
     for (int i = 0; i < g->GetN(); ++i) {
         const double y = g->GetY()[i];
@@ -206,7 +214,7 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
     if (!out) throw std::runtime_error("cannot write " + kTable);
     if (high_pt) fprintf(out, "# per 0.1 q*eta slice: b [%%] +- sigma_b [%%], r^2 [%%^2]; points with pT >= %g GeV only, equal weights\n", kHighPtMin);
     else fprintf(out, "# per 0.1 q*eta slice: b [%%] +- sigma_b [%%], r^2 [%%^2]; w_i = signal-leg pT spectrum (%s)\n", kSpectra.c_str());
-    fprintf(out, "# forms: 0 nominal Fermi x [1+cL] | 1 erf x [1+cL] (applied by the analysis) | 2 Fermi x [1+c1L+c2L^2] | 3 erf x [1+bu+du^2] | 4 erf x monotone quad(L)\n");
+    fprintf(out, "# forms: 0 nominal Fermi x [1+cL] | 1 erf x [1+cL] (applied by the analysis) | 2 Fermi x [1+c1L+c2L^2] | 3 erf x [1+bu+du^2] | 4 erf x monotone quad(L) | 5 Fermi x [1+bu+du^2] | 6 Fermi x monotone quad(L)\n");
     for (int is = 0; is < 2; ++is)
         for (int ic = 0; ic < 2; ++ic) {
             fprintf(out, "\n## %s %s\n%-12s", is == 0 ? "data" : "MC", kChg[ic], "q*eta");
@@ -262,7 +270,7 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
                     }
                     double hi = yhi[m][is];
                     if (leg) hi = ylo[m][is] + (hi - ylo[m][is]) / 0.72;   // room for the legend above the points
-                    DrawPanel(T, is, ic, m, {0, 1, 2, 3, 4}, qr, ylo[m][is], hi, mt[m], keep, leg);
+                    DrawPanel(T, is, ic, m, AllForms(), qr, ylo[m][is], hi, mt[m], keep, leg);
                     TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(20);
                     t.DrawLatex(0.12, 0.93, Form("%s, %s, Tight muons, %s", stex[is], kChgTex[ic], wtex));
                     if (leg) { leg->Draw(); keep.push_back(leg); }
@@ -274,8 +282,8 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
         for (int m = 0; m < 2; ++m)
             for (int is = 0; is < 2; ++is) {
                 std::vector<TObject*> keep;
-                TCanvas c(Form("pf_%d_%d_%d", ic, m, is), "", 2700, 1300);
-                c.Divide(3, 2, 0.002, 0.002);   // 5 forms: ncols = ceil(sqrt 5) = 3
+                TCanvas c(Form("pf_%d_%d_%d", ic, m, is), "", 2700, 1950);
+                c.Divide(3, 3, 0.002, 0.002);   // 7 forms: ncols = ceil(sqrt 7) = 3
                 for (size_t f = 0; f < kForms.size(); ++f) {
                     c.cd(1 + f);
                     gPad->SetMargin(0.12, 0.03, 0.13, 0.10);
@@ -313,7 +321,7 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
                         leg->SetBorderSize(0); leg->SetFillStyle(1001); leg->SetFillColor(kWhite); leg->SetTextFont(43); leg->SetTextSize(17);
                     }
                     const double hi = leg ? clo[is] + (chi[is] - clo[is]) / 0.72 : chi[is];
-                    DrawPanel(T, is, ic, 2, {0, 1, 2, 3, 4}, qr, clo[is], hi, ct, keep, leg);
+                    DrawPanel(T, is, ic, 2, AllForms(), qr, clo[is], hi, ct, keep, leg);
                     TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(20);
                     t.DrawLatex(0.10, 0.93, Form("%s, %s, Tight muons", stex[is], kChgTex[ic]));
                     if (leg) { leg->Draw(); keep.push_back(leg); }
@@ -323,8 +331,8 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
             }
             for (int is = 0; is < 2; ++is) {
                 std::vector<TObject*> keep;
-                TCanvas c(Form("chp_%d_%d", ic, is), "", 2700, 1300);
-                c.Divide(3, 2, 0.002, 0.002);
+                TCanvas c(Form("chp_%d_%d", ic, is), "", 2700, 1950);
+                c.Divide(3, 3, 0.002, 0.002);
                 for (size_t f = 0; f < kForms.size(); ++f) {
                     c.cd(1 + f); gPad->SetMargin(0.12, 0.03, 0.13, 0.10);
                     DrawPanel(T, is, ic, 2, {(int)f}, qr, clo[is], chi[is], ct, keep, nullptr);
@@ -335,30 +343,82 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
                 for (auto* o : keep) delete o;
             }
         }
+        // PAIRWISE erf vs Fermi (D30): per charge, 3 columns (plateau term) x 2 rows (data, MC), chi^2/ndf vs q*eta, the two
+        // turn-ons overlaid; the slice counts of problematic points in each panel's legend
+        auto slices = [&](int is, int ic, int f, int& s1, int& s2, int& p1, int& p2) {
+            s1 = s2 = p1 = p2 = 0;
+            for (const auto& v : T[is][ic][f]) { s1 += v.nA > 0; s2 += (v.nA + v.nB) > 0; p1 += v.nA; p2 += v.nB; }
+        };
+        for (int ic = 0; ic < 2; ++ic) {
+            std::vector<TObject*> keep;
+            TCanvas c(Form("pw_%d", ic), "", 2700, 1300);
+            c.Divide(3, 2, 0.002, 0.002);
+            for (int is = 0; is < 2; ++is)
+                for (size_t kp = 0; kp < kErfFermiPairs.size(); ++kp) {
+                    c.cd(1 + kp + 3 * is); gPad->SetMargin(0.12, 0.03, 0.13, 0.10);
+                    const auto& pr = kErfFermiPairs[kp];
+                    std::vector<double> v;
+                    for (int jc = 0; jc < 2; ++jc) for (int f : pr) for (const auto& x : T[is][jc][f]) v.push_back(x.chi2ndf);
+                    double lo, hi; RobustRange(v, lo, hi); lo = 0.;
+                    hi = lo + (hi - lo) / 0.70;   // room for the legend
+                    auto* leg = new TLegend(0.14, 0.72, 0.97, 0.89);
+                    leg->SetBorderSize(0); leg->SetFillStyle(1001); leg->SetFillColor(kWhite); leg->SetTextFont(43); leg->SetTextSize(17);
+                    DrawPanel(T, is, ic, 2, {pr[0], pr[1]}, qr, lo, hi, ct, keep, nullptr);
+                    // legend: turn-on, then slices with >= 1 type-1 point / points of type 1 + type 2
+                    for (int f : pr) {
+                        int s1, s2, p1, p2; slices(is, ic, f, s1, s2, p1, p2);
+                        auto* gm = new TGraph(); gm->SetMarkerStyle(kForms[f].mk); gm->SetMarkerColor(kForms[f].col); gm->SetMarkerSize(1.1); keep.push_back(gm);
+                        leg->AddEntry(gm, Form("%s:  type-1 pts %d in %d slices, + 2.5#minus3#sigma pts %d", f == pr[0] ? "erf" : "Fermi", p1, s1, p2), "P");
+                    }
+                    leg->Draw(); keep.push_back(leg);
+                    TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(19);
+                    t.DrawLatex(0.12, 0.93, Form("%s, %s:  turn-on #times %s", stex[is], kChgTex[ic], kPairTitle[kp].c_str()));
+                }
+            c.SaveAs((dch + "pairwise_erf_vs_fermi_" + kChg[ic] + ".png").c_str());
+            for (auto* o : keep) delete o;
+        }
         // counts: slices (of 44 per charge) with >= 1 problematic point
         const std::string tc = kTableBase + "_problem_points.txt";
         FILE* o2 = fopen(tc.c_str(), "w");
         if (!o2) throw std::runtime_error("cannot write " + tc);
-        fprintf(o2, "# D25 problematic points: C = |F/y-1| > 7%% (any significance); A = |F/y-1| > 1%% and > 3 sigma; B = |F/y-1| > 5%% and > 2 sigma; precedence C > A > B\n");
-        fprintf(o2, "# per form: number of 0.1 q*eta slices (of 44 per charge) with >= 1 A | B | C point, with any; total A, B, C points\n");
+        fprintf(o2, "# D29 problematic points (MC points excluded as mis-simulation, D28, are not fitted and not counted):\n");
+        fprintf(o2, "#   type 1 = |F/y-1| > 1%% and > 3 sigma; type 2 = |F/y-1| > 1%% and 2.5 < n_sigma <= 3 (added by a 2.5 sigma threshold)\n");
+        fprintf(o2, "# per form and charge: slices (of 44) with >= 1 type-1 point | with >= 1 type-1 or type-2 point (2.5 sigma); total type-1, type-2 points\n");
         for (int is = 0; is < 2; ++is)
             for (size_t f = 0; f < kForms.size(); ++f) {
-                fprintf(o2, "%-5s %-18s", is == 0 ? "data" : "MC", kForms[f].tag.empty() ? "erf_linlog" : kForms[f].tag.c_str());
+                fprintf(o2, "%-5s %-23s", is == 0 ? "data" : "MC", kForms[f].tag.empty() ? "erf_linlog" : kForms[f].tag.c_str());
                 for (int ic = 0; ic < 2; ++ic) {
-                    int sA = 0, sB = 0, sC = 0, sAny = 0, tA = 0, tB = 0, tC = 0;
-                    for (const auto& v : T[is][ic][f]) { sA += v.nA > 0; sB += v.nB > 0; sC += v.nC > 0; sAny += (v.nA + v.nB + v.nC) > 0; tA += v.nA; tB += v.nB; tC += v.nC; }
-                    fprintf(o2, "  %s: slices A %2d B %2d C %2d any %2d | points A %3d B %3d C %3d", kChg[ic], sA, sB, sC, sAny, tA, tB, tC);
+                    int s1, s2, p1, p2; slices(is, (int)ic, (int)f, s1, s2, p1, p2);
+                    fprintf(o2, "  %s: slices >3sig %2d >2.5sig %2d | points type1 %3d type2 %3d", kChg[ic], s1, s2, p1, p2);
                 }
                 fprintf(o2, "\n");
             }
-        fprintf(o2, "\n# per slice (nA,nB,nC) per form 0..4 (Fermi-lin, erf-lin, Fermi-quad, invpt2, logquad), mu+ | mu-\n");
+        fprintf(o2, "\n# erf vs Fermi pairs (D30), both charges summed: type-1 points / slices with type 1 | chi2/ndf median, sum\n");
+        for (int is = 0; is < 2; ++is)
+            for (size_t kp = 0; kp < kErfFermiPairs.size(); ++kp)
+                for (int f : kErfFermiPairs[kp]) {
+                    int P1 = 0, S1 = 0, P2 = 0, S2 = 0; std::vector<double> c2;
+                    for (int ic = 0; ic < 2; ++ic) {
+                        int s1, s2, p1, p2; slices(is, ic, f, s1, s2, p1, p2); P1 += p1; S1 += s1; P2 += p2; S2 += s2;
+                        for (const auto& v : T[is][ic][f]) c2.push_back(v.chi2ndf);
+                    }
+                    std::sort(c2.begin(), c2.end());
+                    double s = 0; for (int ic = 0; ic < 2; ++ic) for (const auto& v : T[is][ic][f]) s += v.chi2ndf;
+                    int better = 0;
+                    const int other = f == kErfFermiPairs[kp][0] ? kErfFermiPairs[kp][1] : kErfFermiPairs[kp][0];
+                    for (int ic = 0; ic < 2; ++ic) for (size_t k = 0; k < qr.size(); ++k) better += T[is][ic][f][k].chi2ndf < T[is][ic][other][k].chi2ndf;
+                    fprintf(o2, "%-5s %-25s %-6s type1 %3d in %2d slices | +type2 %3d (slices >2.5sig %2d) | chi2/ndf median %6.2f mean %6.2f | lower chi2/ndf in %2d/88\n",
+                            is == 0 ? "data" : "MC", kPairTitle[kp].c_str(), f == kErfFermiPairs[kp][0] ? "erf" : "Fermi", P1, S1, P2, S2,
+                            c2[c2.size() / 2], s / c2.size(), better);
+                }
+        fprintf(o2, "\n# per slice (n1,n2) per form 0..6 (Fermi-lin, erf-lin, Fermi-quad, erf-invpt2, erf-logquad, Fermi-invpt2, Fermi-logquad), mu+ | mu-\n");
         for (int is = 0; is < 2; ++is) {
             fprintf(o2, "## %s\n", is == 0 ? "data" : "MC");
             for (size_t k = 0; k < qr.size(); ++k) {
                 fprintf(o2, "[%5.1f,%5.1f]", qr[k].first, qr[k].second);
                 for (int ic = 0; ic < 2; ++ic) {
                     fprintf(o2, "  ");
-                    for (size_t f = 0; f < kForms.size(); ++f) fprintf(o2, " (%d,%d,%d)", T[is][ic][f][k].nA, T[is][ic][f][k].nB, T[is][ic][f][k].nC);
+                    for (size_t f = 0; f < kForms.size(); ++f) fprintf(o2, " (%d,%d)", T[is][ic][f][k].nA, T[is][ic][f][k].nB);
                     if (ic == 0) fprintf(o2, "  |");
                 }
                 fprintf(o2, "\n");
