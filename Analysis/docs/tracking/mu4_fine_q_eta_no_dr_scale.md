@@ -156,6 +156,31 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   (crossx fill) read trg_effcy_pT_fitting_to_fermi_plus_log/ (a 2025-10-29 Fermi fit) from ec6cf5f3 (2025-11-05) until c38f9cee (2026-06-11), which
   switched it to erf_plus_log without saying so in its message (pp_pipeline_implementation.md item 5 only records "PbPb fermi_plus_log, PP erf_plus_log").
   So: Pb+Pb = Fermi + log throughout; pp = Fermi + log until 2026-06-11, erf + log since.
+- D28 (USER 2026-11-10, thresholds by agent from the user's criterion) MC LOW-pT FORWARD EXCLUSION ("MC mis-simulation"), pp24 0.1 q*eta products
+  only: MC points/muons below a per-bin pT bound enter NO efficiency evaluation (no mu4 fit of any form, no interpolation, not Step 2/3/4, not the
+  closure, not the single-value pair eff); plotted as blue open markers, legend "excluded: MC mis-simulation (not fitted)". One definition
+  `Mu4FineQEta::MCExclusions()` (bound = pT_bins_8[i0 + n], i0 = the 4.5 GeV edge, so a 4.0 GeV MC axis excludes its 4-4.5 GeV points too):
+  [-2.4,-2.1) pT < 6.00 (n = 9); [-2.1,-1.9) pT < 5.45 (n = 6); [-1.9,-1.8) pT < 4.95 (n = 3, the 3 lowest MC bins, user). Both charges.
+  Criterion (user): walking DOWN from the [8, 13.2) point, a turn-on must fall ever faster; first point where the CHARGE-AVERAGED slope
+  d eps / d ln pT changes sign or drops, each by > 2 sigma (point errors), is the first excluded point (scratch walk2.C). Slopes per step
+  (7.6, 6.9, 6.3, 5.7, 5.2 GeV): -2.4 +0.110 +0.205 +0.056 -0.096 -0.263; -2.3 +0.085 +0.183 +0.132 -0.054; -2.2 +0.061 +0.170 +0.222 +0.068 -0.113;
+  -2.1 +0.052 +0.112 +0.109 +0.071 -0.042; -2.0 +0.008 +0.029 +0.085 +0.095 +0.010; -1.9 +0.012 .. +0.090 (no significant break; the user's 3 bins);
+  mirror (2.0,2.1) +0.07 +0.24 +0.41 +0.55 +1.07 (healthy). Point-estimate-only reading would move -2.4 and -2.3 to 6.60 (first slow-down at 6.29,
+  1.4-2.0 sigma). Data T&P in the same bins keeps rising (e.g. -2.4: 0.34 at 4.2 -> 0.83 at 6.9 GeV) where MC is flat at 0.83-0.90.
+  Implementation: FitMCSinglesEffcy + every MC study fitter call `SplitMCExcluded` right after MakeGraph (fitted graph loses the points; they are
+  written as `<g>_excluded`), so every consumer of the graph (FitEvalMin, Mu4Stitch interpolation, plots, D18 list macro) drops them; the
+  Step-3 / closure / pair-eff population uses `MCTrigEffPairSel::ForwardLowPtExclusionPair(fine)` (replaces pT > 7 || q*eta > -2 for 0.1-bin products;
+  `Step3PairSelection(gap, fine)` has no default; fine = the loaded singles file's stamp, FillMCTrigEffHists checks it against
+  `Mu4FineQEta::UsedForMC`); Steps 2/4 legs likewise. Coarse (overlay/Medium/corrected) keep the round-7 veto. `Mu4Stitch::CheckGraph` accepts
+  no point below 6 GeV in a bin whose bound is >= 6 GeV (eps held at the first kept point, those muons are out of Step 3 / closure anyway).
+  CLOSURE CHECK (user's question): the closure ALREADY applied the forward veto (Step3PairSelection), so these muons never entered it; now it
+  drops exactly the excluded region. The crossx SF region B evaluates eps_MC there (held at the first kept point); not changed.
+- D29 (USER 2026-11-10, replaces D25/D26 types) problematic points = type 1 |F/y - 1| > 1 % and > 3 sigma (red filled) and type 2 = > 1 % and
+  2.5 < n_sigma <= 3 (red open: what a 2.5 sigma threshold adds); old B (> 5 %, > 2 sigma) and C (> 7 %) removed. Excluded MC points are not typed.
+- D30 (USER 2026-11-10) Fermi versions of alt. 3 / alt. 4: Fermi x [1 + b u + d u^2] (`fermi_invpt2`) and Fermi x monotone quad(L)
+  (`fermi_logquad_monotone`), Fermi limits as D27, plateau-term limits as their erf versions, same multi-start. Pairwise erf vs Fermi:
+  `mu4/fit_form_impact_metrics/chi2_ndf/pairwise_erf_vs_fermi_<chg>.png` + counts in fit_impact_metrics_problem_points.txt. User rule: if Fermi
+  wins for these too, remove ALL erf-based alternatives.
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -292,12 +317,39 @@ charges (0 in view), outliers as arrows with value. Forms f0 nominal, f1 Fermi x
 Per-slice (nA, nB) table: pp_2024/trig_eff_alt_fit_study/fit_impact_metrics_problem_points.txt. Data problems are mostly type B (large, low significance);
 MC mostly type A (significant). chi^2/ndf: MC nominal up to ~37 (q*eta < -2, transition, > 1.9); invpt2 <= ~6 except (1.0,1.1) mu- 20.5.
 
+### R12 -- D28/D29/D30 (2026-11-10)
+- D28 refit (MC reco + truth, 88 fits each, 0 failed): (-2.4,-2.3) mu+ chi2/ndf ~36 -> 3.7/3, mu- 12.9/3; excluded graphs N = 5 / 4 / 3 points.
+  Signal-leg spectra (closure signal denominator) 508570 -> 507974 pairs with the new exclusion. Step 3 / dR fit / closure NOT rerun (paused).
+  D18 criterion rerun on the refit (list_mu4_high_pt_interp_bins.C): MC 11 bins flagged ((-1.1,-1.0), (0.6,0.7), (0.9..1.5) x6, (1.9..2.2) x3) vs the
+  live 15: the four q*eta < -2 bins drop out (their fits are now good). Live list NOT changed (user decision, D18 pending).
+- D29 counts (type 1 > 3 sigma / added type 2 2.5-3 sigma, points; all > 1 %), fit_impact_metrics_problem_points.txt:
+  | form | data mu+ | data mu- | MC mu+ | MC mu- |
+  |---|---|---|---|---|
+  | Fermi x [1+cL] (reference) | 1 / +7 | 4 / +4 | 38 / +22 | 36 / +23 |
+  | erf x [1+cL] (applied) | 3 / +9 | 4 / +7 | 60 / +9 | 56 / +18 |
+- D30 pairwise erf -> Fermi (both charges; type-1 points, slices; chi2/ndf median; Fermi lower chi2/ndf in N/88 slices):
+  [1+cL]: data 7->5, MC 116 (31 sl.) -> 74 (26 sl.), median MC 2.62->2.50, Fermi lower in 55/88 MC, 69/88 data.
+  [1+bu+du^2]: data 3->0, MC 20 (11) -> 13 (6), median MC 1.36->1.46, Fermi lower in 46/88 MC, 48/88 data (chi2 a tie; 2 Fermi fits unconverged:
+  data sign1 (0.3,0.4), MC mu+ (-2.0,-1.9), lowest chi2 kept).
+  monotone quad(L): data 4->4, MC 80 (27) -> 51 (20), median MC 2.45->2.15, Fermi lower in 55/88 MC, 66/88 data.
+- Plots: excluded points blue open (kBlue+1, 53/54) in every MC single-muon turn-on producer (plot_mu4_singles_qeta_split.cxx; subagent S5:
+  plot_pp24_mu4_applied_eff.cxx, plot_mc_trig_eff.cxx Step 1 (MCTRIGEFF_STEP1_ONLY, fixed 0.5-2.6 ratio pad -> off-scale arrows),
+  plot_mc_trig_eff_truth_vs_reco.cxx PlotStep1 (reco circle / truth square, header strip +125 px when present)); legend only in PNGs with excluded points.
+  Pairwise figure mu4/fit_form_impact_metrics/chi2_ndf/pairwise_erf_vs_fermi_<chg>.png.
+
 ## Remaining Work
 - Stale files under live names: `*_nocorr_9eta` closures (coarse q·η, 10-15), `closure/..._nocorr_mu4fitonly.root` (10-31), Step-4 fits (10-15). `plots/.../mu4/{no_corr,tag_gap_study}` are coarse-era and also in `mu4_coarse_q_eta_bin_obsolete/`: USER to decide on removal.
 - OPEN (2026-11-08, R7): nominal data T&P histograms (09-09) are older than the input ntuple (10-13); +0.09 % probes, cause unidentified -> user to decide
   on an investigation / refill of the nominal data T&P (blast radius: data fits -> crossx).
-- LOWER-PRIORITY FUTURE (user 2026-11-08, D15): MC mu4 singles down to 4 GeV like data (new 4.0 GeV MC NTuple mode with distinct suffix, refill Step 1,
-  MC fit [4, 60], rerun all MC trig-eff chains). MC starting at 4.5 is a rerun-cost choice, not a physics one.
+- IN PROGRESS (user 2026-11-10, reverses D15): MC mu4 singles down to 4 GeV. Findings (subagent lookup): the 4.0 GeV NTP mode is GENERIC
+  (`PythiaAlgCoreT.h:374` fullsim_reco_mu_pt_min, auto suffix `_mupt4`, guard PythiaAlgCoreT.c:75-78: single-muon MC-trigger tree only); the cut
+  sits in PassMuonMediumCuts (PythiaFullSimExtras.c:246) = only the pass_* flags move, the tree already keeps reco pT > 3. The overlay uses it
+  (run_pythia_fullsim_overlay_full_sample.sh mode mc_trig_single_muon_mupt4) but ONLY for QA (plot_overlay_full_qa_efficiencies.C): the production
+  FillMCTrigEffHists has no _mupt4 path and hardcodes 4.5 (truth fid :727, sel_single :804) -> overlay MC Step 1 still starts at 4.5.
+  pp24: NEW NTupleProcessingCode/run_pythia_fullsim_single_muon_mc_trig_mupt4_full_sample.sh LAUNCHED 2026-11-10 ~21:40 (local, ~1.3 h by the
+  07-20 logs: mc_trig single 1h15); output ..._mc_trig_mupt4_single_muon_full.root. Then: FillMCTrigEffHists Step-1 switch (singles file, sel_single
+  pt > 4, truth fid 4 for Step 1 only; pairs stay 4.5), FitMCSinglesEffcy range [4, 60] + MC axis with [4, 4.5), rerun singles fits (all forms),
+  Step 3 / dR fit / closure chains (~5-15 min each), plots. Provenance check: the 4.5+ part of the new Step 1 must equal the nominal Step 1.
 - **FUTURE, NOT NOW (user 2026-11-06): the pp24 Medium WP and the Pb+Pb HIJING overlay results must be rerun with the fine q·η binning.
   For Pb+Pb also re-evaluate the statistics in the (pT, q·η) bins first.** (User wrote "PP24 median", read as Medium WP.)
 
@@ -379,3 +431,15 @@ fit_impact_metrics_problem_points.txt: data slices with a C point 24-30 of 44 pe
 MC C slices nominal 9/8, Fermi 4/4, invpt2 0/1, logquad 6/7 (mu+/mu-).
 2026-11-10 D27 DONE: Fermi x [1+cL] fitted (176 fits, 0 unconverged); reference/alt plot dirs rearranged; 5-form impact metrics, chi2, problem counts
 regenerated. MC problem slices (any type, mu+/mu-): Fermi-lin 18/21, erf-lin 22/23, Fermi-quad 14/10, invpt2 10/5, logquad 19/18. Analysis unchanged.
+2026-11-10 (session "Fine q*eta bin mu4 trigger efficiencies", user requests G1-G4). Plan:
+- G1 problematic points: drop types B and C; keep A (|F/y-1| > 1 % and > 3 sigma, red filled); NEW A' = > 1 % and 2.5-3 sigma (red open). Count A'.
+- G2 Fermi versions of alt.3 (erf x [1+bu+du^2]) and alt.4 (erf x monotone quad in L); pairwise erf vs Fermi: chi2/ndf vs q*eta + problem counts.
+  If Fermi wins for both (as for linlog, D27): remove all erf-based alternatives (study plots/code only; the analysis' erf x [1+cL] is not a study alternative -> ask).
+- G3 MC low-pT forward exclusion ("MC mis-simulation"): today = Steps 2/3/4 veto pT < 7 && q*eta < -2 (FillMCTrigEffHists kVetoFwdLowPt,
+  MCTrigEffBinning::ForwardLowPtVetoPair); Step-1 fit includes those points. New: per 0.1 bin threshold for (-2.4..-1.9) x5 from the slope
+  criterion (high -> low pT, find where the decrease stops / slows), (-1.9,-1.8) = 3 lowest MC pT bins (user); both charges. Excluded points:
+  not in ANY MC fit form (nominal + study), not in the interpolation, not in Step 3, not in the closure (check whether they enter today);
+  drawn as blue open markers, legend "excluded (MC mis-simulation)". One definition in Mu4FineQEta.h. pp24 fine only (coarse/overlay unchanged).
+- G4 MC singles from 4.0 GeV: overlay `fullsim_reco_mu_pt_min` mode is generic (PythiaAlgCoreT.h:374) but its production Step 1 does NOT read
+  it (QA only). pp24: new run_pythia_fullsim_single_muon_mc_trig_mupt4_full_sample.sh LAUNCHED 2026-11-10 (~1.3 h, local); then Step-1 switch in
+  FillMCTrigEffHists (singles file, sel_single pt > 4, truth fid 4 for singles), MC fit range [4, 60], refit everything.
