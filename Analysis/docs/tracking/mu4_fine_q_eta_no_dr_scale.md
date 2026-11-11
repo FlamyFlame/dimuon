@@ -464,3 +464,19 @@ refit nominal + Fermi study forms; RE-DERIVE the D18 list (list_mu4_high_pt_inte
 impact metrics; all plot producers; then Step 3 / dR fit / closure chains (4 chains + truth). Pipelines (pipeline_pythia_fullsim_pp.sh
 Stage 3, run_pp_fullsim_trigeff_fullsample.sh [2b]) now run + validate the _mupt4 NTP. do_sanity / MCTRIGEFF_NO_GAPCUT pp_full Tight passes
 now read the 4 GeV file (outputs not comparable with older 4.5 ones).
+2026-11-11 01:46 _mupt4 NTP DONE (xrootd, 3910 s CPU, EXIT 0; benign cut-acceptance message as in the nominal pass). Provenance: vs the nominal
+mc_trig single-muon file, entries 19563129 identical, pass_tight & pT > 4.5: 11802793 muons / sum w 111.326 / mu4 9747027 IDENTICAL; + 2330505
+tight muons in 4-4.5 GeV. Step 1 refilled (reco, truth, pt80; old in hists/backup_pre_mupt4_20261111/). Step-1 2D hists vs old, summed over q*eta:
+reco [4.50,4.65) num/den x1.33 (eps -0.4 %), [4.65,4.80) x1.03, [4.80,4.95) x1.003, 1.0000 from 5.3 GeV = migration of truth 4.0-4.5 muons over
+the reco 4.5 edge (truth threshold 4.5 -> 4.0, D33), as expected; truth space similar. Step-2 pair hists changed ONLY via D28 (legs at q*eta <
+-1.8 and their close-by partners; totals -0.06 % / -0.27 %). Nominal refit reco + truth 88 + 88 fits, 0 failed.
+D18 re-derivation on the 4 GeV erf x [1+cL] fits: MC 19 bins flagged (the new ~4.3 GeV point is missed by the erf turn-on in many slices) vs
+the live 15 -> MISMATCH -> STOP-AND-ASK (live list unchanged; interp chains not run until the user decides).
+2026-11-11 02:46 G4 propagated (fit-only = no dependence on the pending D18 list): pair eff refilled (D28 token), chains MU4FORM=fit
+PTVAR=coarse/fine + truth-binned (FIRST_STAGE=3) DONE, all rc=0; all plot producers + study refits regenerated (4 GeV MC points).
+Inclusive closure (corrected/all, cascade, nocorr): fit coarse all-OS 0.9999 / signal 0.9953 (was 1.0004 / 0.9961 on 11-06);
+fit fine 0.9994 / 0.9960 (1.0002 / 0.9971); truth 0.9998 / 0.9952 (1.0002 / 0.9959). eta^pair signal (fit coarse): -2.2..-2.0 0.994,
+-2.0..-1.5 1.002, -1.5..-1.0 0.996, -1.0..-0.5 1.002, |.|<0.5 0.997, 0.5..1 1.002, 1..1.5 0.997, 1.5..2 1.003, 2..2.2 1.012.
+Problem points (4 GeV fits; type 1 / type 2, mu+ | mu-): MC Fermi-lin 77/17 | 73/33, erf-lin (applied) 103/24 | 103/25, Fermi-poly2 42/12 |
+30/17, Fermi-invpt2 18/10 | 17/6, Fermi-logquad 60/12 | 50/22; data unchanged. Interp chains NOT run: D18 MC list re-derived = 19 bins
+(live 15) -> user. Nominal fit form also still open (analysis applies erf x [1+cL]).
