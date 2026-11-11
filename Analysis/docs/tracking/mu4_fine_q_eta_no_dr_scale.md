@@ -181,6 +181,13 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   (`fermi_logquad_monotone`), Fermi limits as D27, plateau-term limits as their erf versions, same multi-start. Pairwise erf vs Fermi:
   `mu4/fit_form_impact_metrics/chi2_ndf/pairwise_erf_vs_fermi_<chg>.png` + counts in fit_impact_metrics_problem_points.txt. User rule: if Fermi
   wins for these too, remove ALL erf-based alternatives.
+- D31 (USER 2026-11-11) D28 bounds stay on the 2-sigma slope-break rule (6.00 / 5.45 / 4.95 GeV), not the point-estimate 6.6.
+- D32 (USER 2026-11-11) erf-based STUDY alternatives removed after D30 (Fermi has fewer type-1 points in all three plateau-term families;
+  chi2 a tie only for 1/pT): erf x [1+bu+du^2] and erf x monotone quad(L) code paths deleted from fit_plot_mu4_alt_forms.cxx and from the
+  comparison; their plot dirs + fit files moved to *_erf_alts_obsolete. erf x [1+cL] STAYS: it is the form the analysis still APPLIES
+  (nominal form still to be chosen by the user).
+- D33 (USER 2026-11-11) 4 GeV MC singles: MC pT axis gets ONE [4, 4.5) bin (same as data; above 4.5 unchanged), MC fit range [4, 60]
+  and log pivot p0 = 4.0 (identical fit definition to data).
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -443,3 +450,17 @@ regenerated. MC problem slices (any type, mu+/mu-): Fermi-lin 18/21, erf-lin 22/
 - G4 MC singles from 4.0 GeV: overlay `fullsim_reco_mu_pt_min` mode is generic (PythiaAlgCoreT.h:374) but its production Step 1 does NOT read
   it (QA only). pp24: new run_pythia_fullsim_single_muon_mc_trig_mupt4_full_sample.sh LAUNCHED 2026-11-10 (~1.3 h, local); then Step-1 switch in
   FillMCTrigEffHists (singles file, sel_single pt > 4, truth fid 4 for singles), MC fit range [4, 60], refit everything.
+2026-11-10/11 G1-G3 DONE (R12; /review-analysis-code APPROVED it.3, .claude/logs/review-analysis-code-20261110-222414-mu4-mc-fwd-exclusion.md;
+commits a72f05f..ca9c7f6). User answers 2026-11-11 -> D31 (keep 2-sigma bounds), D32 (erf study alts removed, moved to *_erf_alts_obsolete),
+D33 (MC from 4 GeV: one [4,4.5) bin, fit [4,60], pivot 4.0).
+G4 INCIDENT: the first 4 GeV NTP run (22:04) hung 2h20 in D state on NFS reads of the LGD farm (17 s CPU; the known LGD/NFS hang) -> killed;
+script now sets py.fullsim_farm_via_xrootd = true (as the overlay); relaunched 2026-11-11 00:3x, running (log ..._xrootd.log).
+D33 code (compiled, not yet run): Mu4FineQEta::kMCMinPt = 4.0 + MCSingleMinPtKey; PtEdges MC axis starts [4, 4.5); FillMCTrigEffHists Step 1
+(UsedForMC products) reads the _mupt4 singles file, reco + truth pT > 4.0, writes the threshold TNamed; FitMCSinglesEffcy fit [kMCMinPt, 60] +
+throws if the Step-1 file threshold differs; study fitters MC p0 = kMCMinPt.
+PLAN after the NTP: validate output; back up Step-1 hists; refill Step 1 reco + truth (+ pt80 study); provenance check (reco pT >= 4.5 AND
+truth pT > 4.5 part == old Step 1 bin by bin -- the truth threshold moved to 4.0, so without it migration enters the first bins above 4.5);
+refit nominal + Fermi study forms; RE-DERIVE the D18 list (list_mu4_high_pt_interp_bins.C) -> MATCH, or STOP AND ASK before editing it;
+impact metrics; all plot producers; then Step 3 / dR fit / closure chains (4 chains + truth). Pipelines (pipeline_pythia_fullsim_pp.sh
+Stage 3, run_pp_fullsim_trigeff_fullsample.sh [2b]) now run + validate the _mupt4 NTP. do_sanity / MCTRIGEFF_NO_GAPCUT pp_full Tight passes
+now read the 4 GeV file (outputs not comparable with older 4.5 ones).
