@@ -176,6 +176,25 @@ Plots: `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sa
 - Observations: Run 3 ≈ Run 2 within a few % in most cells above 5 GeV; in −0.5 < qη < 0.5 Run 3 is ≈ 5–7 % LOWER than Run 2 above
   ~7 GeV (30–40 %, similar in other classes); the first Run 3 bin (4.5–4.7 GeV) lies below the Run 2 turn-on point at the same pT.
 
+### 2026-11-11 mu4 centrality dependence vs Run 2; d0/z0 binning check
+- Run 2 has NO centrality-binned trigger-efficiency ROOT output in our area (`EfficiencyCorrs/TrigEff.C` fills num/den in 14
+  centrality bins into `01RootFiles/TrigEff_<name>.root`, not present; Run 2 ε_trig is DATA-driven, their overlay MC had no
+  trigger simulation). What Run 2 APPLIED (note §3.1.3 Fig. 7; `TrigEff.C GetTriggerEfficiency`): centrality-integrated ε(pT,qη) ×
+  a pT- and qη-independent factor 0.950/1.000/1.021/1.029/1.037/1.041/1.045 (0–10 … 50–60, > 60 %).
+- New `plot_overlay_full_qa_mu4_centrality_vs_run2.C` → `trig_eff/mu4_eff_centrality_dependence_vs_run2_tight.{png,csv}`: Run 3
+  ε(cent)/ε(10–20 %) per Run 2 qη bin, simple average over the 9 qη bins, in the Fig. 7 pT intervals 4–5/5–6/6–8/8–20 GeV,
+  vs the Run 2 factor (normalized to 10–20 %, = unchanged). Reference 10–20 % instead of 0–100 % because our 0–100 % is the
+  production's b mix, not a Pb+Pb centrality distribution (user's point).
+- Result (Run 3 MC / Run 2 data factor): 6–8 and 8–20 GeV agree within ≈ 1–3 % in every class (0–10 %: 0.921 / 0.934 vs 0.950;
+  peripheral 1.04–1.05 / 1.02 vs 1.04–1.045). Below 6 GeV the MC centrality dependence is STRONGER than Run 2's single factor:
+  4–5 GeV 0.881 (0–10) … 1.232 (60–80) vs 0.950 … 1.045; 5–6 GeV 0.908 … 1.087. (The Run 2 factor is one curve for all pT; their
+  Fig. 7 per-pT points were not extracted.)
+- d0 / z0 sinθ (user 2026-11-11): the existing comparison IS centrality-binned (0–10/10–20/20–30/30–50/50–80 %), MC = Pythia
+  truth-seeded, both legs truth-matched + Tight in the reco signal region, set A (b 0–5/5–9/9–12 summed, "12+" excluded), AMI ×
+  isospin / N × w_z weight before shape normalization; data = same signal region and classes. Data d0 peak height (normalized)
+  ≈ 4.7 (0–10 %) → 3.8 (50–80 %), MC ≈ 3.0–3.1 in every class: the data–MC gap shrinks toward peripheral (consistent with the
+  user's UE-background explanation) but persists in 50–80 %.
+
 ## Results & Observations
 
 QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconfiguration found** besides the known "12+" = b 0 (R3).
