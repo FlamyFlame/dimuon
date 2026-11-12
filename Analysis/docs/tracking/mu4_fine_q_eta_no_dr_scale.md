@@ -405,6 +405,11 @@ fits ..._fermi_<form>.root (data: that dir; MC: mc_trig_eff/singles_fits/); plot
   44 GeV point): |dlnF/dlnpT|(60) > 0.05 in 19 -> 4 data fits (max 0.36 -> 0.09), cap at 1 bites 1 -> 0; data chi2 447 -> 454, MC 938 -> 925.
 - fermi_expu_wmin0p2_lmax15: units >= 3 abnormal: MC 0, data 0; abnormal points MC 8, data 2; median chi2/ndf MC 1.34, data 0.87.
   Residual kinks: hold at x1 (all fits, all forms); MC cap at 1 in (-2.1,-2.0) both charges. Scratch: wtest.C, kinks.C (scratchpad).
+- Three-variant comparison (user 2026-11-11; scratch cmpexp.C): applied curve vs unconstrained expu, max |dF/F| over [4.5, 60] mean / max:
+  w-floor data 0.58 % / 6.5 % (only (-0.6,-0.5) mu-, the spike), MC 0.04 % / 1.9 %; + lambda cap data 2.3 % / 17 %, MC 0.27 % / 5.7 %.
+  The lambda cap moves 18 data fits by 3-10 % INSIDE the measured points (largest at 20-45 GeV) and 8-17 % beyond the last point;
+  several jump to another minimum (e.g. mu+ (0.6,0.7) lambda 21.7 -> 0.7) at a total cost of only +7 in chi2 -> the data high-pT
+  shape is not constrained at the 5-10 % level by the form (cf. R10: data high-pT deviations statistics-dominated).
 
 ## Remaining Work
 - OPEN (pre-existing, plot review 2026-11-11 W2): the signal-region closure of the crossx-hybrid weight falls steadily from 30.8 to
