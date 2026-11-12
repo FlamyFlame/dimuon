@@ -627,3 +627,21 @@ invpt3 (cubic in u = p0/pT). Same inputs / grouping / range [4, 60] / EX0 / D28 
 alt_fit_study/fit_plot_mu4_alt_forms.cxx (Kinds Shift, ShiftPow, ShiftPowWide, Pow, Cubic, ExpU). Downstream untouched (D36 code,
 Step 3, dR fits, closure as they were). No /review-plot (study plots, existing drawer). Awaiting USER: choice of form for D40.
 
+2026-11-11 23:3x (user): closure COMPARISON current (0.1 q*eta, default form + 7 interp units, eps_dR = f) vs the PREVIOUS PRODUCTION (coarse q*eta,
+erf x [1 + c ln(pT/4.5)] fit everywhere, eps_dR = f/C below dR = 1 and 1 above = what the 2026-10-13 pp24 crossx used; the low-pT stitch of
+mu4_low_pt_interp_dr_fine_pt.md was never in production). Both with the crossx hybrid weight (single-value pair eff above 74.24 GeV), both samples,
+pT + eta^pair + mass views, overlaid in top and ratio pads -> plots/.../mc_based/closure/3_paireta_bin/compr_coarse_qeta_postfit_plateau_corr/.
+Old input: the production closure lacked the all-OS hybrid series (booked from 11-03) -> regenerated with commit 4383355b in a scratch worktree
+(MCTRIGEFF_MU4_FIT_ONLY=1) on the archived inputs (backup/mu4_fit_only_20261031 dR fits + Step-3/4 + pair eff, coarse singles 09-10, coarse data
+fit backup), product mc_trig_eff_coarse_q_eta_bin_obsolete/fit_only_prod_rerun_20261111/closure/mc_trig_eff_closure_pp24_full_nocorr_mu4fitonly.root:
+all 35 shared histograms BIT-IDENTICAL to the 10-31 production closure, + the 3 all-OS hybrid hists. Selections differ by the MC forward exclusion
+(old: q*eta < -2.0 & pT < 7; new D28) -> no-trigger denominators differ (new/old: outer eta^pair bins +19 %, next -4 %, 9-10.7 GeV -5 %; inclusive
+signal 0.9975, all-OS 1.0005), so each closure ratio is to its OWN no-trigger reference and both references are drawn. Inclusive hybrid closure
+signal new 0.9958 / old 0.9945; all-OS new 1.0002 / old 0.9983. New macro plot_mc_trig_eff_closure_compr_coarse_qeta.cxx; /review-plot.
+Result (2026-11-11, /review-plot APPROVED it.1, .claude/logs/review-plot-20261111-233727-closure-compr-coarse-qeta.md): 7 PNGs in
+mc_based/closure/3_paireta_bin/compr_coarse_qeta_postfit_plateau_corr/ (pT full + below-74.24 zoom, eta^pair, mass). Live closure product refilled with the
+current code (38 hists identical to the frozen backup; only the stale "divided by C" provenance line corrected). Closure over 9-74.24 GeV per eta^pair
+[current | previous], signal: -2.2..-2.0 0.961|0.995, -2..-1.5 1.001|1.001, -1.5..-1 0.988|0.974, -1..-0.5 1.002|0.979, |eta|<0.5 0.983|1.014,
+0.5..1 1.008|0.991, 1..1.5 0.999|0.973, 1.5..2 1.001|0.999, 2..2.2 0.990|1.042; all-OS: 0.993|1.013, 1.002|1.003, 0.996|0.982, 1.002|0.983,
+0.998|1.022, 1.001|0.987, 0.997|0.975, 1.004|1.002, 1.011|1.038. The eta^pair W of the previous procedure (+-4 %) is gone; open: signal -2.2..-2.0
+at 0.961 (5 % low over 10-45 GeV). Above 74.24 GeV both identical (same eps^pair); all-OS 1.3-1.55 there = known D3 (hybrid doc).
