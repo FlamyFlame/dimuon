@@ -370,8 +370,13 @@ private:
     // eps1*eps2 with a dR correction measured relative to fitted ones -- silently.
     void CheckMu4Form(const DrCorrSample& cfg, bool use_tight_wp) const
     {
-        // pp24 MC singles are fitted with the DEFAULT form (doc D34); the interpolation units apply in reco space
-        const std::string want = Mu4Stitch::FormToken(Mu4Stitch::Effective(!MCTrigEffBinning::IsTruth()), Mu4FineQEta::DefaultFormName());
+        // the expected token is the one of the MC singles file the crossx applies (its fit form + whether an
+        // interpolation unit applies, reco space only) -- so a stale / other-form singles file next to current dR
+        // products is refused here, not silently used as the region-B SF denominator (review 2026-11-11)
+        const std::string sf = DrCorrSinglesFitFile(cfg, use_tight_wp);
+        std::unique_ptr<TFile> fs(TFile::Open(sf.c_str(), "READ"));
+        if (!fs || fs->IsZombie()) throw std::runtime_error("DrCorrectionCrossxEvaluator: cannot open " + sf);
+        const std::string want = Mu4Stitch::FileFormToken(fs.get(), !MCTrigEffBinning::IsTruth());
         for (const char* m : {DrCorrCrossxMethod(), DrCorrCrossxPolyMethod(), DrCorrCrossxFallbackMethod()}) {
             const std::string fp = DrCorrFitFile(cfg, use_tight_wp, 3, m, sign, mode);
             std::unique_ptr<TFile> f(TFile::Open(fp.c_str(), "READ"));

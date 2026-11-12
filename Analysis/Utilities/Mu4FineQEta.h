@@ -192,6 +192,8 @@ inline std::string InterpUnitsChecksum()
 // x0 [0, 10], w [0.01, 10], b, d [-1, 1]; multi-start (FitBestDefault); option EX0 (D5). Best of the compared forms
 // (doc D30/R12/R13, docs/mu4_trigger_eff_fit_form_comparison.md). Pb+Pb keeps Fermi x [1 + c ln] (D34 TO-DO).
 inline const char* DefaultFormName() { return "fermi_invpt2"; }
+constexpr double kDataFitMinPt = 4.0;    // data fit low edge = pivot (D8/D11; MC: MCStep1MinPt)
+constexpr double kFitMaxPt     = 60.0;   // fit upper edge (data and MC)
 inline std::string DefaultFormula(double p0)
 {
     return Form("[0]/(1.0+TMath::Exp(([1]-x)/[2]))*(1.0+[3]*(%g/x)+[4]*(%g/x)*(%g/x))", p0, p0, p0);

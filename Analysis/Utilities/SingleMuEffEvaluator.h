@@ -46,10 +46,9 @@
 //     often it happened.
 // The function is evaluated CONTINUOUSLY at the muon's exact pT -- never resample-to-nearest.
 //
-// LOW-pT STITCH (pp24, 2026-10-31; Mu4EffLowPtStitch.h). With `low_pt_interp` the value below
-// 8 GeV is the interpolation of the fitted graph's points (pure below 6, blended 6->8), the TF1
-// (clamped as above) at and above 8. Guards apply after the stitch. Every caller states the form
-// explicitly; MCTRIGEFF_MU4_FIT_ONLY=1 forces the fit everywhere (legacy reference).
+// APPLIED eps (pp24, mu4_fine_q_eta_no_dr_scale.md D36; Mu4EffLowPtStitch.h): the TF1 (clamped as above), except in the
+// Mu4FineQEta::InterpUnits (MC only), where the fitted graph's points are interpolated over the unit's range. Guards
+// apply afterwards. Every caller states its request; MCTRIGEFF_MU4_FIT_ONLY=1 forces the fit everywhere.
 //
 // q*eta BINNING. Read from the fit file (Mu4FineQEta.h): width 0.1 for a stamped file, coarse
 // otherwise. A muon in a hole of the fine list (a bin wholly inside a gap window) reaches the throw.
@@ -73,6 +72,12 @@ struct SingleMuEffEvaluator {
     std::map<std::string, TGraph*> graph_map;   // the fitted points, keyed by the TF1 name
     std::map<std::string, double> eval_min;     // lower evaluation limit per TF1 (Mu4FineQEta::FitEvalMin)
     bool low_pt_interp = false;                 // EFFECTIVE: apply the D36 interpolation units (after the fit-only switch)
+    // provenance token of the eps ACTUALLY applied ("interp" only if some unit applies; = Mu4Stitch::FileFormToken)
+    std::string Token() const {
+        bool any = false;
+        for (const auto& kv : interp_range) any |= (kv.second != Mu4FineQEta::InterpRange::kNone);
+        return Mu4Stitch::FormToken(any, fit_form);
+    }
     std::map<std::string, Mu4FineQEta::InterpRange> interp_range;   // per TF1 (kNone unless an interpolation unit)
     std::string fit_form;                       // Mu4FineQEta::FormNameOf of the file's TF1s
     std::string ctr;                 // "" (pp) or "_ctr0_5" (PbPb 0-5%, doc D2); data key only
@@ -122,7 +127,7 @@ struct SingleMuEffEvaluator {
         std::cout << "SingleMuEffEvaluator [" << name << "]: loaded " << tf1_map.size()
                   << " TF1s from " << fit_file << " (ctr=\"" << ctr << "\", "
                   << q_eta_ranges->size() << " q*eta bins), form "
-                  << Mu4Stitch::FormToken(low_pt_interp, fit_form) << std::endl;
+                  << Token() << std::endl;
     }
 
     std::string FindQEtaSuffix(float q_eta) const

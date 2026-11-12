@@ -369,7 +369,7 @@ private:
     TF1* fitTurnOnDefault(TGraphAsymmErrors* g){
         std::string fname = g->GetName() ? g->GetName() : "graph";
         if (fname.rfind("g_", 0) == 0) fname.replace(0, 2, "f_"); else fname = "f_" + fname;
-        TF1* fTurnOn = Mu4FineQEta::MakeDefaultTF1(fname, 4.0, 60.0);
+        TF1* fTurnOn = Mu4FineQEta::MakeDefaultTF1(fname, Mu4FineQEta::kDataFitMinPt, Mu4FineQEta::kFitMaxPt);
         if (Mu4FineQEta::FitBestDefault(g, fTurnOn) != 0)
             std::cerr << "WARNING: no start converged for " << fname << " (lowest chi2 kept)" << std::endl;
         if (f_txtout) {

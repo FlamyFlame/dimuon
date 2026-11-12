@@ -362,16 +362,20 @@ struct HistAccumulator {
 // TF1 per (charge, fine q·η bin), 2D-ratio fallback for gap q·η. Differences mandated by the
 // task spec (pp_trig_eff_highpt_jump lesson): clamp the evaluation pt into the fit's
 // [xmin, xmax], floor eps at 0.02 (counted + printed), cap at 1.0.
-// LOW-pT STITCH (pp24, 2026-10-31; Utilities/Mu4EffLowPtStitch.h, docs/tracking/
-// mu4_low_pt_interp_dr_fine_pt.md §2): with `low_pt_interp` the value below 8 GeV is the
-// interpolation of the fitted graph's points (pure below 6 GeV, blended 6->8), the clamped TF1 at
-// and above. Same helper as SingleMuEffEvaluator, so Step 3 divides by exactly the eps_MC the
-// closure / the SF apply.
+// APPLIED eps (pp24, mu4_fine_q_eta_no_dr_scale.md D36; Utilities/Mu4EffLowPtStitch.h): the TF1 (held below the first
+// point, clamped), except in the Mu4FineQEta::InterpUnits, where the fitted graph's points are interpolated over the
+// unit's range. Same helper as SingleMuEffEvaluator, so Step 3 divides by exactly the eps_MC the closure / the SF apply.
 struct MCEffEvaluator {
     std::map<std::string, TF1*> tf1_map;   // f_mc_pt_vs_q_eta_<muplus|muminus>_<lo>_TO_<hi>
     std::map<std::string, TGraph*> graph_map; // the fitted points, keyed by the TF1 name
     std::map<std::string, double> eval_min;   // lower evaluation limit per TF1 (Mu4FineQEta::FitEvalMin)
     bool low_pt_interp = false;             // EFFECTIVE: apply the D36 interpolation units (Mu4EffLowPtStitch.h)
+    // provenance token of the eps ACTUALLY applied ("interp" only if some unit applies; = Mu4Stitch::FileFormToken)
+    std::string Token() const {
+        bool any = false;
+        for (const auto& kv : interp_range) any |= (kv.second != Mu4FineQEta::InterpRange::kNone);
+        return Mu4Stitch::FormToken(any, fit_form);
+    }
     std::map<std::string, Mu4FineQEta::InterpRange> interp_range;   // per TF1 (kNone unless an interpolation unit)
     std::string fit_form;                   // Mu4FineQEta::FormNameOf of the file's TF1s (one form per file)
     std::map<std::string, TH2D*> ratio_map; // h_mc_pt_vs_q_eta_ratio_<muplus|muminus>
@@ -425,7 +429,7 @@ struct MCEffEvaluator {
             eval_min[kv.first] = Mu4FineQEta::FitEvalMin(kv.second, g);
             graph_map[kv.first] = g;
         }
-        std::cout << "MCEffEvaluator: mu4 eps form " << Mu4Stitch::FormToken(low_pt_interp, fit_form) << std::endl;
+        std::cout << "MCEffEvaluator: mu4 eps form " << Token() << std::endl;
     }
 
     // ROUND 8: the COARSE q·η binning is contiguous over [-2.4, 2.2) and the fiducial gap cut
@@ -1546,7 +1550,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     if (!do_step3 && !do_step4 && !do_sanity)   // the Step-1 single-muon threshold (D33), checked by FitMCSinglesEffcy
         TNamed(Mu4FineQEta::MCSingleMinPtKey(), Form("%g", kSingleMinPt)).Write();
     if (evaluator) {  // the eps_MC form the Step-3/4 numerator was inverse-weighted with + the forward MC exclusion (D28)
-        TNamed(Mu4Stitch::FormKey(), Mu4Stitch::FormToken(evaluator->low_pt_interp, evaluator->fit_form).c_str()).Write();
+        TNamed(Mu4Stitch::FormKey(), evaluator->Token().c_str()).Write();
         Mu4FineQEta::WriteExclusion(&fout, Mu4FineQEta::ExclusionToken(kMu4Fine));
     }
     fout.Close();

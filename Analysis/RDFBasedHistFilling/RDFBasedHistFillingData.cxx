@@ -14,9 +14,9 @@ static QEtaBinning s_q_eta_proj_ranges;
 static bool        s_use_coarse_q_eta = true;
 
 static std::map<std::string, TF1*> s_effcy_pT_fit_map;
-// pp24 mu4 LOW-pT STITCH (docs/tracking/mu4_low_pt_interp_dr_fine_pt.md §2; Utilities/
-// Mu4EffLowPtStitch.h): the fitted graphs keyed by their TF1 name, and the switch. Set ONLY by the
-// pp loader (RDFBasedHistFillingPP::OpenEffcyPtFitFile); Pb+Pb keeps the pure fit (user 2026-10-31).
+// pp24 mu4 APPLIED eps (mu4_fine_q_eta_no_dr_scale.md D36; Utilities/Mu4EffLowPtStitch.h): the fitted graphs of any
+// interpolation unit (MC-only, so none for data) keyed by their TF1 name, and the switch. Set ONLY by the pp loader
+// (RDFBasedHistFillingPP::OpenEffcyPtFitFile); Pb+Pb keeps the pure fit.
 static std::map<std::string, TGraph*> s_effcy_pT_graph_map;
 static bool s_mu4_low_pt_interp = false;
 static std::map<std::string, Mu4FineQEta::InterpRange> s_mu4_interp_range;   // per TF1 (D36; data: none)

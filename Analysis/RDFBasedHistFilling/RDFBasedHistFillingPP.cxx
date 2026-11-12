@@ -440,10 +440,8 @@ void RDFBasedHistFillingPP::OpenEffcyPtFitFile() {
     if (run_year != 24) throw std::runtime_error("OpenEffcyPtFitFile: the pp mu4 eps^nc fits exist for pp 2024 only");
     std::string fit_path = Mu4FineQEta::PPDataFitFile(wpsuf);
     s_effcy_pT_fit_file = TFile::Open(fit_path.c_str(), "READ");
-    if (!s_effcy_pT_fit_file || s_effcy_pT_fit_file->IsZombie()) {
-        std::cerr << "OpenEffcyPtFitFile: FAILED to open " << fit_path << std::endl;
-        return;
-    }
+    if (!s_effcy_pT_fit_file || s_effcy_pT_fit_file->IsZombie())
+        throw std::runtime_error("OpenEffcyPtFitFile: cannot open " + fit_path);
     TIter next(s_effcy_pT_fit_file->GetListOfKeys());
     TKey* key;
     while ((key = (TKey*)next())) {
@@ -453,8 +451,8 @@ void RDFBasedHistFillingPP::OpenEffcyPtFitFile() {
         }
     }
     std::cout << "OpenEffcyPtFitFile: loaded " << s_effcy_pT_fit_map.size() << " TF1s from " << fit_path << std::endl;
-    // pp24 mu4 low-pT stitch (docs/tracking/mu4_low_pt_interp_dr_fine_pt.md §2): the fitted
-    // graphs are stored beside their TF1s by SingleMuEffcyPtTurnOnFitter; every TF1 needs one.
+    // pp24 applied eps (mu4_fine_q_eta_no_dr_scale.md D36): the fit; interpolation units are MC-only, so for data
+    // every TF1 maps to kNone (graphs would be read beside their TF1s if a data unit were ever added).
     if (Mu4Stitch::FitOnlyEnv())
         throw std::runtime_error("OpenEffcyPtFitFile: MCTRIGEFF_MU4_FIT_ONLY is set -- it selects the MC "
                                  "fit-only chain; the crossx outputs carry no variant name");
@@ -475,11 +473,13 @@ void RDFBasedHistFillingPP::OpenEffcyPtFitFile() {
     if (fit_form != Mu4FineQEta::DefaultFormName())
         throw std::runtime_error("OpenEffcyPtFitFile: " + fit_path + " holds form '" + fit_form + "', not the default "
                                  + Mu4FineQEta::DefaultFormName() + " -- rerun single_muon_trig_effcy_pT_fitting");
-    std::cout << "OpenEffcyPtFitFile: mu4 eps form " << Mu4Stitch::FormToken(s_mu4_low_pt_interp, fit_form) << std::endl;
+    std::cout << "OpenEffcyPtFitFile: mu4 eps form " << Mu4Stitch::FileFormToken(s_effcy_pT_fit_file, s_mu4_low_pt_interp) << std::endl;
     // q*eta bins of the fits, from the file's stamp (Mu4FineQEta.h). The fine list's holes lie inside
     // the gap windows, and the gap cut precedes every evaluation in this class.
     s_q_eta_proj_ranges = Mu4FineQEta::RangesOf(s_effcy_pT_fit_file);
-    s_mu4_clamp_to_fit_range = Mu4FineQEta::IsStamped(s_effcy_pT_fit_file);
+    // every pp24 default-form fit (Tight 0.1 bins AND Medium coarse) is clamped to its range, as SingleMuEffEvaluator does
+    // for the region-B SF and the closure: one convention (review 2026-11-11; the form was checked above)
+    s_mu4_clamp_to_fit_range = true;
     std::cout << "OpenEffcyPtFitFile: " << s_q_eta_proj_ranges.size() << " q*eta bins" << std::endl;
 
     std::string base_dir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_20" + std::to_string(run_year);

@@ -126,8 +126,8 @@ struct PairTrigEffCrossxEvaluator {
         }
 
         // ---- the MC single-muon efficiency for the SF
-        // SF denominator: the SAME stitched form as the data numerator the caller passes
-        // (pp24 low-pT stitch, mu4_low_pt_interp_dr_fine_pt.md §2; truth space keeps the fit).
+        // SF denominator: eps_MC as applied in the MC chain (default form; D36 interpolation units in reco space, truth space
+        // keeps the fit); its form is checked against the dR products by DrCorrectionCrossxEvaluator::CheckMu4Form.
         eps_mc.Load(SingleMuEffEvaluator::Src::kMCDirect, DrCorrSinglesFitFile(cfg, use_tight_wp),
                     !MCTrigEffBinning::IsTruth());
 

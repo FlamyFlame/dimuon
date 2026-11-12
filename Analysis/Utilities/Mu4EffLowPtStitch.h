@@ -6,6 +6,8 @@
 #include <string>
 
 #include <TDirectory.h>
+#include <TKey.h>
+#include <memory>
 #include <TGraph.h>
 #include <TNamed.h>
 #include <TString.h>
@@ -88,6 +90,28 @@ inline InterpRange RangeOfName(const std::string& name)
     }
     if (name.find("pt2nd") != std::string::npos) return InterpRange::kNone;
     throw std::runtime_error("Mu4Stitch::RangeOfName: unknown turn-on object name " + name);
+}
+
+// Token of the eps a consumer applies from singles fit file `f` (want_interp = the caller's request): "interp" only if at
+// least one interpolation unit ACTUALLY applies (stamped file, effective request, a TF1 in InterpUnits); else "fit_only".
+// Evaluators build the same token from their loaded state (Token()), so a consumer can check a product against the
+// singles it applies without loading an evaluator.
+inline std::string FileFormToken(TDirectory* f, bool want_interp)
+{
+    if (!f) throw std::runtime_error("Mu4Stitch::FileFormToken: null file");
+    const bool interp = Effective(want_interp) && Mu4FineQEta::IsStamped(f);
+    std::string form; bool any = false;
+    TIter next(f->GetListOfKeys());
+    while (auto* k = (TKey*)next()) {
+        if (std::string(k->GetClassName()) != "TF1") continue;
+        std::unique_ptr<TF1> t((TF1*)k->ReadObj());
+        const std::string fm = Mu4FineQEta::FormNameOf(t.get());
+        if (form.empty()) form = fm;
+        else if (fm != form) throw std::runtime_error(std::string("Mu4Stitch::FileFormToken: mixed fit forms in ") + f->GetName());
+        if (interp && RangeOfName(t->GetName()) != InterpRange::kNone) any = true;
+    }
+    if (form.empty()) throw std::runtime_error(std::string("Mu4Stitch::FileFormToken: no TF1 in ") + f->GetName());
+    return FormToken(any, form);
 }
 
 // A graph used for I must be ordered in x and hold points on the side(s) of the split it interpolates.

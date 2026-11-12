@@ -97,7 +97,7 @@ TF1* FitTurnOn(TGraphAsymmErrors* g, FittingMode mode, const std::string& fname,
                bool fine_q_eta, bool default_form, double pT_min) {
     // pp24 FULL sample (Tight and Medium): the DEFAULT form, one definition with the data fitter (doc D34)
     if (default_form) {
-        TF1* f = Mu4FineQEta::MakeDefaultTF1(fname, pT_min, 60.0);
+        TF1* f = Mu4FineQEta::MakeDefaultTF1(fname, pT_min, Mu4FineQEta::kFitMaxPt);
         fit_status = Mu4FineQEta::FitBestDefault(g, f);
         return f;
     }

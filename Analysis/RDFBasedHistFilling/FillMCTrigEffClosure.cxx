@@ -389,7 +389,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
             throw std::runtime_error("FillMCTrigEffClosure: cannot open the Step-3 histograms " + s3);
         auto* tn = dynamic_cast<TNamed*>(f3->Get(Mu4Stitch::FormKey()));
         const std::string s3_form = tn ? tn->GetTitle() : Mu4Stitch::ReadForm(nullptr);
-        const std::string ap_form = Mu4Stitch::FormToken(eps_mc->low_pt_interp, eps_mc->fit_form);
+        const std::string ap_form = eps_mc->Token();
         if (s3_form != ap_form)
             throw std::runtime_error("FillMCTrigEffClosure: the Step-3 dR inputs " + s3 + " were "
                 "inverse-weighted with mu4 eps form '" + s3_form + "' but this closure applies '"
@@ -468,7 +468,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
         std::unique_ptr<TFile> ff(TFile::Open(path.c_str(), "READ"));
         if (!ff || ff->IsZombie()) throw std::runtime_error("FillMCTrigEffClosure: cannot open dR fit file " + path);
         const std::string fx = Mu4FineQEta::ReadExclusion(ff.get()), ax = Mu4FineQEta::ExclusionToken(eps_mc->fine_q_eta);
-        const std::string fm = Mu4Stitch::ReadForm(ff.get()), am = Mu4Stitch::FormToken(eps_mc->low_pt_interp, eps_mc->fit_form);
+        const std::string fm = Mu4Stitch::ReadForm(ff.get()), am = eps_mc->Token();
         if (fx != ax || fm != am)
             throw std::runtime_error("FillMCTrigEffClosure: dR fit file " + path + " has forward MC exclusion '" + fx + "', mu4 eps form '"
                                      + fm + "' but this closure uses '" + ax + "', '" + am + "' -- refit the dR corrections");
@@ -871,7 +871,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     TFile fout(out_name.c_str(), "RECREATE");
     if (fout.IsZombie()) throw std::runtime_error("FillMCTrigEffClosure: cannot open " + out_name);
     for (auto& kv : books) kv.second->Write(kv.first.c_str());
-    TNamed(Mu4Stitch::FormKey(), Mu4Stitch::FormToken(eps_mc->low_pt_interp, eps_mc->fit_form).c_str()).Write();
+    TNamed(Mu4Stitch::FormKey(), eps_mc->Token().c_str()).Write();
     Mu4FineQEta::WriteExclusion(&fout, Mu4FineQEta::ExclusionToken(eps_mc->fine_q_eta));
 
     // Provenance travels WITH the histograms: which eps went into the weight, which fit series and
