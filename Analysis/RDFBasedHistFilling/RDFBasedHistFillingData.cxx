@@ -19,6 +19,7 @@ static std::map<std::string, TF1*> s_effcy_pT_fit_map;
 // pp loader (RDFBasedHistFillingPP::OpenEffcyPtFitFile); Pb+Pb keeps the pure fit (user 2026-10-31).
 static std::map<std::string, TGraph*> s_effcy_pT_graph_map;
 static bool s_mu4_low_pt_interp = false;
+static std::map<std::string, Mu4FineQEta::InterpRange> s_mu4_interp_range;   // per TF1 (D36; data: none)
 // pp24 0.1 q*eta fits: the log slope may be negative, so the formula must not be extrapolated above
 // the fit range, where it can fall to 0 (docs/tracking/mu4_fine_q_eta_no_dr_scale.md D11). The same clamp
 // as SingleMuEffEvaluator, the denominator of the region-B SF.
@@ -723,10 +724,11 @@ float RDFBasedHistFillingData::EvaluateSingleMuonEffcyPtFitted(const std::string
             // for the pp24 0.1 q*eta fits, which are clamped to the fit range (see the flag).
             const double x_eval = s_mu4_clamp_to_fit_range ? std::min<double>(pt, it->second->GetXmax()) : pt;
             double val = it->second->Eval(x_eval);
-            // pp24 stitch: points below 6 GeV, blended into the fit over 6-8 GeV; points at all pT
-            // in the data interpolate-at-all-pT bins (Mu4FineQEta::InterpAllPtRanges(kData), doc D14/D18).
-            if (s_mu4_low_pt_interp)
-                val = Mu4Stitch::Apply(s_effcy_pT_graph_map.at(key), q_eta_suffix, Mu4FineQEta::Sample::kData, pt, val);
+            // pp24 (doc D36): the fit, except in the interpolation units (Mu4FineQEta::InterpUnits -- none for data).
+            if (s_mu4_low_pt_interp) {
+                const auto r = s_mu4_interp_range.at(key);
+                if (r != Mu4FineQEta::InterpRange::kNone) val = Mu4Stitch::Apply(s_effcy_pT_graph_map.at(key), r, pt, val);
+            }
             if (val > 1.0) val = 1.0;   // cap: efficiency ≤ 1
             if (val < 0.01) val = 0.01; // defensive floor (below-threshold extrapolation)
             return static_cast<float>(val);

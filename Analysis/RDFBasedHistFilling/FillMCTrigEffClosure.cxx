@@ -221,12 +221,10 @@ const std::vector<std::pair<std::string, std::string>> kPairCells = {
 // dR-correction series carry no such restriction and are booked for both versions as before.
 const char* kPairEffVersion = "signal";
 
-// DATA tag-and-probe reference for pp (RDFBasedHistFillingPP.cxx:306/323 -- the erf_plus_log fit
-// directory). {WP} is "" (Tight) or "_medium_wp": the data reference MUST be at the same working
+// DATA tag-and-probe reference for pp: the DEFAULT-form fit file (Mu4FineQEta::PPDataFitFile, the one the
+// crossx reads; doc D34). {WP} is "" (Tight) or "_medium_wp": the data reference MUST be at the same working
 // point as the MC (mc_trigger_efficiency.md §3.0(d)).
-const std::string kDataPPFitTmpl =
-    "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/trg_effcy_pT_fitting_to_erf_plus_log/"
-    "single_mu_effcy_pT_fit{WP}.root";
+const std::string kDataPPFitTmpl = Mu4FineQEta::PPDataFitFile("{WP}");
 
 std::string SubstWP(std::string s, const std::string& wp_suf)
 {
@@ -390,8 +388,8 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
         if (!f3 || f3->IsZombie())
             throw std::runtime_error("FillMCTrigEffClosure: cannot open the Step-3 histograms " + s3);
         auto* tn = dynamic_cast<TNamed*>(f3->Get(Mu4Stitch::FormKey()));
-        const std::string s3_form = tn ? tn->GetTitle() : Mu4Stitch::FormToken(false);
-        const std::string ap_form = Mu4Stitch::FormToken(eps_mc->low_pt_interp);
+        const std::string s3_form = tn ? tn->GetTitle() : Mu4Stitch::ReadForm(nullptr);
+        const std::string ap_form = Mu4Stitch::FormToken(eps_mc->low_pt_interp, eps_mc->fit_form);
         if (s3_form != ap_form)
             throw std::runtime_error("FillMCTrigEffClosure: the Step-3 dR inputs " + s3 + " were "
                 "inverse-weighted with mu4 eps form '" + s3_form + "' but this closure applies '"
@@ -470,7 +468,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
         std::unique_ptr<TFile> ff(TFile::Open(path.c_str(), "READ"));
         if (!ff || ff->IsZombie()) throw std::runtime_error("FillMCTrigEffClosure: cannot open dR fit file " + path);
         const std::string fx = Mu4FineQEta::ReadExclusion(ff.get()), ax = Mu4FineQEta::ExclusionToken(eps_mc->fine_q_eta);
-        const std::string fm = Mu4Stitch::ReadForm(ff.get()), am = Mu4Stitch::FormToken(eps_mc->low_pt_interp);
+        const std::string fm = Mu4Stitch::ReadForm(ff.get()), am = Mu4Stitch::FormToken(eps_mc->low_pt_interp, eps_mc->fit_form);
         if (fx != ax || fm != am)
             throw std::runtime_error("FillMCTrigEffClosure: dR fit file " + path + " has forward MC exclusion '" + fx + "', mu4 eps form '"
                                      + fm + "' but this closure uses '" + ax + "', '" + am + "' -- refit the dR corrections");
@@ -873,7 +871,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     TFile fout(out_name.c_str(), "RECREATE");
     if (fout.IsZombie()) throw std::runtime_error("FillMCTrigEffClosure: cannot open " + out_name);
     for (auto& kv : books) kv.second->Write(kv.first.c_str());
-    TNamed(Mu4Stitch::FormKey(), Mu4Stitch::FormToken(eps_mc->low_pt_interp).c_str()).Write();
+    TNamed(Mu4Stitch::FormKey(), Mu4Stitch::FormToken(eps_mc->low_pt_interp, eps_mc->fit_form).c_str()).Write();
     Mu4FineQEta::WriteExclusion(&fout, Mu4FineQEta::ExclusionToken(eps_mc->fine_q_eta));
 
     // Provenance travels WITH the histograms: which eps went into the weight, which fit series and

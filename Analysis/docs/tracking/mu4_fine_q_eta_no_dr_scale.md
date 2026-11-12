@@ -480,3 +480,30 @@ fit fine 0.9994 / 0.9960 (1.0002 / 0.9971); truth 0.9998 / 0.9952 (1.0002 / 0.99
 Problem points (4 GeV fits; type 1 / type 2, mu+ | mu-): MC Fermi-lin 77/17 | 73/33, erf-lin (applied) 103/24 | 103/25, Fermi-poly2 42/12 |
 30/17, Fermi-invpt2 18/10 | 17/6, Fermi-logquad 60/12 | 50/22; data unchanged. Interp chains NOT run: D18 MC list re-derived = 19 bins
 (live 15) -> user. Nominal fit form also still open (analysis applies erf x [1+cL]).
+
+2026-11-11 (user requests H1-H6 + answers) PLAN:
+- H2 answer only: the two unconverged Fermi x [1+bu+du^2] fits = data mu+ (sign1) q*eta (0.3,0.4) and MC mu+ (-2.0,-1.9) (lowest chi2 kept).
+- D34 (USER) DEFAULT pp24 mu4 fit form = Fermi x [1 + b u + d u^2], u = p0/pT (data + MC, Tight AND Medium); Pb+Pb data / overlay keep
+  Fermi x [1 + c ln] -- TO-DO (another agent): once the Pb+Pb QA + basic sanity checks are done, decide the Pb+Pb trigger-efficiency procedure.
+- D35 (USER) systematics alternative form = Fermi x [1 + c1 L + c2 L^2] (non-monotonic quad in log pT; second best) unless clear bin-specific
+  mismodelling; recorded in analysis_overview.md + a dedicated fit-form comparison doc.
+- D36 (USER, TEMPORARY, final decision after discussion with collaborators -- TO DECIDE: interpolating some slices and not others may introduce
+  non-uniformity): DATA = pure fit everywhere (fine 0.1 bins: no statistics to support interpolation; no data slice has >= 3 abnormal points).
+  MC = pure fit except (charge, slice) units with >= 3 points |F/y-1| > 1 % and > 2.5 sigma (Fermi x [1+bu+du^2], 4 GeV fits): range = < 8 GeV if
+  all such points are below 8, > 8 GeV if all above, else full. Today: mu+/mu- (0.9,1.0), (1.0,1.1), (1.1,1.2) full; mu- (-1.4,-1.3) full; mu- (1.1,1.2)
+  < 8 GeV only (hard switch at 8 GeV: step I/F - 1 = +0.19 %). The OLD stitch (interpolation < 6, ln-pT blend 6-8, fit >= 8, data AND MC; and the
+  D14/D18 interpolate-at-all-pT lists) is OBSOLETE: it was decided on the coarse q*eta bins (far more statistics per bin); with 0.1 bins the data
+  cannot support interpolation.
+- D37 (USER) HIJING overlay: MC trig eff Step 1 from 4 GeV, pairs (Steps 2-4, closure) truth AND reco > 4.5, as pp; ALL production overlay chains
+  read the FULL overlay sample (test sample = legacy alternative mode). CODE ONLY, no overlay rerun (TO-DO another agent).
+- D38 (USER) plots: no non-split 44-panel versions (deleted; producers stop writing them); split PNGs move up one level (no split/ dirs).
+  mu4/pT_fitting/ = the DEFAULT form, subdirs data_pp24, mc_pp24_full (symlinks to mc_based/step1_singles), data_pp24_medium_wp; old pT_fitting
+  (Fermi x [1+cL]) -> mu4/alt_fit_fermi_linlog/.
+Order: (A) form switch pp24 data+MC fitters + consumers; (B) interpolation scheme replaces Mu4Stitch; (C) overlay full-sample + 4 GeV code
+(investigation subagent, read-only, in parallel); (D) plot layout; (E) docs; reviews; rerun pp24 chains (fit + interp, coarse + fine, truth) + plots.
+- D39 (USER 2026-11-11) HIJING overlay FULL sample = the Pb+Pb PRODUCTION sample: (a) ALL Pb+Pb efficiencies (MC trig eff included) must be
+  binned in centrality over 0-80 % (as everywhere in the Pb+Pb analysis; the test samples were 0-5 % only because they were one 0-5 fm
+  slice); 50-80 % may be skipped until the "12+ fm" (b=0, BAD_CONFIG) slices are regenerated -- implementation/setup = TO-DO for the
+  future agent; (b) read config set A (b0to12) ONLY, never the BAD_CONFIG set B; (c) ALL production overlay chains switch to the FULL sample
+  (MC trig eff incl. a new full-sample mc_trig PAIR NTP mode, reco eff, bin migration, detector response, AND the template fit, incl. a
+  reco-seeded full-sample NTP mode) -- CODE ONLY, test sample kept as a legacy key. Investigation: _sub_overlay_full_chain_1.md (merged below).

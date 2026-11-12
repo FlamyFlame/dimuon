@@ -93,14 +93,19 @@ namespace MCSinglesFit {
 enum FittingMode { erf_plus_log, fermi_plus_log };
 
 TF1* FitTurnOn(TGraphAsymmErrors* g, FittingMode mode, const std::string& fname, int& fit_status,
-               bool fine_q_eta) {
+               bool fine_q_eta, bool default_form, double pT_min) {
+    // pp24 FULL sample (Tight and Medium): the DEFAULT form, one definition with the data fitter (doc D34)
+    if (default_form) {
+        TF1* f = Mu4FineQEta::MakeDefaultTF1(fname, pT_min, 60.0);
+        fit_status = Mu4FineQEta::FitBestDefault(g, f);
+        return f;
+    }
     // Low edge 4.5 GeV, per D9 (coarse products; their MC Step 1 has no muons below 4.5). The pp24 0.1 q*eta
     // products start at Mu4FineQEta::kMCMinPt = 4.0 like the data fitter (mu4_fine_q_eta_no_dr_scale.md D33).
     // The pivot of the log correction term IS pT_min and is COMPOSED from it
     // rather than retyped -- the two used to be independent "4.0" literals in both fitters,
     // which is precisely how a range change silently leaves the pivot behind.
-    // fit range low edge = log pivot: 4.5 GeV, or Mu4FineQEta::kMCMinPt = 4.0 for the 0.1 q*eta products (D33, as data)
-    const double pT_min = fine_q_eta ? Mu4FineQEta::kMCMinPt : Mu4FineQEta::kAnalysisMinPt;
+    // fit range low edge = log pivot = the Step-1 threshold (Mu4FineQEta::MCStep1MinPt, D33/D37), passed in
     const double pT_max = 60;
     const std::string pivot = Form("%g", pT_min);
 
@@ -246,7 +251,11 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
     }
     MCTrigEffBinning::CheckStamp(fin, "FitMCSinglesEffcy input");   // throws on a mixed space
     // the Step-1 threshold the hists were filled with must be the fit's low edge (D33)
-    Mu4FineQEta::RequireMCSingleMinPt(fin, fine_q_eta ? Mu4FineQEta::kMCMinPt : Mu4FineQEta::kAnalysisMinPt, "FitMCSinglesEffcy");
+    const double pT_min = Mu4FineQEta::MCStep1MinPt(sample, corrected_mc);
+    const bool default_form = Mu4FineQEta::UsesDefaultForm(sample, corrected_mc);
+    Mu4FineQEta::RequireMCSingleMinPt(fin, pT_min, "FitMCSinglesEffcy");
+    std::cout << "  turn-on form: " << (default_form ? Mu4FineQEta::DefaultFormName() : (mode == erf_plus_log ? "erf_plus_log" : "fermi_plus_log"))
+              << ", fit range [" << pT_min << ", 60]" << std::endl;
     TFile* fout = TFile::Open(outfile_name.c_str(), "RECREATE");
     if (!fout || fout->IsZombie()) {
         std::cerr << "FitMCSinglesEffcy: cannot open output " << outfile_name << std::endl;
@@ -331,7 +340,7 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
             g->SetName(("g_mc_pt_vs_q_eta_" + chg + "_" + q_eta_suffix).c_str());
 
             int fit_status = -1;
-            TF1* fit = FitTurnOn(g, mode, "f_mc_pt_vs_q_eta_" + chg + "_" + q_eta_suffix, fit_status, fine_q_eta);
+            TF1* fit = FitTurnOn(g, mode, "f_mc_pt_vs_q_eta_" + chg + "_" + q_eta_suffix, fit_status, fine_q_eta, default_form, pT_min);
             ++n_fits;
             const double plateau_val = fit->Eval(30.0);
             std::cout << "  " << fit->GetName() << ": status=" << fit_status

@@ -187,7 +187,8 @@ void plot_mc_trig_eff_closure_2x2_compare(bool use_tight_wp = true)
     const std::string outdir = kOutDir + (use_tight_wp ? "" : "medium/");
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
-    const std::string stitched = Mu4Stitch::FormToken(true), fit_only = Mu4Stitch::FormToken(false);
+    const std::string stitched = Mu4Stitch::FormToken(true, Mu4FineQEta::DefaultFormName()),
+                      fit_only = Mu4Stitch::FormToken(false, Mu4FineQEta::DefaultFormName());
     const std::string stem = kClosureDir + "mc_trig_eff_closure_pp24_full" + wp;
     const std::vector<Proc> procs = {
         {stem + "_mu4fitonly_nocorr.root",        "#varepsilon_{mu4} fit, coarse p_{T}^{pair}",    fit_only, kBlack,     20},

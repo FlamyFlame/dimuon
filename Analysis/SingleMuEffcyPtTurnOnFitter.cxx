@@ -83,7 +83,8 @@ public:
         fermi_plus_log,
         erf_plus_linear,
         fermi_plus_linear,
-        erf
+        erf,
+        fermi_invpt2      // the DEFAULT pp24 form (doc D34): Mu4FineQEta::DefaultFormula, multi-start FitBestDefault
     };
     int fitting_mode = erf_plus_log;
 
@@ -146,12 +147,16 @@ protected:
         case erf:                fitting_outdir = "trg_effcy_pT_fitting_to_erf/"; break;
         case erf_plus_linear:    fitting_outdir = "trg_effcy_pT_fitting_to_erf_plus_linear/"; break;
         case fermi_plus_linear:  fitting_outdir = "trg_effcy_pT_fitting_to_fermi_plus_linear/"; break;
+        case fermi_invpt2:       fitting_outdir = "trg_effcy_pT_fitting_to_fermi_invpt2/"; break;
         default:
             std::cerr << "Fitting mode invalid; defaulting to erf_plus_log\n";
             fitting_outdir = "trg_effcy_pT_fitting_to_erf_plus_log/";
         }
 
         outfile_name = data_dir + fitting_outdir + "single_mu_effcy_pT_fit" + wp_suffix + ".root";
+        // the default form's file is the one every consumer reads through Mu4FineQEta::PPDataFitFile
+        if (fitting_mode == fermi_invpt2 && isBNL && outfile_name != Mu4FineQEta::PPDataFitFile(wp_suffix))
+            throw std::runtime_error("SingleMuEffcyPtTurnOnFitter: " + outfile_name + " != Mu4FineQEta::PPDataFitFile");
         makeDirIfNeeded(data_dir + fitting_outdir);
         if (!plot_outdir.empty()) makeDirIfNeeded(plot_outdir);
 
@@ -359,8 +364,24 @@ private:
         return fTurnOn;
     }
 
+    // DEFAULT pp24 form (doc D34): same TF1, limits and multi-start as the MC fitter (one definition, Mu4FineQEta.h);
+    // data low edge = pivot = 4 GeV (D8/D11), x errors off (EX0) in fine and coarse binning alike.
+    TF1* fitTurnOnDefault(TGraphAsymmErrors* g){
+        std::string fname = g->GetName() ? g->GetName() : "graph";
+        if (fname.rfind("g_", 0) == 0) fname.replace(0, 2, "f_"); else fname = "f_" + fname;
+        TF1* fTurnOn = Mu4FineQEta::MakeDefaultTF1(fname, 4.0, 60.0);
+        if (Mu4FineQEta::FitBestDefault(g, fTurnOn) != 0)
+            std::cerr << "WARNING: no start converged for " << fname << " (lowest chi2 kept)" << std::endl;
+        if (f_txtout) {
+            fprintf(f_txtout, "=== Fit results (%s) ===\n", fname.c_str());
+            for (int i = 0; i < fTurnOn->GetNpar(); ++i) fprintf(f_txtout, "%s = %.4f\n", fTurnOn->GetParName(i), fTurnOn->GetParameter(i));
+        }
+        return fTurnOn;
+    }
+
     TF1* fitTurnOn(TGraphAsymmErrors* g){
         switch(fitting_mode){
+        case fermi_invpt2:      return fitTurnOnDefault(g);
         case erf_plus_log:      return fitTurnOnErfPlusLog(g);
         case fermi_plus_log:    return fitTurnOnFermiPlusLog(g);
         case erf:               return fitTurnOnErf(g);
@@ -522,9 +543,9 @@ private:
             // Written FLAT, not as nested fractions: a superscript inside a fraction denominator
             // inside an outer fraction renders as a smudge at this text size, which defeats the
             // point of drawing the equation at all.
-            if (fitting_mode != erf_plus_log && fitting_mode != fermi_plus_log)
+            if (fitting_mode != erf_plus_log && fitting_mode != fermi_plus_log && fitting_mode != fermi_invpt2)
                 throw std::runtime_error("SingleMuEffcyPtTurnOnFitter: the drawn equation is only "
-                                         "written for erf_plus_log and fermi_plus_log; add the "
+                                         "written for erf_plus_log, fermi_plus_log and fermi_invpt2; add the "
                                          "form before enabling another fitting_mode");
             // The pivot printed in the equation is READ BACK from the fitted TF1 rather than
             // retyped: for the two drawn forms the log pivot IS pT_min, which is the TF1's
@@ -535,6 +556,8 @@ private:
             const char* eq_fmt = (fitting_mode == erf_plus_log)
                 ? "#varepsilon = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))] "
                   "[1 + c ln(1+(p_{T}-%g)/%g)]"
+                : (fitting_mode == fermi_invpt2)
+                ? "#varepsilon = P / [1 + exp((x_{0}-p_{T})/w)] [1 + b u + d u^{2}], u = %g/p_{T}"   /* the 2nd pivot argument is unused */
                 : "#varepsilon = P / [1 + exp((x_{0}-p_{T})/w)] #times "
                   "[1 + c ln(1+(p_{T}-%g)/%g)]";
             if (use_fine_q_eta) {   // two lines: one line is clipped at the pad edge in the 7x7 grid
@@ -562,11 +585,12 @@ private:
                 const double tol = 1e-4 * (hi - lo);
                 return (std::fabs(v - lo) < tol || std::fabs(v - hi) < tol) ? "*" : "";
             };
+            const bool inv = (fitting_mode == fermi_invpt2);   // 5 parameters: P, x0, w, b, d
             const int i_plateau = (fitting_mode == erf_plus_log) ? 2 : 0;
             const int i_shape1  = (fitting_mode == erf_plus_log) ? 0 : 1;
             const int i_shape2  = (fitting_mode == erf_plus_log) ? 1 : 2;
             const bool any_at_limit = *at_limit(i_plateau) || *at_limit(i_shape1)
-                                   || *at_limit(i_shape2)  || *at_limit(3);
+                                   || *at_limit(i_shape2)  || *at_limit(3) || (inv && *at_limit(4));
 
             ft.SetTextSize(0.048);
             const double y_p1 = use_fine_q_eta ? 0.850 : 0.885, y_p2 = use_fine_q_eta ? 0.800 : 0.825;
@@ -577,15 +601,24 @@ private:
                               fit->GetParameter(i_plateau), at_limit(i_plateau),
                               fit->GetParameter(i_shape1),  at_limit(i_shape1),
                               fit->GetParameter(i_shape2),  at_limit(i_shape2)));
-            ft.DrawLatex(0.19, y_p2,
-                         Form("c = %.4f%s,  #chi^{2}/ndf = %.2f%s",
-                              fit->GetParameter(3), at_limit(3), chi2ndf,
-                              any_at_limit ? "    * at a fit limit" : ""));
+            if (inv)
+                ft.DrawLatex(0.19, y_p2,
+                             Form("b = %.4f%s, d = %.4f%s,  #chi^{2}/ndf = %.2f%s",
+                                  fit->GetParameter(3), at_limit(3), fit->GetParameter(4), at_limit(4), chi2ndf,
+                                  any_at_limit ? "    * at a fit limit" : ""));
+            else
+                ft.DrawLatex(0.19, y_p2,
+                             Form("c = %.4f%s,  #chi^{2}/ndf = %.2f%s",
+                                  fit->GetParameter(3), at_limit(3), chi2ndf,
+                                  any_at_limit ? "    * at a fit limit" : ""));
 
             ++idx;
         }
 
         std::string png_dir = plot_outdir.empty() ? (data_dir + fitting_outdir) : (plot_outdir + "/");
+        // 0.1 q*eta (44 panels): no full-canvas PNG (user 2026-11-11, doc D38) -- the split PNGs are drawn by
+        // plotting_codes/trig_effcy/mc_based/plot_mu4_singles_qeta_split.cxx into the same directory.
+        if (use_fine_q_eta) return;
         if (ctr.empty()){
             c->SaveAs(Form("%strg_effcy_pT_fitting_%s_%s.png",
                            png_dir.c_str(),
@@ -612,7 +645,8 @@ protected:
         data_dir = base + "pp_2024/";
         infile_name = data_dir + "histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid" + wp_suffix + ".root";
         h2d_ref_name = "h_pt2nd_vs_q_eta2nd_sign1_mu4";
-        plot_outdir = base + "plots/pp_trigger_efficiency/mu4/pT_fitting/pp24" + wp_suffix;
+        // D38: mu4/pT_fitting/{data_pp24, data_pp24_medium_wp, mc_pp24_full}/ (default form)
+        plot_outdir = base + "plots/pp_trigger_efficiency/mu4/pT_fitting/" + (wp_suffix.empty() ? std::string("data_pp24") : "data_pp24" + wp_suffix);
         use_fine_q_eta = wp_suffix.empty();   // Tight; Medium stays coarse until it is rerun
     }
 };
@@ -665,7 +699,7 @@ protected:
 void single_muon_trig_effcy_pT_fitting(const std::string& wp_suffix = "") {
     auto* fitter = new SingleMuEffcyPtTurnOnFitterPP();
     fitter->wp_suffix = wp_suffix;
-    fitter->fitting_mode = SingleMuEffcyPtTurnOnFitterBase::erf_plus_log;
+    fitter->fitting_mode = SingleMuEffcyPtTurnOnFitterBase::fermi_invpt2;   // DEFAULT pp24 form, Tight and Medium (D34)
     fitter->Run();
     delete fitter;
 }

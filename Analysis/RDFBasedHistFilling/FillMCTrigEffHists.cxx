@@ -169,10 +169,9 @@ namespace {
 // <data dir>/<fit subdir>/single_mu_effcy_pT_fit{WP}.root and
 // <data dir>/histograms_real_pairs_<tag>_single_mu4_coarse_q_eta_bin_qeta_fid{WP}.root
 inline std::string DataFitTmpl(const DrCorrSample& s) {
-    return DrCorrDataRefDir(s)
-         + (s.key == "overlay" ? "trg_effcy_pT_fitting_to_fermi_plus_log/"
-                               : "trg_effcy_pT_fitting_to_erf_plus_log/")
-         + "single_mu_effcy_pT_fit{WP}.root";
+    // pp-collision samples: the DEFAULT pp24 form (Mu4FineQEta::PPDataFitFile, doc D34); overlay: Pb+Pb Fermi + log
+    return s.key == "overlay" ? DrCorrDataRefDir(s) + "trg_effcy_pT_fitting_to_fermi_plus_log/single_mu_effcy_pT_fit{WP}.root"
+                              : Mu4FineQEta::PPDataFitFile("{WP}");
 }
 inline std::string DataHistTmpl(const DrCorrSample& s) {
     return DrCorrDataRefDir(s) + "histograms_real_pairs_" + DrCorrDataRefTag(s)
@@ -362,7 +361,9 @@ struct MCEffEvaluator {
     std::map<std::string, TF1*> tf1_map;   // f_mc_pt_vs_q_eta_<muplus|muminus>_<lo>_TO_<hi>
     std::map<std::string, TGraph*> graph_map; // the fitted points, keyed by the TF1 name
     std::map<std::string, double> eval_min;   // lower evaluation limit per TF1 (Mu4FineQEta::FitEvalMin)
-    bool low_pt_interp = false;             // EFFECTIVE form
+    bool low_pt_interp = false;             // EFFECTIVE: apply the D36 interpolation units (Mu4EffLowPtStitch.h)
+    std::map<std::string, Mu4FineQEta::InterpRange> interp_range;   // per TF1 (kNone unless an interpolation unit)
+    std::string fit_form;                   // Mu4FineQEta::FormNameOf of the file's TF1s (one form per file)
     std::map<std::string, TH2D*> ratio_map; // h_mc_pt_vs_q_eta_ratio_<muplus|muminus>
     const QEtaBinning* q_eta_ranges = nullptr;  // from the fit file's stamp (Mu4FineQEta.h)
     bool fine_q_eta = false;                    // the fit file's Mu4FineQEta stamp (selects the forward exclusion)
@@ -400,17 +401,21 @@ struct MCEffEvaluator {
             throw std::runtime_error("MCEffEvaluator: no f_mc_pt_vs_q_eta_* TF1s in " + fit_file);
         const bool fine = Mu4FineQEta::IsStamped(f);
         fine_q_eta = fine;
-        if (low_pt_interp) Mu4Stitch::CheckAxis();
+        if (low_pt_interp && fine) Mu4Stitch::CheckAxis();
         for (const auto& kv : tf1_map) {
+            const std::string fm = Mu4FineQEta::FormNameOf(kv.second);
+            if (fit_form.empty()) fit_form = fm;
+            else if (fm != fit_form) throw std::runtime_error("MCEffEvaluator: mixed fit forms in " + fit_file);
             eval_min[kv.first] = kv.second->GetXmin();
-            if (!low_pt_interp && !fine) continue;
+            interp_range[kv.first] = (low_pt_interp && fine) ? Mu4Stitch::RangeOfName(kv.first) : Mu4FineQEta::InterpRange::kNone;
+            if (!fine) continue;
             const std::string gname = Mu4Stitch::GraphNameOf(kv.first);
             auto* g = dynamic_cast<TGraph*>(f->Get(gname.c_str()));
-            if (low_pt_interp) Mu4Stitch::CheckGraph(g, gname + " in " + fit_file);
-            if (fine) eval_min[kv.first] = Mu4FineQEta::FitEvalMin(kv.second, g);
+            Mu4Stitch::CheckGraph(g, gname + " in " + fit_file, interp_range[kv.first]);
+            eval_min[kv.first] = Mu4FineQEta::FitEvalMin(kv.second, g);
             graph_map[kv.first] = g;
         }
-        std::cout << "MCEffEvaluator: mu4 eps form " << Mu4Stitch::FormToken(low_pt_interp) << std::endl;
+        std::cout << "MCEffEvaluator: mu4 eps form " << Mu4Stitch::FormToken(low_pt_interp, fit_form) << std::endl;
     }
 
     // ROUND 8: the COARSE q·η binning is contiguous over [-2.4, 2.2) and the fiducial gap cut
@@ -437,8 +442,8 @@ struct MCEffEvaluator {
                 const double x = std::min(std::max(static_cast<double>(pt), eval_min.at(it->first)),
                                           it->second->GetXmax());
                 val = it->second->Eval(x);
-                if (low_pt_interp)
-                    val = Mu4Stitch::Apply(graph_map.at(it->first), q_eta_suffix, Mu4FineQEta::Sample::kMC, pt, val);
+                const auto r = interp_range.at(it->first);
+                if (r != Mu4FineQEta::InterpRange::kNone) val = Mu4Stitch::Apply(graph_map.at(it->first), r, pt, val);
             }
         }
         if (val < 0.0)
@@ -729,8 +734,9 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     // STEP 1 of the 0.1 q*eta products (pp24 Tight, Mu4FineQEta::UsedForMC) starts at Mu4FineQEta::kMCMinPt = 4 GeV
     // (user 2026-11-11, mu4_fine_q_eta_no_dr_scale.md D33): reco AND truth threshold of the single-muon map, read
     // from the 4.0 GeV NTuple mode (_mupt4; its pass_* flags carry pT > 4.0). Pairs keep 4.5 everywhere.
-    const bool kStep1Pt4 = Mu4FineQEta::UsedForMC(sample, use_tight_wp, corrected_mc);
-    const double kSingleMinPt = kStep1Pt4 ? Mu4FineQEta::kMCMinPt : Mu4FineQEta::kAnalysisMinPt;
+    // (D37, user 2026-11-11: pp24 FULL Tight AND Medium, and the HIJING overlay -- Mu4FineQEta::MCStep1MinPt)
+    const double kSingleMinPt = Mu4FineQEta::MCStep1MinPt(sample, corrected_mc);
+    const bool kStep1Pt4 = kSingleMinPt < Mu4FineQEta::kAnalysisMinPt;
     std::string singles_file = cfg.singles_file;   // the single-muon tree Step 1 / the sanity check read
     if (kStep1Pt4 && !do_step3 && !do_step4) {   // only Step 1 (+ the sanity check) reads the single-muon tree
         if (sample != "pp_full") throw std::logic_error("FillMCTrigEffHists: the 4 GeV Step-1 input exists for pp_full only");
@@ -1523,7 +1529,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     if (!do_step3 && !do_step4 && !do_sanity)   // the Step-1 single-muon threshold (D33), checked by FitMCSinglesEffcy
         TNamed(Mu4FineQEta::MCSingleMinPtKey(), Form("%g", kSingleMinPt)).Write();
     if (evaluator) {  // the eps_MC form the Step-3/4 numerator was inverse-weighted with + the forward MC exclusion (D28)
-        TNamed(Mu4Stitch::FormKey(), Mu4Stitch::FormToken(evaluator->low_pt_interp).c_str()).Write();
+        TNamed(Mu4Stitch::FormKey(), Mu4Stitch::FormToken(evaluator->low_pt_interp, evaluator->fit_form).c_str()).Write();
         Mu4FineQEta::WriteExclusion(&fout, Mu4FineQEta::ExclusionToken(kMu4Fine));
     }
     fout.Close();

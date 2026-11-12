@@ -130,74 +130,95 @@ inline const QEtaBinning& Ranges()
     return v;
 }
 
-// INTERPOLATE-AT-ALL-pT BINS (user 2026-11-08, doc D14 + D18). In these 0.1 bins the erf+log turn-on
-// mismodels the measured points (moving L1 edges, doc R4; low-pT shape, e.g. MC q*eta < -2), so the
-// applied eps (stitched form) is the linear interpolation of the measured points at ALL pT; the fit is
-// still made and plotted. ONE LIST PER SAMPLE (D18): a fit failure can be real detector physics (both
-// samples) or MC mis-simulation (MC only), so data and MC are judged separately, same criterion:
-//   >= 3 points (all pT) with |F/p - 1| > 1 % AND |F - p| > 3 sigma, in either charge (F = the fit as applied).
-// 1 % is the threshold at which every slice the user named as problematic is flagged and none of the
-// clean reference slices is (doc D18). Lists from plotting_codes/trig_effcy/list_mu4_high_pt_interp_bins.C
-// on the 4-bin fits of 2026-11-08 (data: none). Re-derive with that macro after any refit; never by hand.
 enum class Sample { kData, kMC };
 inline const char* SampleName(Sample s) { return s == Sample::kData ? "data" : "MC"; }
-inline const QEtaBinning& InterpAllPtRanges(Sample s)
+
+// INTERPOLATION UNITS (user 2026-11-11, doc D36, TEMPORARY -- the final choice awaits a discussion with the
+// collaborators: interpolating some slices and not others may introduce non-uniformity). The applied eps is the
+// fit everywhere EXCEPT in these (sample, charge, 0.1 q*eta bin) units, where it is the linear interpolation of
+// the measured points (constant beyond the first / last point) over `range`:
+//   kFull  : all pT;   kBelow : pT < kInterpSplitPt (fit above, hard switch);   kAbove : pT >= kInterpSplitPt.
+// CRITERION (user): a unit qualifies with >= 3 points |F/y - 1| > 1 % AND |F - y| > 2.5 sigma (F = the DEFAULT
+// fit as applied, sigma = the point's error on the side of the fit); range = kBelow if all of them lie below
+// kInterpSplitPt, kAbove if all lie above, else kFull. DATA: none -- the 0.1 bins have no statistics to support
+// interpolation (no data unit qualifies). Derive with plotting_codes/trig_effcy/list_mu4_high_pt_interp_bins.C
+// after any refit; never by hand. The OLD scheme (interpolation < 6 GeV, ln-pT blend 6-8, fit >= 8, data and MC,
+// + the D14/D18 interpolate-at-all-pT lists) is OBSOLETE: it was set on the coarse q*eta bins.
+constexpr double kInterpSplitPt = 8.0;
+enum class InterpRange { kNone, kFull, kBelow, kAbove };
+inline const char* InterpRangeName(InterpRange r)
 {
-    auto check = [](const QEtaBinning& l) {
-        for (const auto& r : l) {
+    return r == InterpRange::kFull ? "full" : r == InterpRange::kBelow ? "below8" : r == InterpRange::kAbove ? "above8" : "none";
+}
+struct InterpUnit { Sample sample; int charge; std::pair<float, float> r; InterpRange range; };
+inline const std::vector<InterpUnit>& InterpUnits()
+{
+    static const std::vector<InterpUnit> v = [] {
+        const std::vector<InterpUnit> u = {
+            {Sample::kMC, +1, {0.9f, 1.0f}, InterpRange::kFull},  {Sample::kMC, -1, {0.9f, 1.0f}, InterpRange::kFull},
+            {Sample::kMC, +1, {1.0f, 1.1f}, InterpRange::kFull},  {Sample::kMC, -1, {1.0f, 1.1f}, InterpRange::kFull},
+            {Sample::kMC, +1, {1.1f, 1.2f}, InterpRange::kFull},  {Sample::kMC, -1, {1.1f, 1.2f}, InterpRange::kBelow},
+            {Sample::kMC, -1, {-1.4f, -1.3f}, InterpRange::kFull}};
+        for (const auto& x : u) {
             bool found = false;
-            for (const auto& b : Ranges()) found |= (std::fabs(b.first - r.first) < 1e-4f && std::fabs(b.second - r.second) < 1e-4f);
-            if (!found) throw std::runtime_error("Mu4FineQEta::InterpAllPtRanges: not a 0.1 bin: " + pairToSuffix(r));
+            for (const auto& b : Ranges()) found |= (std::fabs(b.first - x.r.first) < 1e-4f && std::fabs(b.second - x.r.second) < 1e-4f);
+            if (!found) throw std::runtime_error("Mu4FineQEta::InterpUnits: not a 0.1 bin: " + pairToSuffix(x.r));
         }
-        return l;
-    };
-    static const QEtaBinning mc = check({{-2.4f, -2.3f}, {-2.3f, -2.2f}, {-2.2f, -2.1f}, {-2.1f, -2.0f}, {-1.1f, -1.0f},
-                                         {0.6f, 0.7f}, {0.9f, 1.0f}, {1.0f, 1.1f}, {1.1f, 1.2f}, {1.2f, 1.3f},
-                                         {1.3f, 1.4f}, {1.4f, 1.5f}, {1.9f, 2.0f}, {2.0f, 2.1f}, {2.1f, 2.2f}});
-    static const QEtaBinning data = check({});
-    return s == Sample::kMC ? mc : data;
+        return u;
+    }();
+    return v;
 }
-// By q*eta bin SUFFIX (what every evaluator holds). A coarse bin is never 0.1 wide, so a coarse
-// (unstamped) file can never match.
-inline bool IsInterpAllPt(const std::string& q_eta_suffix, Sample s)
+// The interpolation range of (sample, charge, q*eta bin SUFFIX); kNone for every coarse suffix (never 0.1 wide).
+inline InterpRange InterpRangeOf(Sample s, int charge, const std::string& q_eta_suffix)
 {
-    // called per evaluated muon: suffixes formatted once (thread-safe static init, read-only after)
-    static const std::set<std::string> mc = [] { std::set<std::string> o; for (const auto& r : InterpAllPtRanges(Sample::kMC)) o.insert(pairToSuffix(r)); return o; }();
-    static const std::set<std::string> data = [] { std::set<std::string> o; for (const auto& r : InterpAllPtRanges(Sample::kData)) o.insert(pairToSuffix(r)); return o; }();
-    return (s == Sample::kMC ? mc : data).count(q_eta_suffix) > 0;
+    for (const auto& x : InterpUnits())
+        if (x.sample == s && x.charge == (charge > 0 ? +1 : -1) && pairToSuffix(x.r) == q_eta_suffix) return x.range;
+    return InterpRange::kNone;
 }
-// The sample of a turn-on GRAPH/TF1 name: "g_mc_*"/"f_mc_*" = MC, "g_pt2nd_*"/"f_pt2nd_*" = data T&P.
-inline Sample SampleOfName(const std::string& name)
-{
-    if (name.rfind("g_mc_", 0) == 0 || name.rfind("f_mc_", 0) == 0) return Sample::kMC;
-    if (name.rfind("g_pt2nd_", 0) == 0 || name.rfind("f_pt2nd_", 0) == 0) return Sample::kData;
-    throw std::runtime_error("Mu4FineQEta::SampleOfName: unknown turn-on object name " + name);
-}
-// Does a turn-on object NAME carry one of its sample's interpolate-at-all-pT bins as a whole
-// '_'-delimited token? ("..._0_90_TO_1_00" or "..._0_90_TO_1_00_divided"; "minus0_90_..." != "0_90_...").
-inline bool NameHasInterpAllPtBin(const std::string& name)
-{
-    for (const auto& r : InterpAllPtRanges(SampleOfName(name))) {
-        const std::string t = pairToSuffix(r);
-        for (size_t p = name.find(t); p != std::string::npos; p = name.find(t, p + 1)) {
-            const size_t e = p + t.size();
-            if (p > 0 && name[p - 1] == '_' && (e == name.size() || name[e] == '_')) return true;
-        }
-    }
-    return false;
-}
-// The MC exclusion bound (MCExcludedPtMax) of the 0.1 bin a turn-on object NAME carries as a whole token;
-// 0 for data names, non-excluded bins, and coarse names (a coarse bin suffix is never a 0.1-bin suffix).
-inline double NameMCExcludedPtMax(const std::string& name);
-// Membership checksum of a list (FNV-1a over the suffixes, in order): goes into the stitch form token,
-// so a re-derived list of the same SIZE but other bins still invalidates old products.
-inline std::string InterpAllPtChecksum(Sample s)
+// Membership checksum of the unit list (FNV-1a): goes into the eps form token, so any change invalidates old products.
+inline std::string InterpUnitsChecksum()
 {
     unsigned int h = 2166136261u;
-    for (const auto& r : InterpAllPtRanges(s))
-        for (char c : pairToSuffix(r) + ";") { h ^= (unsigned char)c; h *= 16777619u; }
-    return Form("%08x", h);
+    for (const auto& x : InterpUnits())
+        for (char c : std::string(SampleName(x.sample)) + (x.charge > 0 ? "+" : "-") + pairToSuffix(x.r) + InterpRangeName(x.range) + ";") {
+            h ^= (unsigned char)c; h *= 16777619u;
+        }
+    return Form("n%zu_%08x", InterpUnits().size(), h);
 }
+
+// DEFAULT pp24 mu4 TURN-ON FORM (user 2026-11-11, doc D34; data AND MC, Tight AND Medium):
+//   eps(pT) = P / [1 + exp((x0 - pT)/w)] x [1 + b u + d u^2],   u = p0 / pT,   p0 = the fit's low edge (= pivot)
+// The plateau term saturates to P as pT -> inf (the L1 edges move as kappa/pT, doc R4). Limits P [0.3, 1.2],
+// x0 [0, 10], w [0.01, 10], b, d [-1, 1]; multi-start (FitBestDefault); option EX0 (D5). Best of the compared forms
+// (doc D30/R12/R13, docs/mu4_trigger_eff_fit_form_comparison.md). Pb+Pb keeps Fermi x [1 + c ln] (D34 TO-DO).
+inline const char* DefaultFormName() { return "fermi_invpt2"; }
+inline std::string DefaultFormula(double p0)
+{
+    return Form("[0]/(1.0+TMath::Exp(([1]-x)/[2]))*(1.0+[3]*(%g/x)+[4]*(%g/x)*(%g/x))", p0, p0, p0);
+}
+inline TF1* MakeDefaultTF1(const std::string& name, double p0, double pt_max)
+{
+    auto* f = new TF1(name.c_str(), DefaultFormula(p0).c_str(), p0, pt_max);
+    f->SetParNames("P", "x0", "w", "b", "d");
+    f->SetParLimits(0, 0.3, 1.2); f->SetParLimits(1, 0.0, 10.0); f->SetParLimits(2, 0.01, 10.0);
+    f->SetParLimits(3, -1.0, 1.0); f->SetParLimits(4, -1.0, 1.0);
+    return f;
+}
+inline bool IsDefaultForm(const TF1* f) { return f && std::string(f->GetTitle()) == DefaultFormula(f->GetXmin()); }
+// Name of a turn-on TF1's form (for provenance tokens): the default, the erf / Fermi x [1 + c ln] forms, or "other".
+inline std::string FormNameOf(const TF1* f)
+{
+    if (IsDefaultForm(f)) return DefaultFormName();
+    const std::string t = f->GetTitle(), piv = Form("%g", f->GetXmin());
+    const std::string lg = "*(1.0+[3]*TMath::Log(1.0+(x-" + piv + ")/" + piv + "))";
+    if (t == "[2]*0.5*(1.0+TMath::Erf((x-[0])/(sqrt(2.0)*[1])))" + lg) return "erf_log";
+    if (t == "[0]/(1.0+TMath::Exp(([1]-x)/[2]))" + lg) return "fermi_log";
+    return "other";
+}
+// pp24 DATA tag-and-probe fit file of the default form (SingleMuEffcyPtTurnOnFitter, mode fermi_invpt2).
+inline std::string PPDataFitDir() { return "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/trg_effcy_pT_fitting_to_fermi_invpt2/"; }
+inline std::string PPDataFitFile(const std::string& wp_suffix) { return PPDataFitDir() + "single_mu_effcy_pT_fit" + wp_suffix + ".root"; }
+
 
 // SPLIT VIEWS (user 2026-11-08, doc D20): every 44-panel plot also exists as PNGs of consecutive chunks of
 // kSplitPanels bins of the given list, drawn kSplitCols per row (8 = 2 rows x 4; the last chunk holds the
@@ -394,18 +415,6 @@ inline std::string MCExclusionKeepExpr(const std::string& pt, const std::string&
            + std::string(Form("%.10g", x.r.second)) + " && " + pt + " < " + std::string(Form("%.10g", MCExclusionPtMax(x))) + ")";
     return "(" + e + ")";
 }
-inline double NameMCExcludedPtMax(const std::string& name)
-{
-    if (SampleOfName(name) != Sample::kMC) return 0.;
-    for (const auto& e : MCExclusions()) {
-        const std::string t = pairToSuffix(e.r);
-        for (size_t p = name.find(t); p != std::string::npos; p = name.find(t, p + 1)) {
-            const size_t q = p + t.size();
-            if (p > 0 && name[p - 1] == '_' && (q == name.size() || name[q] == '_')) return MCExclusionPtMax(e);
-        }
-    }
-    return 0.;
-}
 // PROVENANCE of the forward MC exclusion a pair-level product was made with (Step 3 -> dR fits, pair eff, closure):
 // TNamed ExclusionKey() = ExclusionToken(fine). "fine" carries a checksum of the bins + bounds, so a changed list
 // invalidates old products; ABSENT = the round-7 veto (every product before 2026-11-10).
@@ -430,6 +439,15 @@ inline void WriteExclusion(TDirectory* d, const std::string& token)
     TNamed(ExclusionKey(), token.c_str()).Write();
     if (prev) prev->cd();
 }
+// MC Step-1 single-muon threshold (reco and truth; = the MC fit's low edge and pivot), doc D33/D37 (user 2026-11-11):
+// 4 GeV for the pp24 FULL sample (Tight and Medium) and the HIJING overlay, like the data probes; 4.5 for the legacy
+// pp test sample, the r17663 no-overlay diagnostic and the corrected-MC study. Pairs always use kAnalysisMinPt.
+inline double MCStep1MinPt(const std::string& sample, bool corrected_mc)
+{
+    return (!corrected_mc && (sample == "pp_full" || sample == "overlay")) ? kMCMinPt : kAnalysisMinPt;
+}
+// MC products fitted with the DEFAULT pp24 form (D34): the pp24 FULL sample, Tight and Medium, not the corrected study.
+inline bool UsesDefaultForm(const std::string& sample, bool corrected_mc) { return sample == "pp_full" && !corrected_mc; }
 // Which MC single-muon products use the 0.1 q*eta binning (FitMCSinglesEffcy writes the stamp by this rule).
 inline bool UsedForMC(const std::string& sample, bool use_tight_wp, bool corrected_mc)
 {
@@ -479,6 +497,33 @@ inline int FitBest(TGraphAsymmErrors* g, TF1* f)
         f->SetChisquare(converged ? best : best_any);
     }
     g->GetListOfFunctions()->Clear();   // the TF1 is the product; a graph copy could differ from it
+    return converged ? 0 : any_status;
+}
+
+// DEFAULT-form fit (MakeDefaultTF1) from a grid of starts, identical to the D30 study fit that selected the form:
+// P {0.6, 0.75, 0.9, 1.0} x x0 {4.5, 3, 4, 5} x w {0.3, 0.7} x b {0, -0.05}, d = 0. Lowest chi2 among converged
+// fits (else the lowest-chi2 fit, status returned); the graph keeps no stored function.
+inline int FitBestDefault(TGraphAsymmErrors* g, TF1* f)
+{
+    if (!IsDefaultForm(f)) throw std::runtime_error(std::string("Mu4FineQEta::FitBestDefault: not the default form: ") + f->GetName());
+    double best = std::numeric_limits<double>::max(), best_any = best;
+    std::vector<double> best_par, any_par;
+    int any_status = -1;
+    for (double P : {0.6, 0.75, 0.9, 1.0})
+        for (double x0 : {4.5, 3., 4., 5.})
+            for (double w : {0.3, 0.7})
+                for (double b : {0.0, -0.05}) {
+                    f->SetParameters(P, x0, w, b, 0.);
+                    const int st = g->Fit(f, (std::string(FitOption()) + "N").c_str());
+                    const double chi2 = f->GetChisquare();
+                    if (st == 0 && chi2 < best) { best = chi2; best_par.assign(f->GetParameters(), f->GetParameters() + f->GetNpar()); }
+                    if (chi2 < best_any) { best_any = chi2; any_status = st; any_par.assign(f->GetParameters(), f->GetParameters() + f->GetNpar()); }
+                }
+    const bool converged = !best_par.empty();
+    const std::vector<double>& par = converged ? best_par : any_par;
+    f->SetParameters(par.data());
+    if (g->Fit(f, FitOption()) != 0) { f->SetParameters(par.data()); f->SetChisquare(converged ? best : best_any); }
+    g->GetListOfFunctions()->Clear();
     return converged ? 0 : any_status;
 }
 

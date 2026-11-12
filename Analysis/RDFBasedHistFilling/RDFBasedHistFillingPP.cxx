@@ -436,7 +436,9 @@ void RDFBasedHistFillingPP::OpenEffcyPtFitFile() {
         return;
     }
     std::string wpsuf = isTight ? "" : "_medium_wp";   // WP-matched trig-eff fit (nominal tight unsuffixed)
-    std::string fit_path = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_20" + std::to_string(run_year) + "/trg_effcy_pT_fitting_to_erf_plus_log/single_mu_effcy_pT_fit" + wpsuf + ".root";
+    // the DEFAULT pp24 mu4 form (Fermi x [1 + b u + d u^2], doc D34) -- one path definition (Mu4FineQEta.h)
+    if (run_year != 24) throw std::runtime_error("OpenEffcyPtFitFile: the pp mu4 eps^nc fits exist for pp 2024 only");
+    std::string fit_path = Mu4FineQEta::PPDataFitFile(wpsuf);
     s_effcy_pT_fit_file = TFile::Open(fit_path.c_str(), "READ");
     if (!s_effcy_pT_fit_file || s_effcy_pT_fit_file->IsZombie()) {
         std::cerr << "OpenEffcyPtFitFile: FAILED to open " << fit_path << std::endl;
@@ -457,16 +459,23 @@ void RDFBasedHistFillingPP::OpenEffcyPtFitFile() {
         throw std::runtime_error("OpenEffcyPtFitFile: MCTRIGEFF_MU4_FIT_ONLY is set -- it selects the MC "
                                  "fit-only chain; the crossx outputs carry no variant name");
     s_mu4_low_pt_interp = Mu4Stitch::Effective(true);
-    if (s_mu4_low_pt_interp) {
-        Mu4Stitch::CheckAxis();
-        for (const auto& kv : s_effcy_pT_fit_map) {
-            const std::string gname = Mu4Stitch::GraphNameOf(kv.first);
-            auto* g = dynamic_cast<TGraph*>(s_effcy_pT_fit_file->Get(gname.c_str()));
-            Mu4Stitch::CheckGraph(g, gname + " in " + fit_path);
-            s_effcy_pT_graph_map[kv.first] = g;
-        }
+    std::string fit_form;
+    for (const auto& kv : s_effcy_pT_fit_map) {
+        const std::string fm = Mu4FineQEta::FormNameOf(kv.second);
+        if (fit_form.empty()) fit_form = fm;
+        else if (fm != fit_form) throw std::runtime_error("OpenEffcyPtFitFile: mixed fit forms in " + fit_path);
+        const auto r = s_mu4_low_pt_interp ? Mu4Stitch::RangeOfName(kv.first) : Mu4FineQEta::InterpRange::kNone;
+        s_mu4_interp_range[kv.first] = r;
+        if (r == Mu4FineQEta::InterpRange::kNone) continue;
+        const std::string gname = Mu4Stitch::GraphNameOf(kv.first);
+        auto* g = dynamic_cast<TGraph*>(s_effcy_pT_fit_file->Get(gname.c_str()));
+        Mu4Stitch::CheckGraph(g, gname + " in " + fit_path, r);
+        s_effcy_pT_graph_map[kv.first] = g;
     }
-    std::cout << "OpenEffcyPtFitFile: mu4 eps form " << Mu4Stitch::FormToken(s_mu4_low_pt_interp) << std::endl;
+    if (fit_form != Mu4FineQEta::DefaultFormName())
+        throw std::runtime_error("OpenEffcyPtFitFile: " + fit_path + " holds form '" + fit_form + "', not the default "
+                                 + Mu4FineQEta::DefaultFormName() + " -- rerun single_muon_trig_effcy_pT_fitting");
+    std::cout << "OpenEffcyPtFitFile: mu4 eps form " << Mu4Stitch::FormToken(s_mu4_low_pt_interp, fit_form) << std::endl;
     // q*eta bins of the fits, from the file's stamp (Mu4FineQEta.h). The fine list's holes lie inside
     // the gap windows, and the gap cut precedes every evaluation in this class.
     s_q_eta_proj_ranges = Mu4FineQEta::RangesOf(s_effcy_pT_fit_file);

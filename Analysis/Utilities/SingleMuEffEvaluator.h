@@ -72,7 +72,9 @@ struct SingleMuEffEvaluator {
     std::map<std::string, TF1*> tf1_map;
     std::map<std::string, TGraph*> graph_map;   // the fitted points, keyed by the TF1 name
     std::map<std::string, double> eval_min;     // lower evaluation limit per TF1 (Mu4FineQEta::FitEvalMin)
-    bool low_pt_interp = false;                 // EFFECTIVE form (after the legacy switch)
+    bool low_pt_interp = false;                 // EFFECTIVE: apply the D36 interpolation units (after the fit-only switch)
+    std::map<std::string, Mu4FineQEta::InterpRange> interp_range;   // per TF1 (kNone unless an interpolation unit)
+    std::string fit_form;                       // Mu4FineQEta::FormNameOf of the file's TF1s
     std::string ctr;                 // "" (pp) or "_ctr0_5" (PbPb 0-5%, doc D2); data key only
     const QEtaBinning* q_eta_ranges = nullptr;  // set by Load from the file's stamp
     bool fine_q_eta = false;                    // the file's Mu4FineQEta stamp (selects the forward exclusion)
@@ -103,20 +105,24 @@ struct SingleMuEffEvaluator {
             throw std::runtime_error("SingleMuEffEvaluator: no TF1s in " + fit_file);
         const bool fine = Mu4FineQEta::IsStamped(ff);
         fine_q_eta = fine;
-        if (low_pt_interp) Mu4Stitch::CheckAxis();
+        if (low_pt_interp && fine) Mu4Stitch::CheckAxis();
         for (const auto& kv : tf1_map) {
+            const std::string fm = Mu4FineQEta::FormNameOf(kv.second);
+            if (fit_form.empty()) fit_form = fm;
+            else if (fm != fit_form) throw std::runtime_error("SingleMuEffEvaluator: mixed fit forms in " + fit_file);
             eval_min[kv.first] = kv.second->GetXmin();
-            if (!low_pt_interp && !fine) continue;
+            interp_range[kv.first] = (low_pt_interp && fine) ? Mu4Stitch::RangeOfName(kv.first) : Mu4FineQEta::InterpRange::kNone;
+            if (!fine) continue;
             const std::string gname = Mu4Stitch::GraphNameOf(kv.first);
             auto* g = dynamic_cast<TGraph*>(ff->Get(gname.c_str()));
-            if (low_pt_interp) Mu4Stitch::CheckGraph(g, gname + " in " + fit_file);
-            if (fine) eval_min[kv.first] = Mu4FineQEta::FitEvalMin(kv.second, g);
+            Mu4Stitch::CheckGraph(g, gname + " in " + fit_file, interp_range[kv.first]);
+            eval_min[kv.first] = Mu4FineQEta::FitEvalMin(kv.second, g);
             graph_map[kv.first] = g;
         }
         std::cout << "SingleMuEffEvaluator [" << name << "]: loaded " << tf1_map.size()
                   << " TF1s from " << fit_file << " (ctr=\"" << ctr << "\", "
                   << q_eta_ranges->size() << " q*eta bins), form "
-                  << Mu4Stitch::FormToken(low_pt_interp) << std::endl;
+                  << Mu4Stitch::FormToken(low_pt_interp, fit_form) << std::endl;
     }
 
     std::string FindQEtaSuffix(float q_eta) const
@@ -149,9 +155,8 @@ struct SingleMuEffEvaluator {
                 const double x = std::min(std::max(static_cast<double>(pt), eval_min.at(it->first)),
                                           it->second->GetXmax());
                 val = it->second->Eval(x);
-                if (low_pt_interp)
-                    val = Mu4Stitch::Apply(graph_map.at(it->first), q_eta_suffix,
-                                           src == Src::kDataTagAndProbe ? Mu4FineQEta::Sample::kData : Mu4FineQEta::Sample::kMC, pt, val);
+                const auto r = interp_range.at(it->first);
+                if (r != Mu4FineQEta::InterpRange::kNone) val = Mu4Stitch::Apply(graph_map.at(it->first), r, pt, val);
             }
         }
         if (val < 0.0)

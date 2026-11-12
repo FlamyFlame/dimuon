@@ -367,7 +367,7 @@ void FillMCTrigEffPairEff(const std::string& sample = "pp_full", bool use_tight_
                 " | pair file: %s | base selection: %s | cell selection: %s"
                 " | delivery gate: >= %d raw pairs and a value in (0, %g]"
                 " | NOT wired into the cross-section",
-                sample.c_str(), cfg.mc_label.c_str(), wp_text.c_str(), (Stamp(eps_mc_file) + " [mu4 eps form " + Mu4Stitch::FormToken(eps_mc->low_pt_interp) + "]").c_str(),
+                sample.c_str(), cfg.mc_label.c_str(), wp_text.c_str(), (Stamp(eps_mc_file) + " [mu4 eps form " + Mu4Stitch::FormToken(eps_mc->low_pt_interp, eps_mc->fit_form) + "]").c_str(),
                 npt, neta, DrGroupsDescribe(eta_grp, "|eta^pair|", "").c_str(), wins.c_str(),
                 npt, mpt[nmpt - 1], mpt[nmpt], PairTrigEff::FirstDeliveredPtEdge(),
                 Stamp(pair_file).c_str(),

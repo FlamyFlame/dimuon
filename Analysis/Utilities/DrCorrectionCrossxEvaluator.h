@@ -370,7 +370,8 @@ private:
     // eps1*eps2 with a dR correction measured relative to fitted ones -- silently.
     void CheckMu4Form(const DrCorrSample& cfg, bool use_tight_wp) const
     {
-        const std::string want = Mu4Stitch::FormToken(Mu4Stitch::Effective(!MCTrigEffBinning::IsTruth()));
+        // pp24 MC singles are fitted with the DEFAULT form (doc D34); the interpolation units apply in reco space
+        const std::string want = Mu4Stitch::FormToken(Mu4Stitch::Effective(!MCTrigEffBinning::IsTruth()), Mu4FineQEta::DefaultFormName());
         for (const char* m : {DrCorrCrossxMethod(), DrCorrCrossxPolyMethod(), DrCorrCrossxFallbackMethod()}) {
             const std::string fp = DrCorrFitFile(cfg, use_tight_wp, 3, m, sign, mode);
             std::unique_ptr<TFile> f(TFile::Open(fp.c_str(), "READ"));
