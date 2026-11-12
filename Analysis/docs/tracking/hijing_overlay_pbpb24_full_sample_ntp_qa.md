@@ -159,6 +159,23 @@ Plots: `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sa
   check was stopped as unnecessary). Per-z: flat. Per isospin beam: flat (np +40 % ± 30 % in the last bin, statistical).
 - Slice stitching (truth pair pT per slice): smooth sum, each slice contributes in its expected range.
 
+### 2026-11-11 reco-ε plots vs Run 2 raw points (user requests 1–3)
+- User: reco ε in the Run 2 binnings (q·η = `q_eta_proj_ranges_coarse_incl_gap_run2`, 9 bins; centrality = Run 2 App. F.1 classes
+  0–10/10–20/20–30/30–40/40–50/50–60/60–80 %), overlay Run 3 and the Run 2 RAW points (not the fit) in each q·η subplot, overwrite
+  `reco_eff_vs_pt_ctr*_tight.png`; remove the Run 2 MC fit from all reco-ε plots; one extra high-resolution PNG with all centralities
+  overlaid per q·η subplot. (The request said "trigger efficiencies" in its first sentence; read as reconstruction — every other
+  part of it and App. F.1 are reconstruction.)
+- Run 2 raw points = `gr_Eff_cent{C}_eta{E}` of `EfficiencyCorrs/EffFiles/MuonRecoEffcyRun2MC_tight.root`: numerator AND denominator at
+  truth pT (`EfficiencyCorrs/NoOverlayMC.C`, same definition as ours; `gr_Eff_rec` = numerator at reco pT, not used). C: 0–10→12,
+  10–20→13, 20–30→4, 30–40→5, 40–50→6, 50–60→7, 60–80→8 (`muon_reco_effcy_run2.txt`). Run 2 x axis 3.5–20 GeV → frame starts at 3.5.
+- `plot_overlay_full_qa_efficiencies.C`: reco view uses the Run 2 binnings; view A overlays Run 2 raw points; all TF1 code removed;
+  view D `reco_eff_vs_pt_ctr_overlay_all_qeta_hires_tight.png` (6824×5648 px, gStyle image scaling 4); legends moved into pad 1 when
+  the grid has no free pad (9 panels; they were silently dropped before). mu4 plots unchanged (10 coarse bins, §4 classes).
+  Stale old-binning PNGs removed (`ctr30_50`, `ctr50_80`, `ctr_overlay_qeta9`).
+- Run 3 statistics per class (raw truth muons): 0–10 % 1.21 M … 60–80 % 54 k (b 9–12 tail); all 7 classes drawn.
+- Observations: Run 3 ≈ Run 2 within a few % in most cells above 5 GeV; in −0.5 < qη < 0.5 Run 3 is ≈ 5–7 % LOWER than Run 2 above
+  ~7 GeV (30–40 %, similar in other classes); the first Run 3 bin (4.5–4.7 GeV) lies below the Run 2 turn-on point at the same pT.
+
 ## Results & Observations
 
 QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconfiguration found** besides the known "12+" = b 0 (R3).
@@ -171,7 +188,8 @@ QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconf
 - **pT-hat / isospin / b / z:** truth pair pT flat across beams, b and z (same-cell comparison); slices stitch smoothly.
   pT-hat itself is not stored in the fullsim NTP / NTUP.
 - **Truth 0–4 GeV mass:** same origin composition for all b (single b dominant 1–3 GeV; J/ψ, ω/φ resonances).
-- **Reco ε (Tight):** 0.65–0.80 in 0–10 %, near the Run 2 MC fits; slower low-pT turn-on than Run 2 in |qη| < 1.5; ordered with b.
+- **Reco ε (Tight):** compared with the Run 2 RAW points in the Run 2 binnings (2026-11-11): agreement within a few % in most cells
+  above 5 GeV; |qη| < 0.5 Run 3 ≈ 5–7 % lower above ~7 GeV; ordered with b / centrality (central lowest).
 - **mu4 ε (Tight, from 4 GeV):** plateau ≈ 0.9; b 0–5 / 0–10 % about 10 % lower (≈ 0.80–0.85) — occupancy dependence, to be
   compared with data T&P when the overlay trig-eff chain is ported.
 - **d0, z0 sinθ (signal-region muons, in window):** Pb+Pb 2024 data are more peaked at 0 than Pythia-matched MC in every
@@ -189,3 +207,6 @@ QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconf
 ## Latest Stage
 
 2026-11-09: steps 1–5 DONE for the 154 datasets farmed at 17:39 EST. Next = periodic reruns (Remaining Work).
+
+### 2026-11-11 — "12+" (b = 0 fm) shown ONLY in impact_parameter/ plots
+`plot_overlay_full_qa_kinematics.C`: `bShown` = {0,1,2} for every plot (vertex, pair_pt, truth_mass, other/event_counts grid, vertex_summary.csv); `bShownIP` (= + "12+") only for `impact_parameter/` (centrality_per_b, fcal_et_per_b_event_tree, truth_pair_pt_per_b). Rerun done. The 12+ NTUPs are being removed from LGD, so the impact_parameter plots (made while the 12+ ntuple still existed) are backed up at `plots/hijing_overlay_full_sample_qa/impact_parameter_backup_wrong_ip12+/` — they cannot be reproduced after removal; a rerun without set B will drop 12+ from them. `cfgset_counts.csv` still lists 12+ (bookkeeping table, not a plot).
