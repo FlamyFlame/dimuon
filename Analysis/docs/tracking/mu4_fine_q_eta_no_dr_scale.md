@@ -368,6 +368,28 @@ mu- (0.0,0.1) b=+1; mu- (0.9,1.0) d=+1; mu- (1.0,1.1) b=+1; mu- (2.1,2.2) d=-1. 
 d=+1; mu+ (1.0,1.1) d=-1; mu- (-1.4,-1.3) d=+1; mu- (0.9,1.0) d=+1; mu- (1.0,1.1) d=-1 (the last five are D36 interpolation units). OPEN (user):
 accept the min(eps,1) cap for data mu- (-2.4,-2.3) above ~30 GeV, or widen b/d limits.
 
+### R14 -- D41 twists of the default Fermi x [1 + b u + d u^2] (2026-11-11; study only, nothing applied)
+u normalised to 1 at the pivot (b, d keep [-1, 1]); every twist except expu contains the default and is also started from its fitted
+parameters. Abnormal = |F/y - 1| > 1 % and > 2.5 sigma (D36 criterion); "units" = (charge, 0.1 slice) with >= 3 abnormal points.
+| form (extra par.) | npar | MC units | MC abn pts (>3 sigma) | MC median chi2/ndf (sum chi2) | data units | data abn pts | data median chi2/ndf (sum) |
+|---|---|---|---|---|---|---|---|
+| default u = 4/pT | 5 | 7 | 51 (35) | 1.57 (1873) | 0 | 3 | 0.96 (607) |
+| shift u = (4+C)/(pT+C), C in [-3.5, 50] | 6 | 4 | 30 (22) | 1.53 (1374) | 0 | 2 | 1.00 (518) |
+| shift+power u = [(4+C)/(pT+C)]^a, a in [0.1, 5] | 7 | **0** | 8 (6) | 1.50 (907) | 0 | 2 | 1.13 (460) |
+| shift+power, wide C in [-3.5, 500], a in [0.1, 100] | 7 | **0** | 8 (3) | 1.36 (819) | 0 | 2 | 1.07 (441) |
+| power u = (4/pT)^a (agent) | 6 | 4 | 30 (23) | 1.47 (1381) | 0 | 3 | 0.99 (519) |
+| cubic [1 + bu + du^2 + eu^3], u = 4/pT (agent) | 6 | 3 | 22 (12) | 1.49 (1180) | 0 | 3 | 1.05 (536) |
+| **exponential u = exp(-(pT-4)/lambda) (agent)** | 6 | **0** | 10 (5) | **1.34** (933) | 0 | 2 | **0.85** (448) |
+MC units remaining: shift = mu+/mu- (0.9,1.0), (1.0,1.1); power = same 4; cubic = mu+ (0.9,1.0), (1.0,1.1), mu- (0.9,1.0).
+KEY: in the transition slices shift+power rails at a = 5; with wide limits it runs to C ~ 500, a ~ 60-76, i.e. C/a = 6.6-8.6 GeV =
+the exponential limit ([(4+C)/(pT+C)]^a -> exp(-(pT-4)/lambda), C, a -> inf at C/a = lambda): expu fits lambda = 6.7-8.7 GeV there.
+So the transition slices want a plateau term decaying EXPONENTIALLY in pT (scale ~7-9 GeV), not as a power of 1/pT; expu gets it with
+one parameter fewer. CAVEATS: (i) b, d sit at their +-1 limits far more often in every twist (MC d at limit: default 6, expu 22,
+shift+power 26 fits; data 9 / 31 / 35) -- the [-1, 1] box now constrains; (ii) a few nested fits end with chi2 above the default
+(converged-only selection; up to +8 in chi2 for pow / invpt3, +5 for shift+power), i.e. the multi-start is not yet airtight;
+(iii) unconverged: invpt3 2 data + 6 MC, others 0. Per-unit tables: pp_2024/trig_eff_alt_fit_study/<form>_vs_nominal_summary.txt;
+fits ..._fermi_<form>.root (data: that dir; MC: mc_trig_eff/singles_fits/); plots mu4/alt_fit_fermi_<form>/{data_pp24,mc_pp24_full}/.
+
 ## Remaining Work
 - OPEN (pre-existing, plot review 2026-11-11 W2): the signal-region closure of the crossx-hybrid weight falls steadily from 30.8 to
   74.2 GeV (0.980, 0.973, 0.966, 0.953, 0.908; ~4 sigma trend), identical in all four chains, not introduced by D33-D38 (R2/R3,
@@ -601,3 +623,7 @@ invpt3 (cubic in u = p0/pT). Same inputs / grouping / range [4, 60] / EX0 / D28 
   pythia_fullsim_full_sample/mc_trig_eff/backup/fermi_invpt2_7interp_coarse_20261111/ (singles fits Tight/truth/Medium, Step-1/3/4 hists,
   dR fits + plateaus, closure, pair eff) and pp_2024/trg_effcy_pT_fitting_to_fermi_invpt2/backup_fermi_invpt2_7interp_coarse_20261111/
   (data fits + summaries). Copies, not moves: the live files stay in place until the finalized version overwrites them.
+2026-11-11 D41 DONE (R14): 6 twist variants fitted (data + MC, 88 + 88 fits each), split plots + per-unit summaries; macro
+alt_fit_study/fit_plot_mu4_alt_forms.cxx (Kinds Shift, ShiftPow, ShiftPowWide, Pow, Cubic, ExpU). Downstream untouched (D36 code,
+Step 3, dR fits, closure as they were). No /review-plot (study plots, existing drawer). Awaiting USER: choice of form for D40.
+

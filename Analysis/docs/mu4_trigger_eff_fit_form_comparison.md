@@ -45,6 +45,13 @@ Remaining default-form problems (MC): the barrel–endcap transition slices q·�
 (temporary, under discussion). Two fits do not converge from any start (lowest χ² kept): data μ+ (0.3, 0.4),
 MC μ+ (−2.0, −1.9) (8 points after the D28 exclusion).
 
+## D40/D41 (2026-11-11): never mix interpolation and fit; twists of the default
+Collaborators' decision (D40): the applied ε is ONE fit in every unit, no interpolated units (supersedes D36; not yet
+implemented downstream). Twists of the default with more freedom in u (study, tracking-doc R14): MC units with ≥ 3 abnormal
+points (> 1 %, > 2.5σ): default 7, shift u=(4+C)/(p_T+C) 4, power (4/p_T)^a 4, cubic in 4/p_T 3, shift+power 0,
+**exponential u = exp(−(p_T−4)/λ) 0** (6 parameters, best median χ²/ndf MC 1.34, data 0.85). Shift+power converges to the
+exponential limit (C/a ≈ λ ≈ 7–9 GeV in the transition slices). Data: 0 units for every form.
+
 ## Products / plots
 Fits: data `pp_2024/trg_effcy_pT_fitting_to_fermi_invpt2/single_mu_effcy_pT_fit{,_medium_wp}.root`
 (`Mu4FineQEta::PPDataFitFile`), MC `pythia_fullsim_full_sample/mc_trig_eff/singles_fits/single_mu_effcy_pT_fit_mc_pp24_full*.root`;
