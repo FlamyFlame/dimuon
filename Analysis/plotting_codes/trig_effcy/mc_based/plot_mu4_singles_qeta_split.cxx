@@ -1,20 +1,21 @@
 // =================================================================================================
 // plot_mu4_singles_qeta_split.cxx -- pp24 Step-1 single-muon mu4 efficiency vs pT in the 0.1 q*eta
-// bins, SPLIT into q*eta groups of 8 bins per charge (Mu4FineQEta::SplitGroups; 4 columns x 2 rows) with a per-panel zoomed y axis (readability of the
-// 44-panel originals; docs/tracking/mu4_fine_q_eta_no_dr_scale.md). Split PNGs carry NO side column and NO parameter table (D23): every panel
-// label names the charge, and a minimal legend (markers, curve, fitted form, the min(eps, 1) cap) sits in the LAST panel, whose y range is
-// extended to make room, so any crop to the panels stays self-explanatory.
+// bins, SPLIT into q*eta groups of 8 bins per charge (Mu4FineQEta::SplitGroups; 4 columns x 2 rows) with a per-panel zoomed y axis
+// (docs/tracking/mu4_fine_q_eta_no_dr_scale.md). D38 (user 2026-11-11): the split PNGs are the ONLY version of a 44-panel set
+// (no full-canvas PNG, no parameter table; the fit parameters are in the fit files) and sit directly in the set's directory (no split/).
+// Every panel label names the charge, and a minimal legend (markers, curve, fitted form, the min(eps, 1) cap) sits in the LAST panel,
+// whose y range is extended to make room, so any crop to the panels stays self-explanatory (D23). The drawn equation is the one of the
+// TF1 actually fitted (FormOf: detected from the TF1 title, never assumed; nominal = Mu4FineQEta default form, D34).
 //   A. truth- vs reco-binned MC points (no fits) + truth/reco ratio pad
-//        -> plots/pp_trigger_efficiency/mc_based_truth_binned/step1_singles/split/            (E)
-//   B. data tag-and-probe vs MC (points + MC fit as applied) + MC/data ratio pad + parameter pad
-//        -> .../mc_based/step1_singles/mc_vs_data/split/   (reco space only: a truth-binned MC eps
+//        -> plots/pp_trigger_efficiency/mc_based_truth_binned/step1_singles/
+//   B. data tag-and-probe vs MC (points + MC fit as applied) + MC/data ratio pad
+//        -> .../mc_based/step1_singles/mc_vs_data/   (reco space only: a truth-binned MC eps
 //           has no data analogue, plot_mc_trig_eff.cxx truth_bin)
-//   C. PRIMARY Step 1: MC points + MC fit as applied + fit/MC ratio + parameter pad(s), all 44 bins
-//      in one PNG and split, reco space (.../mc_based/step1_singles/) and truth space
-//      (.../mc_based_truth_binned/truth_binned_only/step1_singles/)
-//   F. data pT turn-on split: data points + data fit as applied + fit/data -> mu4/pT_fitting/pp24/split/
+//   C. PRIMARY Step 1: MC points + MC fit as applied + fit/MC ratio, reco space (.../mc_based/step1_singles/; symlinked
+//      from mu4/pT_fitting/mc_pp24_full/) and truth space (.../mc_based_truth_binned/truth_binned_only/step1_singles/)
+//   F. data pT turn-on: data points + data fit as applied + fit/data -> mu4/pT_fitting/data_pp24/
 // Nothing is recomputed: the graphs/fits are the fitters' own objects (same files as
-// plot_mc_trig_eff.cxx and plot_mc_trig_eff_truth_vs_reco.cxx). PNG only.
+// plot_mc_trig_eff.cxx and plot_mc_trig_eff_truth_vs_reco.cxx; data = Mu4FineQEta::PPDataFitFile). PNG only.
 // Usage: root -l -b -q 'plot_mu4_singles_qeta_split.cxx+'
 // =================================================================================================
 #include <algorithm>
@@ -51,10 +52,8 @@ namespace Split {
 
 const char* kDataRoot = "/usatlas/u/yuhanguo/usatlasdata/";
 const std::string kPlotRoot = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/";
-// D27 (user 2026-11-10): the reference plot directories (mu4/pT_fitting/pp24/, mc_based/step1_singles/) show the
-// Fermi x [1 + c L] study fit (alt_fit_study/fit_plot_mu4_alt_forms.cxx); the erf x [1 + c L] fit the analysis
-// still APPLIES is drawn here, in the alternative directory. Truth-binned Step 1 stays erf (no Fermi fit there).
-const std::string kErfAltDir = kPlotRoot + "mu4/alt_fit_erf_linlog/";
+// D38: mu4/pT_fitting/ = the DEFAULT form (data_pp24/ here, mc_pp24_full/ = symlinks to mc_based/step1_singles/)
+const std::string kPtFitDir = kPlotRoot + "mu4/pT_fitting/";
 const char* kSample = "pp_full";
 const std::vector<std::string> kCharges  = {"muplus", "muminus"};
 const std::vector<std::string> kDataSign = {"sign1", "sign2"};        // sign1 = mu+, sign2 = mu-
@@ -113,7 +112,6 @@ void Pad10(double& lo, double& hi, double minspan = 0.05)
 
 // ---------------------------------------------------------------- grid + panel structure
 struct Grid { int ncol, nrow, W, H; };   // W,H canvas pixels
-Grid GridFor(int n) { Grid g; g.ncol = (int)std::ceil(std::sqrt((double)n)); g.nrow = (int)std::ceil((double)n / g.ncol); g.W = kPanelW * g.ncol; g.H = kPanelH * g.nrow; return g; }
 // split PNG: kSplitCols columns of panels, nothing else (the legend lives in the last panel)
 Grid SplitGridFor(int n)
 {
@@ -207,18 +205,6 @@ void UnitLine(double ylo, double yhi)
     if (1.0 > ylo && 1.0 < yhi) { auto* l = new TLine(kXlo, 1.0, kXhi, 1.0); l->SetLineStyle(2); l->SetLineColor(kGray + 2); l->Draw(); }
 }
 
-// legend/headline pad
-TPad* TextPad(TCanvas& c, int ip, const Grid& g, const std::string& tag)
-{
-    TPad* p = CellPad(c, ip, g, tag); p->cd(); return p;
-}
-void Head(const std::vector<std::string>& lines, double y0 = 0.93)
-{
-    TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(27);
-    double y = y0;
-    for (const auto& l : lines) { t.DrawLatex(0.04, y, l.c_str()); y -= 0.075; }
-}
-
 // ratio-pad range on round numbers (labels such as 1.0331 are unreadable)
 double NiceStep(double span)
 {
@@ -310,7 +296,7 @@ void PlotA()
     if (Mu4FineQEta::IsStamped(fr) != Mu4FineQEta::IsStamped(ft)) throw std::runtime_error("reco/truth singles differ in q*eta binning");
     const auto& qr = Mu4FineQEta::RangesOf(fr);
     const auto grp = Mu4FineQEta::SplitGroups(qr);
-    const std::string dir = kPlotRoot + "mc_based_truth_binned/step1_singles/split/";
+    const std::string dir = kPlotRoot + "mc_based_truth_binned/step1_singles/";
     for (size_t ic = 0; ic < 2; ++ic) {
         for (size_t k = 0; k < grp.size(); ++k) {
             const int n = (int)grp[k].idx.size();
@@ -379,36 +365,31 @@ void PlotA()
 }
 
 // ================================================================ shared panel set (B, C, F)
-void CheckErfForm(const TF1* f)
-{
-    const std::string piv = Form("%g", f->GetXmin());
-    const std::string erf_log = "[2]*0.5*(1.0+TMath::Erf((x-[0])/(sqrt(2.0)*[1])))*(1.0+[3]*TMath::Log(1.0+(x-" + piv + ")/" + piv + "))";
-    if (std::string(f->GetTitle()) != erf_log)
-        throw std::runtime_error(std::string("plot_mu4_singles_qeta_split: TF1 ") + f->GetName() + " is not the erf+log form: " + f->GetTitle());
-}
-const char* AtLimit(const TF1* f, int ipar)
-{
-    double lo = 0., hi = 0.;
-    f->GetParLimits(ipar, lo, hi);
-    if (hi <= lo) return "";
-    const double v = f->GetParameter(ipar), tol = 1e-4 * (hi - lo);
-    return (std::fabs(v - lo) < tol || std::fabs(v - hi) < tol) ? "*" : "";
-}
-
-// The drawn fit form: equation lines (each may contain the log pivot twice as %g), the TF1-title check
-// and the parameter columns of the table. Default = the nominal erf+log form.
-struct ParCol { std::string head; int ipar; const char* fmt; };
+// The drawn fit form: equation lines (each may contain the pivot p0 as %g, twice at most) and the TF1-title check.
 struct FitForm {
     std::vector<std::string> eq;
-    std::function<void(const TF1*)> check;
-    std::vector<ParCol> cols;
+    std::function<bool(const TF1*)> is;   // true if the TF1 is of this form
+    std::string name;
 };
+// D34 default pp24 form (Mu4FineQEta::DefaultFormula), u = p0 / pT with p0 = the fit's low edge
+const FitForm& DefaultForm()
+{
+    static const FitForm f{{"#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)]", "    #times [1 + b u + d u^{2}],  u = %g / p_{T}"},
+                           [](const TF1* t) { return Mu4FineQEta::IsDefaultForm(t); }, Mu4FineQEta::DefaultFormName()};
+    return f;
+}
+// the legacy erf x [1 + c L] form (coarse / pre-D34 products)
 const FitForm& ErfLogForm()
 {
     static const FitForm f{{"#varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]", "    #times [1 + c ln(1 + (p_{T}-%g)/%g)]"},
-                           [](const TF1* t) { CheckErfForm(t); },
-                           {{"P", 2, "%.3f"}, {"m [GeV]", 0, "%.2f"}, {"s [GeV]", 1, "%.2f"}, {"c", 3, "%.3f"}}};
+                           [](const TF1* t) { return Mu4FineQEta::FormNameOf(t) == "erf_log"; }, "erf_log"};
     return f;
+}
+// The form of a TF1 when the caller gives none: detected from the TF1, never assumed (unknown -> throw).
+const FitForm& FormOf(const TF1* f)
+{
+    for (const FitForm* F : {&DefaultForm(), &ErfLogForm()}) if (F->is(f)) return *F;
+    throw std::runtime_error(std::string("plot_mu4_singles_qeta_split: TF1 ") + f->GetName() + " has an unknown form: " + f->GetTitle());
 }
 
 enum class RatioKind { FitOverPts, PtsOverOther };
@@ -417,10 +398,9 @@ enum class RatioKind { FitOverPts, PtsOverOther };
 struct Item { std::pair<float, float> r; TGraphAsymmErrors* pts; TGraphAsymmErrors* other; TF1* fit; TGraphAsymmErrors* excl = nullptr; };
 struct SetStyle {
     RatioKind kind; Color_t ptsCol, curveCol; int ptsMk;
-    std::string ytitle, rtitle, fitName, legPts, legOther, legFit;
-    std::vector<std::string> head;
-    const FitForm* form = nullptr;   // nullptr = ErfLogForm()
-    std::string charge;              // "#mu^{+}" / "#mu^{-}": panel labels of the split PNGs (required there)
+    std::string ytitle, rtitle, legPts, legOther, legFit;
+    std::string charge;              // "#mu^{+}" / "#mu^{-}": panel labels (required)
+    const FitForm* form = nullptr;   // nullptr = detected from the TF1s (FormOf)
 };
 struct Stat { std::pair<float, float> r; double chi2ndf, maxdev; int nout; };   // nout: points with |fit/pts - 1| > 0.05
 
@@ -464,26 +444,25 @@ TGraphAsymmErrors* FitOverPoints(const TF1* f, const TGraphAsymmErrors* g)
     return r;
 }
 
-std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const std::vector<Item>& items, const SetStyle& st, bool split = false)
+// One split PNG (a SplitGroups chunk): the only layout since D38.
+std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const std::vector<Item>& items, const SetStyle& st)
 {
     const int n = (int)items.size();
-    const int maxRows = 13;                                  // parameter rows per pad
-    const int npp = (int)std::ceil(n / (double)maxRows), per = (int)std::ceil(n / (double)npp);
-    const Grid g = split ? SplitGridFor(n) : GridFor(n + 1 + npp);
+    const Grid g = SplitGridFor(n);
     TCanvas c(("c_" + tag).c_str(), "", g.W, g.H);
     std::vector<Stat> stats;
     const double piv = items.at(0).fit->GetXmin();
-    if (split && st.charge.empty()) throw std::runtime_error("DrawSet: split PNGs need SetStyle::charge (panel labels)");
-    TGraphAsymmErrors *lp = nullptr, *lo_ = nullptr; TGraph *lf = nullptr, *lext = nullptr;
+    if (st.charge.empty()) throw std::runtime_error("DrawSet: split PNGs need SetStyle::charge (panel labels)");
+    const FitForm& F = st.form ? *st.form : FormOf(items.at(0).fit);
     // legend entry for the excluded points only in a PNG that shows some (user 2026-11-10)
     TGraphAsymmErrors* exclLeg = nullptr;
     if (HasExcl(items)) { exclLeg = new TGraphAsymmErrors(); StyleG(exclLeg, kExclColor, OpenOf(st.ptsMk), 1.2); }
     for (int ip = 0; ip < n; ++ip) {
         const Item& it = items[ip];
-        (st.form ? *st.form : ErfLogForm()).check(it.fit);
+        if (!F.is(it.fit)) throw std::runtime_error(std::string("DrawSet: TF1 ") + it.fit->GetName() + " is not of the form " + F.name + ": " + it.fit->GetTitle());
         if (it.fit->GetXmin() != piv) throw std::runtime_error("fit pivot differs between panels");
-        // split fit plots mark the problematic points in red (D25): ordinary points black, curve blue
-        const bool mark = split && st.kind == RatioKind::FitOverPts;
+        // fit plots mark the problematic points in red (D25): ordinary points black, curve blue
+        const bool mark = st.kind == RatioKind::FitOverPts;
         StyleG(it.pts, mark ? kBlack : st.ptsCol, st.ptsMk);
         if (it.other) StyleG(it.other, kBlack, 20);
         TGraphAsymmErrors *pA = nullptr, *pB = nullptr, *rA = nullptr, *rB = nullptr;
@@ -529,14 +508,11 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
             gext->SetPoint(i, x, y); lo = std::min(lo, y); hi = std::max(hi, y);
         }
         gext->SetLineColor(gline->GetLineColor()); gext->SetLineWidth(2); gext->SetLineStyle(2);
-        lext = gext;
         Pad10(lo, hi);
-        lp = it.pts; lo_ = it.other; lf = gline;
-        // split: minimal legend in the last panel = markers, curve + fitted form, the cap (D23)
+        // minimal legend in the last panel = markers, curve + fitted form, the cap (D23)
         std::vector<LegEnt> le;
-        const bool legHere = split && ip == n - 1;
+        const bool legHere = ip == n - 1;
         if (legHere) {
-            const FitForm& F = st.form ? *st.form : ErfLogForm();
             le.push_back({it.pts, st.legPts, "PE"});
             if (it.other) le.push_back({it.other, st.legOther, "PE"});
             le.push_back({gline, st.legFit + ":  " + Form(F.eq[0].c_str(), piv, piv), "L"});
@@ -582,7 +558,7 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
         if (mark) { auto* ok = withoutFlagged(it.pts); if (ok->GetN()) ok->Draw("PZ same"); } else it.pts->Draw("PZ same");
         if (mark) { if (pA->GetN()) pA->Draw("PZ same"); if (pB->GetN()) pB->Draw("PZ same"); }
         if (hasEx) it.excl->Draw("PZ same");
-        Label(s.top, split ? st.charge + ",  " + QLabel(it.r) : QLabel(it.r));
+        Label(s.top, st.charge + ",  " + QLabel(it.r));
         if (legHere) DrawLeg(le);
         s.bot->cd();
         TH1F* f2 = s.bot->DrawFrame(kXlo, rlo, kXhi, rhi); StyleAxes(f2, true, st.rtitle.c_str(), "p_{T} [GeV]");
@@ -591,54 +567,25 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
         if (mark) { if (rA->GetN()) rA->Draw("PZ same"); if (rB->GetN()) rB->Draw("PZ same"); }
         if (rEx) rEx->Draw("PZ same");
     }
-    if (!split) {
-    // legend pad
-    TextPad(c, n, g, tag);
-    Head(st.head);
-    const double ytop = 0.93 - 0.075 * st.head.size() - 0.03;
-    auto* leg = new TLegend(0.04, std::max(0.03, ytop - 0.17 * (3 + (lo_ ? 1 : 0))), 0.96, ytop);
-    leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetTextFont(43); leg->SetTextSize(27);
-    leg->AddEntry(lp, st.legPts.c_str(), "PE");
-    leg->AddEntry(lf, st.legFit.c_str(), "L");
-    leg->AddEntry(lext, "fit below the lowest point (not applied)", "L");
-    if (lo_) leg->AddEntry(lo_, st.legOther.c_str(), "PE");
-    if (exclLeg) leg->AddEntry(exclLeg, kLegExcl, "P");
-    leg->Draw();
-    // parameter pad(s)
-    for (int pp = 0; pp < npp; ++pp) {
-        TextPad(c, n + 1 + pp, g, tag);
-        TLatex ft; ft.SetNDC(); ft.SetTextFont(43); ft.SetTextSize(24);
-        const FitForm& F = st.form ? *st.form : ErfLogForm();
-        double ye = 0.95;
-        for (size_t k = 0; k < F.eq.size(); ++k, ye -= 0.05)
-            ft.DrawLatex(0.03, ye, (Form(F.eq[k].c_str(), piv, piv) + std::string(k + 1 == F.eq.size() ? ",  " + st.fitName : "")).c_str());
-        ft.DrawLatex(0.03, ye, "drawn as applied: min(#varepsilon(p_{T}), 1)");
-        const int nc = (int)F.cols.size() + 2;
-        std::vector<double> col(nc);
-        col[0] = 0.03; for (int k = 1; k < nc; ++k) col[k] = 0.27 + (0.97 - 0.27 - 0.10) * (k - 1) / (nc - 2);
-        const double y0 = ye - 0.06, dy = 0.054;
-        ft.SetTextSize(22);
-        ft.DrawLatex(col[0], y0, "q#upoint#eta");
-        for (size_t k = 0; k < F.cols.size(); ++k) ft.DrawLatex(col[k + 1], y0, F.cols[k].head.c_str());
-        ft.DrawLatex(col[nc - 1], y0, "#chi^{2}/ndf");
-        bool anylim = false;
-        const int i0 = pp * per, i1 = std::min(n, i0 + per);
-        for (int ip = i0; ip < i1; ++ip) {
-            const TF1* f = items[ip].fit; const auto& r = items[ip].r;
-            const double y = y0 - (ip - i0 + 1) * dy;
-            ft.DrawLatex(col[0], y, Form("[%.1f, %.1f]", r.first, r.second));
-            for (size_t k = 0; k < F.cols.size(); ++k) {
-                anylim |= (*AtLimit(f, F.cols[k].ipar) != '\0');
-                ft.DrawLatex(col[k + 1], y, (Form(F.cols[k].fmt, f->GetParameter(F.cols[k].ipar)) + std::string(AtLimit(f, F.cols[k].ipar))).c_str());
-            }
-            ft.DrawLatex(col[nc - 1], y, Form("%.2f", f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.));
-        }
-        if (anylim) ft.DrawLatex(col[0], y0 - (i1 - i0 + 1) * dy, "* at a fit limit");
-    }
-    }
     RequireDataArea(path);
     gSystem->mkdir(gSystem->DirName(path.c_str()), kTRUE);
     c.SaveAs(path.c_str());
+    return stats;
+}
+
+// All split PNGs of one 44-bin set: <dir>/<stem>_q_eta_<group tag>.png, one per Mu4FineQEta::SplitGroups chunk of qr
+// (items in qr order). Returns the per-bin stats of every chunk.
+std::vector<Stat> DrawSplitSet(const std::string& dir, const std::string& stem, const std::string& tag,
+                               const QEtaBinning& qr, const std::vector<Item>& all, const SetStyle& st)
+{
+    if (all.size() != qr.size()) throw std::runtime_error("DrawSplitSet: " + tag + ": items do not match the q*eta bins");
+    std::vector<Stat> stats;
+    for (const auto& gr : Mu4FineQEta::SplitGroups(qr)) {
+        std::vector<Item> sub;
+        for (int i : gr.idx) sub.push_back(all[i]);
+        const auto s = DrawSet(OutPath(dir, stem + "_q_eta_" + gr.tag + ".png"), tag + "_" + gr.tag, sub, st);
+        stats.insert(stats.end(), s.begin(), s.end());
+    }
     return stats;
 }
 
@@ -654,16 +601,9 @@ TFile* LoadMC(bool truth, DrCorrSample& id, const char* what)
 }
 TFile* LoadData()
 {
-    const DrCorrSample id = GetDrCorrSample(kSample, true);
-    TFile* f = Open(DrCorrDataRefDir(id) + "trg_effcy_pT_fitting_to_erf_plus_log/single_mu_effcy_pT_fit.root");
+    TFile* f = Open(Mu4FineQEta::PPDataFitFile(""));   // Tight, the default form (D34)
     if (!Mu4FineQEta::IsStamped(f)) throw std::runtime_error("data singles fit file is not Mu4FineQEta-stamped");
     return f;
-}
-std::vector<std::string> MCHead(const DrCorrSample& id, bool truth, size_t ic)
-{
-    std::vector<std::string> h = {id.singles_text, "Tight muons, " + kChargeTex[ic]};   // two lines: one runs into the parameter pad
-    if (truth) h.push_back("binned in truth p_{T}, q#upoint#eta, charge");
-    return h;
 }
 const char* kDataLeg = "#splitline{pp 2024 data,}{tag-and-probe P(2mu4 | mu4 tag, #DeltaR > 0.8)}";
 
@@ -674,9 +614,7 @@ void PlotC(bool truth)
     DrCorrSample id;
     TFile* f = LoadMC(truth, id, "split C");
     const auto& qr = Mu4FineQEta::RangesOf(f);
-    const auto grp = Mu4FineQEta::SplitGroups(qr);
-    const std::string base = truth ? kPlotRoot + "mc_based_truth_binned/truth_binned_only/step1_singles/" : kErfAltDir + "mc_pp24_full/";
-    const std::string fullName = truth ? "step1_eff_pt_in_q_eta_bins_" : "eff_pt_in_q_eta_bins_";
+    const std::string dir = kPlotRoot + (truth ? "mc_based_truth_binned/truth_binned_only/step1_singles/" : "mc_based/step1_singles/");
     for (size_t ic = 0; ic < 2; ++ic) {
         std::vector<Item> all;
         for (const auto& r : qr) {
@@ -684,86 +622,54 @@ void PlotC(bool truth)
             all.push_back({r, CloneG(Get<TGraphAsymmErrors>(f, "g_mc_pt_vs_q_eta_" + sfx)), nullptr, Get<TF1>(f, "f_mc_pt_vs_q_eta_" + sfx),
                            ExclOf(f, "g_mc_pt_vs_q_eta_" + sfx)});
         }
-        SetStyle st{RatioKind::FitOverPts, kMCColor, kMCColor, 21, "#varepsilon_{MC}(mu4)", "fit / MC", "MC fit",
+        const SetStyle st{RatioKind::FitOverPts, kMCColor, kMCColor, 21, "#varepsilon_{MC}(mu4)", "fit / MC",
                     truth ? "#splitline{MC, P(mu4 | reconstructed #mu),}{binned in truth p_{T}, q#upoint#eta, charge}" : "MC, P(mu4 | reconstructed #mu)",
-                    "", "fit", MCHead(id, truth, ic)};
-        st.charge = kChargeTex[ic];
-        // truth space: the headline states the binning; the population is still reconstructed muons
-        const auto stats = DrawSet(OutPath(base, fullName + kCharges[ic] + ".png"), "C" + std::string(truth ? "t_" : "r_") + kCharges[ic], all, st);
+                    "", "fit", kChargeTex[ic]};
+        const auto stats = DrawSplitSet(dir, "step1_eff_pt_" + kCharges[ic], "C" + std::string(truth ? "t_" : "r_") + kCharges[ic], qr, all, st);
         std::cout << "STATS " << (truth ? "truth" : "reco") << " " << kCharges[ic] << "\n  q_eta_lo q_eta_hi chi2/ndf max|fit/MC-1| n(|fit/MC-1|>0.05)\n";
         for (const auto& s : stats) std::cout << Form("  %5.1f %5.1f %7.2f %7.4f %d", s.r.first, s.r.second, s.chi2ndf, s.maxdev, s.nout) << std::endl;
-        for (size_t k = 0; k < grp.size(); ++k) {
-            std::vector<Item> sub;
-            for (int i : grp[k].idx) sub.push_back(all[i]);
-            DrawSet(OutPath(base + "split/", truth ? SplitName(kCharges[ic], grp[k].tag.c_str()) : fullName + kCharges[ic] + "_q_eta_" + grp[k].tag + ".png"), "Cs" + std::string(truth ? "t_" : "r_") + kCharges[ic] + "_" + grp[k].tag, sub, st, true);
-        }
     }
 }
 
-// B/D: data vs MC (MC fit as applied), MC/data ratio
-void PlotB(bool truth)
+// B: data vs MC (MC fit as applied), MC/data ratio -- reco space only (a truth-binned MC eps has no data analogue)
+void PlotB()
 {
-    if (truth) throw std::runtime_error("PlotB: MC vs data is reco-space only (truth-binned MC has no data analogue)");
-    std::cout << "\n=== B/D: data vs MC, " << (truth ? "truth" : "reco") << " space, split ===" << std::endl;
+    std::cout << "\n=== B: data vs MC, reco space ===" << std::endl;
     DrCorrSample id;
-    TFile* ffit = LoadMC(truth, id, "split B");
+    TFile* ffit = LoadMC(false, id, "split B");
     TFile* fdat = LoadData();
     const auto& qr = Mu4FineQEta::RangesOf(ffit);
-    const auto grp = Mu4FineQEta::SplitGroups(qr);
-    const std::string dir = kPlotRoot + (truth ? "mc_based_truth_binned/truth_binned_only/step1_singles/mc_vs_data/split/" : "mc_based/step1_singles/mc_vs_data/split/");
+    const std::string dir = kPlotRoot + "mc_based/step1_singles/mc_vs_data/";
     for (size_t ic = 0; ic < 2; ++ic) {
-        for (size_t k = 0; k < grp.size(); ++k) {
-            std::vector<Item> sub;
-            for (int i : grp[k].idx) {
-                const auto& r = qr[i];
-                const std::string sfx = pairToSuffix(r);
-                sub.push_back({r, CloneG(Get<TGraphAsymmErrors>(ffit, "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + sfx)),
-                               CloneG(Get<TGraphAsymmErrors>(fdat, "g_pt2nd_vs_q_eta2nd_" + kDataSign[ic] + "_2mu4_sepr_py_" + sfx + "_divided")),
-                               Get<TF1>(ffit, "f_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + sfx),
-                               ExclOf(ffit, "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + sfx)});
-            }
-            SetStyle st{RatioKind::PtsOverOther, kMCColor, kMCColor, 21, "efficiency", "MC / data", "MC fit",
-                        "MC, P(mu4 | reconstructed #mu)", kDataLeg, "fit", MCHead(id, truth, ic)};
-            st.charge = kChargeTex[ic];
-            // truth space: the headline states the binning; the population is still reconstructed muons
-            DrawSet(OutPath(dir, SplitName(kCharges[ic], grp[k].tag.c_str())), "B" + std::string(truth ? "t_" : "r_") + kCharges[ic] + "_" + grp[k].tag, sub, st, true);
+        std::vector<Item> all;
+        for (const auto& r : qr) {
+            const std::string sfx = pairToSuffix(r);
+            all.push_back({r, CloneG(Get<TGraphAsymmErrors>(ffit, "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + sfx)),
+                           CloneG(Get<TGraphAsymmErrors>(fdat, "g_pt2nd_vs_q_eta2nd_" + kDataSign[ic] + "_2mu4_sepr_py_" + sfx + "_divided")),
+                           Get<TF1>(ffit, "f_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + sfx),
+                           ExclOf(ffit, "g_mc_pt_vs_q_eta_" + kCharges[ic] + "_" + sfx)});
         }
+        const SetStyle st{RatioKind::PtsOverOther, kMCColor, kMCColor, 21, "efficiency", "MC / data",
+                    "MC, P(mu4 | reconstructed #mu)", kDataLeg, "MC fit", kChargeTex[ic]};
+        DrawSplitSet(dir, "step1_eff_pt_" + kCharges[ic], "B_" + kCharges[ic], qr, all, st);
     }
 }
 
-// F: data pT turn-on split
+// F: data pT turn-on (the default-form data fit, Mu4FineQEta::PPDataFitFile)
 void PlotF()
 {
-    std::cout << "\n=== F: data turn-on, split ===" << std::endl;
+    std::cout << "\n=== F: data turn-on ===" << std::endl;
     TFile* fdat = LoadData();
     const auto& qr = Mu4FineQEta::RangesOf(fdat);
-    const auto grp = Mu4FineQEta::SplitGroups(qr);
-    const std::string dir = kErfAltDir + "data_pp24/";
-    const char* chtag[2] = {"mu+", "mu-"};
+    const std::string dir = kPtFitDir + "data_pp24/";
     for (size_t ic = 0; ic < 2; ++ic) {
         std::vector<Item> all;
         for (const auto& r : qr) {
             const std::string nm = kDataSign[ic] + "_2mu4_sepr_py_" + pairToSuffix(r) + "_divided";
             all.push_back({r, CloneG(Get<TGraphAsymmErrors>(fdat, "g_pt2nd_vs_q_eta2nd_" + nm)), nullptr, Get<TF1>(fdat, "f_pt2nd_vs_q_eta2nd_" + nm)});
         }
-        {
-            SetStyle st{RatioKind::FitOverPts, kDataColor, kBlue + 1, 20, "efficiency", "fit / data", "data fit",
-                        kDataLeg, "", "fit", {"pp 2024 data, " + kChargeTex[ic]}};
-            st.charge = kChargeTex[ic];
-            DrawSet(OutPath(dir, std::string("eff_pt_in_q_eta_bins_") + kCharges[ic] + ".png"), "Ff_" + kCharges[ic], all, st);
-        }
-        for (size_t k = 0; k < grp.size(); ++k) {
-            std::vector<Item> sub;
-            for (int i : grp[k].idx) {
-                const auto& r = qr[i];
-                const std::string nm = kDataSign[ic] + "_2mu4_sepr_py_" + pairToSuffix(r) + "_divided";
-                sub.push_back({r, CloneG(Get<TGraphAsymmErrors>(fdat, "g_pt2nd_vs_q_eta2nd_" + nm)), nullptr, Get<TF1>(fdat, "f_pt2nd_vs_q_eta2nd_" + nm)});
-            }
-            SetStyle st{RatioKind::FitOverPts, kDataColor, kBlue + 1, 20, "efficiency", "fit / data", "data fit",
-                        kDataLeg, "", "fit", {"pp 2024 data, " + kChargeTex[ic]}};
-            st.charge = kChargeTex[ic];
-            DrawSet(OutPath(dir + "split/", std::string("eff_pt_in_q_eta_bins_") + kCharges[ic] + "_q_eta_" + grp[k].tag + ".png"), "F_" + kCharges[ic] + "_" + grp[k].tag, sub, st, true);
-        }
+        const SetStyle st{RatioKind::FitOverPts, kDataColor, kBlue + 1, 20, "efficiency", "fit / data", kDataLeg, "", "fit", kChargeTex[ic]};
+        DrawSplitSet(dir, "eff_pt_in_q_eta_bins_" + kCharges[ic], "F_" + kCharges[ic], qr, all, st);
     }
 }
 
@@ -775,7 +681,7 @@ void plot_mu4_singles_qeta_split()
     gStyle->SetOptStat(0); gStyle->SetOptTitle(0);
     Split::PlotC(false);
     Split::PlotC(true);
-    Split::PlotB(false);   // reco space only: a truth-binned MC eps has no data analogue (plot_mc_trig_eff.cxx truth_bin)
+    Split::PlotB();   // reco space only: a truth-binned MC eps has no data analogue (plot_mc_trig_eff.cxx truth_bin)
     Split::PlotA();
     Split::PlotF();
 }

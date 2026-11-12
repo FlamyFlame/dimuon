@@ -2,26 +2,28 @@
 // plot_pp24_mu4_applied_eff.cxx
 //
 // The pp24 single-muon mu4 efficiency against the points it was measured from
-// (docs/tracking/mu4_fine_q_eta_no_dr_scale.md, item 1; mu4_low_pt_interp_dr_fine_pt.md §2).
-// One panel per q*eta cell, one figure per (source, charge); data (tag-and-probe eps^nc) and MC
-// (Pythia fullsim direct eps_MC) never share a panel. The q*eta bins are those of the fit file.
+// (docs/tracking/mu4_fine_q_eta_no_dr_scale.md D23/D36/D38). One panel per 0.1 q*eta cell, split PNGs only (D38:
+// Mu4FineQEta::SplitGroups chunks, no 44-panel figure, no parameter table; the fit parameters are in the fit files);
+// data (tag-and-probe eps^nc) and MC (Pythia fullsim direct eps_MC) never share a panel.
 //
 // Two figure families, each in two views (log pT: full range; `_zoom` = 4-10 GeV):
-//   applied_eff_low_pt_interp/<source>/eff_pt_in_q_eta_bins_<charge>{,_zoom}.png
-//       points + low-pT-interpolated eps (red) + fit-only eps (blue), with a ratio pad holding
-//       the two as DISCRETE markers at the measured points. The interpolated ratio is 1 below
-//       6 GeV by construction; it shows the blend and the region above.
-//   fit_over_data/<source>/fit_over_data_<charge>{,_zoom}.png
+//   applied_eff/<source>/eff_pt_in_q_eta_bins_<charge>{,_zoom}_q_eta_<group>.png
+//       points + the APPLIED eps (red) + the fit (blue), with a ratio pad holding the two as DISCRETE markers at
+//       the measured points. Applied = the fit everywhere except the D36 interpolation units
+//       (Mu4FineQEta::InterpUnits, MC only), where it is the linear interpolation of the points over the unit's range
+//       (Mu4Stitch::Apply via SingleMuEffEvaluator, per TF1 Mu4Stitch::RangeOfName). Those panels are labelled; a
+//       dashed vertical line marks the 8 GeV switch in a unit interpolated on one side only.
+//   fit_over_data/<source>/fit_over_data_<charge>{,_zoom}_q_eta_<group>.png
 //       fit / measured point alone, discrete markers: the size and the (pT, q*eta) pattern of
 //       the fit's mismodelling.
-// A vertical dashed line marks the 4.5 GeV analysis threshold. Lines are drawn by
+// A vertical dashed black line marks the 4.5 GeV analysis threshold. Lines are drawn by
 // SingleMuEffEvaluator, the object every consumer evaluates, so the figures show what is applied.
-// All panels of a figure share one ratio range, read from the points themselves.
+// The drawn equation is that of the loaded TF1s (detected, never assumed; nominal = the D34 default form).
 //
 // Usage (from Analysis/plotting_codes/trig_effcy/):
 //   root -l -b -q 'plot_pp24_mu4_applied_eff.cxx+()'         // Tight, current products
-//   root -l -b -q 'plot_pp24_mu4_applied_eff.cxx+(false)'    // Medium -> <source>/medium/
 //   root -l -b -q 'plot_pp24_mu4_applied_eff.cxx+(true, "<data fit>", "<MC fit>", "<plot dir>")'
+// Only 0.1 q*eta (Mu4FineQEta-stamped) fit files: the evaluator keeps the graphs only for those.
 // =============================================================================
 #include <algorithm>
 #include <cmath>
@@ -119,26 +121,6 @@ TGraphErrors* RatioAtPoints(TGraph* g, SingleMuEffEvaluator* ev, double eta, int
 
 double CellEta(const std::pair<float,float>& r, int charge) { return 0.5 * (r.first + r.second) * charge; }
 
-// One ratio half-range for the whole figure: the largest deviation of a point, rounded up to 0.05.
-double RatioHalfRange(const Evs& e, int charge, double x_hi, bool with_applied)
-{
-    double dmax = 0.05;
-    for (const auto& r : *e.applied->q_eta_ranges) {
-        TGraph* g = PointsOf(e, charge, r);
-        const double eta = CellEta(r, charge);
-        for (TGraph* gg : {g, ExclPts(e, charge, r)}) {   // measured + excluded points
-            if (!gg) continue;
-            std::unique_ptr<TGraphErrors> a(RatioAtPoints(gg, e.fit, eta, charge, x_hi, kXLo));
-            for (int i = 0; i < a->GetN(); ++i) dmax = std::max(dmax, std::fabs(a->GetY()[i] - 1.));
-            if (with_applied) {
-                std::unique_ptr<TGraphErrors> b(RatioAtPoints(gg, e.applied, eta, charge, x_hi, kThreshold));
-                for (int i = 0; i < b->GetN(); ++i) dmax = std::max(dmax, std::fabs(b->GetY()[i] - 1.));
-            }
-        }
-    }
-    return std::ceil(dmax / 0.05 + 1e-9) * 0.05 * 1.05;
-}
-
 TH1F* Frame(const std::string& name, double x_hi, double y_lo, double y_hi, const char* ytitle, bool logx,
             double text_scale, double yoff_mult = 1.)
 {
@@ -155,20 +137,11 @@ TH1F* Frame(const std::string& name, double x_hi, double y_lo, double y_hi, cons
     return fr;
 }
 
-void Grid(int n, int& ncols, int& nrows)
-{
-    ncols = (int)std::ceil(std::sqrt((double)n));          // ncols >= nrows
-    nrows = (int)std::ceil((double)n / ncols);
-    if (n == ncols * nrows) ++nrows;                       // the legend needs an empty pad
-}
-
 // Split views (D20): chunks of Mu4FineQEta::kSplitPanels cells (Mu4FineQEta::SplitGroups), drawn
 // Mu4FineQEta::kSplitCols per row. No side column and no parameter table (D23): every panel label names the
 // charge and a minimal legend (markers, curves, fitted form, min(eps, 1) cap) sits in the LAST panel, whose y
 // range is raised to make room, so a crop to the panels stays self-explanatory.
-constexpr double kPanelW = 420., kSplitPanelW = 560.;   // px: panel width of the full / split figures
-
-std::vector<int> AllBins(int n) { std::vector<int> v(n); for (int i = 0; i < n; ++i) v[i] = i; return v; }
+constexpr double kSplitPanelW = 560.;   // px: panel width
 
 // Axis range from [lo, hi]: 10 % padding each side, span at least 0.05.
 void PaddedRange(double lo, double hi, double& y_lo, double& y_hi)
@@ -179,59 +152,6 @@ void PaddedRange(double lo, double hi, double& y_lo, double& y_hi)
 }
 
 std::string QEtaLabel(const std::pair<float, float>& r) { return Form("%.1f < q#upoint#eta < %.1f", r.first, r.second); }
-
-// Headline + the exact fit form in the spare pads of the last row, the parameters of every panel beside it.
-// Returns the area left for the legend (canvas NDC).
-struct Area { double x0, y0, x1, y1, scale; };
-Area DrawInfo(const Evs& e, const Source& S, int charge, const std::vector<int>& idx, int ncols, int nrows, bool with_table)
-{
-    const auto& ranges = *e.applied->q_eta_ranges;
-    const int n = (int)idx.size();
-    const int empty = ncols * nrows - n;
-    const double h = 1.0 / nrows, x0 = double(n % ncols) / ncols, pw = 1.0 / ncols;
-    int left_pads = (!with_table || empty >= 4) ? std::min(2, empty) : 1;
-    const double ts = 0.11 * h;
-    TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(ts * 0.9);
-    const double piv = e.fit->tf1_map.begin()->second->GetXmin();
-    t.DrawLatex(x0 + 0.01, h * 0.90, (S.label + ", " + S.wp_text + ", " + (charge > 0 ? "#mu^{+}" : "#mu^{-}")).c_str());
-    t.SetTextSize(ts * 0.75);
-    t.DrawLatex(x0 + 0.01, h * 0.78, "fit:  #varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]");
-    t.DrawLatex(x0 + 0.03, h * 0.68, Form("#times [1 + c ln(1 + (p_{T}-%g)/%g)]", piv, piv));
-    t.DrawLatex(x0 + 0.01, h * 0.58, "fit drawn as applied: min(#varepsilon(p_{T}), 1)");
-    if (with_table) t.DrawLatex(x0 + 0.03, h * 0.48, "m, s in GeV;  * = at a fit limit");
-    if (with_table) {
-        const int tpads = empty - left_pads;
-        if (tpads < 1) throw std::runtime_error("plot_pp24_mu4_applied_eff: no pad for the parameter table");
-        const int rows = (n + tpads - 1) / tpads;
-        const double dy = 0.94 * h / (rows + 2.0);
-        const double col[6] = {0.0, 0.25, 0.38, 0.50, 0.65, 0.83};
-        t.SetTextSize(std::min(0.8 * dy, 0.11 * h * 0.52));
-        for (int p = 0; p < tpads; ++p) {
-            const double xb = x0 + (left_pads + p) * pw + 0.004, w = pw * 0.96;
-            const char* head[6] = {"q#upoint#eta", "P", "m", "s", "c", "#chi^{2}/ndf"};
-            for (int k = 0; k < 6; ++k) t.DrawLatex(xb + col[k] * w, h * 0.96 - dy, head[k]);
-            for (int i = p * rows; i < std::min(n, (p + 1) * rows); ++i) {
-                const TF1* f = e.fit->tf1_map.at(e.fit->Key(charge, pairToSuffix(ranges[idx[i]])));
-                const double y = h * 0.96 - (i - p * rows + 2) * dy;
-                t.DrawLatex(xb + col[0] * w, y, Form("[%.1f, %.1f]", ranges[idx[i]].first, ranges[idx[i]].second));
-                // a parameter on one of its own limits is a constraint, not a measurement
-                auto lim = [&](int ip) {
-                    double lo = 0., hi = 0.;
-                    f->GetParLimits(ip, lo, hi);
-                    if (hi <= lo) return "";
-                    const double v = f->GetParameter(ip), tol = 1e-4 * (hi - lo);
-                    return (std::fabs(v - lo) < tol || std::fabs(v - hi) < tol) ? "*" : "";
-                };
-                t.DrawLatex(xb + col[1] * w, y, Form("%.3f%s", f->GetParameter(2), lim(2)));
-                t.DrawLatex(xb + col[2] * w, y, Form("%.2f%s", f->GetParameter(0), lim(0)));
-                t.DrawLatex(xb + col[3] * w, y, Form("%.2f%s", f->GetParameter(1), lim(1)));
-                t.DrawLatex(xb + col[4] * w, y, Form("%.3f%s", f->GetParameter(3), lim(3)));
-                t.DrawLatex(xb + col[5] * w, y, Form("%.2f", f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.));
-            }
-        }
-    }
-    return Area{x0 + 0.005, 0.01, x0 + left_pads * pw - 0.005, h * 0.44, 1.};
-}
 
 // In-panel legend of a split figure (D23), drawn in the CURRENT pad. Font 43 = pixels; pad_px = pad height.
 struct LegEntry { TObject* obj; std::string label; const char* opt; };
@@ -252,13 +172,33 @@ void DrawPanelLegend(const std::vector<LegEntry>& e, double top, double pad_px, 
     for (const auto& le : e) leg->AddEntry(le.obj, le.label.c_str(), le.opt);
     leg->Draw();
 }
-// the nominal fitted form (the only one SingleMuEffEvaluator applies) and the cap, as legend text rows
+// the fitted form of the loaded TF1s (detected from the TF1, never assumed; one form per file, SingleMuEffEvaluator) and the
+// cap, as legend text rows
 std::vector<std::string> FormRows(const Evs& e)
 {
-    const double piv = e.fit->tf1_map.begin()->second->GetXmin();
-    return {"#varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]",
-            Form("    #times [1 + c ln(1 + (p_{T}-%g)/%g)]", piv, piv),
-            "efficiency = min(#varepsilon(p_{T}), 1)"};
+    const TF1* f = e.fit->tf1_map.begin()->second;
+    const double piv = f->GetXmin();
+    if (Mu4FineQEta::IsDefaultForm(f))
+        return {"#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)]",
+                Form("    #times [1 + b u + d u^{2}],  u = %g / p_{T}", piv),
+                "efficiency = min(#varepsilon(p_{T}), 1)"};
+    if (e.fit->fit_form == "erf_log")
+        return {"#varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]",
+                Form("    #times [1 + c ln(1 + (p_{T}-%g)/%g)]", piv, piv),
+                "efficiency = min(#varepsilon(p_{T}), 1)"};
+    throw std::runtime_error("plot_pp24_mu4_applied_eff: no drawn equation for fit form " + e.fit->fit_form + ": " + f->GetTitle());
+}
+// the D36 interpolation range of a cell's applied eps (kNone for data and for every fitted cell)
+Mu4FineQEta::InterpRange RangeOf(const Evs& e, int charge, const std::pair<float,float>& range)
+{
+    return e.applied->interp_range.at(e.applied->Key(charge, pairToSuffix(range)));
+}
+std::string InterpLabel(Mu4FineQEta::InterpRange r)
+{
+    using R = Mu4FineQEta::InterpRange;
+    const double x = Mu4FineQEta::kInterpSplitPt;
+    return r == R::kFull ? "interpolated (all p_{T})" : r == R::kBelow ? Form("interpolated (p_{T} < %g GeV)", x)
+         : r == R::kAbove ? Form("interpolated (p_{T} #geq %g GeV)", x) : "";
 }
 
 // Canvas for a split figure: kSplitCols panel columns of kSplitPanelW x panel_h px, nothing else.
@@ -326,34 +266,32 @@ void DrawRatioPadContent(const Evs& e, const std::pair<float,float>& range, int 
     }
 }
 
-// idx = the cells drawn (all for the full figure); split = a q*eta group with per-panel zoomed y ranges.
+// idx = the cells drawn (one SplitGroups chunk), per-panel zoomed y ranges.
 void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std::string& outpath,
-                 const std::vector<int>& idx, bool split)
+                 const std::vector<int>& idx)
 {
     const auto& ranges = *e.applied->q_eta_ranges;
     const int n = (int)idx.size();
-    int ncols, nrows;
-    if (split) { ncols = Mu4FineQEta::kSplitCols; nrows = (n + ncols - 1) / ncols; } else Grid(n, ncols, nrows);
+    const int ncols = Mu4FineQEta::kSplitCols, nrows = (n + ncols - 1) / ncols;
     const double x_hi = zoom ? kXHiZoom : kXHiFull;
-    const double half = split ? 0. : RatioHalfRange(e, charge, x_hi, true);
+    const double half = 0.;   // per-panel y zoom
 
     const double H = 470. * nrows;
-    TCanvas c("c", "c", (int)((split ? kSplitPanelW : kPanelW) * ncols), (int)H);
-    SplitCanvas sp;
-    if (split) sp = MakeSplitPads(c, n, nrows); else c.Divide(ncols, nrows, 0.002, 0.002);
+    TCanvas c("c", "c", (int)(kSplitPanelW * ncols), (int)H);
+    SplitCanvas sp = MakeSplitPads(c, n, nrows);
     std::vector<TObject*> keep;
-    TGraph* key_pts = nullptr; TGraph* key_app = nullptr; TGraph* key_fit = nullptr;
     TGraphErrors* key_rf = nullptr; TGraphErrors* key_ra = nullptr;
+    const bool data = S.src == SingleMuEffEvaluator::Src::kDataTagAndProbe;
     const bool any_ex = AnyExcl(e, charge, idx);   // legend entry only in a figure that shows excluded points
     auto* exclLeg = new TGraph(); StyleExcl(exclLeg, 53, 1.2); keep.push_back(exclLeg);
     for (int k_ = 0; k_ < n; ++k_) {
         const int i = idx[k_];
-        if (split) sp.panels[k_]->cd(); else c.cd(k_ + 1);
+        sp.panels[k_]->cd();
         const std::string tag = std::to_string(k_);
         auto* top = new TPad(("t" + tag).c_str(), "", 0, 0.36, 1, 1);
         auto* bot = new TPad(("b" + tag).c_str(), "", 0, 0, 1, 0.36);
-        top->SetLeftMargin(split ? 0.21 : 0.17); top->SetRightMargin(0.03); top->SetBottomMargin(0.02); top->SetTopMargin(0.12);
-        bot->SetLeftMargin(split ? 0.21 : 0.17); bot->SetRightMargin(0.03); bot->SetTopMargin(0.02); bot->SetBottomMargin(0.30);
+        top->SetLeftMargin(0.21); top->SetRightMargin(0.03); top->SetBottomMargin(0.02); top->SetTopMargin(0.12);
+        bot->SetLeftMargin(0.21); bot->SetRightMargin(0.03); bot->SetTopMargin(0.02); bot->SetBottomMargin(0.30);
         top->SetLogx(); bot->SetLogx();
         top->Draw(); bot->Draw();
 
@@ -371,7 +309,7 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
         }
         TGraph* gxo = ExclPts(e, charge, ranges[i]);
         double y_lo = 0.0, y_hi = 1.15;
-        if (split) {   // to the drawn points (with errors) and curves
+        {   // y range: to the drawn points (with errors) and curves
             double lo = 1e9, hi = -1e9;
             if (gxo)
                 for (int k = 0; k < gxo->GetN(); ++k) {
@@ -389,27 +327,28 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
         }
         // last split panel: minimal legend (points, the two curves, fitted form, cap), D23
         std::vector<LegEntry> le;
-        const bool leg_here = split && k_ == n - 1;
+        const bool leg_here = k_ == n - 1;
         const double top_px = 470. * 0.64, leg_top = 0.86;
         if (leg_here) {
             const auto fr_rows = FormRows(e);
             le = {{gp, S.label, "pe"},
-                  {line, Form("applied: interpolation < %g GeV, fit > %g GeV", Mu4Stitch::kInterpMaxPt, Mu4Stitch::kFitMinPt), "l"},
+                  {line, data ? "applied #varepsilon_{mu4} (= fit; no interpolated cell in data)"
+                              : "applied #varepsilon_{mu4} (fit; interpolated where labelled)", "l"},
                   {fit_line, "fit:  " + fr_rows[0], "l"},
                   {nullptr, fr_rows[1], ""},
                   {nullptr, fr_rows[2], ""}};
             if (any_ex) le.insert(le.begin() + 1, {exclLeg, kLegExcl, "p"});
             MakeRoom(LegBottom((int)le.size(), leg_top, top_px), 0.02, 0.88, y_lo, y_hi);
         }
-        auto* fr = Frame("fr_" + tag, x_hi, y_lo, y_hi, "#varepsilon_{mu4}", true, 1.0, split ? 1.3 : 1.);
+        auto* fr = Frame("fr_" + tag, x_hi, y_lo, y_hi, "#varepsilon_{mu4}", true, 1.0, 1.3);
         fr->GetXaxis()->SetLabelSize(0); fr->GetXaxis()->SetTitleSize(0);
         keep.push_back(fr);
-        // stitch markers only where the stitch applies (an interpolate-at-all-pT bin has none)
-        if (!Mu4FineQEta::IsInterpAllPt(pairToSuffix(ranges[i]), S.src == SingleMuEffEvaluator::Src::kDataTagAndProbe ? Mu4FineQEta::Sample::kData : Mu4FineQEta::Sample::kMC)) {
-            for (double xs : {Mu4Stitch::kInterpMaxPt, Mu4Stitch::kFitMinPt}) {
-                auto* l = new TLine(xs, y_lo, xs, y_hi);
-                l->SetLineStyle(3); l->SetLineColor(kGray + 1); l->Draw(); keep.push_back(l);
-            }
+        // the 8 GeV switch, only in a unit interpolated on one side of it (D36)
+        const Mu4FineQEta::InterpRange ir = RangeOf(e, charge, ranges[i]);
+        const bool one_side = ir == Mu4FineQEta::InterpRange::kBelow || ir == Mu4FineQEta::InterpRange::kAbove;
+        if (one_side && Mu4FineQEta::kInterpSplitPt < x_hi) {
+            auto* l = new TLine(Mu4FineQEta::kInterpSplitPt, y_lo, Mu4FineQEta::kInterpSplitPt, y_hi);
+            l->SetLineStyle(2); l->SetLineColor(kRed + 1); l->Draw(); keep.push_back(l);
         }
         auto* th = new TLine(kThreshold, y_lo, kThreshold, y_hi);
         th->SetLineStyle(2); th->SetLineColor(kBlack); th->Draw(); keep.push_back(th);
@@ -422,66 +361,47 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
         fit_line->SetLineColor(kBlue + 1); fit_line->SetLineWidth(2); fit_line->Draw("L SAME"); keep.push_back(fit_line);
 
         TLatex tx; tx.SetNDC(); tx.SetTextFont(42); tx.SetTextSize(0.062);
-        tx.DrawLatex(0.17, 0.90, (std::string(charge > 0 ? "#mu^{+}" : "#mu^{-}") + ",  "
-                                  + QEtaLabel(ranges[i])
-                                  + (Mu4FineQEta::IsInterpAllPt(pairToSuffix(ranges[i]), S.src == SingleMuEffEvaluator::Src::kDataTagAndProbe ? Mu4FineQEta::Sample::kData : Mu4FineQEta::Sample::kMC) ? ", interp. all p_{T}" : "")).c_str());
-        key_pts = gp; key_app = line; key_fit = fit_line;
+        tx.DrawLatex(0.17, 0.90, (std::string(charge > 0 ? "#mu^{+}" : "#mu^{-}") + ",  " + QEtaLabel(ranges[i])).c_str());
+        if (ir != Mu4FineQEta::InterpRange::kNone) {   // below the q*eta label, in the applied curve's colour
+            TLatex ti; ti.SetNDC(); ti.SetTextFont(42); ti.SetTextSize(0.058); ti.SetTextColor(kRed + 1);
+            ti.DrawLatex(0.25, 0.80, InterpLabel(ir).c_str());
+        }
         if (leg_here) DrawPanelLegend(le, leg_top, top_px, 0.23);
 
         bot->cd();
         DrawRatioPadContent(e, ranges[i], charge, x_hi, half, "model / points", true, true, 1.75, tag, keep,
-                            &key_rf, &key_ra, split);
+                            &key_rf, &key_ra, true);
     }
-    if (split) {
-        c.SaveAs(outpath.c_str());
-        for (auto* o : keep) delete o;
-        return;
-    }
-    c.cd(0);
-    const Area ar = DrawInfo(e, S, charge, idx, ncols, nrows, true);
-    auto* leg = new TLegend(ar.x0, ar.y0, ar.x1, ar.y1);
-    leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetTextSize(0.06 / nrows * ar.scale);
-    leg->AddEntry(key_pts, S.label.c_str(), "pe");
-    if (any_ex) leg->AddEntry(exclLeg, kLegExcl, "p");
-    // two rows everywhere: one line runs into the parameter table (plot review 2026-11-08)
-    leg->AddEntry(key_app, Form("interpolated #varepsilon_{mu4} (< %g GeV; fit > %g GeV,", Mu4Stitch::kInterpMaxPt, Mu4Stitch::kFitMinPt), "l");
-    leg->AddEntry((TObject*)nullptr, "or interpolated at all p_{T} where marked)", "");   // its own row
-    leg->AddEntry(key_fit, "fit", "l");
-    leg->AddEntry(key_ra, "interpolated #varepsilon_{mu4} / points", "pe");
-    leg->AddEntry(key_rf, "fit / points", "pe");
-    leg->Draw(); keep.push_back(leg);
     c.SaveAs(outpath.c_str());
     for (auto* o : keep) delete o;
 }
 
 void DrawFitOverData(const Evs& e, const Source& S, int charge, bool zoom, const std::string& outpath,
-                     const std::vector<int>& idx, bool split)
+                     const std::vector<int>& idx)
 {
     const auto& ranges = *e.applied->q_eta_ranges;
     const int n = (int)idx.size();
-    int ncols, nrows;
-    if (split) { ncols = Mu4FineQEta::kSplitCols; nrows = (n + ncols - 1) / ncols; } else Grid(n, ncols, nrows);
+    const int ncols = Mu4FineQEta::kSplitCols, nrows = (n + ncols - 1) / ncols;
     const double x_hi = zoom ? kXHiZoom : kXHiFull;
-    const double half = split ? 0. : RatioHalfRange(e, charge, x_hi, false);
+    const double half = 0.;   // per-panel y zoom
 
     const double H = 300. * nrows;
-    TCanvas c("c", "c", (int)((split ? kSplitPanelW : kPanelW) * ncols), (int)H);
-    SplitCanvas sp;
-    if (split) sp = MakeSplitPads(c, n, nrows); else c.Divide(ncols, nrows, 0.002, 0.002);
+    TCanvas c("c", "c", (int)(kSplitPanelW * ncols), (int)H);
+    SplitCanvas sp = MakeSplitPads(c, n, nrows);
     std::vector<TObject*> keep;
     for (int k_ = 0; k_ < n; ++k_) {
         const int i = idx[k_];
-        if (split) sp.panels[k_]->cd(); else c.cd(k_ + 1);
-        gPad->SetLeftMargin(split ? 0.21 : 0.17); gPad->SetRightMargin(0.03); gPad->SetBottomMargin(0.20); gPad->SetTopMargin(0.14);
+        sp.panels[k_]->cd();
+        gPad->SetLeftMargin(0.21); gPad->SetRightMargin(0.03); gPad->SetBottomMargin(0.20); gPad->SetTopMargin(0.14);
         gPad->SetLogx();
         // last split panel: minimal legend (marker, fitted form, cap), D23
-        const bool leg_here = split && k_ == n - 1;
+        const bool leg_here = k_ == n - 1;
         const auto fr_rows = FormRows(e);
         const double leg_top = 0.84;
         const bool any_ex = leg_here && AnyExcl(e, charge, idx);
         TGraphErrors* rf = nullptr;
         DrawRatioPadContent(e, ranges[i], charge, x_hi, half, S.ratio_title.c_str(), true, false, 1.15,
-                            "r" + std::to_string(k_), keep, &rf, nullptr, split,
+                            "r" + std::to_string(k_), keep, &rf, nullptr, true,
                             leg_here ? LegBottom(any_ex ? 5 : 4, leg_top, 300.) : -1., 0.20, 0.86);
         if (leg_here) {
             std::vector<LegEntry> le = {{rf, S.ratio_title + ",  fit:", "pe"}, {nullptr, fr_rows[0], ""}, {nullptr, fr_rows[1], ""}, {nullptr, fr_rows[2], ""}};
@@ -492,7 +412,6 @@ void DrawFitOverData(const Evs& e, const Source& S, int charge, bool zoom, const
         tx.DrawLatex(0.17, 0.89, (std::string(charge > 0 ? "#mu^{+}" : "#mu^{-}") + ",  "
                                   + QEtaLabel(ranges[i])).c_str());
     }
-    if (!split) { c.cd(0); DrawInfo(e, S, charge, idx, ncols, nrows, false); }
     c.SaveAs(outpath.c_str());
     for (auto* o : keep) delete o;
 }
@@ -507,7 +426,7 @@ void plot_pp24_mu4_applied_eff(bool use_tight_wp = true, std::string data_fit = 
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
     if (data_fit.empty())
-        data_fit = kDataArea + "pp_2024/trg_effcy_pT_fitting_to_erf_plus_log/single_mu_effcy_pT_fit" + wp + ".root";
+        data_fit = Mu4FineQEta::PPDataFitFile(wp);   // the default form (D34)
     if (mc_fit.empty())
         mc_fit = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_full_sample/mc_trig_eff/singles_fits/"
                  "single_mu_effcy_pT_fit_mc_pp24_full" + wp + ".root";
@@ -523,28 +442,24 @@ void plot_pp24_mu4_applied_eff(bool use_tight_wp = true, std::string data_fit = 
         ev.Load(S.src, S.fit_file, true);
         ev_fit.Load(S.src, S.fit_file, false);
         if (!ev.low_pt_interp)
-            throw std::runtime_error("plot_pp24_mu4_applied_eff: the stitch is off (MCTRIGEFF_MU4_FIT_ONLY set?)");
+            throw std::runtime_error("plot_pp24_mu4_applied_eff: the interpolation units are off (MCTRIGEFF_MU4_FIT_ONLY set?)");
+        if (!ev.fine_q_eta)
+            throw std::runtime_error("plot_pp24_mu4_applied_eff: " + S.fit_file + " is not a 0.1 q*eta fit file (the evaluator keeps no graphs)");
         TFile* fmc = S.src == SingleMuEffEvaluator::Src::kMCDirect ? TFile::Open(S.fit_file.c_str(), "READ") : nullptr;
         const Evs e{&ev, &ev_fit, fmc};
         const std::string leaf = S.key + "/" + (use_tight_wp ? "" : "medium/");
-        const std::string d1 = plot_dir + "applied_eff_low_pt_interp/" + leaf, d2 = plot_dir + "fit_over_data/" + leaf;
+        const std::string d1 = plot_dir + "applied_eff/" + leaf, d2 = plot_dir + "fit_over_data/" + leaf;
         gSystem->mkdir(d1.c_str(), kTRUE);
         gSystem->mkdir(d2.c_str(), kTRUE);
-        const int nb = (int)ev.q_eta_ranges->size();
         const auto groups = Mu4FineQEta::SplitGroups(*ev.q_eta_ranges);
-        gSystem->mkdir((d1 + "split/").c_str(), kTRUE);
-        gSystem->mkdir((d2 + "split/").c_str(), kTRUE);
         for (int q : {+1, -1}) {
             const std::string chg = q > 0 ? "muplus" : "muminus";
             for (bool zoom : {false, true}) {
                 const std::string z = zoom ? "_zoom" : "";
                 const std::string s1 = "eff_pt_in_q_eta_bins_" + chg + z, s2 = "fit_over_data_" + chg + z;
-                DrawOverlay(e, S, q, zoom, d1 + s1 + ".png", AllBins(nb), false);
-                DrawFitOverData(e, S, q, zoom, d2 + s2 + ".png", AllBins(nb), false);
                 for (const auto& g : groups) {
-                    const auto& idx = g.idx;
-                    DrawOverlay(e, S, q, zoom, d1 + "split/" + s1 + "_q_eta_" + g.tag + ".png", idx, true);
-                    DrawFitOverData(e, S, q, zoom, d2 + "split/" + s2 + "_q_eta_" + g.tag + ".png", idx, true);
+                    DrawOverlay(e, S, q, zoom, d1 + s1 + "_q_eta_" + g.tag + ".png", g.idx);
+                    DrawFitOverData(e, S, q, zoom, d2 + s2 + "_q_eta_" + g.tag + ".png", g.idx);
                 }
             }
         }

@@ -3,13 +3,13 @@
 // mu4_fine_q_eta_no_dr_scale.md D19). pT: the nominal groups below 8 GeV (Mu4FineQEta::PtEdges) and
 // the 4 log bins 8 -> 80 GeV of the alternative fills (read from the filled axis, never retyped).
 // 0.1 q*eta bins (Mu4FineQEta::Ranges), graphs from Mu4FineQEta::MakeGraph, TF1 form, parameter
-// limits, start grid and options as the nominal fitters (SingleMuEffcyPtTurnOnFitter / FitMCSinglesEffcy,
-// Mu4FineQEta::FitBest), fit range [pT_min, 80]: data and (since D33) MC pT_min = 4.
+// limits, start grid and options as the nominal fitters (since D34 the default form: Mu4FineQEta::MakeDefaultTF1 +
+// FitBestDefault), fit range [pT_min, 80]: data and (since D33) MC pT_min = 4.
 // Inputs : pp_2024/trig_eff_pt80_study/tp_pp24_single_mu4_pt80.root (fill_pp24_tp_pt80.C)
 //          pythia_fullsim_full_sample/mc_trig_eff/hists/mc_trig_eff_hists_pp24_full_singles_pt80.root
 // Outputs: fits  pp_2024/trig_eff_pt80_study/single_mu_effcy_pT_fit_pt80.root,
 //                pythia_fullsim_full_sample/mc_trig_eff/singles_fits/single_mu_effcy_pT_fit_mc_pp24_full_pt80.root
-//          plots plots/pp_trigger_efficiency/mu4/alt_pt80_4logbins_8_80/{data_pp24,mc_pp24_full}/ (+ split/)
+//          plots plots/pp_trigger_efficiency/mu4/alt_pt80_4logbins_8_80/{data_pp24,mc_pp24_full}/ (split PNGs only, D38)
 // Checks : the data fill's nominal-axis copy must equal the nominal T&P file; the MC alternative must
 //          equal the nominal MC Step-1 below 8 GeV and in its total incl. overflow.
 // Usage  : root -l -b -q 'fit_plot_mu4_pt80.cxx+'   (from Analysis/plotting_codes/trig_effcy/pt80_study/)
@@ -55,19 +55,8 @@ std::vector<double> Edges(bool data, const TH2* h)
     return e;
 }
 
-// the nominal fitters' TF1 (SingleMuEffcyPtTurnOnFitter::fitTurnOnErfPlusLog / FitMCSinglesEffcy), range to 80
-TF1* MakeTF1(const std::string& name, double pt_min)
-{
-    const std::string pv = Form("%g", pt_min);
-    auto* f = new TF1(name.c_str(), ("[2]*0.5*(1.0+TMath::Erf((x-[0])/(sqrt(2.0)*[1])))*(1.0+[3]*TMath::Log(1.0+(x-" + pv + ")/" + pv + "))").c_str(),
-                      pt_min, kPtMax);
-    f->SetParNames("mean", "sigma", "plateau", "corrCoef");
-    f->SetParameters(4.0, 2.0, 1.0, 0.);
-    f->SetParLimits(0, 0, 10);
-    f->SetParLimits(1, 0.01, 50);
-    f->SetParLimits(2, 0.5, 1.2);
-    return f;   // slope limits set by FitBest (kSlopeMin, kSlopeMax)
-}
+// the nominal fitters' TF1 (default form, D34), range to 80
+TF1* MakeTF1(const std::string& name, double pt_min) { return Mu4FineQEta::MakeDefaultTF1(name, pt_min, kPtMax); }
 
 // identical-content check of two TH2 with the same axes (or the given y-bin range)
 void CheckSame(const TH2* a, const TH2* b, const std::string& what, int ky_max = -1, bool fatal = true)
@@ -100,8 +89,8 @@ void Run(const Sample& S)
     if (fout.IsZombie()) throw std::runtime_error("pt80: cannot write " + S.fitout);
     Mu4FineQEta::WriteStamp(&fout);
     TNamed("pt_axis", "Mu4FineQEta::PtEdges below 8 GeV + 4 log bins 8-80 GeV (doc D19); fit range [pT_min, 80]").Write();
+    TNamed("fit_form", Mu4FineQEta::DefaultFormName()).Write();
     const auto& qr = Mu4FineQEta::Ranges();
-    const auto grp = Mu4FineQEta::SplitGroups(qr);
     for (int ic = 0; ic < 2; ++ic) {
         TH2* hn = S.data ? H(fin, std::string("h_pt2nd_vs_q_eta2nd_") + sg[ic] + "_2mu4_sepr") : H(fin, std::string("h_mc_pt_vs_q_eta_num_") + chg[ic]);
         TH2* hd = S.data ? H(fin, std::string("h_pt2nd_vs_q_eta2nd_") + sg[ic] + "_mu4_sepr")  : H(fin, std::string("h_mc_pt_vs_q_eta_denom_") + chg[ic]);
@@ -114,30 +103,20 @@ void Run(const Sample& S)
             TGraphAsymmErrors* g = Mu4FineQEta::MakeGraph(hn, hd, r, edges, "g_" + base);
             TGraphAsymmErrors* gx = S.data ? nullptr : Mu4FineQEta::SplitMCExcluded(g, r);   // MC mis-simulation points (doc D28): not fitted
             TF1* f = MakeTF1("f_" + base, S.data ? 4.0 : Mu4FineQEta::kMCMinPt);
-            if (Mu4FineQEta::FitBest(g, f) != 0) { ++nbad; std::cerr << "WARNING pt80: no start converged for " << f->GetName() << std::endl; }
+            if (Mu4FineQEta::FitBestDefault(g, f) != 0) { ++nbad; std::cerr << "WARNING pt80: no start converged for " << f->GetName() << std::endl; }
             fout.cd(); g->Write(); f->Write();
             if (gx && gx->GetN() > 0) gx->Write();
             all.push_back({r, g, nullptr, f, gx});
         }
         std::cout << "[pt80] " << S.label << " " << chg[ic] << ": " << all.size() << " fits, " << nbad << " unconverged" << std::endl;
-        Split::SetStyle st = S.data
-            ? Split::SetStyle{Split::RatioKind::FitOverPts, Split::kDataColor, kBlue + 1, 20, "efficiency", "fit / data", "data fit",
-                              Split::kDataLeg, "", "fit", {"pp 2024 data, Tight muons, " + Split::kChargeTex[ic], "p_{T} > 8 GeV: 4 log bins up to 80 GeV"}}
-            : Split::SetStyle{Split::RatioKind::FitOverPts, Split::kMCColor, Split::kMCColor, 21, "#varepsilon_{MC}(mu4)", "fit / MC", "MC fit",
-                              "MC, P(mu4 | reconstructed #mu)", "", "fit",
-                              {"Pythia8 pp, #sqrt{s} = 5.36 TeV (2024 conditions)", "Tight muons, " + Split::kChargeTex[ic],
-                               "p_{T} > 8 GeV: 4 log bins up to 80 GeV"}};
-        st.charge = Split::kChargeTex[ic];
-        const std::string stem = std::string("eff_pt_in_q_eta_bins_") + chg[ic];
-        const auto stats = Split::DrawSet(Split::OutPath(S.plotdir, stem + ".png"), "P80" + S.label + chg[ic], all, st);
+        const Split::SetStyle st = S.data
+            ? Split::SetStyle{Split::RatioKind::FitOverPts, Split::kDataColor, kBlue + 1, 20, "efficiency", "fit / data",
+                              Split::kDataLeg, "", "fit", Split::kChargeTex[ic]}
+            : Split::SetStyle{Split::RatioKind::FitOverPts, Split::kMCColor, Split::kMCColor, 21, "#varepsilon_{MC}(mu4)", "fit / MC",
+                              "MC, P(mu4 | reconstructed #mu)", "", "fit", Split::kChargeTex[ic]};
+        const auto stats = Split::DrawSplitSet(S.plotdir, std::string("eff_pt_in_q_eta_bins_") + chg[ic], "P80" + S.label + chg[ic], qr, all, st);
         std::cout << "STATS " << S.label << " " << chg[ic] << "\n  q_eta_lo q_eta_hi chi2/ndf max|fit/pts-1| n(|fit/pts-1|>0.05)\n";
         for (const auto& s : stats) std::cout << Form("  %5.1f %5.1f %7.2f %7.4f %d", s.r.first, s.r.second, s.chi2ndf, s.maxdev, s.nout) << std::endl;
-        for (size_t k = 0; k < grp.size(); ++k) {
-            std::vector<Split::Item> sub;
-            for (int i : grp[k].idx) sub.push_back(all[i]);
-            Split::DrawSet(Split::OutPath(S.plotdir + "split/", stem + "_q_eta_" + grp[k].tag + ".png"),
-                           "P80s" + S.label + chg[ic] + grp[k].tag, sub, st, true);
-        }
     }
     fout.Close();
     std::cout << "[pt80] fits -> " << S.fitout << std::endl;

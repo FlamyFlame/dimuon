@@ -1,18 +1,18 @@
 // =================================================================================================
 // fit_plot_mu4_fermi_poly2log.cxx -- ALTERNATIVE turn-on form for the pp24 single-muon mu4 efficiency
-// (doc mu4_fine_q_eta_no_dr_scale.md D21, user 2026-11-08), data + MC, plots full + 6-PNG split:
+// (doc mu4_fine_q_eta_no_dr_scale.md D21, user 2026-11-08; D35: the systematics alternative), data + MC, split PNGs only (D38):
 //
 //   eps(pT) = P / [1 + exp((x0 - pT)/w)] * [1 + c1 L + c2 L^2],   L = ln(1 + (pT - p0)/p0)
 //
-// i.e. the Fermi turn-on with a 2nd-order polynomial in the nominal log variable (nominal: erf x
-// [1 + c L]). Everything else as nominal: the same num/den 2D hists (nominal data T&P file, nominal MC
+// i.e. the Fermi turn-on with a 2nd-order polynomial in the log variable (nominal since D34: Fermi x
+// [1 + b u + d u^2], u = p0/pT). Everything else as nominal: the same num/den 2D hists (nominal data T&P file, nominal MC
 // Step 1), 0.1 q*eta bins and live pT grouping (Mu4FineQEta::Ranges / PtEdges / MakeGraph), fit range
 // and pivot p0 = 4 GeV for data and (since D33) MC, option EX0 and a multi-start grid (lowest chi2
 // among converged), as Mu4FineQEta::FitBest. Limits (agent, D21): P [0.3, 1.2], x0 [0, 10] GeV,
 // w [0.01, 10] GeV, c1 and c2 [-0.5, 0.5].
 // Outputs: fits  pp_2024/trig_eff_alt_fit_study/single_mu_effcy_pT_fit_fermi_poly2log.root,
 //                mc_trig_eff/singles_fits/single_mu_effcy_pT_fit_mc_pp24_full_fermi_poly2log.root
-//          plots plots/pp_trigger_efficiency/mu4/alt_fit_fermi_poly2log/{data_pp24,mc_pp24_full}/ (+ split/)
+//          plots plots/pp_trigger_efficiency/mu4/alt_fit_fermi_poly2log/{data_pp24,mc_pp24_full}/eff_pt_in_q_eta_bins_<chg>_q_eta_<group>.png
 //          summary (chi2/ndf nominal vs this form, D18-criterion flags) printed and written next to the fits.
 // Usage  : root -l -b -q 'fit_plot_mu4_fermi_poly2log.cxx+'   (from Analysis/plotting_codes/trig_effcy/alt_fit_study/)
 // =================================================================================================
@@ -23,7 +23,7 @@ namespace FermiP2 {
 const std::string kDA = "/usatlas/u/yuhanguo/usatlasdata/";
 const std::string kDataIn  = kDA + "dimuon_data/pp_2024/histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid.root";
 const std::string kMCIn    = kDA + "pythia_fullsim_full_sample/mc_trig_eff/hists/mc_trig_eff_hists_pp24_full.root";
-const std::string kDataNomFit = kDA + "dimuon_data/pp_2024/trg_effcy_pT_fitting_to_erf_plus_log/single_mu_effcy_pT_fit.root";
+const std::string kDataNomFit = Mu4FineQEta::PPDataFitFile("");   // the default form (D34)
 const std::string kMCNomFit   = kDA + "pythia_fullsim_full_sample/mc_trig_eff/singles_fits/single_mu_effcy_pT_fit_mc_pp24_full.root";
 const std::string kDataFit = kDA + "dimuon_data/pp_2024/trig_eff_alt_fit_study/single_mu_effcy_pT_fit_fermi_poly2log.root";
 const std::string kMCFit   = kDA + "pythia_fullsim_full_sample/mc_trig_eff/singles_fits/single_mu_effcy_pT_fit_mc_pp24_full_fermi_poly2log.root";
@@ -41,11 +41,7 @@ const Split::FitForm& Form5()
     static const Split::FitForm f{
         {"#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)]", "    #times [1 + c_{1} L + c_{2} L^{2}]",
          "    L = ln(1 + (p_{T}-%g)/%g)"},
-        [](const TF1* t) {
-            if (std::string(t->GetTitle()) != Formula(t->GetXmin()))
-                throw std::runtime_error(std::string("fermi_poly2log: TF1 ") + t->GetName() + " is not the Fermi x poly2(L) form");
-        },
-        {{"P", 0, "%.3f"}, {"x_{0} [GeV]", 1, "%.2f"}, {"w [GeV]", 2, "%.2f"}, {"c_{1}", 3, "%.3f"}, {"c_{2}", 4, "%.3f"}}};
+        [](const TF1* t) { return std::string(t->GetTitle()) == Formula(t->GetXmin()); }, "fermi_poly2log"};
     return f;
 }
 
@@ -127,9 +123,8 @@ void Run(const Sample& S, FILE* sum)
     Mu4FineQEta::WriteStamp(&fout);
     TNamed("fit_form", ("Fermi x [1 + c1 L + c2 L^2], L = ln(1+(pT-p0)/p0); " + Formula(S.data ? 4.0 : Mu4FineQEta::kMCMinPt)).c_str()).Write();
     const auto& qr = Mu4FineQEta::Ranges();
-    const auto grp = Mu4FineQEta::SplitGroups(qr);
     const double p0 = S.data ? 4.0 : Mu4FineQEta::kMCMinPt;   // MC inputs checked in the preflight (D33)
-    fprintf(sum, "\n# %s: per q*eta bin and charge -- chi2/ndf nominal (erf x [1+cL]) vs this form; n points failing the D18 test (|F/p-1|>1%% & >3 sigma)\n", S.label.c_str());
+    fprintf(sum, "\n# %s: per q*eta bin and charge -- chi2/ndf nominal (Fermi x [1+bu+du^2], D34) vs this form; n points failing the D18 test (|F/p-1|>1%% & >3 sigma)\n", S.label.c_str());
     int nflag_nom = 0, nflag_new = 0;
     for (int ic = 0; ic < 2; ++ic) {
         TH2* hn = G<TH2>(fin, S.data ? std::string("h_pt2nd_vs_q_eta2nd_") + sg[ic] + "_2mu4_sepr" : std::string("h_mc_pt_vs_q_eta_num_") + chg[ic]);
@@ -154,22 +149,12 @@ void Run(const Sample& S, FILE* sum)
                     r.first, r.second, fnm->GetChisquare() / std::max(1, fnm->GetNDF()), f->GetChisquare() / std::max(1, f->GetNDF()), nf_nom, nf_new);
         }
         std::cout << "[fermi_poly2log] " << S.label << " " << chg[ic] << ": " << all.size() << " fits, " << nbad << " unconverged" << std::endl;
-        Split::SetStyle st = S.data
-            ? Split::SetStyle{Split::RatioKind::FitOverPts, Split::kDataColor, kBlue + 1, 20, "efficiency", "fit / data", "data fit",
-                              Split::kDataLeg, "", "fit", {"pp 2024 data, Tight muons, " + Split::kChargeTex[ic], "fit: Fermi #times 2nd-order polynomial in L"}}
-            : Split::SetStyle{Split::RatioKind::FitOverPts, Split::kMCColor, Split::kMCColor, 21, "#varepsilon_{MC}(mu4)", "fit / MC", "MC fit",
-                              "MC, P(mu4 | reconstructed #mu)", "", "fit",
-                              {"Pythia8 pp, #sqrt{s} = 5.36 TeV (2024 conditions)", "Tight muons, " + Split::kChargeTex[ic],
-                               "fit: Fermi #times 2nd-order polynomial in L"}};
-        st.charge = Split::kChargeTex[ic];
-        st.form = &Form5();
-        const std::string stem = std::string("eff_pt_in_q_eta_bins_") + chg[ic];
-        Split::DrawSet(Split::OutPath(S.plotdir, stem + ".png"), "FP2" + S.label + chg[ic], all, st);
-        for (const auto& gr : grp) {
-            std::vector<Split::Item> sub;
-            for (int i : gr.idx) sub.push_back(all[i]);
-            Split::DrawSet(Split::OutPath(S.plotdir + "split/", stem + "_q_eta_" + gr.tag + ".png"), "FP2s" + S.label + chg[ic] + gr.tag, sub, st, true);
-        }
+        const Split::SetStyle st = S.data
+            ? Split::SetStyle{Split::RatioKind::FitOverPts, Split::kDataColor, kBlue + 1, 20, "efficiency", "fit / data",
+                              Split::kDataLeg, "", "fit", Split::kChargeTex[ic], &Form5()}
+            : Split::SetStyle{Split::RatioKind::FitOverPts, Split::kMCColor, Split::kMCColor, 21, "#varepsilon_{MC}(mu4)", "fit / MC",
+                              "MC, P(mu4 | reconstructed #mu)", "", "fit", Split::kChargeTex[ic], &Form5()};
+        Split::DrawSplitSet(S.plotdir, std::string("eff_pt_in_q_eta_bins_") + chg[ic], "FP2" + S.label + chg[ic], qr, all, st);
     }
     // D18 flags per q*eta bin (either charge, >= 3 failing points), nominal vs this form
     fout.Close();

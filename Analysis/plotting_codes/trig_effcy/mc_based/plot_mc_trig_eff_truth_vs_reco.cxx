@@ -8,7 +8,8 @@
 // closure ratios are the producers' own objects.
 //
 // Figures (all Tight, pp_full) under plots/pp_trigger_efficiency/mc_based_truth_binned/:
-//   step1_singles/step1_eff_pt_in_q_eta_bins_<muplus|muminus>.png  eps_MC vs pT per q*eta bin
+//   step1_singles/step1_eff_pt_in_q_eta_bins_<muplus|muminus>.png  eps_MC vs pT per q*eta bin (coarse q*eta only;
+//                     0.1 q*eta: split PNGs by plot_mu4_singles_qeta_split.cxx PlotA, doc D38)
 //   step3_dr_fit/<expo|polyu_fixedRp>/step3_dr_fit_pairpt_<lo>_<hi>.png
 //                     2 x 3: opposite sign (top) / same sign (bottom) x the 3 |eta^pair| groups
 //   single_value_pair_eff/single_value_pair_eff_os_sig.png  eps^pair, top 3 pair-pT bins
@@ -168,6 +169,12 @@ void PlotStep1(const std::string& outdir, const std::string& head)
     // the q*eta bins of the fits; both spaces must share them
     if (Mu4FineQEta::IsStamped(fr) != Mu4FineQEta::IsStamped(ft))
         throw std::runtime_error("plot_mc_trig_eff_truth_vs_reco: reco and truth singles have different q*eta bins");
+    // 0.1 q*eta: no 44-panel figure (user 2026-11-11, doc D38). The truth-vs-reco points are the split PNGs of
+    // plot_mu4_singles_qeta_split.cxx PlotA (this tree's step1_singles/), each space's fit its PlotC split PNGs.
+    if (Mu4FineQEta::IsStamped(fr)) {
+        std::cout << "  0.1 q*eta singles: split PNGs only (plot_mu4_singles_qeta_split.cxx PlotA/PlotC), no 44-panel figure" << std::endl;
+        return;
+    }
     const auto& qr = Mu4FineQEta::RangesOf(fr);
     const int np = (int)qr.size();
     const int ncol = (int)std::ceil(std::sqrt((double)np));

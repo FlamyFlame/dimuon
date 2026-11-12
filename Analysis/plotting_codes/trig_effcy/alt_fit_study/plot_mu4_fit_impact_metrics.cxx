@@ -17,11 +17,13 @@
 //   true : only the points with lower edge >= 8 GeV (the 4 high-pT bins), EQUAL weights w_i = 1/4 -> is the
 //          high-pT SHAPE, which propagates into the pair-pT dependence of crossx / R_AA, mismodelled?
 //
-// Forms (D27/D30/D32): reference Fermi x [1 + c L]; erf x [1 + c L] (applied by the analysis); Fermi x [1 + c1 L + c2 L^2];
-// Fermi x [1 + b u + d u^2]; Fermi x monotonic quadratic in L. Inputs: the existing fit files; nothing is refitted.
+// Forms (D34/D35/D38): nominal = the DEFAULT form Fermi x [1 + b u + d u^2] (tag "" = the nominal data/MC fit files, the
+// ones the analysis applies); alternatives Fermi x [1 + c L], Fermi x [1 + c1 L + c2 L^2] (the systematics alternative,
+// D35), Fermi x monotonic quadratic in L. erf x [1 + c L] is no longer applied and was removed (D38).
+// Inputs: the existing fit files; nothing is refitted.
 // Outputs (diagnosis, PNG only):
 //   plots/pp_trigger_efficiency/mu4/fit_form_impact_metrics/overlay_<chg>.png  (2x2: {b, r^2} x {data, MC}, forms overlaid)
-//   .../per_form/<metric>_<sample>_<chg>.png                                    (4 subplots, one per form, one y range)
+//   .../per_form/<metric>_<sample>_<chg>.png                                    (one subplot per form, one y range)
 //   pp_2024/trig_eff_alt_fit_study/fit_impact_metrics.txt
 // Usage: root -l -b -q 'plot_mu4_fit_impact_metrics.cxx+'   (from Analysis/plotting_codes/trig_effcy/alt_fit_study/)
 // =================================================================================================
@@ -35,7 +37,7 @@ namespace Impact {
 
 const std::string kDA = "/usatlas/u/yuhanguo/usatlasdata/";
 const std::string kMCFit = kDA + "pythia_fullsim_full_sample/mc_trig_eff/singles_fits/single_mu_effcy_pT_fit_mc_pp24_full";
-const std::string kDataNom = kDA + "dimuon_data/pp_2024/trg_effcy_pT_fitting_to_erf_plus_log/single_mu_effcy_pT_fit.root";
+const std::string kDataNom = Mu4FineQEta::PPDataFitFile("");   // the default form (D34)
 const std::string kDataAlt = kDA + "dimuon_data/pp_2024/trig_eff_alt_fit_study/single_mu_effcy_pT_fit_";
 const std::string kSpectra = kDA + "pythia_fullsim_full_sample/mc_trig_eff/closure/mc_trig_eff_closure_pp24_full_signal_leg_spectra.root";
 const std::string kPlotsBase = kDA + "dimuon_data/plots/pp_trigger_efficiency/mu4/fit_form_impact_metrics/";
@@ -44,18 +46,16 @@ constexpr double kHighPtMin = 8.0;   // = the first of the 4 log high-pT edges (
 bool gHighPt = false;
 
 struct FormDef { std::string tag, label; Color_t col; Style_t mk; };
-// D27 (user 2026-11-10): the comparison's reference ("nominal") is Fermi x [1 + c L]; erf x [1 + c L] (the form the
-// analysis currently APPLIES, tag "" = the analysis fit files) is alternative 1.
+// D38 (user 2026-11-11): nominal = the default form (tag "" = the nominal fit files); erf x [1 + c L] removed
 const std::vector<FormDef> kForms = {
-    {"fermi_linlog",     "nominal: Fermi #times [1 + c L]",                       kBlack,      20},
-    {"",                 "alt. 1: erf #times [1 + c L]",                          kOrange + 7, 34},
-    {"fermi_poly2log",   "alt. 2: Fermi #times [1 + c_{1}L + c_{2}L^{2}]",        kBlue + 1,   21},
-    // D30/D32 (user 2026-11-10/11): Fermi beat erf for every plateau term, the erf study alternatives were removed;
-    // erf x [1 + c L] stays only because the analysis still APPLIES it
-    {"fermi_invpt2",           "alt. 3: Fermi #times [1 + b u + d u^{2}], u = p_{0}/p_{T}", kRed + 1,   22},
-    {"fermi_logquad_monotone", "alt. 4: Fermi #times monotonic quadratic in L",            kGreen + 2, 33},
+    {"",                       "nominal: Fermi #times [1 + b u + d u^{2}], u = p_{0}/p_{T}", kBlack,      20},
+    {"fermi_linlog",           "alt. 1: Fermi #times [1 + c L]",                             kOrange + 7, 34},
+    {"fermi_poly2log",         "alt. 2: Fermi #times [1 + c_{1}L + c_{2}L^{2}]",             kBlue + 1,   21},
+    {"fermi_logquad_monotone", "alt. 3: Fermi #times monotonic quadratic in L",              kGreen + 2,  33},
 };
 const char* kChg[2] = {"muplus", "muminus"};
+// per-form grids: ncols = ceil(sqrt N) >= nrows
+const int kNCol = (int)std::ceil(std::sqrt((double)kForms.size())), kNRow = (int)std::ceil((double)kForms.size() / kNCol);
 const char* kSign[2] = {"sign1", "sign2"};
 const char* kChgTex[2] = {"#mu^{+}", "#mu^{-}"};
 
@@ -209,7 +209,7 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
     if (!out) throw std::runtime_error("cannot write " + kTable);
     if (high_pt) fprintf(out, "# per 0.1 q*eta slice: b [%%] +- sigma_b [%%], r^2 [%%^2]; points with pT >= %g GeV only, equal weights\n", kHighPtMin);
     else fprintf(out, "# per 0.1 q*eta slice: b [%%] +- sigma_b [%%], r^2 [%%^2]; w_i = signal-leg pT spectrum (%s)\n", kSpectra.c_str());
-    fprintf(out, "# forms: 0 nominal Fermi x [1+cL] | 1 erf x [1+cL] (applied by the analysis) | 2 Fermi x [1+c1L+c2L^2] | 3 Fermi x [1+bu+du^2] | 4 Fermi x monotone quad(L)\n");
+    fprintf(out, "# forms: 0 nominal Fermi x [1+bu+du^2] (applied by the analysis) | 1 Fermi x [1+cL] | 2 Fermi x [1+c1L+c2L^2] | 3 Fermi x monotone quad(L)\n");
     for (int is = 0; is < 2; ++is)
         for (int ic = 0; ic < 2; ++ic) {
             fprintf(out, "\n## %s %s\n%-12s", is == 0 ? "data" : "MC", kChg[ic], "q*eta");
@@ -277,14 +277,15 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
         for (int m = 0; m < 2; ++m)
             for (int is = 0; is < 2; ++is) {
                 std::vector<TObject*> keep;
-                TCanvas c(Form("pf_%d_%d_%d", ic, m, is), "", 2700, 1300);
-                c.Divide(3, 2, 0.002, 0.002);   // 5 forms: ncols = ceil(sqrt 5) = 3
+                TCanvas c(Form("pf_%d_%d_%d", ic, m, is), "", 900 * kNCol, 650 * kNRow);
+                c.Divide(kNCol, kNRow, 0.002, 0.002);
                 for (size_t f = 0; f < kForms.size(); ++f) {
                     c.cd(1 + f);
-                    gPad->SetMargin(0.12, 0.03, 0.13, 0.10);
+                    gPad->SetMargin(0.12, 0.03, 0.13, 0.12);
                     DrawPanel(T, is, ic, m, {(int)f}, qr, ylo[m][is], yhi[m][is], mt[m], keep, nullptr);
                     TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(20);
-                    t.DrawLatex(0.12, 0.93, Form("%s, %s, %s:  %s", stex[is], kChgTex[ic], wtex, kForms[f].label.c_str()));
+                    t.DrawLatex(0.12, 0.955, Form("%s, %s, %s", stex[is], kChgTex[ic], wtex));   // form on its own line: one line overflows the pad
+                    t.DrawLatex(0.12, 0.912, kForms[f].label.c_str());
                 }
                 c.SaveAs((kPlots + "per_form/" + mtag[m] + "_" + stag[is] + "_" + kChg[ic] + ".png").c_str());
                 for (auto* o : keep) delete o;
@@ -326,13 +327,14 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
             }
             for (int is = 0; is < 2; ++is) {
                 std::vector<TObject*> keep;
-                TCanvas c(Form("chp_%d_%d", ic, is), "", 2700, 1300);
-                c.Divide(3, 2, 0.002, 0.002);
+                TCanvas c(Form("chp_%d_%d", ic, is), "", 900 * kNCol, 650 * kNRow);
+                c.Divide(kNCol, kNRow, 0.002, 0.002);
                 for (size_t f = 0; f < kForms.size(); ++f) {
-                    c.cd(1 + f); gPad->SetMargin(0.12, 0.03, 0.13, 0.10);
+                    c.cd(1 + f); gPad->SetMargin(0.12, 0.03, 0.13, 0.12);
                     DrawPanel(T, is, ic, 2, {(int)f}, qr, clo[is], chi[is], ct, keep, nullptr);
                     TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(20);
-                    t.DrawLatex(0.12, 0.93, Form("%s, %s:  %s", stex[is], kChgTex[ic], kForms[f].label.c_str()));
+                    t.DrawLatex(0.12, 0.955, Form("%s, %s", stex[is], kChgTex[ic]));
+                    t.DrawLatex(0.12, 0.912, kForms[f].label.c_str());
                 }
                 c.SaveAs((dch + "per_form/chi2_" + stag[is] + "_" + kChg[ic] + ".png").c_str());
                 for (auto* o : keep) delete o;
@@ -351,14 +353,14 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
         fprintf(o2, "# per form and charge: slices (of 44) with >= 1 type-1 point | with >= 1 type-1 or type-2 point (2.5 sigma); total type-1, type-2 points\n");
         for (int is = 0; is < 2; ++is)
             for (size_t f = 0; f < kForms.size(); ++f) {
-                fprintf(o2, "%-5s %-23s", is == 0 ? "data" : "MC", kForms[f].tag.empty() ? "erf_linlog" : kForms[f].tag.c_str());
+                fprintf(o2, "%-5s %-23s", is == 0 ? "data" : "MC", kForms[f].tag.empty() ? "nominal_fermi_invpt2" : kForms[f].tag.c_str());
                 for (int ic = 0; ic < 2; ++ic) {
                     int s1, s2, p1, p2; slices(is, (int)ic, (int)f, s1, s2, p1, p2);
                     fprintf(o2, "  %s: slices >3sig %2d >2.5sig %2d | points type1 %3d type2 %3d", kChg[ic], s1, s2, p1, p2);
                 }
                 fprintf(o2, "\n");
             }
-        fprintf(o2, "\n# per slice (n1,n2) per form 0..4 (Fermi-lin, erf-lin, Fermi-quad, Fermi-invpt2, Fermi-logquad), mu+ | mu-\n");
+        fprintf(o2, "\n# per slice (n1,n2) per form 0..3 (nominal Fermi-invpt2, Fermi-lin, Fermi-quad, Fermi-logquad), mu+ | mu-\n");
         for (int is = 0; is < 2; ++is) {
             fprintf(o2, "## %s\n", is == 0 ? "data" : "MC");
             for (size_t k = 0; k < qr.size(); ++k) {
