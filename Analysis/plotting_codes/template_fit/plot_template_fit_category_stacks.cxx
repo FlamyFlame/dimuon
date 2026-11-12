@@ -19,9 +19,12 @@
 //   EXCLUDED (no template): any pair with an H muon (incl. F-H). Yield written to the table only.
 // Normalization: pp -- MC weight [nb] x 1000 -> pb (data dsigma is 1/L_pp in pb^-1). Pb+Pb -- MC weight
 // [nb] x f_c sigma_PbPb <T_AA> (D2), derived from PbPbBaseClass crossx factor and PbPbMu4SampledLumiNb so
-// it can never drift from the R_AA normalization; MC is pp-beam only (few-% isospin mismatch).
+// it can never drift from the R_AA normalization. Pb+Pb MC = the HIJING-overlay FULL production (D39,
+// 2026-11-11; config set b0to12 ONLY, 4 isospin beams 4:6:6:9); overlay_test_sample = true selects the
+// LEGACY test sample (pp beam only, few-% isospin mismatch).
 //
 // Usage: root -l -b -q 'plot_template_fit_category_stacks.cxx+("pp24", true)'      (or "pbpb24")
+//        root -l -b -q 'plot_template_fit_category_stacks.cxx+("pbpb24", true, true)' (legacy overlay TEST sample)
 
 #include <ROOT/RDataFrame.hxx>
 #include <TCanvas.h>
@@ -131,7 +134,8 @@ void StyleStackAxes(THStack* st, const std::string& unit) {   // after Draw (the
 
 } // namespace
 
-void plot_template_fit_category_stacks(const std::string& system = "pp24", bool use_tight = true) {
+void plot_template_fit_category_stacks(const std::string& system = "pp24", bool use_tight = true,
+                                       bool overlay_test_sample = false) {
     gStyle->SetOptStat(0);
     gStyle->SetHatchesLineWidth(1);
     TH1::AddDirectory(kFALSE);   // clones must not attach to the files RDataFrame opens and closes
@@ -143,13 +147,17 @@ void plot_template_fit_category_stacks(const std::string& system = "pp24", bool 
     }
     const std::string wp = use_tight ? "tight" : "medium";
     const int ctr_lo = 0, ctr_hi = 5;   // D4: MC and data in 0-5 %
+    // TODO (D39a, future agent): Pb+Pb in every centrality bin over 0-80 % (the FULL overlay covers b 0-12 fm).
 
     // ---- inputs ----
     const FullSimSampleType st = is_pp ? FullSimSampleType::pp : FullSimSampleType::hijing;
-    const std::string mc_dir = FullSimSampleInputDir(st, /*is_test_sample=*/!is_pp, is_pp ? 24 : pbpb_year);
-    const std::string mc_label = FullSimSampleLabel(st, is_pp ? 24 : pbpb_year);
-    const std::string mc_file = mc_dir + "muon_pairs_pythia_fullsim_" + mc_label + "_no_data_resonance_cuts_reco_seeded"
-                              + (is_pp ? "_full" : "") + ".root";
+    if (is_pp && overlay_test_sample) throw std::runtime_error("overlay_test_sample applies to Pb+Pb only");
+    // pp: the pp24 FULL sample; Pb+Pb: the HIJING-overlay FULL production (reco-seeded NTP mode
+    // run_pythia_fullsim_overlay_full_sample.sh reco_seeded b0to12 + hadd), or the legacy TEST sample.
+    const std::string mc_file = is_pp
+        ? FullSimSampleInputDir(st, /*is_test_sample=*/false) + "muon_pairs_pythia_fullsim_"
+              + FullSimSampleLabel(st) + "_no_data_resonance_cuts_reco_seeded_full.root"
+        : FullSimOverlayNtpFile(overlay_test_sample, pbpb_year, "_reco_seeded", false, "");
     const std::string data_dir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/";
     const std::string data_file = is_pp
         ? data_dir + "pp_2024/histograms_real_pairs_pp_2024_2mu4_nominal_template_fit.root"
@@ -175,6 +183,12 @@ void plot_template_fit_category_stacks(const std::string& system = "pp24", bool 
         // crossx factor_c = 1 / (f_c sigma_PbPb[mb] <T_AA>_c[mb^-1] L[nb^-1]/1000)  =>  f_c sigma <T_AA> = 1000/(cf_c L)
         mc_scale = 1000.0 / (cf.at(0) * PbPbMu4SampledLumiNb(pbpb_year));
         unit = "nb";
+        // OPEN (user decision pending, 2026-11-11): the overlay weight sums to sigma_NN over the WHOLE config
+        // set (N(beam, slice) over b 0-12 fm for the FULL production, b 0-5 fm for the TEST sample), so the
+        // MC selected in [ctr_lo, ctr_hi) carries an extra factor P_MC(centrality bin | set), which depends on
+        // the set's b composition and is NOT removed here (unchanged from the test-sample code). Whether to
+        // normalize per centrality bin (divide by the MC centrality fraction, or by a per-(beam, slice, b)
+        // geometric weight) is a physics normalization choice -- not decided in code.
     }
     std::cout << "[norm] MC scale = " << mc_scale << (is_pp ? " (nb->pb)" : " (f_c sigma_PbPb <T_AA>, 0-5 %)") << "\n";
 
@@ -201,7 +215,9 @@ void plot_template_fit_category_stacks(const std::string& system = "pp24", bool 
     TFile fd(data_file.c_str());
     if (fd.IsZombie()) throw std::runtime_error("cannot open " + data_file);
 
-    const std::string out_dir = data_dir + "plots/template_fitting/template_fit_categories_20261015/" + system + "/" + wp + "/";
+    // FULL overlay -> its own leaf (system + "_full"), so it never overwrites the legacy TEST-sample stacks.
+    const std::string out_dir = data_dir + "plots/template_fitting/template_fit_categories_20261015/" + system
+                              + (is_pp || overlay_test_sample ? "" : "_full") + "/" + wp + "/";
     gSystem->mkdir(out_dir.c_str(), kTRUE);
     std::ostringstream tab;   // written to category_yields.txt only after every event loop succeeded
     tab << "# " << system << " " << wp << "  reco fiducial (template-fit selection + mass window "

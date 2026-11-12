@@ -12,11 +12,11 @@
 # entry counts; the script checks that against the pre-run values.
 #
 # Usage: ./run_ntp_singles_round7_nvtx.sh          (all three samples)
-#        SAMPLES="overlay noovl" ./run_ntp_singles_round7_nvtx.sh
+#        SAMPLES="overlay_test noovl" ./run_ntp_singles_round7_nvtx.sh
 # =============================================================================
 set -Euo pipefail
 
-SAMPLES="${SAMPLES:-pp_full overlay noovl}"
+SAMPLES="${SAMPLES:-pp_full overlay_test noovl}"   # LEGACY round-7 driver: the overlay here is the TEST sample (key overlay_test, D39)
 ANALYSIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NTP_DIR="${ANALYSIS_DIR}/NTupleProcessingCode"
 LOG_DIR="${ANALYSIS_DIR}/pipelines/logs_round7"
@@ -28,7 +28,7 @@ fail(){ echo "[$(ts)] FATAL: $*" >&2; exit 1; }
 
 script_of(){ case "$1" in
   pp_full) echo run_pythia_fullsim_single_muon_mc_trig_full_sample.sh ;;
-  overlay) echo run_pythia_fullsim_overlay_single_muon_mc_trig.sh ;;
+  overlay_test) echo run_pythia_fullsim_overlay_single_muon_mc_trig.sh ;;
   noovl)   echo run_pythia_fullsim_noovl_single_muon_mc_trig.sh ;;
   *) fail "unknown sample $1" ;; esac; }
 # Sample dirs from the shell twin of FullSimSampleType.h. The round-7 n_vtx trees were made on
@@ -36,7 +36,7 @@ script_of(){ case "$1" in
 : "${OVERLAY_YEAR:=23}"
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fullsim_sample_layout.sh"
 tree_of(){ case "$1" in
-  pp_full|overlay|noovl)
+  pp_full|overlay_test|noovl)
     echo "$(fullsim_sample_dir "$1")muon_pairs_pythia_fullsim_$(fullsim_sample_label "$1")_no_data_resonance_cuts_mc_trig_single_muon$([[ $1 == pp_full ]] && echo _full).root" ;;
   *) fail "unknown sample $1" ;; esac; }
 

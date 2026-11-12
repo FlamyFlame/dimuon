@@ -30,6 +30,17 @@
 # name, plot directory and log name unchanged; a non-zero bin suffixes them with _ctr<lo>_<hi>.
 # Only valid with SAMPLES=overlay (the pp-collision samples have no centrality). The 2D-singles
 # and statistics-table macros are not centrality-aware, so they are SKIPPED for CTR_BIN != 0.
+#
+# OVERLAY SAMPLES (D39, 2026-11-11): "overlay" = the HIJING-overlay FULL production (config set
+# b0to12, Pb+Pb 2024; OVERLAY_YEAR must be 24; Step 1 from 4 GeV, D37); "overlay_test" = the
+# LEGACY test samples (OVERLAY_YEAR 24 or 23). Inputs: hadded NTP outputs
+# (NTupleProcessingCode/hadd_pythia_fullsim_overlay_full_sample.sh, modes mc_trig_pair +
+# mc_trig_single_muon_mupt4).
+# TODO (D39a, future agent): ALL Pb+Pb efficiencies incl. this MC trig eff must be binned in
+# centrality over 0-80 % (50-80 % may be skipped until the "12+ fm" slices are regenerated):
+# loop CTR_BIN over the PbPbBaseClass "default" bins HERE (one chain per bin; products are
+# already distinct per bin via _ctr<lo>_<hi>), and make the 2D-singles / statistics-table macros
+# centrality-aware. Today one CTR_BIN per invocation.
 # =============================================================================
 set -Euo pipefail
 
@@ -65,7 +76,7 @@ outdir_of(){ fullsim_sample_dir "$1" || fail "unknown sample $1"; }
 CTR_SUF=""
 if [[ "$CTR_BIN" != 0 ]]; then
     for s in $SAMPLES; do
-        [[ $s == overlay ]] || fail "CTR_BIN=$CTR_BIN is valid for SAMPLES=overlay only (got '$s')"
+        [[ $s == overlay || $s == overlay_test ]] || fail "CTR_BIN=$CTR_BIN is valid for SAMPLES=overlay|overlay_test only (got '$s')"
     done
     CTR_SUF="$(cd "$PLOT_DIR" && root -l -b -q -e '#include "dr_correction_sample_cfg.h"' \
                  -e "std::cout << \"CTRTAG=\" << GetDrCorrCtrBin(${CTR_BIN}, ${OVERLAY_YEAR}).tag << std::endl;" \

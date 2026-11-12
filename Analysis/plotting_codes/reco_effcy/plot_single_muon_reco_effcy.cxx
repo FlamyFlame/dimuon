@@ -59,9 +59,12 @@ void plot_single_muon_reco_effcy(
     // (files end in "_full"; plots go to that sample's own plots/ dir, so no clobber).
     // The SAME switch fixes the isospin treatment upstream (FullSimSampleType.h) -- one switch,
     // input path and isospin weight cannot drift apart.
+    // pp mode only: the HIJING overlay picks its production by MODE (D39, 2026-11-11): "overlay" = the
+    // FULL production (config set b0to12, ..._cfgset_b0to12_single_muon.root), "overlay_test" = the
+    // LEGACY test sample; is_test_sample is ignored there.
     bool is_test_sample = true,
-    // HIJING-overlay conditions year ("overlay" mode only): 24 (default) = the pbpb24 test sample,
-    // 23 = the _pbpb23 one. Drives directory AND label together (FullSimSampleType.h).
+    // HIJING-overlay conditions year (overlay modes only): 24 (default; the only year of the FULL
+    // production), 23 = the _pbpb23 test sample ("overlay_test"). Drives directory AND label together.
     int overlay_year = 24,
     // true -> the Run 2 q*eta binning (CommonEffcyConfig::q_eta_proj_ranges_coarse_incl_gap_run2), for a direct
     // comparison with the Run 2 dimuon note; outputs get a "_run2qeta" tag. Default = the canonical binning.
@@ -70,7 +73,10 @@ void plot_single_muon_reco_effcy(
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
 
-    const bool is_overlay = (mode == "overlay");
+    if (mode != "pp" && mode != "overlay" && mode != "overlay_test")
+        throw std::runtime_error("plot_single_muon_reco_effcy: mode must be pp, overlay or overlay_test, got " + mode);
+    const bool is_overlay = (mode == "overlay" || mode == "overlay_test");
+    const bool overlay_is_test = (mode == "overlay_test");
 
     // Muon working-point selection. Only the quality bit differs; every other cut is unchanged.
     const std::string wp_filter = useTight ? "pass_tight" : "pass_medium";
@@ -85,9 +91,9 @@ void plot_single_muon_reco_effcy(
         // Directory AND label from the same helper (default = the pbpb24 overlay), so the two can
         // never disagree about the conditions year.
         const std::string label = FullSimSampleLabel(FullSimSampleType::hijing, overlay_year);
-        data_dir   = FullSimSampleInputDir(FullSimSampleType::hijing, is_test_sample, overlay_year);
-        input_file = data_dir + "muon_pairs_pythia_fullsim_" + label + "_no_data_resonance_cuts_single_muon"
-                   + sample_suffix + ".root";
+        data_dir   = FullSimSampleInputDir(FullSimSampleType::hijing, overlay_is_test, overlay_year);
+        // NTuple-processing single_muon mode: TEST ..._single_muon.root, FULL ..._cfgset_b0to12_single_muon.root
+        input_file = FullSimOverlayNtpFile(overlay_is_test, overlay_year, "", false, "_single_muon");
         plot_dir_base = data_dir + "plots/" + label + "_single_muon_reco_effcy/";
         sample_label = "Pythia fullsim HIJING overlay";
     } else {

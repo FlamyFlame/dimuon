@@ -8,9 +8,14 @@
 # Outputs: <sample dir>/muon_pairs_..._cfgset_<SET>_kin<k>[...].root; hadd them per (MODE, SET) afterwards.
 #
 # Usage: ./submit_pythia_fullsim_overlay_full_sample_condor.sh "MODE:SET MODE:SET ..." [TAG]
-#   default jobs = pair:b0to12 single_muon:b0to12 mc_trig_single_muon_mupt4:b0to12 pair:b12p
+#   default jobs = the PRODUCTION modes on config set b0to12 (D39: chains read b0to12 ONLY) + the b12p QA pair pass:
+#     pair:b0to12 single_muon:b0to12 mc_trig_single_muon_mupt4:b0to12 mc_trig_pair:b0to12 reco_seeded:b0to12 pair:b12p
+#   MODE list: run_pythia_fullsim_overlay_full_sample.sh. Env ALLOW_MISSING_SLICES (true|false, default true) is
+#   forwarded to every job. Afterwards: ./hadd_pythia_fullsim_overlay_full_sample.sh MODE SET per (MODE, SET).
 cd "$(dirname "$0")"
-JOBS="${1:-pair:b0to12 single_muon:b0to12 mc_trig_single_muon_mupt4:b0to12 pair:b12p}"
+JOBS="${1:-pair:b0to12 single_muon:b0to12 mc_trig_single_muon_mupt4:b0to12 mc_trig_pair:b0to12 reco_seeded:b0to12 pair:b12p}"
+ALLOW_MISSING_SLICES="${ALLOW_MISSING_SLICES:-true}"
+case "$ALLOW_MISSING_SLICES" in true|false) ;; *) echo "ALLOW_MISSING_SLICES must be true or false"; exit 1 ;; esac
 TAG="${2:-$(date +%Y%m%d_%H%M%S)}"
 SAMPLE_DIR=/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample
 SNAP=${SAMPLE_DIR}/logs/ntp_code_snapshot_${TAG}
@@ -41,7 +46,7 @@ SUB=${LOGDIR}/ntp.sub
   echo "use_x509userproxy = true"
   echo "x509userproxy = ${PROXY}"
   echo "getenv     = False"
-  echo "environment = \"NTP_LOAD='.L ${SNAP}/Analysis/NTupleProcessingCode/PythiaAnalysisClasses_h.so'\""
+  echo "environment = \"NTP_LOAD='.L ${SNAP}/Analysis/NTupleProcessingCode/PythiaAnalysisClasses_h.so' ALLOW_MISSING_SLICES=${ALLOW_MISSING_SLICES}\""
   echo "request_memory = 6GB"
   echo "queue mode, set, kin from ("
   for j in ${JOBS}; do for k in 0 1 2 3 4 5; do echo "  ${j%%:*}, ${j##*:}, ${k}"; done; done

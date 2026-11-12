@@ -43,6 +43,12 @@ echo "run_mc_trigeff_corrected.sh is RETIRED (see header). Set I_MEAN_IT=1 to ru
 #         SAMPLES=overlay WPS=tight ./run_mc_trigeff_corrected.sh
 #         STAGES="plots"   ./run_mc_trigeff_corrected.sh     (replot only)
 #         STAGES="closure" ./run_mc_trigeff_corrected.sh
+#
+# OVERLAY (D39, 2026-11-11): "overlay" = the HIJING-overlay FULL production, "overlay_test" = the
+# legacy test samples. OPEN: the corrected-MC study runs at the 4.5 GeV Step-1 threshold
+# (Mu4FineQEta::MCStep1MinPt), and NO 4.5 GeV single-muon MC-trigger NTuple exists for the FULL
+# overlay (its Step 1 starts at 4 GeV, D37) -> FillMCTrigEffHists throws for SAMPLES=overlay here
+# until the study is ported to 4 GeV or a 4.5 GeV mode is produced (user decision).
 # =============================================================================
 set -Euo pipefail
 
@@ -76,7 +82,8 @@ label_of(){ fullsim_sample_label "$1" || fail "unknown sample $1"; }
 # plot base (mirrors plot_mc_trig_eff_corrected.cxx MakeCfg)
 plotbase_of(){ case "$1" in
   pp_full) echo /usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/mc_based ;;
-  overlay) echo /usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based/pbpb${OVERLAY_YEAR} ;;
+  overlay) echo /usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based/pbpb24_full ;;   # FULL production (D39); = DrCorrSample plot_leaf
+  overlay_test) echo /usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based/pbpb${OVERLAY_YEAR} ;;
   noovl)   echo /usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/r17663_no_overlay_trigger_efficiency/mc_based ;;
   *) fail "unknown sample $1" ;; esac; }
 

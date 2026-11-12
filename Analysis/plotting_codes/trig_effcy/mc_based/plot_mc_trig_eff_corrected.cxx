@@ -390,7 +390,7 @@ SampleCfg MakeCfg(const std::string& sample, bool use_tight_wp, int overlay_year
                            "trg_effcy_pT_fitting_to_erf_plus_log/single_mu_effcy_pT_fit" + wp + ".root";
         c.ctr         = "";
         c.data_text   = "pp 2024 data";
-    } else if (sample == "overlay") {
+    } else if (DrCorrIsOverlay(sample)) {
         // Data reference = Pb+Pb data of the overlay's CONDITIONS YEAR, 0-5% (D2 for pbpb23;
         // like-for-like for pbpb24): DrCorrDataRefDir, never a retyped year.
         c.data_hist_file = DrCorrDataRefDir(id) + "histograms_real_pairs_" + DrCorrDataRefTag(id)
@@ -408,7 +408,7 @@ SampleCfg MakeCfg(const std::string& sample, bool use_tight_wp, int overlay_year
         c.data_text   = "pp 2024 data";
     } else {
         throw std::runtime_error("plot_mc_trig_eff_corrected: sample must be 'pp', 'pp_full', "
-                                 "'overlay' or 'noovl', got " + sample);
+                                 "'overlay', 'overlay_test' or 'noovl', got " + sample);
     }
     return c;
 }

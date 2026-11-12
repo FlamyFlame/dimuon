@@ -16,31 +16,39 @@ class RDFBasedHistFillingPythiaFullsimOverlay
     int RunYear() const { return 24; }
 
 public:
-    // Which fullsim production to read. TRUE = the small TEST sample (the only one with
-    // NTuple-processing output today); FALSE = the FULL production. The SAME switch fixes the
-    // isospin treatment upstream (FullSimSampleType.h) so the two cannot disagree.
-    bool is_test_sample = true;
-    // HIJING-overlay conditions year (FullSimSampleType.h): 24 (default) = pbpb24 test sample /
-    // full production, 23 = the _pbpb23 test sample. MUST match the overlay_pbpb_year the
-    // NTuple-processing output was produced with (it is in the label).
+    // Which fullsim production to read. FALSE (DEFAULT since 2026-11-11, user decision D39) = the
+    // HIJING-overlay FULL production, config set b0to12 ONLY (input/output names carry the
+    // "_cfgset_b0to12" token, FullSimOverlayNtpSetSuffix); TRUE = the LEGACY small TEST sample. The
+    // SAME switch fixes the isospin treatment upstream (FullSimSampleType.h) so the two cannot disagree.
+    // (Only the HIJING overlay has a FULL production; zmumu / data overlays exist as TEST samples only.)
+    bool is_test_sample = false;
+    // HIJING-overlay conditions year (FullSimSampleType.h): 24 (default) = the full production /
+    // pbpb24 test sample, 23 = the _pbpb23 test sample (is_test_sample = true only). MUST match the
+    // overlay_pbpb_year the NTuple-processing output was produced with (it is in the label).
     int overlay_pbpb_year = 24;
 
 protected:
 
 protected:
     void SetIOPathsHook() override {
-        // is_test_sample: which fullsim production to read. TRUE today because only the TEST
-        // sample has NTuple-processing output; flip to false when the FULL sample lands.
-        // It also fixes the isospin treatment upstream (FullSimSampleType.h) -- one switch.
+        // is_test_sample: which fullsim production to read (default FALSE = the HIJING-overlay FULL
+        // production, D39). It also fixes the isospin treatment upstream (FullSimSampleType.h) -- one switch.
+        if (!is_test_sample && fullsim_sample_type != FullSimSampleType::hijing)
+            throw std::runtime_error("RDFBasedHistFillingPythiaFullsimOverlay: only the HIJING overlay has a FULL "
+                                     "production; set is_test_sample = true for the zmumu / data overlays");
         const std::string data_dir = FullSimSampleInputDir(fullsim_sample_type, is_test_sample, overlay_pbpb_year);
         const std::string label    = FullSimSampleLabel(fullsim_sample_type, overlay_pbpb_year);
         const std::string cut_suffix = with_data_resonance_cuts
             ? "_with_data_resonance_cuts"
             : "_no_data_resonance_cuts";
+        // FULL production: the config-set token of the NTuple-processing output ("_cfgset_b0to12", the
+        // hadded config set A; never the BAD_CONFIG set b12p). "" for every TEST sample (names unchanged).
+        const std::string set_suffix = (fullsim_sample_type == FullSimSampleType::hijing)
+            ? FullSimOverlayNtpSetSuffix(is_test_sample, overlay_pbpb_year) : "";
 
         input_files.clear();
-        input_files.push_back(data_dir + "muon_pairs_pythia_fullsim_" + label + cut_suffix + extra_suffix + ".root");
-        output_file = data_dir + "histograms_pythia_fullsim_" + label + cut_suffix + extra_suffix + ".root";
+        input_files.push_back(data_dir + "muon_pairs_pythia_fullsim_" + label + cut_suffix + set_suffix + extra_suffix + ".root");
+        output_file = data_dir + "histograms_pythia_fullsim_" + label + cut_suffix + set_suffix + extra_suffix + ".root";
         infile_var1D_json = "var1D_pythia_fullsim.json";
     }
 

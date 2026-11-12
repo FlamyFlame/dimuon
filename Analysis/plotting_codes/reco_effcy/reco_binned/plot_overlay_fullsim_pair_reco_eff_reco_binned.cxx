@@ -11,12 +11,13 @@
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
 //   root -l -b -q 'plot_overlay_fullsim_pair_reco_eff_reco_binned.cxx+(24, 0)'          // pbpb24, 0-5 %, Tight
 //   root -l -b -q 'plot_overlay_fullsim_pair_reco_eff_reco_binned.cxx+(24, 0, false)'   // pbpb24, 0-5 %, Medium
-//   test: (23, 0, true, "<scratch out_dir>")
+//   test: (23, 0, true, "<scratch out_dir>", true)   (legacy pbpb23 TEST sample)
 // =================================================================================================
 #include "plot_pp24_fullsim_pair_reco_eff_reco_binned.cxx"
 
 void plot_overlay_fullsim_pair_reco_eff_reco_binned(int overlay_year = 24, int ctr_bin = 0, bool tight_WP = true,
-                                                    std::string out_dir = "")
+                                                    std::string out_dir = "",
+                                                    bool overlay_test_sample = false)   // true = legacy TEST sample (key overlay_test)
 {
-    PlotPairRecoEffRecoBinned(GetPairRecoEffSample("overlay", overlay_year, ctr_bin, out_dir), tight_WP);
+    PlotPairRecoEffRecoBinned(GetPairRecoEffSample(overlay_test_sample ? "overlay_test" : "overlay", overlay_year, ctr_bin, out_dir), tight_WP);
 }

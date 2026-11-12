@@ -240,7 +240,7 @@ void write_mc_pair_statistics_tables(const std::string& sample = "pp_full",
         os << "#     - q*eta fiducial gap cut: " << ParamsSet::FiducialGapCutExpr("q*eta") << ";\n";
         os << "#     - pair-level fiducial gap cut: |eta^pair| < "
            << ParamsSet::pair_eta_fiducial_max << ";\n";
-        if (cfg.key == "overlay")
+        if (DrCorrIsOverlay(cfg.key))
             os << "#     - event centrality in [0,5) %.\n";
         os << "#   NO TRIGGER REQUIREMENT (these are the Step-3 denominator pairs).\n";
         os << "#   NO SIGNAL-SELECTION CUT: no pair-pT, no pair q*eta, no DeltaR, no m_mumu and no\n";
