@@ -595,3 +595,9 @@ invpt3 (cubic in u = p0/pT). Same inputs / grouping / range [4, 60] / EX0 / D28 
   step2_dr_binned_singles, step3_dr_correction, step3_dr_fit, step4_dr_correction_singles, closure} next to step1_singles/ (the
   mu4_interp_units_pair_pt_coarse/ level removed); DrCorrSample::out_base, run_dr_correction_fits.sh and run_mc_trigeff_closure.sh follow;
   archived alternatives would still write into their own subdirectory.
+- FROZEN BACKUP for comparison with the finalized version (user 2026-11-11; extended fit form + fit only in every q*eta bin = other
+  session's work): plots plots/pp_trigger_efficiency/backup_fermi_invpt2_7interp_coarse_20261111/ (mc_based/ + mu4/{pT_fitting,
+  applied_eff, fit_over_data, fit_form_impact_metrics}; 344 PNGs, symlinks intact, README.txt); ROOT products
+  pythia_fullsim_full_sample/mc_trig_eff/backup/fermi_invpt2_7interp_coarse_20261111/ (singles fits Tight/truth/Medium, Step-1/3/4 hists,
+  dR fits + plateaus, closure, pair eff) and pp_2024/trg_effcy_pT_fitting_to_fermi_invpt2/backup_fermi_invpt2_7interp_coarse_20261111/
+  (data fits + summaries). Copies, not moves: the live files stay in place until the finalized version overwrites them.
