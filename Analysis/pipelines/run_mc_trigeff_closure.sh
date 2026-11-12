@@ -300,7 +300,7 @@ for pb in ${PTBINS}; do
       log "Stage 3 [${pb}-bin/${wp}/${mode}]: closure plots"
       PDIR="${PLOT_BASE}/mc_based$(plot_tag "$pb" "$wp")/closure/${MDIR}"
       # pp_full Tight, 8 bins: the chain subdirectory (DrCorrSample::out_base); this driver runs the interp chain
-      [[ "$pb" == 8 && "$wp" == tight ]] && PDIR="${PLOT_BASE}/mc_based/mu4_interp_units_pair_pt_coarse/closure/${MDIR}"
+      [[ "$pb" == 8 && "$wp" == tight ]] && PDIR="${PLOT_BASE}/mc_based/closure/${MDIR}"
       PNGS=(closure_pair_pt_all_opposite_sign.png closure_pair_pt_single_b_signal_cuts.png)
       # The 9-eta reference produces a SECOND figure set -- the two parametric forms as
       # separate series -- in its own subdirectory (user, 2026-08-24). Mirrors kPerFormSubdir in
@@ -377,7 +377,7 @@ else
   for wp in ${WPS}; do
     WPF="$(wp_flag "$wp")"; WPS_SUF="$(wp_suffix "$wp")"
     CDIR="${PLOT_BASE}/mc_based$(plot_tag "8" "$wp")/closure/approach_comparison"
-    [[ "$wp" == tight ]] && CDIR="${PLOT_BASE}/mc_based/mu4_interp_units_pair_pt_coarse/closure/approach_comparison"
+    [[ "$wp" == tight ]] && CDIR="${PLOT_BASE}/mc_based/closure/approach_comparison"
     log "Stage 4 [${wp}]: the 2-approach overlay"
     for f in "${CMP_PNGS[@]}"; do rm -f "${CDIR}/${f}"; done
     ( cd "${PLOT_DIR}" && root -l -b -q \

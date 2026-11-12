@@ -258,7 +258,12 @@ sample_plot_base() {
     local form=mu4_interp_units ax=coarse
     [[ -n "${MCTRIGEFF_MU4_FIT_ONLY:-}" ]] && form=mu4_fit_only
     [[ -n "${MCTRIGEFF_PAIRPT_FINE:-}" ]] && ax=fine
-    echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/mc_based/${form}_pair_pt_${ax}/"
+    # the live chain (interp units, coarse cells; doc D40) writes directly into mc_based/ (= DrCorrSample::out_base)
+    if [[ "$form/$ax" == "mu4_interp_units/coarse" ]]; then
+      echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/mc_based/"
+    else
+      echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/mc_based/${form}_pair_pt_${ax}/"
+    fi
     return
   fi
   case "$sample" in

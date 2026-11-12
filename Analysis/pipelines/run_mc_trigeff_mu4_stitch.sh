@@ -10,7 +10,7 @@
 # are far finer than twice the single-muon pT bins they divide by (5-9 GeV above 8 GeV), so they resolve nothing.
 #   MU4FORM=interp    the applied eps (unsuffixed products)
 #   MU4FORM=fit       the fit everywhere: MCTRIGEFF_MU4_FIT_ONLY=1 -> `_mu4fitonly` products
-# Plots: mc_based/mu4_<interp_units|fit_only>_pair_pt_<coarse|fine>/.
+# Plots: the live chain directly in mc_based/ (D40); archived alternatives in mc_based/mu4_<interp_units|fit_only>_pair_pt_<coarse|fine>/.
 #
 #   PTVAR=coarse  ParamsSet::pair_pt_coarse_bins
 #   PTVAR=fine    ParamsSet::pair_pt_reco_effcy_bins via MCTRIGEFF_PAIRPT_FINE=1 -> `_ptfine`

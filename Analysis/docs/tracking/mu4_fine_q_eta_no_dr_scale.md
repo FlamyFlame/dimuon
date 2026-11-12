@@ -591,3 +591,7 @@ dR fits, closure NOT touched). Normalise u at the pivot, u = [(p0 + C)/(pT + C)]
 invpt3 (cubic in u = p0/pT). Same inputs / grouping / range [4, 60] / EX0 / D28 exclusion / multi-start (+ C, a starts). Outputs: fit files
 ..._fermi_<form>.root (study dirs), split plots mu4/alt_fit_fermi_<form>/, summary vs default per unit + counts table. Then docs + commit.
 
+- D40 layout (user 2026-11-11): the live chain's plots live directly in plots/pp_trigger_efficiency/mc_based/{step1_sanity_check,
+  step2_dr_binned_singles, step3_dr_correction, step3_dr_fit, step4_dr_correction_singles, closure} next to step1_singles/ (the
+  mu4_interp_units_pair_pt_coarse/ level removed); DrCorrSample::out_base, run_dr_correction_fits.sh and run_mc_trigeff_closure.sh follow;
+  archived alternatives would still write into their own subdirectory.
