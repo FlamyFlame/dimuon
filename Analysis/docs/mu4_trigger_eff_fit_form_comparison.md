@@ -51,6 +51,9 @@ implemented downstream). Twists of the default with more freedom in u (study, tr
 points (> 1 %, > 2.5σ): default 7, shift u=(4+C)/(p_T+C) 4, power (4/p_T)^a 4, cubic in 4/p_T 3, shift+power 0,
 **exponential u = exp(−(p_T−4)/λ) 0** (6 parameters, best median χ²/ndf MC 1.34, data 0.85). Shift+power converges to the
 exponential limit (C/a ≈ λ ≈ 7–9 GeV in the transition slices). Data: 0 units for every form.
+Unconstrained, the exponential collapses the DATA turn-on to a step (w ≈ 0.01–0.04 GeV; only 2 data points below 5 GeV) and
+makes low-p_T spikes; with **w ≥ 0.2 GeV and λ ≤ 15 GeV** (`fermi_expu_wmin0p2_lmax15`) the spikes are gone, F is flat by
+60 GeV, and still 0 problem units (tracking-doc R15). User rule D42: function AND slope continuous everywhere.
 
 ## Products / plots
 Fits: data `pp_2024/trg_effcy_pT_fitting_to_fermi_invpt2/single_mu_effcy_pT_fit{,_medium_wp}.root`

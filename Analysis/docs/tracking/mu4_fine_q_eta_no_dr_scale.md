@@ -205,6 +205,11 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   run_mc_trigeff_mu4_stitch.sh defaults to interp/coarse and refuses the others without ALLOW_ALT_CHAIN=1. This round is a FIRST CHECK of
   the fine-q*eta impact; per a decision recorded in another session (never mix interpolation and fit, also not in the 7 MC slices; an
   extended 1/pT form is being developed there), the dR corrections + closure will be rerun by that work -- not part of this doc's scope.
+- D42 (USER 2026-11-11) SMOOTHNESS RULE: not only the applied efficiency function but also its SLOPE (derivative) must be continuous
+  everywhere, in every bin. Audit (R15): the APPLICATION conventions violate it for every form, incl. the default -- (i) hold below
+  the first point (D7): slope jump at x1 ~ 4.24 GeV in ~all fits (x1 < 4.5 = muon cut, so not evaluated by pairs/crossx; BUT in the
+  D28 MC-excluded forward bins the hold covers 4.5 to 4.95/5.45/6 GeV, which the crossx region-B SF evaluates); (ii) min(F, 1) cap
+  where F > 1; (iii) hold of F(60) above 60 GeV (D12) when F'(60) != 0. Fixes are downstream changes -> USER (not done).
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -389,6 +394,17 @@ shift+power 26 fits; data 9 / 31 / 35) -- the [-1, 1] box now constrains; (ii) a
 (converged-only selection; up to +8 in chi2 for pow / invpt3, +5 for shift+power), i.e. the multi-start is not yet airtight;
 (iii) unconverged: invpt3 2 data + 6 MC, others 0. Per-unit tables: pp_2024/trig_eff_alt_fit_study/<form>_vs_nominal_summary.txt;
 fits ..._fermi_<form>.root (data: that dir; MC: mc_trig_eff/singles_fits/); plots mu4/alt_fit_fermi_<form>/{data_pp24,mc_pp24_full}/.
+
+### R15 -- exponential twist: data low-pT spikes, w / lambda limits, slope continuity (2026-11-11; study only)
+- Spikes in DATA expu fits (user: mu- (-0.6,-0.5), (0.3,0.4), (0.4,0.5), (-0.9,-0.8), (-1.1,-1.0), mu+ (-1.8,-1.7)): the Fermi turn-on
+  collapses to a step (w = 0.01-0.04 GeV at x0 ~ 4.22) just under the single data point below 4.5 GeV (x1 = 4.24); the exp term with
+  lambda 0.4-1.3 GeV then takes over the rise and makes the bump. Data has 2 points below 5 GeV vs MC 4: 9/88 data fits have w < 0.05,
+  MC 1/88. A lambda floor is wrong (MC uses lambda < 2 GeV in 31/88 fits without spikes); MC-like data pT grouping does not help (scratch).
+- Fix: w >= 0.2 GeV (MC, whose turn-on is resolved, has w >= 0.2 in 84/88 fits unconstrained) -> spikes gone, chi2 data 448 -> 447.
+  + lambda <= 15 GeV: data lambda otherwise rails at 100 (plateau term ~ linear in pT, e.g. (-0.7,-0.6) rising to 0.9 at 60 on one
+  44 GeV point): |dlnF/dlnpT|(60) > 0.05 in 19 -> 4 data fits (max 0.36 -> 0.09), cap at 1 bites 1 -> 0; data chi2 447 -> 454, MC 938 -> 925.
+- fermi_expu_wmin0p2_lmax15: units >= 3 abnormal: MC 0, data 0; abnormal points MC 8, data 2; median chi2/ndf MC 1.34, data 0.87.
+  Residual kinks: hold at x1 (all fits, all forms); MC cap at 1 in (-2.1,-2.0) both charges. Scratch: wtest.C, kinks.C (scratchpad).
 
 ## Remaining Work
 - OPEN (pre-existing, plot review 2026-11-11 W2): the signal-region closure of the crossx-hybrid weight falls steadily from 30.8 to
@@ -645,3 +661,6 @@ current code (38 hists identical to the frozen backup; only the stale "divided b
 0.5..1 1.008|0.991, 1..1.5 0.999|0.973, 1.5..2 1.001|0.999, 2..2.2 0.990|1.042; all-OS: 0.993|1.013, 1.002|1.003, 0.996|0.982, 1.002|0.983,
 0.998|1.022, 1.001|0.987, 0.997|0.975, 1.004|1.002, 1.011|1.038. The eta^pair W of the previous procedure (+-4 %) is gone; open: signal -2.2..-2.0
 at 0.961 (5 % low over 10-45 GeV). Above 74.24 GeV both identical (same eps^pair); all-OS 1.3-1.55 there = known D3 (hybrid doc).
+2026-11-11 (user follow-up): data expu low-pT spikes diagnosed + fixed in study variants fermi_expu_wmin0p2 and
+fermi_expu_wmin0p2_lmax15 (R15); D42 smoothness rule recorded; application-convention kinks listed for the user. Downstream untouched.
+

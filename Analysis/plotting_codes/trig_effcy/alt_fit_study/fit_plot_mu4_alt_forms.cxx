@@ -16,6 +16,11 @@
 //     fermi_invpt3           [1 + b u + d u^2 + e u^3], u = p0/pT, e in [-1, 1]     (agent suggestion)
 //     fermi_expu             u = exp(-(pT - p0)/lambda), lambda in [0.2, 100]      (agent suggestion: the C, a -> inf limit of
 //                            shift_pow at fixed C/a = lambda, where shift_pow's a rails at its limit in the transition slices)
+//     fermi_expu_wmin0p2     expu with the Fermi width w >= 0.2 GeV (data fits otherwise collapse the turn-on to a step,
+//                            w ~ 0.01-0.04, right under the single data point below 4.5 GeV, and the exp term makes a bump; MC,
+//                            whose turn-on is resolved by 4 points below 5 GeV, has w >= 0.2 in 84/88 fits unconstrained)
+//     fermi_expu_wmin0p2_lmax15  as above + lambda <= 15 GeV: u decays inside the fit range, so F is flat by 60 GeV (no slope
+//                            jump at the >60 GeV hold) instead of an unconstrained linear-like rise (lambda at its 100 limit in data)
 //     fermi_invpt2_shift_pow_wide   shift_pow with C in [-3.5, 500], a in [0.1, 100] (limit check of the above)
 //   REMOVED: erf x [1 + b u + d u^2], erf x monotone quad(L) (D32); Fermi x [1 + b u + d u^2] = the NOMINAL since D34
 //            (fitted by the nominal fitters, drawn by plot_mu4_singles_qeta_split.cxx; not refitted here).
@@ -45,7 +50,7 @@ const double kPtMax = 60.0;
 
 std::string Lexpr(double p0) { return Form("TMath::Log(1.0+(x-%g)/%g)", p0, p0); }
 
-enum class Kind { FermiLin, FermiLogQuad, Shift, ShiftPow, Pow, Cubic, ExpU, ShiftPowWide };   // all Fermi turn-ons (D32); Fermi x [1+bu+du^2] is the nominal (D34)
+enum class Kind { FermiLin, FermiLogQuad, Shift, ShiftPow, Pow, Cubic, ExpU, ShiftPowWide, ExpUW, ExpUWL };   // all Fermi turn-ons (D32); Fermi x [1+bu+du^2] is the nominal (D34)
 bool IsLogQuad(Kind k) { return k == Kind::FermiLogQuad; }
 std::string Tag(Kind k)
 {
@@ -56,13 +61,16 @@ std::string Tag(Kind k)
         case Kind::Pow:      return "fermi_invpt2_pow";
         case Kind::Cubic:    return "fermi_invpt3";
         case Kind::ExpU:     return "fermi_expu";
+        case Kind::ExpUW:    return "fermi_expu_wmin0p2";
+        case Kind::ExpUWL:   return "fermi_expu_wmin0p2_lmax15";
         case Kind::ShiftPowWide: return "fermi_invpt2_shift_pow_wide";
         default: return "fermi_logquad_monotone";
     }
 }
 std::string PlotDir(Kind k) { return "alt_fit_" + Tag(k); }
 const std::string kFermi = "[0]/(1.0+TMath::Exp(([1]-x)/[2]))";
-bool IsTwist(Kind k) { return k == Kind::Shift || k == Kind::ShiftPow || k == Kind::Pow || k == Kind::Cubic || k == Kind::ExpU || k == Kind::ShiftPowWide; }
+bool IsTwist(Kind k) { return k == Kind::Shift || k == Kind::ShiftPow || k == Kind::Pow || k == Kind::Cubic || k == Kind::ExpU || k == Kind::ShiftPowWide || k == Kind::ExpUW || k == Kind::ExpUWL; }
+bool IsExpU(Kind k) { return k == Kind::ExpU || k == Kind::ExpUW || k == Kind::ExpUWL; }
 bool IsSP(Kind k) { return k == Kind::ShiftPow || k == Kind::ShiftPowWide; }
 // u of the D41 twists (parameters [5] = C or a or e, [6] = a)
 std::string Uexpr(Kind k, double p0)
@@ -70,7 +78,7 @@ std::string Uexpr(Kind k, double p0)
     switch (k) {
         case Kind::Shift:    return Form("((%g+[5])/(x+[5]))", p0);
         case Kind::ShiftPow: case Kind::ShiftPowWide: return Form("TMath::Power((%g+[5])/(x+[5]),[6])", p0);
-        case Kind::ExpU:     return Form("TMath::Exp(-(x-%g)/[5])", p0);
+        case Kind::ExpU: case Kind::ExpUW: case Kind::ExpUWL: return Form("TMath::Exp(-(x-%g)/[5])", p0);
         case Kind::Pow:      return Form("TMath::Power(%g/x,[5])", p0);
         default:             return Form("(%g/x)", p0);
     }
@@ -99,6 +107,12 @@ const Split::FitForm& FormOf(Kind k)
         [](const TF1* t) { return std::string(t->GetTitle()) == Formula(Kind::ExpU, t->GetXmin()); }, "fermi_expu"};
     static const Split::FitForm fspw{{"#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)]", "    #times [1 + b u + d u^{2}],  u = [(%g+C)/(p_{T}+C)]^{a}"},
         [](const TF1* t) { return std::string(t->GetTitle()) == Formula(Kind::ShiftPowWide, t->GetXmin()); }, "fermi_invpt2_shift_pow_wide"};
+    static const Split::FitForm few{{"#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)],  w #geq 0.2 GeV", "    #times [1 + b u + d u^{2}],  u = exp(-(p_{T}-%g)/#lambda)"},
+        [](const TF1* t) { return std::string(t->GetTitle()) == Formula(Kind::ExpUW, t->GetXmin()); }, "fermi_expu_wmin0p2"};
+    static const Split::FitForm fewl{{"#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)],  w #geq 0.2 GeV", "    #times [1 + b u + d u^{2}],  u = exp(-(p_{T}-%g)/#lambda),  #lambda #leq 15 GeV"},
+        [](const TF1* t) { return std::string(t->GetTitle()) == Formula(Kind::ExpUWL, t->GetXmin()); }, "fermi_expu_wmin0p2_lmax15"};
+    if (k == Kind::ExpUWL) return fewl;
+    if (k == Kind::ExpUW) return few;
     if (k == Kind::ExpU) return fe;
     if (k == Kind::ShiftPowWide) return fspw;
     if (k == Kind::Shift) return fs;
@@ -124,7 +138,9 @@ TF1* MakeTF1(Kind k, const std::string& name, double p0)
         if (k == Kind::Shift || k == Kind::ShiftPow) f->SetParLimits(5, -3.5, 50.0);
         if (k == Kind::ShiftPow) f->SetParLimits(6, 0.1, 5.0);
         if (k == Kind::ShiftPowWide) { f->SetParLimits(5, -3.5, 500.0); f->SetParLimits(6, 0.1, 100.0); }
-        if (k == Kind::ExpU) f->SetParLimits(5, 0.2, 100.0);
+        if (IsExpU(k)) f->SetParLimits(5, 0.2, 100.0);
+        if (k == Kind::ExpUW || k == Kind::ExpUWL) f->SetParLimits(2, 0.2, 10.0);
+        if (k == Kind::ExpUWL) f->SetParLimits(5, 0.2, 15.0);
         if (k == Kind::Pow) f->SetParLimits(5, 0.1, 5.0);
         if (k == Kind::Cubic) f->SetParLimits(5, -1.0, 1.0);
     }
@@ -142,12 +158,12 @@ std::vector<std::vector<double>> TwistStarts(Kind k, const TF1* fnom)
     if (k == Kind::Shift) extra = {{0.}, {3.}, {15.}};
     if (k == Kind::ShiftPow) for (double C : {0., 3., 15.}) for (double a : {0.5, 1., 2.}) extra.push_back({C, a});
     if (k == Kind::ShiftPowWide) for (double C : {0., 3., 15., 60.}) for (double a : {0.5, 1., 2., 8.}) extra.push_back({C, a});
-    if (k == Kind::ExpU) extra = {{1.}, {3.}, {8.}, {20.}};
+    if (IsExpU(k)) extra = {{1.}, {3.}, {8.}, {20.}};
     if (k == Kind::Pow) extra = {{0.5}, {1.}, {2.}};
     if (k == Kind::Cubic) extra = {{0.}};
     // the default is contained (identity) in every twist except ExpU, which has no identity point
     std::vector<std::vector<double>> out;
-    if (k != Kind::ExpU) {
+    if (!IsExpU(k)) {
         const std::vector<double> ident = IsSP(k) ? std::vector<double>{0., 1.} : k == Kind::Pow ? std::vector<double>{1.} : std::vector<double>{0.};
         std::vector<double> s(fnom->GetParameters(), fnom->GetParameters() + 5);
         s.insert(s.end(), ident.begin(), ident.end());
@@ -323,7 +339,7 @@ void fit_plot_mu4_alt_forms(const std::string& only = "")   // only = a form tag
     // PREFLIGHT before any output is touched (D33): MC Step 1 filled from kMCMinPt, nominal MC fits start there
     Mu4FineQEta::RequireMCSingleMinPt(OpenR(kMCIn), Mu4FineQEta::kMCMinPt, "alt_forms");
     Mu4FineQEta::RequireMCFitLowEdge(OpenR(kMCNomFit), Mu4FineQEta::kMCMinPt, "alt_forms");
-    for (Kind k : {Kind::FermiLin, Kind::FermiLogQuad, Kind::Shift, Kind::ShiftPow, Kind::Pow, Kind::Cubic, Kind::ExpU, Kind::ShiftPowWide}) {
+    for (Kind k : {Kind::FermiLin, Kind::FermiLogQuad, Kind::Shift, Kind::ShiftPow, Kind::Pow, Kind::Cubic, Kind::ExpU, Kind::ShiftPowWide, Kind::ExpUW, Kind::ExpUWL}) {
         if (!only.empty() && Tag(k) != only) continue;
         const std::string sp = kStudyDir + Tag(k) + "_vs_nominal_summary.txt";
         FILE* sum = fopen(sp.c_str(), "w");
