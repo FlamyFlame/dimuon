@@ -298,7 +298,11 @@ if (( DRY_RUN )); then
     fi
 elif (( IS_FULL )); then
     log "[Stage 1] Submitting the FULL-production per-slice pair jobs (config set b0to12)"
-    submit_out="$(bash "${NTP_DIR}/submit_pythia_fullsim_overlay_full_sample_condor.sh" "pair:b0to12")"
+    # production: every (beam, slice) must be farmed (explicit, whatever the caller's environment); the submission
+    # stamp lets the merge refuse slice files left over from an earlier run
+    NTP_SUBMIT_STAMP="$(mktemp "${TMPDIR:-/tmp}/ovl_ntp_submit.XXXXXX")"
+    submit_out="$(ALLOW_MISSING_SLICES=false bash "${NTP_DIR}/submit_pythia_fullsim_overlay_full_sample_condor.sh" "pair:b0to12" 2>&1)" \
+        || fail "[Stage 1] submission failed: ${submit_out}"
     echo "${submit_out}" >&2
     cluster_id="$(extract_cluster_id "${submit_out}")"
     log "Submitted cluster: ${cluster_id}"
@@ -324,7 +328,7 @@ fi
 # --- Stage 2: merge (FULL) + validate NTP output ---
 if (( IS_FULL )) && (( ! DRY_RUN )); then
     log "[Stage 2] Merging the six pT-hat slices (hadd_pythia_fullsim_overlay_full_sample.sh pair b0to12)"
-    bash "${NTP_DIR}/hadd_pythia_fullsim_overlay_full_sample.sh" pair b0to12 || fail "[Stage 2] hadd failed"
+    NEWER_THAN="${NTP_SUBMIT_STAMP}" bash "${NTP_DIR}/hadd_pythia_fullsim_overlay_full_sample.sh" pair b0to12 || fail "[Stage 2] hadd failed"
 fi
 log "[Stage 2] Validating NTP output"
 validate_files_or_fail "NTP" "${NTP_OUTPUT}"

@@ -39,8 +39,9 @@
 #      for an absolute cross-section), OUT_SUFFIX (extra output suffix, default empty),
 #      NTP_LOAD (ROOT load line; default ACLiC ".L PythiaAnalysisClasses.h+"; Condor jobs load the snapshot's
 #      PREBUILT library instead -- concurrent ACLiC recompiles in parallel jobs corrupt the .so, 2026-11-09),
-#      ALLOW_MISSING_SLICES (default true = the QA setting of a production still in progress: a (beam, slice) with
-#      nothing farmed is SKIPPED, which biases every sigma-weighted sum/average; set false for final results).
+#      ALLOW_MISSING_SLICES (default FALSE = production: a missing (beam, slice) throws. true = the QA setting for a
+#      production still in progress -- a (beam, slice) with nothing farmed is SKIPPED, which biases every sigma-weighted
+#      sum/average; the output's meta_tree_out carries allow_missing_slices and the hadd script refuses such slices).
 # AMI: expected_ami_dsids is deliberately NOT set -- the default (PythiaEvgenDsids(nPDF) = 802758-802781, e8599) is the
 #      full production's evgen, derived from isTestSample=false; never copy the test sample's e8613 list here.
 
@@ -48,7 +49,7 @@ cd "$(dirname "$0")"
 MODE="$1"; SET="$2"; KIN="${3:--1}"
 NEVENTS_MAX="${NEVENTS_MAX:--1}"
 OUT_SUFFIX="${OUT_SUFFIX:-}"
-ALLOW_MISSING_SLICES="${ALLOW_MISSING_SLICES:-true}"
+ALLOW_MISSING_SLICES="${ALLOW_MISSING_SLICES:-false}"
 case "$ALLOW_MISSING_SLICES" in true|false) ;; *) echo "ALLOW_MISSING_SLICES must be true or false"; exit 1 ;; esac
 case "$MODE" in
   pair)                      FLAGS="" ;;

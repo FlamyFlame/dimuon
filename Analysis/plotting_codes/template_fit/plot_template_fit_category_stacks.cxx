@@ -189,6 +189,12 @@ void plot_template_fit_category_stacks(const std::string& system = "pp24", bool 
         // the set's b composition and is NOT removed here (unchanged from the test-sample code). Whether to
         // normalize per centrality bin (divide by the MC centrality fraction, or by a per-(beam, slice, b)
         // geometric weight) is a physics normalization choice -- not decided in code.
+        // Until it is decided, the FULL production (whose 0-5 % fraction differs a lot from the 0-5 fm test sample's)
+        // is REFUSED instead of silently drawn with a changed normalization (review 2026-11-11); opt in explicitly.
+        if (!overlay_test_sample && !gSystem->Getenv("TEMPLATE_FIT_OVERLAY_FULL_NORM_ACK"))
+            throw std::runtime_error("plot_template_fit_category_stacks: the Pb+Pb MC normalization of a centrality-selected "
+                                     "FULL-overlay sample is an OPEN user decision (P_MC(bin|set) factor, see mc_scale); set "
+                                     "TEMPLATE_FIT_OVERLAY_FULL_NORM_ACK=1 to draw it anyway, or pass overlay_test_sample=true");
     }
     std::cout << "[norm] MC scale = " << mc_scale << (is_pp ? " (nb->pb)" : " (f_c sigma_PbPb <T_AA>, 0-5 %)") << "\n";
 

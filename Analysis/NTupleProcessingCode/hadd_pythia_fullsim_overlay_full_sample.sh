@@ -13,7 +13,8 @@
 #   Refuses (exit 1) unless all six slice files exist and are non-empty -- a missing slice would silently drop a
 #   pT-hat slice from every sigma-weighted average. The previous merged file, if any, is moved to
 #   <sample>/backup/<name>.bak_<stamp>.root first (never deleted).
-# Env: OUT_SUFFIX (the extra output suffix the slice jobs were run with, default empty), DRY_RUN=1 (print only).
+# Env: OUT_SUFFIX (the extra output suffix the slice jobs were run with, default empty), DRY_RUN=1 (print only),
+#      NEWER_THAN=<file> (refuse slices not newer than it), ALLOW_QA_MERGE=1 (accept allow_missing_slices=true slices: QA only).
 set -euo pipefail
 MODE="${1:-}"; SET="${2:-}"
 OUT_SUFFIX="${OUT_SUFFIX:-}"
@@ -32,15 +33,34 @@ case "$MODE" in
 esac
 
 stamp="$(date +%Y%m%d_%H%M%S)"
-for prefix in muon_pairs_pythia_fullsim hists_pythia_ntuple_processing_fullsim; do
+PREFIXES=(muon_pairs_pythia_fullsim hists_pythia_ntuple_processing_fullsim)
+# ---- preflight: EVERY slice of BOTH prefixes before anything is moved or merged (review 2026-11-11)
+#   (a) exists, non-empty; (b) NEWER than $NEWER_THAN (a file, e.g. the pipeline's submission stamp), if given --
+#       a slice left over from an earlier run (a failed rerun job) is never merged with fresh ones;
+#   (c) tree files: meta_tree_out UserInfo "allow_missing_slices" == "false" (a QA run that skipped unfarmed
+#       (beam, slice) chains biases every sigma-weighted sum); absent stamp (pre-2026-11-11 file) = unknown = refused.
+#       ALLOW_QA_MERGE=1 overrides (c) for QA merges only.
+if [[ -n "${NEWER_THAN:-}" && ! -e "${NEWER_THAN}" ]]; then echo "ERROR: NEWER_THAN=${NEWER_THAN} does not exist"; exit 1; fi
+for prefix in "${PREFIXES[@]}"; do
   base="${SAMPLE_DIR}${prefix}_${STEM}${TRIG}_cfgset_${SET}"
-  out="${base}${POST}.root"
-  ins=()
   for k in 0 1 2 3 4 5; do
     f="${base}_kin${k}${POST}.root"
     [[ -s "$f" ]] || { echo "ERROR: missing/empty slice file $f -- refusing to merge (would drop slice ${k})"; exit 1; }
-    ins+=("$f")
+    if [[ -n "${NEWER_THAN:-}" && ! "$f" -nt "${NEWER_THAN}" ]]; then
+      echo "ERROR: $f is older than ${NEWER_THAN} (stale slice from an earlier run?) -- refusing to merge"; exit 1
+    fi
+    if [[ "$prefix" == muon_pairs_pythia_fullsim && "${ALLOW_QA_MERGE:-0}" != 1 ]]; then
+      # `|| true`: root -q exits with the value of the last expression (printf's char count), fatal under set -e/pipefail
+      flag=$( { root -l -b -q -e "TFile* f = TFile::Open(\"$f\"); TTree* t = f ? (TTree*)f->Get(\"meta_tree_out\") : nullptr; TObject* o = t ? t->GetUserInfo()->FindObject(\"allow_missing_slices\") : nullptr; printf(\"AMS=%s\\n\", o ? o->GetTitle() : \"absent\");" 2>/dev/null || true; } | sed -n 's/^AMS=//p' | tail -1)
+      [[ "$flag" == false ]] || { echo "ERROR: $f was made with allow_missing_slices=${flag:-unreadable} -- refusing a production merge (ALLOW_QA_MERGE=1 for QA)"; exit 1; }
+    fi
   done
+done
+for prefix in "${PREFIXES[@]}"; do
+  base="${SAMPLE_DIR}${prefix}_${STEM}${TRIG}_cfgset_${SET}"
+  out="${base}${POST}.root"
+  ins=()
+  for k in 0 1 2 3 4 5; do ins+=("${base}_kin${k}${POST}.root"); done
   echo "hadd -> ${out}"; printf '   %s\n' "${ins[@]}"
   [[ "${DRY_RUN:-0}" == 1 ]] && continue
   if [[ -e "$out" ]]; then

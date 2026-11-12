@@ -1066,6 +1066,9 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitOutputTreesExtra_Pyth
         }
     }
 
+    // provenance: a run that SKIPPED unfarmed (beam, slice) chains (QA only) must be recognisable downstream
+    // (hadd_pythia_fullsim_overlay_full_sample.sh refuses such slices unless explicitly allowed; review 2026-11-11)
+    meta_tree_out->GetUserInfo()->Add(new TNamed("allow_missing_slices", allow_missing_slices ? "true" : "false"));
     if (truth_external_sigma_eff_nb > 0.) {
         meta_tree_out->Branch("external_sigma_eff_nb", &meta_external_sigma_eff_nb, "external_sigma_eff_nb/D");
         meta_tree_out->GetUserInfo()->Add(new TNamed("external_weight_source", truth_external_weight_source.c_str()));
