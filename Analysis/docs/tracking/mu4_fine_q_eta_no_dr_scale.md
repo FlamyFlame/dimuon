@@ -188,6 +188,23 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   (nominal form still to be chosen by the user).
 - D33 (USER 2026-11-11) 4 GeV MC singles: MC pT axis gets ONE [4, 4.5) bin (same as data; above 4.5 unchanged), MC fit range [4, 60]
   and log pivot p0 = 4.0 (identical fit definition to data).
+- D40 (USER 2026-11-11, decision of the collaborators) NEVER MIX INTERPOLATION AND FIT: the applied mu4 eps of a sample is ONE fitted
+  function in every (charge, 0.1 q*eta) unit, no unit interpolated. SUPERSEDES the temporary D36 (7 MC interpolation units). NOT YET
+  IMPLEMENTED downstream (user: "do not touch anything downstream yet"): the D36 code, the Step-3 dR fits and the closure stay as they are
+  (not deleted, not rerun). Consequence: the 7 D36 units (MC (0.9..1.2) x both charges except mu- (1.1,1.2) below 8 GeV, mu- (-1.4,-1.3))
+  need a better fit -> D41.
+- D41 (USER 2026-11-11) STUDY: twists of the default Fermi x [1 + b u + d u^2] with more freedom in u, as ALTERNATIVES (nothing applied):
+  (1) shift u = p0/(pT + C); (2) shift + power u = [p0/(pT + C)]^a; (3) agent suggestions. Compare with the default on the D36 criterion
+  (abnormal point = |F/y - 1| > 1 % and > 2.5 sigma; "multiple" = >= 3 in one (charge, slice) unit), chi2/ndf, parameters at limits.
+- D40 (USER 2026-11-11) ONE dR-correction / closure version: the applied eps (default-form fit everywhere + the 7 D36 interpolation
+  units) on the canonical COARSE pair-pT cells only. No fit-only chain (the old interpolate-vs-fit comparison belonged to the obsolete
+  coarse-q*eta stitch), no fine pair-pT cells: the fine cells below 25.85 GeV are 0.8-1.5 GeV (then 3.5-4.2 GeV) wide, while the legs of
+  such pairs sit mostly above 8 GeV where the single-muon pT bins are 5.2 / 8.7 GeV wide (below 8 GeV 0.5-0.7 GeV) -- far finer than twice
+  the muon-pT granularity of the eps they divide by. Archived: products mc_trig_eff/backup/single_version_obsolete_20261111/ (39 files),
+  plots plots/pp_trigger_efficiency/single_version_obsolete_20261111/ (fit-only coarse+fine, interp fine, 2x2 comparison). Driver
+  run_mc_trigeff_mu4_stitch.sh defaults to interp/coarse and refuses the others without ALLOW_ALT_CHAIN=1. This round is a FIRST CHECK of
+  the fine-q*eta impact; per a decision recorded in another session (never mix interpolation and fit, also not in the 7 MC slices; an
+  extended 1/pT form is being developed there), the dR corrections + closure will be rerun by that work -- not part of this doc's scope.
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -566,3 +583,11 @@ Order: (A) form switch pp24 data+MC fitters + consumers; (B) interpolation schem
   until it is rerun (expected); the crossx clamp change moves only the Medium data eps above 60 GeV (held at eps(60)); the overlay submit
   default list still holds the QA job pair:b12p, which now throws on an unfarmed (beam, slice) unless ALLOW_MISSING_SLICES=true; PbPb template
   fit throws without overlay_test_sample=true or TEMPLATE_FIT_OVERLAY_FULL_NORM_ACK=1.
+
+2026-11-11 (session "mu4 efficiencies 1/pT twists", user D40/D41) PLAN: study only, in
+plotting_codes/trig_effcy/alt_fit_study/fit_plot_mu4_alt_forms.cxx (new Kinds; nominal fitters/evaluators/products untouched; Step 3,
+dR fits, closure NOT touched). Normalise u at the pivot, u = [(p0 + C)/(pT + C)]^a (u(p0) = 1 for every C, a: b, d keep their meaning and
+[-1, 1] limits; same family as p0/(pT + C) up to a rescale of b, d). Forms: invpt2_shift (C), invpt2_shift_pow (C, a), agent: invpt2_pow (a only),
+invpt3 (cubic in u = p0/pT). Same inputs / grouping / range [4, 60] / EX0 / D28 exclusion / multi-start (+ C, a starts). Outputs: fit files
+..._fermi_<form>.root (study dirs), split plots mu4/alt_fit_fermi_<form>/, summary vs default per unit + counts table. Then docs + commit.
+

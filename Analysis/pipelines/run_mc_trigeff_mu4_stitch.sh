@@ -3,10 +3,14 @@
 # pp24 MC 2mu4 trigger-efficiency chain (RECO-binned, mu4 eps in 0.1 q*eta bins), ONE chain per run
 # (docs/tracking/mu4_fine_q_eta_no_dr_scale.md; low-pT stitch: mu4_low_pt_interp_dr_fine_pt.md):
 #
-#   MU4FORM=interp    the low-pT-stitched eps (unsuffixed / `_ptfine` products)
+# ONE VERSION (user 2026-11-11, doc D40): MU4FORM=interp PTVAR=coarse = the applied eps (default-form fit everywhere
+# except the D36 interpolation units) on the canonical coarse pair-pT cells -- the defaults. The other values are kept
+# only for reproducing archived studies (their products were moved to mc_trig_eff/backup/single_version_obsolete_20261111/)
+# and need ALLOW_ALT_CHAIN=1: fit-only mixes no forms but is not the applied eps; the fine pair-pT cells (0.8-4 GeV wide)
+# are far finer than twice the single-muon pT bins they divide by (5-9 GeV above 8 GeV), so they resolve nothing.
+#   MU4FORM=interp    the applied eps (unsuffixed products)
 #   MU4FORM=fit       the fit everywhere: MCTRIGEFF_MU4_FIT_ONLY=1 -> `_mu4fitonly` products
-# Plots: mc_based/mu4_<low_pt_interp|fit_only>_pair_pt_<coarse|fine>/.
-# Run MU4FORM=interp PTVAR=coarse FIRST: it alone refills Step 4 and the single-value pair efficiency.
+# Plots: mc_based/mu4_<interp_units|fit_only>_pair_pt_<coarse|fine>/.
 #
 #   PTVAR=coarse  ParamsSet::pair_pt_coarse_bins
 #   PTVAR=fine    ParamsSet::pair_pt_reco_effcy_bins via MCTRIGEFF_PAIRPT_FINE=1 -> `_ptfine`
@@ -33,8 +37,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ANALYSIS_DIR="$(dirname "${SCRIPT_DIR}")"
 RDF_DIR="${ANALYSIS_DIR}/RDFBasedHistFilling"
 PLOT_DIR="${ANALYSIS_DIR}/plotting_codes/trig_effcy/mc_based"
-PTVAR="${PTVAR:?set PTVAR=coarse|fine}"
-MU4FORM="${MU4FORM:?set MU4FORM=interp|fit}"
+PTVAR="${PTVAR:-coarse}"
+MU4FORM="${MU4FORM:-interp}"
+if [[ "${PTVAR}/${MU4FORM}" != "coarse/interp" && "${ALLOW_ALT_CHAIN:-0}" != 1 ]]; then
+    echo "run_mc_trigeff_mu4_stitch.sh: only MU4FORM=interp PTVAR=coarse is a live chain (doc D40); set ALLOW_ALT_CHAIN=1 for an archived study" >&2
+    exit 1
+fi
 FIRST_STAGE="${FIRST_STAGE:-1}"
 LOG_DIR="${LOG_DIR:-${SCRIPT_DIR}/logs_mu4_fine_qeta_${MU4FORM}_${PTVAR}}"
 mkdir -p "${LOG_DIR}"
