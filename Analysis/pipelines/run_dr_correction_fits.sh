@@ -253,7 +253,7 @@ sample_plot_base() {
   [[ "$wp" != "tight" ]] && tag="${tag}_medium"
   # pp_full Tight: one subdirectory per chain (DrCorrSample::out_base, dr_correction_sample_cfg.h)
   if [[ "$sample" == pp_full && "$wp" == tight && "${tag}" != "_pt4bin" ]]; then
-    local form=mu4_low_pt_interp ax=coarse
+    local form=mu4_interp_units ax=coarse
     [[ -n "${MCTRIGEFF_MU4_FIT_ONLY:-}" ]] && form=mu4_fit_only
     [[ -n "${MCTRIGEFF_PAIRPT_FINE:-}" ]] && ax=fine
     echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/mc_based/${form}_pair_pt_${ax}/"

@@ -649,7 +649,7 @@ double DrawHeadlineWrapped(const std::string& text, double x, double y, double s
 // two strings, with the log pivot composed from the TF1's own lower limit (FitTurnOn composes it
 // from pT_min the same way) -- so the equation drawn on the plot is guaranteed to be the function
 // that was fitted, and a new/changed form throws instead of being mislabelled.
-enum class TurnOnForm { erf_plus_log, fermi_plus_log };
+enum class TurnOnForm { erf_plus_log, fermi_plus_log, fermi_invpt2 };   // fermi_invpt2 = the pp24 DEFAULT (doc D34)
 TurnOnForm IdentifyTurnOnForm(const TF1* f)
 {
     const std::string piv  = Form("%g", f->GetXmin());
@@ -659,6 +659,7 @@ TurnOnForm IdentifyTurnOnForm(const TF1* f)
     const std::string t = f->GetTitle();
     if (t == erf_log)   return TurnOnForm::erf_plus_log;
     if (t == fermi_log) return TurnOnForm::fermi_plus_log;
+    if (Mu4FineQEta::IsDefaultForm(f)) return TurnOnForm::fermi_invpt2;
     throw std::runtime_error(std::string("IdentifyTurnOnForm: TF1 ") + f->GetName() +
                              " has an unrecognised formula '" + t +
                              "'; add its drawn equation before plotting it");
@@ -1125,6 +1126,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
                     throw std::runtime_error("step1 q.eta fit pad: TF1 " + std::string(f->GetName()) +
                                              " differs in form/range from the first panel's");
             const bool is_erf = (form == TurnOnForm::erf_plus_log);
+            const bool is_inv = (form == TurnOnForm::fermi_invpt2);   // plateau term [1 + b u + d u^2], u = p0/pT
             const double piv = qeta_fits[0]->GetXmin();   // log pivot = fit lower limit (FitTurnOn)
             TLatex ft;
             ft.SetNDC();
@@ -1134,7 +1136,8 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             ft.DrawLatex(0.02, 0.93, is_erf
                 ? "#varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]"
                 : "#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)]");
-            ft.DrawLatex(0.10, 0.865, Form("#times [1 + c ln(1 + (p_{T}-%g)/%g)],  MC fit", piv, piv));
+            if (is_inv) ft.DrawLatex(0.10, 0.865, Form("#times [1 + b u + d u^{2}], u = %g/p_{T},  MC fit", piv));
+            else        ft.DrawLatex(0.10, 0.865, Form("#times [1 + c ln(1 + (p_{T}-%g)/%g)],  MC fit", piv, piv));
             if (q1_fine) ft.DrawLatex(0.02, 0.805, "drawn as applied: min(#varepsilon(p_{T}), 1)");
 
             // A parameter on one of its own limits is a constraint, not a measurement: flag it.
@@ -1154,7 +1157,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             ft.DrawLatex(col[1], y0, "P");
             ft.DrawLatex(col[2], y0, is_erf ? "m [GeV]" : "x_{0} [GeV]");
             ft.DrawLatex(col[3], y0, is_erf ? "s [GeV]" : "w [GeV]");
-            ft.DrawLatex(col[4], y0, "c");
+            ft.DrawLatex(col[4], y0, is_inv ? "b / d" : "c");
             ft.DrawLatex(col[5], y0, "#chi^{2}/ndf");
             bool any_lim = false;
             const size_t iq_end = std::min(qeta_fits.size(), (ipad + 1) * kFitRowsPerPad);
@@ -1162,11 +1165,13 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
                 const TF1* f = qeta_fits[iq];
                 const double y = y0 - (iq - ipad * kFitRowsPerPad + 1) * dy;
                 for (int ip : {i_plat, i_s1, i_s2, 3}) any_lim |= (*at_limit(f, ip) != '\0');
+                if (is_inv) any_lim |= (*at_limit(f, 4) != '\0');
                 ft.DrawLatex(col[0], y, Form("[%.1f, %.1f]", q1_range[iq].first, q1_range[iq].second));
                 ft.DrawLatex(col[1], y, Form("%.3f%s", f->GetParameter(i_plat), at_limit(f, i_plat)));
                 ft.DrawLatex(col[2], y, Form("%.2f%s", f->GetParameter(i_s1), at_limit(f, i_s1)));
                 ft.DrawLatex(col[3], y, Form("%.2f%s", f->GetParameter(i_s2), at_limit(f, i_s2)));
-                ft.DrawLatex(col[4], y, Form("%.3f%s", f->GetParameter(3), at_limit(f, 3)));
+                if (is_inv) ft.DrawLatex(col[4] - 0.02, y, Form("%.2f%s/%.2f%s", f->GetParameter(3), at_limit(f, 3), f->GetParameter(4), at_limit(f, 4)));
+                else        ft.DrawLatex(col[4], y, Form("%.3f%s", f->GetParameter(3), at_limit(f, 3)));
                 ft.DrawLatex(col[5], y, Form("%.2f", f->GetNDF() > 0 ? f->GetChisquare() / f->GetNDF() : 0.));
             }
             if (any_lim)

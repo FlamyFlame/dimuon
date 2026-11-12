@@ -79,8 +79,8 @@ source /usatlas/u/yuhanguo/setup.sh >/dev/null 2>&1
 command -v root >/dev/null 2>&1 || fail "root not on PATH"
 # the expected stamp, read from the header (never retyped)
 STITCH_FORM=$(root -l -b -q -e '#include "'"${ANALYSIS_DIR}"'/Utilities/Mu4EffLowPtStitch.h"' \
-              -e "printf(\"FORM=%s\\n\", Mu4Stitch::FormToken(${STITCHED}).c_str());" 2>/dev/null | sed -n 's/^FORM=//p')
-[[ -n "${STITCH_FORM}" ]] || fail "could not read Mu4Stitch::FormToken(true)"
+              -e "printf(\"FORM=%s\\n\", Mu4Stitch::FormToken(${STITCHED}, Mu4FineQEta::DefaultFormName()).c_str());" 2>/dev/null | sed -n 's/^FORM=//p')
+[[ -n "${STITCH_FORM}" ]] || fail "could not read Mu4Stitch::FormToken"
 log "expected mu4_eff_form = ${STITCH_FORM}"
 
 log "PTVAR=${PTVAR} (suffix '${PSUF}'), compiling"

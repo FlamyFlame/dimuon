@@ -211,7 +211,7 @@ inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, i
     // the four chains share the Step-1 singles (docs/tracking/mu4_fine_q_eta_no_dr_scale.md).
     if (key == "pp_full" && use_tight_wp && !MCTrigEffBinning::IsTruth() && !MCTrigEffPairPt::UseFourBin()) {
         s.singles_base = DrCorrSiblingTree(s, "mc_based");
-        s.out_base = s.singles_base + (Mu4Stitch::FitOnlyEnv() ? "mu4_fit_only" : "mu4_low_pt_interp")
+        s.out_base = s.singles_base + (Mu4Stitch::FitOnlyEnv() ? "mu4_fit_only" : "mu4_interp_units")   /* D36 units (was the low-pT stitch) */
                    + (MCTrigEffPairPt::UseFineLowPt() ? "_pair_pt_fine/" : "_pair_pt_coarse/");
         s.sample_text += std::string(Mu4Stitch::FitOnlyEnv() ? ", #varepsilon_{mu4} fit" : ", #varepsilon_{mu4} interp.")
                        + (MCTrigEffPairPt::UseFineLowPt() ? ", fine p_{T}^{pair} cells" : ", coarse p_{T}^{pair} cells");
