@@ -204,6 +204,18 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 ## Progress Log
 
+### 2026-11-12 memory failure (1235); rule deletion confirmed; overlaps 16 → 10
+- 53 "12+" LGD rules confirmed gone (0 left, 17:03 UTC).
+- Skim 53586640 (72850 pn pTH14_24, merge 53160711, b0–5) `exhausted`: 10 jobs failed at UKI-LT2-QMUL with pilot
+  1235 "Payload exceeded maximum allowed memory", then brokerage timeout. Full re-skim Nov2026.v2: 1 file/job,
+  `--memory=4000`, excluded [UKI-LT2-QMUL, AGLT2] → **53622847** (params verified: ramCount 4000). `--extra` is now
+  repeatable; `autofix` treats 1235 as site-side (+`--memory=4000`, 1 file/job, exclude site).
+- autofix had already handled 53160749 (brokerage-exhausted → v2 53622404) on its own.
+- Started-task EVNT overlaps 16 → 10: the 6 that vanished all involved 12+ simul tasks (72849, 72867, 72888)
+  aborted by production. Of the 10 left, 2 involve obsolete 12+ requests, **8 are between valid requests** (R1).
+  Watcher OVERLAP_BASELINE 16 → 10.
+- Status iter 23: 155 available_ok, 27 skims in flight.
+
 ### 2026-11-11 ip12+ declared obsolete → removed (D7, R5)
 - Watcher stopped; 12 "12+" skims killed; 53 LGD rules deleted; 435 farm links + 53 record lines removed (backups in
   `<NTUP_DIR>/obsolete_ip12p_records/`); `requests.tsv` notes → `OBSOLETE:…`; `overlay_full_bookkeeping.py`: stage
@@ -315,6 +327,9 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 - 1862 further overlaps involve not-yet-started placeholder chains (registered/pending/paused; e.g.
   72838's 72 placeholder chains repeat the offsets of its 24 done chains). Offsets of placeholders may be
   reassigned when they start; re-checked by every refresh (hard warning only once both have started).
+- Update 2026-11-12: after the 12+ requests became obsolete (R5), 8 started-task overlaps remain between VALID
+  requests (pp 802780: 72752/72832, 72850/72865, 72886/72887, 72889/72897; pn 802774: 72752/72832, 72838/72847,
+  72865/72866, 72869/72886) — each one shared EVNT file (5000 hard-scatter events).
 - Consequence: skimming is unaffected (each merge dataset is skimmed once). Combining configurations
   for statistics must know the shared events — analysis-side/user decision; the bookkeeping `evnt`
   column (`<EVNT tid>:<offset>+<nFiles>`) identifies them.

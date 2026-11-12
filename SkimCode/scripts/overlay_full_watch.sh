@@ -16,7 +16,7 @@
 #   `source ../setup_25.sh; lsetup panda rucio` in the calling shell).
 POLL_MIN=${1:-30}
 MAX_ITER=${2:-96}
-OVERLAP_BASELINE=16
+OVERLAP_BASELINE=10   # 2026-11-12: 16 -> 10 after production aborted 12+ (obsolete) chains (doc R1)
 BK=pbpb24_full_sample
 LOG=${BK}/watch.log
 

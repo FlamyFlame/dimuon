@@ -493,7 +493,8 @@ def lgd(args):
         print(f"farm merge {r['merge_tid']}: {len(pfns)} parts, {n} entries (AOD {aod}){tag}")
 
 
-SITE_ERRORS = {1104: 'User work directory too large', 1150: 'Looping job killed by pilot'}
+SITE_ERRORS = {1104: 'User work directory too large', 1150: 'Looping job killed by pilot',
+               1235: 'Payload exceeded maximum allowed memory'}
 MAX_FAILED_ATTEMPTS = 3
 
 
@@ -502,7 +503,8 @@ def autofix(args):
     SITE_ERRORS (exe code 0) -> resubmit under the next VER_TAG, excluding every site where any earlier attempt
     of this merge failed with such an error (+ AGLT2, 1 file/job once a 1104 was seen). After MAX_FAILED_ATTEMPTS
     failed attempts, or any other error -> NEEDS-HUMAN (exit 1). Seen: 1104 at AGLT2 (heavy b=0/b0-5 events,
-    2026-11-09), 1150 looping jobs at MPPMU (2026-11-11), exhausted after a brokerage timeout (2026-11-11)."""
+    2026-11-09), 1150 looping jobs at MPPMU (2026-11-11), exhausted after a brokerage timeout (2026-11-11), 1235 memory at UKI-LT2-QMUL (2026-11-12,
+    -> +--memory=4000, 1 file/job)."""
     rows = read_bk()
     skim = read_skim_state()
     todo, other = [], []
@@ -545,16 +547,17 @@ def autofix(args):
                 sites.add('AGLT2')
             v = lines[-1]['ver_tag']
             todo.append((r['merge_tid'], f"{v.rsplit('.v', 1)[0]}.v{int(v.rsplit('.v', 1)[1]) + 1}",
-                         1 if 1104 in codes_all else 2, sorted(s for s in sites if s)))
+                         1 if codes_all & {1104, 1235} else 2, sorted(s for s in sites if s),
+                         ['--memory=4000'] if 1235 in codes_all else []))
         else:
             other.append(f"{r['merge_tid']} (skim {lines[-1]['skim_tid']} {lines[-1]['ver_tag']} {r['skim_status']}, "
                          f"{nfail} failed attempts, latest errors {sorted(latest_codes, key=str)[:4] if nfail else '?'})")
     for o in other:
         print(f'NEEDS-HUMAN {o}')
-    for mtid, vt, nfpj, excl in todo:
-        print(f'AUTOFIX merge {mtid}: {vt}, nFilesPerJob {nfpj}, excludedSite {excl}')
+    for mtid, vt, nfpj, excl, more in todo:
+        print(f'AUTOFIX merge {mtid}: {vt}, nFilesPerJob {nfpj}, excludedSite {excl} {more}')
         a = argparse.Namespace(resubmit=[mtid], ver_tag=vt, nfiles_per_job=nfpj,
-                               extra=[f"--excludedSite={','.join(excl)}"] if excl else [],
+                               extra=([f"--excludedSite={','.join(excl)}"] if excl else []) + more,
                                merge=None, limit=None, dry_run=args.dry_run)
         submit(a)
     sys.exit(1 if other else 0)
@@ -581,6 +584,6 @@ if __name__ == '__main__':
     a.add_argument('--limit', type=int); a.add_argument('--merge', nargs='*')
     a.add_argument('--resubmit', nargs='*', help='merge tids whose last skim failed/broken/exhausted/aborted')
     a.add_argument('--ver-tag'); a.add_argument('--nfiles-per-job', type=int, default=2)
-    a.add_argument('--extra', nargs='*', default=[], help='extra pathena options, e.g. --excludedSite=X')
+    a.add_argument('--extra', action='append', default=[], help='extra pathena option (repeatable), e.g. --extra=--excludedSite=X')
     args = ap.parse_args()
     {'refresh': refresh, 'submit': submit, 'lgd': lgd, 'autofix': autofix}[args.cmd](args)
