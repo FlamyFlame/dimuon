@@ -412,7 +412,7 @@ fits ..._fermi_<form>.root (data: that dir; MC: mc_trig_eff/singles_fits/); plot
   shape is not constrained at the 5-10 % level by the form (cf. R10: data high-pT deviations statistics-dominated).
 - USER 2026-11-11: variants with slope discontinuities must not be used -> fermi_expu and fermi_expu_wmin0p2 REMOVED from the
   study macro (only fermi_expu_wmin0p2_lmax15 kept). Their output files (fit files data + MC, summaries, plot dirs alt_fit_fermi_expu{,_wmin0p2}/)
-  are STILL ON DISK: the agent's rm was denied by the permission system -> user to delete. Same audit (scratch kinks2.C) on ALL forms:
+  were DELETED 2026-11-12 (user request). Same audit (scratch kinks2.C) on ALL forms:
   data step turn-on (w < 0.05) / F > 1 (cap kink) / |dlnF/dlnpT|(60) > 0.05: default 8/2/5, shift 9/5/27, shift_pow 8/2/19,
   shift_pow_wide 9/1/20, pow 8/2/11, invpt3 15/2/5, expu_w0.2_l15 0/0/4 (max 0.09), linlog 3/15/27, poly2log (D35 syst.) 4/6/76,
   logquad 3/1/15; MC default 3/0/2, expu_w0.2_l15 0/2/0. Every form except expu_w0.2_l15 (incl. the APPLIED default) has the same
