@@ -48,15 +48,16 @@
 // hists (mc_trig_eff_hists_<label><wp>_corrected.root) -> single_mu_effcy_pT_fit_mc_<label>_corrected<wp>.root.
 // Object names inside the file are unchanged, so MCEffEvaluator loads ε_corr unmodified.
 //
-// overlay_year (default 24): which HIJING-overlay TEST production "overlay" means
-// (24 = Pb+Pb 2024 conditions, 23 = ..._pbpb23/); see dr_correction_sample_cfg.h.
+// Sample keys: "overlay" = the HIJING-overlay FULL production (config set b0to12, Pb+Pb 2024, D39; Step 1 from
+// 4 GeV, fit [4, 60], coarse q*eta, fermi_plus_log, D37); "overlay_test" = the LEGACY test samples, overlay_year
+// 24 or 23 (..._pbpb23/), 4.5 GeV; see dr_correction_sample_cfg.h.
 // ctr_bin (LAST argument, default 0 = 0-5 %): overlay centrality bin (GetDrCorrCtrBin); non-zero
 // bins read/write the "_ctr<lo>_<hi>"-suffixed hist/fit files. Throws for pp samples if non-zero.
 //
 // Usage (from Analysis/RDFBasedHistFilling/):
 //   root -b -l -q 'FitMCSinglesEffcy.cxx+("pp")'
 //   root -b -l -q 'FitMCSinglesEffcy.cxx+("overlay")'
-//   root -b -l -q 'FitMCSinglesEffcy.cxx+("overlay", true, false, false, 23)'   // pbpb23 overlay
+//   root -b -l -q 'FitMCSinglesEffcy.cxx+("overlay_test", true, false, false, 23)'   // pbpb23 overlay TEST (legacy)
 //   root -b -l -q 'FitMCSinglesEffcy.cxx+("overlay", true, false, false, 24, 1)' // 5-10 %
 //   root -b -l -q 'FitMCSinglesEffcy.cxx+("pp_full", true, true)'   // corrected MC
 // =============================================================================
@@ -100,8 +101,9 @@ TF1* FitTurnOn(TGraphAsymmErrors* g, FittingMode mode, const std::string& fname,
         fit_status = Mu4FineQEta::FitBestDefault(g, f);
         return f;
     }
-    // Low edge 4.5 GeV, per D9 (coarse products; their MC Step 1 has no muons below 4.5). The pp24 0.1 q*eta
-    // products start at Mu4FineQEta::kMCMinPt = 4.0 like the data fitter (mu4_fine_q_eta_no_dr_scale.md D33).
+    // Low edge 4.5 GeV, per D9 (legacy coarse products; their MC Step 1 has no muons below 4.5). The pp24 products
+    // and the HIJING-overlay FULL sample (coarse q*eta, fermi_plus_log; D37) start at Mu4FineQEta::kMCMinPt = 4.0
+    // like the data fitter (mu4_fine_q_eta_no_dr_scale.md D33/D37).
     // The pivot of the log correction term IS pT_min and is COMPOSED from it
     // rather than retyped -- the two used to be independent "4.0" literals in both fitters,
     // which is precisely how a range change silently leaves the pivot behind.
@@ -221,7 +223,7 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
     //   reconstructed with PbPb conditions; its whole purpose is the comparison against pp24
     //   fullsim, so it must be fitted with the same form) -> erf_plus_log (data pp nominal);
     //   HIJING overlay (Pb+Pb)                             -> fermi_plus_log (data PbPb nominal).
-    const FittingMode mode = (sample == "overlay") ? fermi_plus_log : erf_plus_log;
+    const FittingMode mode = DrCorrIsOverlay(sample) ? fermi_plus_log : erf_plus_log;
     // pp24 FULL sample: q*eta bins of width 0.1 (docs/tracking/mu4_fine_q_eta_no_dr_scale.md). The Medium
     // WP, the overlay and the corrected study stay coarse until they are rerun (doc Remaining Work).
     const bool fine_q_eta = Mu4FineQEta::UsedForMC(sample, use_tight_wp, corrected_mc);

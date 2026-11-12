@@ -98,11 +98,20 @@ inline std::string DrCorrOutTag(bool use_tight_wp) {
          + MCTrigEffBinning::PlotTreeSuffix();
 }
 
-// `overlay_year` (user, 2026-09-16): which HIJING-overlay TEST production the "overlay" key
-// means -- 24 (DEFAULT, Pb+Pb 2024 conditions, pythia_fullsim_hijing_overlay_test_sample/) or
-// 23 (Pb+Pb 2023 conditions, ..._pbpb23/, the sample of every overlay result up to 2026-09).
-// Directory, label, headline and plot root all derive from it (FullSimSampleType.h), so the
-// two productions can never share a file or a figure. Ignored for the pp / noovl keys.
+// HIJING-OVERLAY KEYS (user decision D39, 2026-11-11; docs/tracking/mu4_fine_q_eta_no_dr_scale.md):
+//   "overlay"       = the Pb+Pb-2024 FULL production, config set b0to12 (the PRODUCTION sample;
+//                     label hijing_overlay_pbpb24_full, plot leaf pbpb24_full<ctr>/). overlay_year
+//                     must be 24 (throws otherwise).
+//   "overlay_test"  = the LEGACY 10 000-event TEST samples: `overlay_year` (user, 2026-09-16) 24
+//                     (DEFAULT, Pb+Pb 2024 conditions, pythia_fullsim_hijing_overlay_test_sample/) or
+//                     23 (Pb+Pb 2023 conditions, ..._pbpb23/, the sample of every overlay result up to
+//                     2026-09). Label hijing_overlay_pbpb<yy>, plot leaf pbpb<yy><ctr>/ -- byte-identical
+//                     to the names the "overlay" key produced before 2026-11-11.
+// Directory, label, headline and plot root all derive from key + year (FullSimSampleType.h), so the
+// productions can never share a file or a figure. overlay_year is ignored for the pp / noovl keys.
+// Every "is this the HIJING overlay?" test goes through DrCorrIsOverlay -- never a literal key compare.
+inline bool DrCorrIsOverlay(const std::string& key) { return key == "overlay" || key == "overlay_test"; }
+inline bool DrCorrIsOverlayTest(const std::string& key) { return key == "overlay_test"; }
 inline std::string DrCorrSiblingTree(const DrCorrSample& s, const std::string& name);
 
 // `ctr_bin` (2026-10-15): index into the "default" Pb+Pb centrality binning of PbPbBaseClass.h
@@ -141,7 +150,7 @@ inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, i
     s.key = key;
     s.overlay_year = overlay_year;
     s.ctr_bin = ctr_bin;
-    if (key != "overlay" && ctr_bin != 0)
+    if (!DrCorrIsOverlay(key) && ctr_bin != 0)
         throw std::runtime_error("GetDrCorrSample: ctr_bin applies to the HIJING overlay only; "
                                  "sample '" + key + "' has no centrality, got ctr_bin "
                                  + std::to_string(ctr_bin));
@@ -166,27 +175,33 @@ inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, i
         // distinction is a production fact, not a property the reader of the figure can act on.
         s.sample_text    = "Pythia8 pp, #sqrt{s} = 5.36 TeV (2024 conditions)";
         s.eps_dr_text    = "#varepsilon_{#DeltaR}^{2mu4}";
-        s.is_full_sample = true;    // the only FULL production so far
-    } else if (key == "overlay") {
-        FullSimCheckPbPbYear(overlay_year);
+        s.is_full_sample = true;
+    } else if (DrCorrIsOverlay(key)) {
+        const bool is_test = DrCorrIsOverlayTest(key);
+        FullSimCheckOverlaySample(is_test, overlay_year);   // "overlay" (FULL) = 2024 conditions only
+        // CENTRALITY: ONE bin per call (ctr_bin). TODO (D39a, future agent): ALL Pb+Pb efficiencies,
+        // the MC trig eff included, are to be binned in centrality over 0-80 % (50-80 % may be skipped
+        // until the "12+ fm" slices are regenerated). The multi-bin loop belongs in the DRIVERS
+        // (pipelines/run_mc_trigeff_round7.sh, run_dr_correction_fits.sh: loop CTR_BIN over the
+        // PbPbBaseClass "default" bins), not here -- this table stays one (sample, bin) identity.
         const DrCorrCtrBin cb = GetDrCorrCtrBin(ctr_bin, overlay_year);
         s.ctr_lo          = cb.lo;
         s.ctr_hi          = cb.hi;
         s.ctr_tag         = cb.tag;
         s.ctr_file_suffix = (ctr_bin == 0) ? "" : cb.tag;
-        s.sample_dir     = FullSimSampleInputDir(FullSimSampleType::hijing, /*is_test_sample=*/true,
-                                                 overlay_year);
-        s.mc_label       = FullSimSampleLabel(FullSimSampleType::hijing, overlay_year);
+        s.sample_dir     = FullSimSampleInputDir(FullSimSampleType::hijing, is_test, overlay_year);
+        s.mc_label       = FullSimOverlayProductLabel(is_test, overlay_year);   // ..._pbpb24_full | ..._pbpb<yy>
         // The conditions year is the LEAF of the plot root, exactly as the data-side trees put it
-        // (pbpb_trigger_efficiency/mu4/no_corr/pbpb<yy>), so the two overlay productions' plot
-        // sets sit side by side under one variant tree and never interleave.
+        // (pbpb_trigger_efficiency/mu4/no_corr/pbpb<yy>), so the overlay productions' plot sets sit
+        // side by side under one variant tree and never interleave; the FULL production's leaf is
+        // pbpb24_full (the TEST leaves pbpb24 / pbpb23 are unchanged).
         s.plot_root      = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/";
-        s.plot_leaf      = "pbpb" + std::to_string(overlay_year) + s.ctr_file_suffix + "/";
+        s.plot_leaf      = "pbpb" + std::to_string(overlay_year) + (is_test ? "" : "_full") + s.ctr_file_suffix + "/";
         s.sample_text    = "Pythia8 + HIJING overlay, Pb+Pb #sqrt{s_{NN}} = 5.36 TeV, "
                          + std::to_string(s.ctr_lo) + "-" + std::to_string(s.ctr_hi)
                          + "% (20" + std::to_string(overlay_year) + " conditions)";
         s.eps_dr_text    = "#varepsilon_{#DeltaR}^{cross}";
-        s.is_full_sample = false;   // 10 000-event TEST sample
+        s.is_full_sample = !is_test;   // FULL production -> plateau guard ENFORCED; TEST = 10 000 events
     } else if (key == "noovl") {
         s.sample_dir     = FullSimSampleInputDir(FullSimSampleType::noovl, /*is_test_sample=*/true);
         s.mc_label       = FullSimSampleLabel(FullSimSampleType::noovl);
@@ -199,8 +214,8 @@ inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, i
         s.eps_dr_text    = "#varepsilon_{#DeltaR}^{2mu4}";
         s.is_full_sample = false;   // 10 000-event TEST sample
     } else {
-        throw std::runtime_error("GetDrCorrSample: sample must be 'pp', 'pp_full', 'overlay' or "
-                                 "'noovl', got '" + key + "'");
+        throw std::runtime_error("GetDrCorrSample: sample must be 'pp', 'pp_full', 'overlay', "
+                                 "'overlay_test' or 'noovl', got '" + key + "'");
     }
     // VARIANT LAYOUT (below): the WP / binning variant is a top-level tree under the plot root;
     // the overlay's conditions year is the leaf INSIDE it (D8 of fullsim_sample_dir_layout.md).
@@ -278,18 +293,18 @@ inline std::string DrCorrClosureFile(const DrCorrSample& s, bool use_tight_wp,
 // directory + the year text, so a caller composes the file it needs without retyping the year.
 inline std::string DrCorrDataRefDir(const DrCorrSample& s)
 {
-    if (s.key == "overlay")
+    if (DrCorrIsOverlay(s.key))
         return "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pbpb_20" + std::to_string(s.overlay_year) + "/";
     return "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/";
 }
 inline std::string DrCorrDataRefTag(const DrCorrSample& s)     // file-name stem token
 {
-    if (s.key == "overlay") return "pbpb_20" + std::to_string(s.overlay_year);
+    if (DrCorrIsOverlay(s.key)) return "pbpb_20" + std::to_string(s.overlay_year);
     return "pp_2024";
 }
 inline std::string DrCorrDataRefText(const DrCorrSample& s)    // legend / headline
 {
-    if (s.key == "overlay") return "Pb+Pb 20" + std::to_string(s.overlay_year) + " data, "
+    if (DrCorrIsOverlay(s.key)) return "Pb+Pb 20" + std::to_string(s.overlay_year) + " data, "
                                  + std::to_string(s.ctr_lo) + "-" + std::to_string(s.ctr_hi) + "%";
     return "pp 2024 data";
 }

@@ -18,9 +18,8 @@
 // One macro for both samples:
 //   plot_mc_trig_eff("pp")      : Pythia8 pp24 fullsim  vs pp24 data       -> eps_dR^2mu4
 //   plot_mc_trig_eff("overlay") : HIJING overlay Pb+Pb vs Pb+Pb data 0-5% (D2) -> eps_dR^cross
-//                                 overlay_year (3rd argument, default 24) selects the overlay
-//                                 production: 24 = Pb+Pb 2024 conditions vs pbpb24 data,
-//                                 23 = Pb+Pb 2023 conditions (_pbpb23/) vs pbpb23 data.
+//                                 overlay_year (3rd argument, default 24): "overlay" = the FULL
+//                                 production (24 only, D39); "overlay_test" = legacy TEST samples, 24 or 23 (_pbpb23/).
 //                                 ctr_bin (4th argument, default 0 = 0-5 %) selects the
 //                                 centrality bin (GetDrCorrCtrBin, PbPbBaseClass.h edges): MC
 //                                 inputs, data "_ctr<lo>_<hi>" objects, texts and the plot leaf
@@ -41,7 +40,7 @@
 // Compile/run (ACLiC, from this directory):
 //   root -l -b -q 'plot_mc_trig_eff.cxx+("pp")'
 //   root -l -b -q 'plot_mc_trig_eff.cxx+("overlay")'
-//   root -l -b -q 'plot_mc_trig_eff.cxx+("overlay", true, 23)'
+//   root -l -b -q 'plot_mc_trig_eff.cxx+("overlay_test", true, 23)'   // legacy pbpb23 TEST sample
 
 #include <TFile.h>
 #include <TH1D.h>
@@ -421,7 +420,7 @@ SampleCfg MakeCfg(const std::string& sample, bool use_tight_wp, int overlay_year
         c.ctr         = "";
         c.data_text   = "pp 2024 data";
         c.step2_coarse = false;  // the full sample has far MORE pair statistics than the test
-    } else if (sample == "overlay") {
+    } else if (DrCorrIsOverlay(sample)) {
         // Data reference = Pb+Pb data of the overlay's CONDITIONS YEAR, in the SAME centrality
         // bin as the MC selection (0-5% nominal: D2 for pbpb23; like-for-like for pbpb24) --
         // DrCorrDataRefDir / id.ctr_tag, never a retyped year or bin.
@@ -461,7 +460,7 @@ SampleCfg MakeCfg(const std::string& sample, bool use_tight_wp, int overlay_year
         // EXPLICITLY the pbpb23 overlay (r17618): r17663 was reconstructed with the SAME
         // PbPb23-conditions pass, so this comparison is pinned to overlay_year 23 whatever the
         // chain's default overlay is.
-        c.cmp_fit_file = DrCorrSinglesFitFile(GetDrCorrSample("overlay", use_tight_wp, 23), use_tight_wp);
+        c.cmp_fit_file = DrCorrSinglesFitFile(GetDrCorrSample("overlay_test", use_tight_wp, 23), use_tight_wp);
         c.cmp_text     = "MC, Pb+Pb 2023 conditions, with HIJING overlay";
         // Black series on the q.eta panels = pp24-CONDITIONS fullsim MC (FULL sample), NOT
         // pp data: the r17663 study is an MC-vs-MC comparison of reco-tag CONFIGURATIONS, so
@@ -470,7 +469,7 @@ SampleCfg MakeCfg(const std::string& sample, bool use_tight_wp, int overlay_year
         c.qeta_black_mc_file = DrCorrSinglesFitFile(GetDrCorrSample("pp_full", use_tight_wp), use_tight_wp);
         c.qeta_black_mc_text = "MC, pp 2024 conditions";
     } else {
-        throw std::runtime_error("plot_mc_trig_eff: sample must be 'pp', 'pp_full', 'overlay' or "
+        throw std::runtime_error("plot_mc_trig_eff: sample must be 'pp', 'pp_full', 'overlay', 'overlay_test' or "
                                  "'noovl', got " + sample);
     }
     return c;
@@ -2385,7 +2384,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             // The trigger requirement itself differs by beam: pp uses the dimuon 2mu4 decision,
             // the Pb+Pb overlay requires each muon to pass mu4 (FillMCTrigEffHists.cxx
             // `trig_cond`). Name the requirement the reader is actually looking at.
-            const bool cross = (sample == "overlay");
+            const bool cross = DrCorrIsOverlay(sample);
             const std::string ytitle = cross ? "P(both #mu pass mu4 | #mu pair)"
                                              : "P(2mu4 | #mu pair)";
 
@@ -2479,7 +2478,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             const std::string eps_single_text = "#varepsilon_{#DeltaR}^{single}";
             // Used ONLY in the .txt tables below (a working document, where the downstream role
             // is exactly the context a reader needs) -- never on a canvas.
-            const bool is_deliverable = (sample == "overlay");   // PbPb union; else validation
+            const bool is_deliverable = DrCorrIsOverlay(sample);   // PbPb union; else validation
             // NO downstream-usage note on the canvas (user decision 2026-08-04): whether this
             // curve is applied to the PbPb union or kept as a pp validation is an analysis
             // decision recorded in mc_trigger_efficiency.md, not a property of the measurement

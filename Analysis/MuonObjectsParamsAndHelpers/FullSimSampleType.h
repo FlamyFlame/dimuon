@@ -25,12 +25,15 @@ inline std::string FullSimSampleSuffix(FullSimSampleType t) {
     throw std::runtime_error("FullSimSampleSuffix: unknown type");
 }
 
-// HIJING-OVERLAY CONDITIONS YEAR. Two overlay TEST productions exist on disk, in two directories:
+// HIJING-OVERLAY SAMPLES. The PRODUCTION sample (user decision D39, 2026-11-11) is the Pb+Pb-2024
+// FULL production, pythia_fullsim_hijing_overlay_full_sample/ (is_test_sample = false; config set
+// A = "b0to12" ONLY, see FullSimOverlayProductionConfigSet below). Two overlay TEST productions
+// stay reachable as LEGACY samples (is_test_sample = true), in two directories:
 //   24 (DEFAULT) -> pythia_fullsim_hijing_overlay_test_sample/         Pb+Pb 2024 conditions
-//                   (r17864; docs/tracking/hijing_overlay_pbpb24_test_sample_skim.md). The
-//                   forward-looking default: the FULL overlay production will be 2024 conditions.
+//                   (r17864; docs/tracking/hijing_overlay_pbpb24_test_sample_skim.md).
 //   23           -> pythia_fullsim_hijing_overlay_test_sample_pbpb23/  Pb+Pb 2023 conditions
 //                   (r17618 / r17662; the sample every overlay result up to 2026-09 was made on).
+// The FULL production exists for 2024 conditions only (year 23 + FULL throws).
 // The year is an explicit knob, never an implicit default that changed underneath the code: every
 // overlay product carries it in its label (hijing_overlay_pbpb<yy>) and the MC trigger-efficiency
 // chain exposes it as `overlay_year` (dr_correction_sample_cfg.h). Sanity-check codes that study
@@ -196,6 +199,7 @@ inline std::vector<int> PythiaEvgenDsids(PythiaEvgen e) {
 // HIJING HITS "ip" range, e.g. ip0_5 -> b0_5fm).  Pb+Pb 2024 requests FIVE z points
 // -71.2 / -28.5 / -4.8 / 18.9 / 61.6 mm (x = -0.7, y = -0.6 mm always) x FOUR b intervals
 // 0-5 / 5-9 / 9-12 / 12+ fm; the pbpb23 sample was one point, z = -3.3 mm, b = 0-5 fm.
+// TEST SAMPLES ONLY (the full production is read by config set, OverlayPbPb24ConfigSet below).
 // This returns the ONE configuration that exists on disk per conditions year: the reader
 // chains exactly one config per (beam, slice). Combining several configs (b intervals carry
 // different cross-section fractions; z points are to be averaged) is a physics decision the
@@ -258,7 +262,8 @@ inline std::string FullSimSampleFileTag(FullSimSampleType t, int pbpb_year = 24)
 // Output-file / plot-directory label.  The HIJING overlay simulates Pb+Pb collisions,
 // never pp: the label carries the Pb+Pb CONDITIONS year (see FullSimSampleInputDir) --
 // "hijing_overlay_pbpb23" for the r17618 / r17662 test sample (ConditionsRunNumber=460000),
-// "hijing_overlay_pbpb24" for the r17864 test sample and the coming full production.
+// "hijing_overlay_pbpb24" for the r17864 test sample and the full production (= the NTuple-processing
+// output STEM; products of the full production use FullSimOverlayProductLabel = ..._full).
 inline std::string FullSimSampleLabel(FullSimSampleType t, int pbpb_year = 24) {
     switch (t) {
     case FullSimSampleType::pp:     return "pp24";
@@ -270,6 +275,55 @@ inline std::string FullSimSampleLabel(FullSimSampleType t, int pbpb_year = 24) {
     case FullSimSampleType::noovl:  return "r17663_no_overlay";
     }
     throw std::runtime_error("FullSimSampleLabel: unknown type");
+}
+
+// ---------------------------------------------------------------------------------------------
+// HIJING-OVERLAY FULL PRODUCTION AS THE PRODUCTION SAMPLE (user decision D39, 2026-11-11;
+// docs/tracking/mu4_fine_q_eta_no_dr_scale.md D37/D39, hijing_overlay_pbpb24_full_sample_ntp_qa.md).
+//
+// CONFIG SET: every production chain reads config set A = "b0to12" (5 vertex z x b 0-5/5-9/9-12 fm)
+// ONLY. Set B ("12+", generated with b = 0 fm, BAD_CONFIG) is NEVER read by a production chain
+// (QA macros under plotting_codes/overlay_full_sample_qa/ read it explicitly).
+inline const std::string& FullSimOverlayProductionConfigSet() {
+    static const std::string s = "b0to12";
+    return s;
+}
+inline void FullSimCheckOverlaySample(bool is_test_sample, int pbpb_year) {
+    FullSimCheckPbPbYear(pbpb_year);
+    if (!is_test_sample && pbpb_year != 24)
+        throw std::runtime_error("FullSimSampleType: the HIJING-overlay FULL production exists for Pb+Pb 2024 "
+                                 "conditions only (got year " + std::to_string(pbpb_year)
+                                 + "); the pbpb23 sample is a TEST sample (key overlay_test)");
+}
+// The NTuple-processing output token of the overlay sample = what PythiaAlgCoreT::FullsimAutoSuffix
+// inserts for the config-set input: "" for the TEST samples, "_cfgset_b0to12" for the FULL production.
+inline std::string FullSimOverlayNtpSetSuffix(bool is_test_sample, int pbpb_year = 24) {
+    FullSimCheckOverlaySample(is_test_sample, pbpb_year);
+    if (is_test_sample) return "";
+    (void)OverlayPbPb24ConfigSet(FullSimOverlayProductionConfigSet());   // validates the set name
+    return "_cfgset_" + FullSimOverlayProductionConfigSet();
+}
+// NTuple-processing output file of a HIJING-overlay sample, composed in the order of
+// PythiaAlgCoreT::OutputTreePathHook: stem + "_no_data_resonance_cuts" + <trig tokens> +
+// <FullsimAutoSuffix: _cfgset_<set> [_mupt4]> + <extra> + ".root".
+//   trig_tokens = "" | "_mc_trig" | "_reco_seeded";  mupt4 = the 4.0 GeV single-muon MC-trigger mode;
+//   extra = "" | "_single_muon".  The per-slice "_kin<k>" files are NEVER read: chains read the hadd
+//   (NTupleProcessingCode/hadd_pythia_fullsim_overlay_full_sample.sh).
+inline std::string FullSimOverlayNtpFile(bool is_test_sample, int pbpb_year, const std::string& trig_tokens,
+                                         bool mupt4, const std::string& extra) {
+    return FullSimSampleInputDir(FullSimSampleType::hijing, is_test_sample, pbpb_year)
+         + "muon_pairs_pythia_fullsim_" + FullSimSampleLabel(FullSimSampleType::hijing, pbpb_year)
+         + "_no_data_resonance_cuts" + trig_tokens + FullSimOverlayNtpSetSuffix(is_test_sample, pbpb_year)
+         + (mupt4 ? "_mupt4" : "") + extra + ".root";
+}
+// PRODUCT label of a HIJING-overlay sample (MC trig-eff / reco-eff products, plot leaves): the TEST
+// samples keep "hijing_overlay_pbpb<yy>" (legacy products stay byte-identical); the FULL production is
+// "hijing_overlay_pbpb24_full" (as pp24 / pp24_full), so a FULL product can never overwrite a TEST one
+// even where only the label (not the directory) tells them apart. NOT the NTuple-processing stem
+// (that is FullSimSampleLabel, identical for both, distinguished by directory + set token).
+inline std::string FullSimOverlayProductLabel(bool is_test_sample, int pbpb_year = 24) {
+    FullSimCheckOverlaySample(is_test_sample, pbpb_year);
+    return FullSimSampleLabel(FullSimSampleType::hijing, pbpb_year) + (is_test_sample ? "" : "_full");
 }
 
 inline std::string FullSimSamplePlotDir(FullSimSampleType t, int pbpb_year = 24) {

@@ -79,17 +79,18 @@
 //   root -b -l -q 'FillMCTrigEffHists.cxx+("overlay", true)'              // Step 3
 //   root -b -l -q 'FillMCTrigEffHists.cxx+("overlay", false, true, true)' // Step 4
 //   root -b -l -q 'FillMCTrigEffHists.cxx+("pp_full", false, true, false, false, true)' // corrected Step 1
-//   root -b -l -q 'FillMCTrigEffHists.cxx+("overlay", true, true, false, false, false, false, false, 23)'
-//                                                                        // Step 3, pbpb23 overlay
+//   root -b -l -q 'FillMCTrigEffHists.cxx+("overlay_test", true, true, false, false, false, false, false, 23)'
+//                                                                        // Step 3, pbpb23 overlay TEST sample (legacy)
 //   root -b -l -q 'FillMCTrigEffHists.cxx+("overlay", false, true, false, false, false, false, false, 24, 1)'
 //                                                                        // Step 1/2, 5-10 %
 //
-// overlay_year (default 24): which HIJING-overlay TEST production "overlay" reads --
-// 24 = Pb+Pb 2024 conditions (pythia_fullsim_hijing_overlay_test_sample/), 23 = Pb+Pb 2023
-// conditions (..._pbpb23/). Directory and label derive from it (FullSimSampleType.h).
+// HIJING overlay keys (D39, 2026-11-11; dr_correction_sample_cfg.h): "overlay" = the Pb+Pb-2024 FULL
+// production, config set b0to12 (overlay_year must be 24; label hijing_overlay_pbpb24_full);
+// "overlay_test" = the LEGACY test samples, overlay_year 24 (pythia_fullsim_hijing_overlay_test_sample/)
+// or 23 (..._pbpb23/). Directory and label derive from key + year (FullSimSampleType.h).
 // ctr_bin (LAST argument, default 0 = 0-5 %): overlay centrality bin -- see the header note above.
 //
-// Output: <sample dir>/mc_trig_eff/hists/mc_trig_eff_hists_<pp24_full|hijing_overlay_pbpb<yy>|...>.root
+// Output: <sample dir>/mc_trig_eff/hists/mc_trig_eff_hists_<pp24_full|hijing_overlay_pbpb24_full|hijing_overlay_pbpb<yy>|...>.root
 //         (layout: FullSimSampleType.h "PER-SAMPLE DIRECTORY LAYOUT"; name: DrCorrHistFile)
 //         (do_step3=true writes a SEPARATE ..._step3.root; do_step4=true a SEPARATE
 //          ..._step4.root; neither touches the Step-1/2 file; corrected_mc=true inserts
@@ -139,11 +140,12 @@ namespace MCTrigEff {
 // ---------- sample configuration ----------
 struct SampleConfig {
     std::string dir;          // the sample ROOT directory; the ntuple-processing inputs are flat in it
-    std::string label;        // pp24 | pp24_full | hijing_overlay_pbpb<yy> | r17663_no_overlay
+    std::string label;        // pp24 | pp24_full | hijing_overlay_pbpb24_full | hijing_overlay_pbpb<yy> | r17663_no_overlay
     DrCorrSample products;    // the SAME identity as every downstream stage (dr_correction_sample_cfg.h):
                               // every product this macro reads or writes is named through it
     std::string pair_file;
     std::string singles_file;
+    std::string singles_file_pt4;   // the 4.0 GeV (_mupt4) single-muon MC-trigger tree (Step 1 from 4 GeV, D33/D37); "" = none
     bool is_overlay = false;  // overlay => one-centrality-bin restriction (0-5% nominal, doc D2) + mu4-cross-term numerator
 
     // ---- DATA tag-and-probe reference, for the CORRECTED-MC study only (corrected_mc=true) ----
@@ -170,7 +172,7 @@ namespace {
 // <data dir>/histograms_real_pairs_<tag>_single_mu4_coarse_q_eta_bin_qeta_fid{WP}.root
 inline std::string DataFitTmpl(const DrCorrSample& s) {
     // pp-collision samples: the DEFAULT pp24 form (Mu4FineQEta::PPDataFitFile, doc D34); overlay: Pb+Pb Fermi + log
-    return s.key == "overlay" ? DrCorrDataRefDir(s) + "trg_effcy_pT_fitting_to_fermi_plus_log/single_mu_effcy_pT_fit{WP}.root"
+    return DrCorrIsOverlay(s.key) ? DrCorrDataRefDir(s) + "trg_effcy_pT_fitting_to_fermi_plus_log/single_mu_effcy_pT_fit{WP}.root"
                               : Mu4FineQEta::PPDataFitFile("{WP}");
 }
 inline std::string DataHistTmpl(const DrCorrSample& s) {
@@ -207,10 +209,18 @@ SampleConfig GetSampleConfig(const std::string& sample, bool use_tight_wp, int o
         // names/dirs, so they never clobber the TEST-sample trigger-efficiency results.
         cfg.pair_file    = cfg.dir + "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_mc_trig_full.root";
         cfg.singles_file = cfg.dir + "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_mc_trig_single_muon_full.root";
+        cfg.singles_file_pt4 = cfg.dir + "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_mc_trig_mupt4_single_muon_full.root";
         cfg.is_overlay = false;
-    } else if (sample == "overlay") {
-        cfg.pair_file    = cfg.dir + "muon_pairs_pythia_fullsim_" + cfg.label + "_no_data_resonance_cuts_mc_trig.root";
-        cfg.singles_file = cfg.dir + "muon_pairs_pythia_fullsim_" + cfg.label + "_no_data_resonance_cuts_mc_trig_single_muon.root";
+    } else if (DrCorrIsOverlay(sample)) {
+        // NTuple-processing output names: FullSimOverlayNtpFile (the order of PythiaAlgCoreT's output hook).
+        //   "overlay" (FULL, config set b0to12): ..._no_data_resonance_cuts_mc_trig_cfgset_b0to12.root (pairs,
+        //   NTP mode mc_trig_pair) and ..._mc_trig_cfgset_b0to12_mupt4_single_muon.root (Step 1, 4 GeV); NO
+        //   4.5 GeV single-muon MC-trigger file is produced for the FULL sample (Step 1 starts at 4 GeV, D37).
+        //   "overlay_test": the legacy ..._mc_trig.root / ..._mc_trig_single_muon.root (4.5 GeV).
+        const bool is_test = DrCorrIsOverlayTest(sample);
+        cfg.pair_file    = FullSimOverlayNtpFile(is_test, overlay_year, "_mc_trig", false, "");
+        cfg.singles_file = is_test ? FullSimOverlayNtpFile(is_test, overlay_year, "_mc_trig", false, "_single_muon") : "";
+        cfg.singles_file_pt4 = is_test ? "" : FullSimOverlayNtpFile(is_test, overlay_year, "_mc_trig", true, "_single_muon");
         cfg.is_overlay = true;
     } else if (sample == "noovl") {
         // r17663 NO-OVERLAY diagnostic (mc_trigger_efficiency.md R8, round 4): pp collisions
@@ -723,7 +733,8 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
               << (cfg.is_overlay ? ", centrality " + cfg.ctr_cut("ctr") : std::string())
               << std::endl;
     std::cout << "  pair file:    " << cfg.pair_file << std::endl;
-    std::cout << "  singles file: " << cfg.singles_file << " (pp24 Tight 0.1 q*eta Step 1: the _mupt4 file, see below)" << std::endl;
+    std::cout << "  singles file: " << (cfg.singles_file.empty() ? std::string("(none at 4.5 GeV)") : cfg.singles_file)
+              << " (Step 1 from 4 GeV: the _mupt4 file, see below)" << std::endl;
 
     // TRUTH FIDUCIAL (round 7, DEFAULT -- see header). Applied on TOP of the data-like reco
     // cuts, to the muon itself and, for pairs, to BOTH legs (the pair is two muons that each
@@ -739,12 +750,16 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     const bool kStep1Pt4 = kSingleMinPt < Mu4FineQEta::kAnalysisMinPt;
     std::string singles_file = cfg.singles_file;   // the single-muon tree Step 1 / the sanity check read
     if (kStep1Pt4 && !do_step3 && !do_step4) {   // only Step 1 (+ the sanity check) reads the single-muon tree
-        if (sample != "pp_full") throw std::logic_error("FillMCTrigEffHists: the 4 GeV Step-1 input exists for pp_full only");
-        singles_file = cfg.dir + "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_mc_trig_mupt4_single_muon_full.root";
+        // pp_full: run_pythia_fullsim_single_muon_mc_trig_mupt4_full_sample.sh; overlay (FULL):
+        // run_pythia_fullsim_overlay_full_sample.sh mc_trig_single_muon_mupt4 b0to12 (+ hadd).
+        if (cfg.singles_file_pt4.empty())
+            throw std::logic_error("FillMCTrigEffHists: sample " + sample + " has no 4 GeV Step-1 input (Mu4FineQEta::MCStep1MinPt vs GetSampleConfig)");
+        singles_file = cfg.singles_file_pt4;
         if (gSystem->AccessPathName(singles_file.c_str()))
-            throw std::runtime_error("FillMCTrigEffHists: 4 GeV single-muon input missing (run "
-                                     "NTupleProcessingCode/run_pythia_fullsim_single_muon_mc_trig_mupt4_full_sample.sh): " + singles_file);
-        std::cout << "  singles file (Step 1 from " << kSingleMinPt << " GeV, D33): " << singles_file << std::endl;
+            throw std::runtime_error("FillMCTrigEffHists: 4 GeV single-muon input missing (NTuple-processing _mupt4 mode): " + singles_file);
+        std::cout << "  singles file (Step 1 from " << kSingleMinPt << " GeV, D33/D37): " << singles_file << std::endl;
+    } else if (!do_step3 && !do_step4 && singles_file.empty()) {
+        throw std::logic_error("FillMCTrigEffHists: sample " + sample + " has no 4.5 GeV single-muon MC-trigger input");
     }
     const std::string kTruthFidSingle = Form("truth_pt > %g && fabs(truth_eta) < 2.4", kSingleMinPt);
     const std::string kTruthFidLeg    = "lg_truth_pt > 4.5 && fabs(lg_truth_eta) < 2.4 && "
@@ -837,7 +852,9 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     // (PythiaFullSimExtras.c PassMuonMediumCuts). Do NOT put pair_wp here.
     const std::string sel_single = wp_col + Form(" && pt > %g && fabs(eta) < 2.4 && ", kSingleMinPt) + kTruthFidSingle
                                  + (kApplyGapCut ? " && " + kGapSingle : std::string());
-    // overlay: one centrality bin only (0-5% nominal, doc D2; test sample is b=0-5 fm)
+    // overlay: one centrality bin per run (ctr_bin; 0-5% nominal, doc D2; the test samples are b=0-5 fm).
+    // TODO (D39a, future agent): the FULL sample (b 0-12 fm, 0-65 %) must deliver every Pb+Pb centrality bin
+    // over 0-80 % -- loop CTR_BIN in the drivers (run_mc_trigeff_round7.sh), one product set per bin.
     const std::string sel_single_full = cfg.is_overlay
         ? sel_single + " && " + cfg.ctr_cut("ev_centrality")
         : sel_single;

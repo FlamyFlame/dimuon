@@ -440,8 +440,9 @@ inline void WriteExclusion(TDirectory* d, const std::string& token)
     if (prev) prev->cd();
 }
 // MC Step-1 single-muon threshold (reco and truth; = the MC fit's low edge and pivot), doc D33/D37 (user 2026-11-11):
-// 4 GeV for the pp24 FULL sample (Tight and Medium) and the HIJING overlay, like the data probes; 4.5 for the legacy
-// pp test sample, the r17663 no-overlay diagnostic and the corrected-MC study. Pairs always use kAnalysisMinPt.
+// 4 GeV for the pp24 FULL sample (Tight and Medium) and the HIJING overlay FULL sample (key "overlay", D39), like the
+// data probes; 4.5 for the legacy pp test sample, the legacy overlay TEST samples ("overlay_test": no 4 GeV NTuple
+// input exists for them), the r17663 no-overlay diagnostic and the corrected-MC study. Pairs always use kAnalysisMinPt.
 inline double MCStep1MinPt(const std::string& sample, bool corrected_mc)
 {
     return (!corrected_mc && (sample == "pp_full" || sample == "overlay")) ? kMCMinPt : kAnalysisMinPt;

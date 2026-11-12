@@ -12,26 +12,51 @@
 # Reads the LGD farm over xrootd (needs a valid grid proxy).
 #
 # Usage: ./run_pythia_fullsim_overlay_full_sample.sh MODE SET [KIN]
-#   MODE = pair | single_muon | mc_trig_single_muon_mupt4
+#   MODE = pair | single_muon | mc_trig_single_muon_mupt4 | mc_trig_pair | reco_seeded
 #          pair                      : truth-seeded pair trees (no data resonance cuts) + event_tree
+#                                      (reco eff, bin migration, detector response: RDF overlay class)
 #          single_muon               : truth-gated single-muon tree (reco efficiency)
 #          mc_trig_single_muon_mupt4 : reco-gated single-muon MC-trigger tree, reco good-muon pT >= 4.0
-#                                      (mu4 turn-on from 4 GeV; mu4_fine_q_eta_no_dr_scale.md D15)
+#                                      (MC trig eff Step 1 from 4 GeV; mu4_fine_q_eta_no_dr_scale.md D15/D37)
+#          mc_trig_pair              : truth-seeded pair trees WITH the MC trigger decisions (store_mc_trigger),
+#                                      nominal 4.5 GeV reco threshold -- MC trig eff Steps 2-4 (D37/D39). Mirrors
+#                                      the test-sample run_pythia_fullsim_overlay_mc_trig.sh and the pp24
+#                                      run_pythia_fullsim_mc_trig_full_sample.sh (flags only, no new cut).
+#          reco_seeded               : RECO-seeded pairs with per-muon provenance (store_reco_seeded_pairs) for
+#                                      the template-fit category stacks (D39). Mirrors the test-sample
+#                                      run_pythia_fullsim_overlay_reco_seeded.sh and the pp24
+#                                      run_pythia_fullsim_full_sample_reco_seeded.sh (flags only).
+#   Output stems (PythiaAlgCoreT OutputTreePathHook: cuts + trig + _cfgset_<SET> + _kin<k> + [_mupt4] + extra):
+#     pair -> ..._no_data_resonance_cuts_cfgset_<SET>_kin<k>.root
+#     single_muon -> ..._cfgset_<SET>_kin<k>_single_muon.root
+#     mc_trig_single_muon_mupt4 -> ..._mc_trig_cfgset_<SET>_kin<k>_mupt4_single_muon.root
+#     mc_trig_pair -> ..._mc_trig_cfgset_<SET>_kin<k>.root
+#     reco_seeded -> ..._reco_seeded_cfgset_<SET>_kin<k>.root
+#   Production chains read config set b0to12 ONLY (FullSimOverlayProductionConfigSet), hadded over the six slices
+#   by hadd_pythia_fullsim_overlay_full_sample.sh MODE SET.
 #   KIN  = pT-hat slice index 0-5 (optional; output suffix _kin<k>, hadd the six afterwards)
 # Env: NEVENTS_MAX (default -1 = all; smoke tests only -- truncated runs are NOT normalized correctly
 #      for an absolute cross-section), OUT_SUFFIX (extra output suffix, default empty),
 #      NTP_LOAD (ROOT load line; default ACLiC ".L PythiaAnalysisClasses.h+"; Condor jobs load the snapshot's
-#      PREBUILT library instead -- concurrent ACLiC recompiles in parallel jobs corrupt the .so, 2026-11-09).
+#      PREBUILT library instead -- concurrent ACLiC recompiles in parallel jobs corrupt the .so, 2026-11-09),
+#      ALLOW_MISSING_SLICES (default true = the QA setting of a production still in progress: a (beam, slice) with
+#      nothing farmed is SKIPPED, which biases every sigma-weighted sum/average; set false for final results).
+# AMI: expected_ami_dsids is deliberately NOT set -- the default (PythiaEvgenDsids(nPDF) = 802758-802781, e8599) is the
+#      full production's evgen, derived from isTestSample=false; never copy the test sample's e8613 list here.
 
 cd "$(dirname "$0")"
 MODE="$1"; SET="$2"; KIN="${3:--1}"
 NEVENTS_MAX="${NEVENTS_MAX:--1}"
 OUT_SUFFIX="${OUT_SUFFIX:-}"
+ALLOW_MISSING_SLICES="${ALLOW_MISSING_SLICES:-true}"
+case "$ALLOW_MISSING_SLICES" in true|false) ;; *) echo "ALLOW_MISSING_SLICES must be true or false"; exit 1 ;; esac
 case "$MODE" in
   pair)                      FLAGS="" ;;
   single_muon)               FLAGS="py.output_single_muon_tree = true; py.extra_output_suffix = \"_single_muon${OUT_SUFFIX}\";" ;;
   mc_trig_single_muon_mupt4) FLAGS="py.store_mc_trigger = true; py.output_single_muon_tree = true; py.fullsim_reco_mu_pt_min = 4.0; py.extra_output_suffix = \"_single_muon${OUT_SUFFIX}\";" ;;
-  *) echo "usage: $0 pair|single_muon|mc_trig_single_muon_mupt4 b0to12|b12p [kin]"; exit 1 ;;
+  mc_trig_pair)              FLAGS="py.store_mc_trigger = true; py.extra_output_suffix = \"${OUT_SUFFIX}\";" ;;
+  reco_seeded)               FLAGS="py.store_reco_seeded_pairs = true; py.extra_output_suffix = \"${OUT_SUFFIX}\";" ;;
+  *) echo "usage: $0 pair|single_muon|mc_trig_single_muon_mupt4|mc_trig_pair|reco_seeded b0to12|b12p [kin]"; exit 1 ;;
 esac
 [ "$MODE" = pair ] && FLAGS="py.extra_output_suffix = \"${OUT_SUFFIX}\";"
 case "$SET" in b0to12|b12p) ;; *) echo "SET must be b0to12 or b12p"; exit 1 ;; esac
@@ -49,8 +74,8 @@ root -b -l << EOF
 	py.overlay_config_set      = "${SET}";
 	py.fullsim_only_kin        = ${KIN};
 	py.fullsim_farm_via_xrootd = true;
-	// QA run on a production still in progress: a (beam, slice) with nothing farmed yet is skipped.
-	py.allow_missing_slices    = true;
+	// true (default) = QA run on a production still in progress: a (beam, slice) with nothing farmed yet is skipped.
+	py.allow_missing_slices    = ${ALLOW_MISSING_SLICES};
 	py.fill_kn_trees_fullsim   = true;
 	py.nevents_max             = ${NEVENTS_MAX};
 	${FLAGS}

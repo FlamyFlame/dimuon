@@ -10,7 +10,8 @@ set -Eeuo pipefail
 #   6) Run plotter for medium + tight WPs
 #
 # Usage:
-#   ./pipeline_pythia_fullsim_overlay.sh hijing
+#   ./pipeline_pythia_fullsim_overlay.sh hijing        # HIJING overlay FULL production (D39, the production sample)
+#   ./pipeline_pythia_fullsim_overlay.sh hijing_test   # LEGACY HIJING overlay TEST sample (OVERLAY_YEAR 24 | 23)
 #   ./pipeline_pythia_fullsim_overlay.sh zmumu
 #   ./pipeline_pythia_fullsim_overlay.sh data
 #   ./pipeline_pythia_fullsim_overlay.sh hijing --dry-run
@@ -18,13 +19,17 @@ set -Eeuo pipefail
 # Optional env vars:
 #   POLL_SECONDS=45
 #   CONDOR_TIMEOUT_SECONDS=0   # 0 => no timeout
-#   OVERLAY_YEAR=24            # hijing mode only: 24 = pythia_fullsim_hijing_overlay_test_sample/
-#                              # (Pb+Pb 2024 conditions, label hijing_overlay_pbpb24), 23 = ..._pbpb23/
+#   OVERLAY_YEAR=24            # hijing_test only: 24 = pythia_fullsim_hijing_overlay_test_sample/
+#                              # (Pb+Pb 2024 conditions, label hijing_overlay_pbpb24), 23 = ..._pbpb23/.
+#                              # hijing (FULL) = Pb+Pb 2024 only.
 #
-# TEMPORARY: I/O paths and Condor job count are based on the current
-# test samples. When full overlay samples become available, update
-# FullSimSampleType.h paths, .sub queue count, and worker script
-# to support batched kn processing.
+# hijing (FULL, user decision D39 2026-11-11): Stage 1 submits the per-slice `pair` jobs of config set b0to12
+# (NTupleProcessingCode/submit_pythia_fullsim_overlay_full_sample_condor.sh "pair:b0to12"; needs a grid proxy),
+# Stage 2 merges the six slices (hadd_pythia_fullsim_overlay_full_sample.sh pair b0to12) and validates the merge;
+# NTP/hist files carry the "_cfgset_b0to12" token (FullSimOverlayNtpSetSuffix). The BAD_CONFIG set b12p is never
+# read. The other test-sample modes keep the single-job .sub.
+# TODO (D39a, future agent): the reco eff / det response plots already loop over every PbPbBaseClass centrality
+# bin; the reco-eff product builders (build_overlay_fullsim_pair_reco_eff*.C) still take one ctr_bin per call.
 
 MODE="${1:-}"
 DRY_RUN=0
@@ -35,17 +40,17 @@ for arg in "$@"; do
 done
 
 if [[ -z "${MODE}" ]]; then
-    echo "Usage: $0 [hijing|zmumu|data] [--dry-run]"
+    echo "Usage: $0 [hijing|hijing_test|zmumu|data] [--dry-run]"
     exit 1
 fi
 
 case "$MODE" in
-    hijing|zmumu|data) ;;
+    hijing|hijing_test|zmumu|data) ;;
     --dry-run)
-        echo "Usage: $0 [hijing|zmumu|data] [--dry-run]"
+        echo "Usage: $0 [hijing|hijing_test|zmumu|data] [--dry-run]"
         exit 1
         ;;
-    *) echo "Unknown mode '${MODE}'. Use hijing|zmumu|data"; exit 1 ;;
+    *) echo "Unknown mode '${MODE}'. Use hijing|hijing_test|zmumu|data"; exit 1 ;;
 esac
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -228,11 +233,19 @@ wait_for_cluster_completion() {
 # Map mode -> C++ enum name, label, data dir
 # These match FullSimSampleType.h exactly (hijing: via its shell twin, honouring OVERLAY_YEAR)
 source "${SCRIPT_DIR}/fullsim_sample_layout.sh"
+IS_FULL=0          # 1 = HIJING-overlay FULL production (config-set input, per-slice Condor jobs + hadd)
+SET_SFX=""         # NTuple-processing config-set token (FullSimOverlayNtpSetSuffix)
 case "$MODE" in
     hijing)
-        CPP_ENUM="hijing"
-        LABEL="$(fullsim_sample_label overlay)"
+        CPP_ENUM="hijing"; IS_FULL=1
+        LABEL="$(fullsim_overlay_ntp_label overlay)"       # NTP stem hijing_overlay_pbpb24 (not the product label)
+        SET_SFX="$(fullsim_overlay_ntp_set_suffix overlay)"
         BASE_DIR="$(fullsim_sample_dir overlay)"; BASE_DIR="${BASE_DIR%/}"
+        ;;
+    hijing_test)
+        CPP_ENUM="hijing"
+        LABEL="$(fullsim_overlay_ntp_label overlay_test)"
+        BASE_DIR="$(fullsim_sample_dir overlay_test)"; BASE_DIR="${BASE_DIR%/}"
         ;;
     zmumu)
         CPP_ENUM="zmumu"
@@ -246,11 +259,11 @@ case "$MODE" in
         ;;
 esac
 
-# TEMPORARY: Single-file output (no batching) for test sample.
-# When full samples are available, this will become an array of
-# per-batch files that get hadd'd together.
-NTP_OUTPUT="${BASE_DIR}/muon_pairs_pythia_fullsim_${LABEL}_no_data_resonance_cuts.root"
-HIST_OUTPUT="${BASE_DIR}/histograms_pythia_fullsim_${LABEL}_no_data_resonance_cuts.root"
+# TEST samples: single-file output of one job. FULL: the hadd of the six per-slice outputs (Stage 2).
+NTP_OUTPUT="${BASE_DIR}/muon_pairs_pythia_fullsim_${LABEL}_no_data_resonance_cuts${SET_SFX}.root"
+HIST_OUTPUT="${BASE_DIR}/histograms_pythia_fullsim_${LABEL}_no_data_resonance_cuts${SET_SFX}.root"
+IS_TEST_CPP=$([[ $IS_FULL == 1 ]] && echo false || echo true)
+OVERLAY_YEAR_CPP=$([[ $IS_FULL == 1 ]] && echo 24 || echo "${OVERLAY_YEAR}")
 
 # ---------------------------------------------------------------------------
 # Dry-run mode: use a test output directory to avoid overwriting real output
@@ -283,6 +296,14 @@ if (( DRY_RUN )); then
     if [[ ! -f "${NTP_OUTPUT}" ]]; then
         fail "[Stage 1] DRY RUN: NTP output does not exist: ${NTP_OUTPUT}. Run the pipeline without --dry-run first."
     fi
+elif (( IS_FULL )); then
+    log "[Stage 1] Submitting the FULL-production per-slice pair jobs (config set b0to12)"
+    submit_out="$(bash "${NTP_DIR}/submit_pythia_fullsim_overlay_full_sample_condor.sh" "pair:b0to12")"
+    echo "${submit_out}" >&2
+    cluster_id="$(extract_cluster_id "${submit_out}")"
+    log "Submitted cluster: ${cluster_id}"
+    log "[Stage 1] Waiting for cluster ${cluster_id} to finish"
+    wait_for_cluster_completion "${cluster_id}"
 else
     log "[Stage 1] Submitting NTuple processing Condor job"
     mkdir -p "${NTP_DIR}/logs"
@@ -300,15 +321,14 @@ else
     wait_for_cluster_completion "${cluster_id}"
 fi
 
-# --- Stage 2: Validate NTP output ---
+# --- Stage 2: merge (FULL) + validate NTP output ---
+if (( IS_FULL )) && (( ! DRY_RUN )); then
+    log "[Stage 2] Merging the six pT-hat slices (hadd_pythia_fullsim_overlay_full_sample.sh pair b0to12)"
+    bash "${NTP_DIR}/hadd_pythia_fullsim_overlay_full_sample.sh" pair b0to12 || fail "[Stage 2] hadd failed"
+fi
 log "[Stage 2] Validating NTP output"
 validate_files_or_fail "NTP" "${NTP_OUTPUT}"
 validate_combined_muon_pair_trees_nonempty_or_fail "${NTP_OUTPUT}"
-
-# TEMPORARY: No hadd needed — single job produces single output file.
-# When full samples use batched Condor jobs, add hadd step here:
-#   hadd -f "${COMBINED_OUTPUT}" ${NTP_OUTPUT_PATTERN}
-#   validate_combined_muon_pair_trees_nonempty_or_fail "${COMBINED_OUTPUT}"
 
 # --- Stage 3: RDF histogram filling ---
 log "[Stage 3] Running RDF histogram filling (from ${RDF_DIR})"
@@ -323,7 +343,8 @@ root -l -b <<ROOTEOF || fail "ROOT exited non-zero during RDF histogram filling"
 {
     RDFBasedHistFillingPythiaFullsimOverlay fs;
     fs.fullsim_sample_type = FullSimSampleType::${CPP_ENUM};
-    fs.overlay_pbpb_year   = ${OVERLAY_YEAR};
+    fs.is_test_sample      = ${IS_TEST_CPP};      // false = HIJING-overlay FULL production (D39)
+    fs.overlay_pbpb_year   = ${OVERLAY_YEAR_CPP};
     fs.Run();
 }
 .q
@@ -359,19 +380,23 @@ root -l -b <<ROOTEOF || fail "ROOT exited non-zero during plotting"
     gROOT->SetBatch(kTRUE);
 
     PythiaFullsimRecoEffPlotterOverlay pl_medium(FullSimSampleType::${CPP_ENUM}, false, false);
-    pl_medium.overlay_pbpb_year = ${OVERLAY_YEAR};
+    pl_medium.is_test_sample = ${IS_TEST_CPP};
+    pl_medium.overlay_pbpb_year = ${OVERLAY_YEAR_CPP};
     pl_medium.Run();
 
     PythiaFullsimRecoEffPlotterOverlay pl_tight(FullSimSampleType::${CPP_ENUM}, true, false);
-    pl_tight.overlay_pbpb_year = ${OVERLAY_YEAR};
+    pl_tight.is_test_sample = ${IS_TEST_CPP};
+    pl_tight.overlay_pbpb_year = ${OVERLAY_YEAR_CPP};
     pl_tight.Run();
 
     PythiaFullsimRecoEffPlotterOverlay pl_medium_sig(FullSimSampleType::${CPP_ENUM}, false, true);
-    pl_medium_sig.overlay_pbpb_year = ${OVERLAY_YEAR};
+    pl_medium_sig.is_test_sample = ${IS_TEST_CPP};
+    pl_medium_sig.overlay_pbpb_year = ${OVERLAY_YEAR_CPP};
     pl_medium_sig.Run();
 
     PythiaFullsimRecoEffPlotterOverlay pl_tight_sig(FullSimSampleType::${CPP_ENUM}, true, true);
-    pl_tight_sig.overlay_pbpb_year = ${OVERLAY_YEAR};
+    pl_tight_sig.is_test_sample = ${IS_TEST_CPP};
+    pl_tight_sig.overlay_pbpb_year = ${OVERLAY_YEAR_CPP};
     pl_tight_sig.Run();
 }
 .q

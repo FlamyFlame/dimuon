@@ -20,10 +20,13 @@
 #     reco_eff/                    pair_reco_eff_<label>.root
 #     plots/  backup/  logs/
 #
-# Sample keys (dr_correction_sample_cfg.h::GetDrCorrSample): pp | pp_full | overlay | noovl.
-# OVERLAY_YEAR (env, default 24) = the HIJING-overlay conditions year the "overlay" key means:
-#   24 -> pythia_fullsim_hijing_overlay_test_sample/         label hijing_overlay_pbpb24
-#   23 -> pythia_fullsim_hijing_overlay_test_sample_pbpb23/  label hijing_overlay_pbpb23
+# Sample keys (dr_correction_sample_cfg.h::GetDrCorrSample): pp | pp_full | overlay | overlay_test | noovl.
+#   overlay      = the HIJING-overlay FULL production (D39, 2026-11-11; config set b0to12 ONLY), Pb+Pb 2024:
+#                  pythia_fullsim_hijing_overlay_full_sample/   label hijing_overlay_pbpb24_full   (OVERLAY_YEAR must be 24)
+#   overlay_test = the LEGACY test samples; OVERLAY_YEAR (env, default 24) = the conditions year:
+#     24 -> pythia_fullsim_hijing_overlay_test_sample/         label hijing_overlay_pbpb24
+#     23 -> pythia_fullsim_hijing_overlay_test_sample_pbpb23/  label hijing_overlay_pbpb23
+# fullsim_overlay_ntp_set_suffix KEY -> "_cfgset_b0to12" (overlay) | "" (overlay_test) = FullSimOverlayNtpSetSuffix.
 
 FULLSIM_DATA_ROOT="/usatlas/u/yuhanguo/usatlasdata"
 : "${OVERLAY_YEAR:=24}"
@@ -35,6 +38,13 @@ fullsim_check_overlay_year() {
   esac
 }
 
+# "overlay" (FULL) exists for 2024 conditions only, mirrors FullSimCheckOverlaySample
+fullsim_check_overlay_full_year() {
+  [[ "${1:-$OVERLAY_YEAR}" == "24" ]] && return 0
+  echo "fullsim_sample_layout.sh: the overlay FULL production is Pb+Pb 2024 only (OVERLAY_YEAR='${1:-$OVERLAY_YEAR}'); use overlay_test" >&2
+  return 1
+}
+
 # sample key -> sample ROOT directory (trailing slash), mirrors FullSimSampleInputDir
 fullsim_sample_dir() {
   local key="$1" year="${2:-$OVERLAY_YEAR}"
@@ -42,6 +52,9 @@ fullsim_sample_dir() {
     pp)      echo "${FULLSIM_DATA_ROOT}/pythia_fullsim_test_sample/" ;;
     pp_full) echo "${FULLSIM_DATA_ROOT}/pythia_fullsim_full_sample/" ;;
     overlay)
+      fullsim_check_overlay_full_year "$year" || return 1
+      echo "${FULLSIM_DATA_ROOT}/pythia_fullsim_hijing_overlay_full_sample/" ;;
+    overlay_test)
       fullsim_check_overlay_year "$year" || return 1
       if [[ "$year" == "24" ]]; then echo "${FULLSIM_DATA_ROOT}/pythia_fullsim_hijing_overlay_test_sample/"
       else echo "${FULLSIM_DATA_ROOT}/pythia_fullsim_hijing_overlay_test_sample_pbpb23/"; fi ;;
@@ -56,9 +69,28 @@ fullsim_sample_label() {
   case "$key" in
     pp)      echo "pp24" ;;
     pp_full) echo "pp24_full" ;;
-    overlay) fullsim_check_overlay_year "$year" || return 1; echo "hijing_overlay_pbpb${year}" ;;
+    overlay) fullsim_check_overlay_full_year "$year" || return 1; echo "hijing_overlay_pbpb24_full" ;;
+    overlay_test) fullsim_check_overlay_year "$year" || return 1; echo "hijing_overlay_pbpb${year}" ;;
     noovl)   echo "r17663_no_overlay" ;;
     *) echo "fullsim_sample_layout.sh: unknown sample key '$key'" >&2; return 1 ;;
+  esac
+}
+
+# overlay key -> NTuple-processing STEM label (identical for FULL and TEST; = FullSimSampleLabel)
+fullsim_overlay_ntp_label() {
+  local key="$1" year="${2:-$OVERLAY_YEAR}"
+  case "$key" in
+    overlay)      fullsim_check_overlay_full_year "$year" || return 1; echo "hijing_overlay_pbpb24" ;;
+    overlay_test) fullsim_check_overlay_year "$year" || return 1; echo "hijing_overlay_pbpb${year}" ;;
+    *) echo "fullsim_sample_layout.sh: not an overlay key '$key'" >&2; return 1 ;;
+  esac
+}
+# overlay key -> config-set token of the NTuple-processing output (FullSimOverlayNtpSetSuffix)
+fullsim_overlay_ntp_set_suffix() {
+  case "$1" in
+    overlay)      echo "_cfgset_b0to12" ;;
+    overlay_test) echo "" ;;
+    *) echo "fullsim_sample_layout.sh: not an overlay key '$1'" >&2; return 1 ;;
   esac
 }
 

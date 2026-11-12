@@ -16,9 +16,15 @@
 //   "pp_full"  pp24 Pythia fullsim FULL sample -- the applied eps_reco. Every path, file name and
 //              canvas text is EXACTLY what the pp24 macros used before this header existed.
 //   "pp"       pp24 TEST sample (truth-binned product/plot only, as before).
-//   "overlay"  Pythia8 + HIJING overlay TEST sample, Pb+Pb <overlay_year> conditions, ONE FCal
-//              centrality bin `ctr_bin` of PbPbBaseClass's "default" binning (index 0 = 0-5 %,
-//              1 = 5-10 %, ...). The centrality selection is the RDF overlay class's own
+//   "overlay"  Pythia8 + HIJING overlay FULL production (Pb+Pb 2024 conditions, config set b0to12 ONLY;
+//              user decision D39 2026-11-11), ONE FCal centrality bin `ctr_bin` of PbPbBaseClass's "default"
+//              binning (index 0 = 0-5 %, 1 = 5-10 %, ...). Inputs = the config-set NTuple-processing / RDF
+//              files (..._no_data_resonance_cuts_cfgset_b0to12.root); product label
+//              hijing_overlay_pbpb24_full_ctr<lo>_<hi>.
+//              TODO (D39a, future agent): deliver every centrality bin over 0-80 % (loop ctr_bin).
+//   "overlay_test"  the LEGACY overlay TEST samples, Pb+Pb <overlay_year> (24 or 23) conditions: every
+//              name and text exactly as the "overlay" key produced before 2026-11-11.
+//              The centrality selection is the RDF overlay class's own
 //              (RDFBasedHistFillingPythiaFullsimOverlay.cxx): avg_centrality in [lo, hi) on every
 //              leg (T, R, M), so the closure against its `_ctr<lo>_<hi>` 3D legs is exact.
 //              No muon SF exists for the overlay -> with_sf = false only.
@@ -49,7 +55,7 @@
 #include "../trig_effcy/mc_based/dr_correction_sample_cfg.h"
 
 struct PairRecoEffSample {
-    std::string key;            // "pp" | "pp_full" | "overlay"
+    std::string key;            // "pp" | "pp_full" | "overlay" | "overlay_test"
     bool is_overlay = false;
     int overlay_year = 24;
     int ctr_bin = -1;           // overlay only
@@ -61,7 +67,7 @@ struct PairRecoEffSample {
     std::string hist_path;      // RDF hist-filling output
     std::string reco_dir;       // ROOT products
     std::string plots_root;     // plot root (<sample>/plots/ or <out_dir>/plots/)
-    std::string product_label;  // pp24_full | pp24 | hijing_overlay_pbpb24_ctr0_5
+    std::string product_label;  // pp24_full | pp24 | hijing_overlay_pbpb24_full_ctr0_5 | hijing_overlay_pbpb24_ctr0_5 (test)
     // canvas / table texts (pp: exactly the pre-existing strings)
     std::string text_reco_binned;     // reco-binned plot header
     std::string text_bin_migration;   // bin-migration plot header
@@ -110,8 +116,9 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
         s.text_truth_binned = std::string("Pythia8 full simulation, ")
                             + (full ? "pp 2024 conditions" : "pp 2024 conditions (test sample)");
         s.text_table = full ? "pp24 fullsim FULL" : "pp24 fullsim TEST";
-    } else if (key == "overlay") {
-        FullSimCheckPbPbYear(overlay_year);
+    } else if (DrCorrIsOverlay(key)) {
+        const bool is_test = DrCorrIsOverlayTest(key);
+        FullSimCheckOverlaySample(is_test, overlay_year);
         const DrCorrCtrBin cb = GetDrCorrCtrBin(ctr_bin, overlay_year);   // throws outside the binning
         s.is_overlay = true;
         s.overlay_year = overlay_year;
@@ -120,22 +127,29 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
         s.ctr_hi = cb.hi;
         s.ctr_tag = cb.tag;   // "_ctr0_5": ALWAYS in the reco-eff product names (also for 0-5 %), unlike the
                               // trig-eff chain's ctr_file_suffix, which is empty for ctr_bin 0
-        const DrCorrSample id = GetDrCorrSample("overlay", true, overlay_year);   // TEST sample (the only one)
+        const DrCorrSample id = GetDrCorrSample(key, true, overlay_year);   // FULL ("overlay") | TEST ("overlay_test")
         s.sample_dir = id.sample_dir;
+        // NTuple-processing / RDF stem (identical for TEST and FULL; the FULL files carry the config-set
+        // token, FullSimOverlayNtpSetSuffix) vs the PRODUCT label (FULL: ..._full, never a TEST name).
         const std::string label = FullSimSampleLabel(FullSimSampleType::hijing, overlay_year);
-        if (label != id.mc_label) throw std::runtime_error("GetPairRecoEffSample: overlay label mismatch");
-        s.ntup_path = s.sample_dir + "muon_pairs_pythia_fullsim_" + label + cuts + ".root";
-        s.hist_path = s.sample_dir + "histograms_pythia_fullsim_" + label + cuts + ".root";
-        s.product_label = label + s.ctr_tag;
+        const std::string set_sfx = FullSimOverlayNtpSetSuffix(is_test, overlay_year);
+        if (FullSimOverlayProductLabel(is_test, overlay_year) != id.mc_label)
+            throw std::runtime_error("GetPairRecoEffSample: overlay label mismatch");
+        s.ntup_path = FullSimOverlayNtpFile(is_test, overlay_year, "", false, "");
+        if (s.ntup_path != s.sample_dir + "muon_pairs_pythia_fullsim_" + label + cuts + set_sfx + ".root")
+            throw std::runtime_error("GetPairRecoEffSample: overlay NTuple name mismatch");
+        s.hist_path = s.sample_dir + "histograms_pythia_fullsim_" + label + cuts + set_sfx + ".root";   // RDF overlay class
+        s.product_label = id.mc_label + s.ctr_tag;
         // Kept as short as the pp headers (they share the canvas layout): "0-5%" is the FCal centrality.
         const std::string ctr_text = Form("%d-%d%%", s.ctr_lo, s.ctr_hi);
         const std::string cond = "Pb+Pb 20" + std::to_string(overlay_year) + " conditions";
         s.text_reco_binned = "Pythia8+HIJING full simulation, " + cond + ", " + ctr_text;
         s.text_bin_migration = "Pythia 8+HIJING Pb+Pb 20" + std::to_string(overlay_year) + ", " + ctr_text + ", opposite-sign pairs";   // 1D canvas is narrow
         s.text_truth_binned = "Pythia8+HIJING, " + cond + ", " + ctr_text;
-        s.text_table = label + " fullsim TEST, FCal centrality " + ctr_text;
+        s.text_table = label + (is_test ? " fullsim TEST" : " fullsim FULL (config set " + FullSimOverlayProductionConfigSet() + ")")
+                     + ", FCal centrality " + ctr_text;
     } else {
-        throw std::runtime_error("GetPairRecoEffSample: sample must be 'pp', 'pp_full' or 'overlay', got '" + key + "'");
+        throw std::runtime_error("GetPairRecoEffSample: sample must be 'pp', 'pp_full', 'overlay' or 'overlay_test', got '" + key + "'");
     }
     {
         static const ParamsSet pms{};

@@ -12,12 +12,14 @@
 // Usage (from Analysis/plotting_codes/reco_effcy/):
 //   root -l -b -q 'build_overlay_fullsim_pair_reco_eff.C+(24, 0)'    // pbpb24, 0-5 %
 //   root -l -b -q 'build_overlay_fullsim_pair_reco_eff.C+(24, 1)'    // pbpb24, 5-10 %
-//   test: (23, 0, "<scratch out_dir>", "<scratch RDF hist file>")
+//   test: (23, 0, "<scratch out_dir>", "<scratch RDF hist file>", true)   (legacy pbpb23 TEST sample)
 // =================================================================================================
 #include "build_pp24_fullsim_pair_reco_eff.C"
 
 int build_overlay_fullsim_pair_reco_eff(int overlay_year = 24, int ctr_bin = 0,
-                                        std::string out_dir = "", std::string hist_file = "")
+                                        std::string out_dir = "", std::string hist_file = "",
+                                        bool overlay_test_sample = false)   // true = legacy TEST sample (key overlay_test)
 {
-    return BuildPairRecoEffTruthBinned(GetPairRecoEffSample("overlay", overlay_year, ctr_bin, out_dir, hist_file));
+    return BuildPairRecoEffTruthBinned(GetPairRecoEffSample(overlay_test_sample ? "overlay_test" : "overlay",
+                                                            overlay_year, ctr_bin, out_dir, hist_file));
 }

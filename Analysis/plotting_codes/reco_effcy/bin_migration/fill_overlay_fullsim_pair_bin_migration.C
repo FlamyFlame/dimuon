@@ -3,7 +3,7 @@
 //
 // HIJING-overlay entry point of fill_pp24_fullsim_pair_bin_migration.C: the SAME core
 // (FillPairBinMigration -- same cut-expression builders, canonical axes, closure) on the Pythia8 +
-// HIJING overlay TEST sample of Pb+Pb <overlay_year> conditions, for ONE FCal centrality bin of
+// HIJING overlay FULL production (Pb+Pb 2024; overlay_test_sample=true: the legacy TEST sample of <overlay_year>), for ONE FCal centrality bin of
 // PbPbBaseClass's default binning (ctr_bin 0 = 0-5 %, 1 = 5-10 %). See ../pair_reco_eff_sample_cfg.h.
 //
 //   input   <overlay sample>/muon_pairs_pythia_fullsim_hijing_overlay_pbpb<yy>_no_data_resonance_cuts.root
@@ -14,12 +14,13 @@
 // Usage (from Analysis/plotting_codes/reco_effcy/bin_migration/):
 //   root -l -b -q 'fill_overlay_fullsim_pair_bin_migration.C+(24, 0)'     // pbpb24, 0-5 %
 //   root -l -b -q 'fill_overlay_fullsim_pair_bin_migration.C+(24, 1)'     // pbpb24, 5-10 %
-//   test: (23, 0, "<scratch out_dir>", "<scratch RDF hist file>")  -- out_dir must not be in usatlasdata
+//   test: (23, 0, "<scratch out_dir>", "<scratch RDF hist file>", true)   (legacy pbpb23 TEST sample)  -- out_dir must not be in usatlasdata
 // =================================================================================================
 #include "fill_pp24_fullsim_pair_bin_migration.C"
 
 void fill_overlay_fullsim_pair_bin_migration(int overlay_year = 24, int ctr_bin = 0,
-                                             std::string out_dir = "", std::string hist_file = "")
+                                             std::string out_dir = "", std::string hist_file = "",
+                                             bool overlay_test_sample = false)   // true = legacy TEST sample (key overlay_test)
 {
-    FillPairBinMigration(GetPairRecoEffSample("overlay", overlay_year, ctr_bin, out_dir, hist_file));
+    FillPairBinMigration(GetPairRecoEffSample(overlay_test_sample ? "overlay_test" : "overlay", overlay_year, ctr_bin, out_dir, hist_file));
 }

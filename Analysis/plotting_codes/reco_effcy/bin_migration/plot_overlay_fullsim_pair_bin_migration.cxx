@@ -12,13 +12,14 @@
 // Usage (from Analysis/plotting_codes/reco_effcy/bin_migration/):
 //   root -l -b -q 'plot_overlay_fullsim_pair_bin_migration.cxx+(24, 0)'          // pbpb24, 0-5 %, Tight
 //   root -l -b -q 'plot_overlay_fullsim_pair_bin_migration.cxx+(24, 0, false)'   // pbpb24, 0-5 %, Medium
-//   test: (23, 0, true, "<scratch out_dir>")
+//   test: (23, 0, true, "<scratch out_dir>", true)   (legacy pbpb23 TEST sample)
 // =================================================================================================
 #include "plot_pp24_fullsim_pair_bin_migration.cxx"
 
 void plot_overlay_fullsim_pair_bin_migration(int overlay_year = 24, int ctr_bin = 0, bool tight_WP = true,
-                                             std::string out_dir = "")
+                                             std::string out_dir = "",
+                                             bool overlay_test_sample = false)   // true = legacy TEST sample (key overlay_test)
 {
-    PlotPairBinMigration(GetPairRecoEffSample("overlay", overlay_year, ctr_bin, out_dir), tight_WP,
+    PlotPairBinMigration(GetPairRecoEffSample(overlay_test_sample ? "overlay_test" : "overlay", overlay_year, ctr_bin, out_dir), tight_WP,
                         /*draw_dR=*/false);   // no DeltaR binning for the overlay (user 2026-10-16)
 }

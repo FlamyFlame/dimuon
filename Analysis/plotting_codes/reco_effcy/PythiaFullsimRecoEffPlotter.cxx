@@ -41,8 +41,8 @@ public:
     std::string extra_tag = ""; // appended to histogram filename and plot dir name
 
 public:
-    // Which fullsim production to read. TRUE = the small TEST sample -- the only one with
-    // NTuple-processing output today; flip to false when the FULL sample lands. The SAME switch
+    // Which fullsim production to read. TRUE = the small TEST sample (default of the pp child);
+    // the HIJING-overlay child defaults to FALSE = the FULL production (D39, 2026-11-11). The SAME switch
     // fixes the isospin treatment upstream (FullSimSampleType.h), so input path and isospin
     // weight cannot drift apart.
     bool is_test_sample = true;
@@ -665,7 +665,11 @@ public:
         bool require_signal_cuts_input = false)
     : PythiaFullsimRecoEffPlotterBase(tight_WP_input, require_signal_cuts_input)
     , fullsim_sample_type(sample_type)
-    {}
+    {
+        // HIJING overlay: the FULL production is the default (user decision D39, 2026-11-11; set
+        // is_test_sample = true for the LEGACY test sample). zmumu / data overlays: TEST samples only.
+        is_test_sample = (sample_type != FullSimSampleType::hijing);
+    }
     ~PythiaFullsimRecoEffPlotterOverlay() override {}
 
     void Run() override {
@@ -686,8 +690,14 @@ protected:
         return FullSimSamplePlotDir(fullsim_sample_type, overlay_pbpb_year);
     }
     std::string GetInputFilePath() const override {
+        // = RDFBasedHistFillingPythiaFullsimOverlay's output name: the FULL production carries the
+        // config-set token "_cfgset_b0to12" (FullSimOverlayNtpSetSuffix); TEST samples unchanged.
+        if (!is_test_sample && fullsim_sample_type != FullSimSampleType::hijing)
+            throw std::runtime_error("PythiaFullsimRecoEffPlotterOverlay: only the HIJING overlay has a FULL production");
+        const std::string set_suffix = (fullsim_sample_type == FullSimSampleType::hijing)
+            ? FullSimOverlayNtpSetSuffix(is_test_sample, overlay_pbpb_year) : "";
         return GetDataDir() + "histograms_pythia_fullsim_"
             + FullSimSampleLabel(fullsim_sample_type, overlay_pbpb_year) + "_no_data_resonance_cuts"
-            + extra_tag + ".root";
+            + set_suffix + extra_tag + ".root";
     }
 };

@@ -93,6 +93,8 @@ ANALYSIS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 MC_PLOT_DIR="${ANALYSIS_DIR}/plotting_codes/trig_effcy/mc_based"
 # Sample dirs / labels / product layout: the shell twin of FullSimSampleType.h. Honours
 # OVERLAY_YEAR (default 24; 23 = the _pbpb23 overlay sample) and passes it to every macro.
+# "overlay" = the HIJING-overlay FULL production (D39; OVERLAY_YEAR 24 only), "overlay_test" = legacy.
+# TODO (D39a, future agent): centrality bins over 0-80 % for the overlay (today ctr_bin 0 = 0-5 % only).
 source "${SCRIPT_DIR}/fullsim_sample_layout.sh"
 
 SAMPLES="${SAMPLES:-pp_full overlay}"
@@ -261,7 +263,8 @@ sample_plot_base() {
   fi
   case "$sample" in
     pp|pp_full) echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/mc_based${tag}/" ;;
-    overlay)    echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based${tag}/pbpb${OVERLAY_YEAR}/" ;;
+    overlay)    echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based${tag}/pbpb24_full/" ;;   # FULL production (D39); = DrCorrSample plot_leaf
+    overlay_test) echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based${tag}/pbpb${OVERLAY_YEAR}/" ;;
     noovl)      echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/r17663_no_overlay_trigger_efficiency/mc_based${tag}/" ;;
     *) fail "unknown sample '$sample'" ;;
   esac
