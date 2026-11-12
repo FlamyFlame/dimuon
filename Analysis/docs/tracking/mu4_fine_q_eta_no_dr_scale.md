@@ -507,3 +507,47 @@ Order: (A) form switch pp24 data+MC fitters + consumers; (B) interpolation schem
   future agent; (b) read config set A (b0to12) ONLY, never the BAD_CONFIG set B; (c) ALL production overlay chains switch to the FULL sample
   (MC trig eff incl. a new full-sample mc_trig PAIR NTP mode, reco eff, bin migration, detector response, AND the template fit, incl. a
   reco-seeded full-sample NTP mode) -- CODE ONLY, test sample kept as a legacy key. Investigation: _sub_overlay_full_chain_1.md (merged below).
+
+2026-11-11 PROGRESS (H1-H6):
+- pp24 (A/B, commit ad27d94 + 8bc986e): default form Fermi x [1+bu+du^2] (D34) in SingleMuEffcyPtTurnOnFitter (mode fermi_invpt2, dir
+  pp_2024/trg_effcy_pT_fitting_to_fermi_invpt2/ = Mu4FineQEta::PPDataFitFile) and FitMCSinglesEffcy (pp_full Tight+Medium); D36 units in
+  Mu4EffLowPtStitch.h (rewritten) + all evaluators; MC Step 1 from 4 GeV for pp_full both WPs (Mu4FineQEta::MCStep1MinPt). Refits: data Tight
+  (88; unconverged data mu+ (0.3,0.4)) + Medium (coarse), MC reco (88; status-1 MC mu+ (-2.0,-1.9)) / truth (88) / Medium (20; Medium Step 1
+  refilled from 4 GeV). Nominal fits BIT-IDENTICAL to the D30 study fits (max |dF| = 0). list_mu4_high_pt_interp_bins.C (D36 criterion) -> the
+  7 live units, MATCH. Chains rerun (first pass failed at stage 2: plot_mc_trig_eff's form recognizer; fixed): inclusive closure corrected/all,
+  signal | all-OS: interp coarse 0.9950 | 1.0001; interp fine 0.9958 | 0.9998; fit coarse 0.9950 | 1.0001; fit fine 0.9958 | 0.9997; truth (fit,
+  coarse) 0.9949 | 1.0000. eta^pair signal (interp coarse): 0.995 1.002 0.996 1.002 0.998 1.001 0.997 1.004 1.012. Interpolating the 7 units
+  moves the closure by < 0.01 % (relevant for the D36 uniformity discussion). Step-3 token fermi_invpt2_interp_n7_5c11e0aa. Old stitch chain plot
+  dirs -> plots/pp_trigger_efficiency/low_pt_stitch_obsolete/.
+- Overlay (C, worktree branch 0f88d0b, merged 230d0af; code only, compiled; pp closure regression after merge identical 0.99496): "overlay" =
+  FULL production (2024, set b0to12, label hijing_overlay_pbpb24_full, plot leaf pbpb24_full/), "overlay_test" = legacy test sample (names
+  byte-identical to the old "overlay"); helpers FullSimOverlay* (FullSimSampleType.h), DrCorrIsOverlay (dr_correction_sample_cfg.h); MC trig eff
+  Step 1 reads the full _mc_trig_cfgset_b0to12_mupt4_single_muon.root, pairs the full mc_trig pair file; reco eff / migration / detector
+  response / RDF overlay class / template fit reader switched; NTP modes mc_trig_pair + reco_seeded (run_pythia_fullsim_overlay_full_sample.sh +
+  condor default list); NEW NTupleProcessingCode/hadd_pythia_fullsim_overlay_full_sample.sh (refuses on a missing slice); shell twin + pipelines.
+  OPEN for the future overlay agent (TO-DO): (1) template-fit normalization: the overlay weight is normalized over the whole config set, so a
+  centrality-selected MC carries the bin's sample fraction (comment at mc_scale) -- user decision; (2) ALLOW_MISSING_SLICES defaults to true (QA):
+  final results need false; (3) corrected-MC study has no 4.5 GeV single-muon input for the full overlay (throws): port to 4 GeV or add a mode;
+  (4) fit_dr_corrections now checks (reports) the full overlay's plateau cells; (5) overlay Medium Step 1 also from 4 GeV; (6) centrality binning
+  0-80 % (D39a) TODO comments at run_mc_trigeff_round7.sh, run_dr_correction_fits.sh, the sample table, FillMCTrigEffHists, reco-eff builders,
+  template fit; (7) docs mc_trigger_efficiency.md / README / overlay QA doc to update when run. Needs: mc_trig_pair + reco_seeded NTP runs, hadd.
+- Review notes (2026-11-11): Medium coarse data fits (1.0,1.5) sign1 + sign2 have d at its -1 limit (b ~ 0.73-0.78): constrained, flagged on
+  the plot -- relevant for the WP systematic. The corrected-MC study's data reference now reads the default-form data file (a rerun of that
+  study changes its numbers). pp24 crossx data eps is clamped to the fit range for every default-form file (Tight and Medium) since 2026-11-11.
+- D38 plots DONE (subagent, scratch _sub_d38_plots_1.md merged here): split-only PNGs (no split/ dirs) from plot_mu4_singles_qeta_split.cxx,
+  plot_pp24_mu4_applied_eff.cxx (dirs applied_eff/ + fit_over_data/; interpolated units labelled, 8 GeV line only in mu- (1.1,1.2)),
+  plot_mc_trig_eff.cxx (0.1-bin Step-1 44-panel skipped; Medium coarse unchanged), plot_mc_trig_eff_truth_vs_reco.cxx, alt_fit_study/*
+  (FermiInvPt2 removed = nominal; Fermi-lin -> mu4/alt_fit_fermi_linlog/, logquad -> alt_fit_fermi_logquad_monotone/, poly2log ->
+  alt_fit_fermi_poly2log/; impact metrics forms = nominal, linlog, poly2log, logquad; erf removed, alt_fit_erf_linlog -> mu4/erf_alts_obsolete/),
+  pt80 study now default form. mu4/pT_fitting/{data_pp24, data_pp24_medium_wp, mc_pp24_full (12 symlinks -> mc_based/step1_singles/)}.
+  Superseded files -> plots/pp_trigger_efficiency/pre_d38_obsolete/ (same relative paths). Remaining 44-panel PNGs: chain dirs
+  step1_sanity_check/ + step2_dr_binned_singles/ (Step 2 + sanity of plot_mc_trig_eff.cxx, no split version) -- USER to decide.
+  Problem points nominal MC 18/10 | 17/6, data 0/0 | 0/3.
+- Overlay review it.1 amendments (2026-11-11): ALLOW_MISSING_SLICES default FALSE (run + submit scripts; QA must set true explicitly);
+  NTP stamps meta_tree_out UserInfo "allow_missing_slices"; hadd refuses slices stamped true/absent unless ALLOW_QA_MERGE=1 (the EXISTING
+  QA merges/slices on disk carry no stamp -> a production hadd refuses them: the future agent reruns the NTP); hadd NEWER_THAN freshness check
+  (pipeline passes its submission stamp); template-fit stacks on the FULL overlay throw unless TEMPLATE_FIT_OVERLAY_FULL_NORM_ACK=1 (normalization
+  OPEN). Further open items for the future overlay agent: a missing np/pn/nn beam is silently skipped even with allow_missing_slices=false
+  (pre-existing, PythiaAlgCoreT.c ~770-783); the e8613 DSIDs are a subset of the nPDF list (AMI guard cannot tell e8613 from e8599 -- the
+  directory derives from isTestSample=false); legacy QA macros (overlay_validation/, overlay_rtag_checks/, plot_muon_truth_q_eta_spectrum,
+  plot_pythia_fullsim_overlay_kn_pt_crossx) still read the TEST sample.
