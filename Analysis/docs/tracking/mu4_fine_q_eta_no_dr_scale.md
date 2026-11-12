@@ -344,7 +344,17 @@ MC mostly type A (significant). chi^2/ndf: MC nominal up to ~37 (q*eta < -2, tra
   plot_mc_trig_eff_truth_vs_reco.cxx PlotStep1 (reco circle / truth square, header strip +125 px when present)); legend only in PNGs with excluded points.
   Pairwise figure mu4/fit_form_impact_metrics/chi2_ndf/pairwise_erf_vs_fermi_<chg>.png.
 
+### R13 -- default-form fits at a parameter limit (|par - limit| < 1e-4; plot review 2026-11-11; marked "*" on the split panels)
+DATA (13/88): mu+ (-1.6,-1.5) d=+1 [F(60)=1.009 -> capped]; mu+ (-1.1,-1.0) x0=0 & b=+1; mu+ (0.9,1.0) d=+1; mu+ (1.0,1.1) b=+1; mu+ (1.1,1.2),
+(1.2,1.3), (1.5,1.6), (2.0,2.1) d=-1; mu- (-2.4,-2.3) d=+1 [F(60)=1.049: eps capped at 1 from ~30 GeV, where the data point is 0.96+-0.02 at 26 GeV];
+mu- (0.0,0.1) b=+1; mu- (0.9,1.0) d=+1; mu- (1.0,1.1) b=+1; mu- (2.1,2.2) d=-1. MC (7/88): mu+ (-2.3,-2.2) d=+1; mu+ (-2.1,-2.0) x0=0; mu+ (0.9,1.0)
+d=+1; mu+ (1.0,1.1) d=-1; mu- (-1.4,-1.3) d=+1; mu- (0.9,1.0) d=+1; mu- (1.0,1.1) d=-1 (the last five are D36 interpolation units). OPEN (user):
+accept the min(eps,1) cap for data mu- (-2.4,-2.3) above ~30 GeV, or widen b/d limits.
+
 ## Remaining Work
+- OPEN (pre-existing, plot review 2026-11-11 W2): the signal-region closure of the crossx-hybrid weight falls steadily from 30.8 to
+  74.2 GeV (0.980, 0.973, 0.966, 0.953, 0.908; ~4 sigma trend), identical in all four chains, not introduced by D33-D38 (R2/R3,
+  mu4_low_pt_interp_dr_fine_pt.md, mc_trig_eff_closure.md). USER: a C4 investigation, or a closure systematic.
 - Stale files under live names: `*_nocorr_9eta` closures (coarse q·η, 10-15), `closure/..._nocorr_mu4fitonly.root` (10-31), Step-4 fits (10-15). `plots/.../mu4/{no_corr,tag_gap_study}` are coarse-era and also in `mu4_coarse_q_eta_bin_obsolete/`: USER to decide on removal.
 - OPEN (2026-11-08, R7): nominal data T&P histograms (09-09) are older than the input ntuple (10-13); +0.09 % probes, cause unidentified -> user to decide
   on an investigation / refill of the nominal data T&P (blast radius: data fits -> crossx).

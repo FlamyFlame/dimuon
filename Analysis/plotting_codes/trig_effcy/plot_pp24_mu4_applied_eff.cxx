@@ -362,9 +362,10 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
 
         TLatex tx; tx.SetNDC(); tx.SetTextFont(42); tx.SetTextSize(0.062);
         tx.DrawLatex(0.17, 0.90, (std::string(charge > 0 ? "#mu^{+}" : "#mu^{-}") + ",  " + QEtaLabel(ranges[i])).c_str());
-        if (ir != Mu4FineQEta::InterpRange::kNone) {   // below the q*eta label, in the applied curve's colour
-            TLatex ti; ti.SetNDC(); ti.SetTextFont(42); ti.SetTextSize(0.058); ti.SetTextColor(kRed + 1);
-            ti.DrawLatex(0.25, 0.80, InterpLabel(ir).c_str());
+        if (ir != Mu4FineQEta::InterpRange::kNone) {   // bottom right, in the applied curve's colour: the turn-on fills the
+            // bottom left and the last panel's legend the top, so this corner stays free (plot review 2026-11-11)
+            TLatex ti; ti.SetNDC(); ti.SetTextFont(42); ti.SetTextSize(0.058); ti.SetTextColor(kRed + 1); ti.SetTextAlign(31);
+            ti.DrawLatex(0.95, 0.12, InterpLabel(ir).c_str());
         }
         if (leg_here) DrawPanelLegend(le, leg_top, top_px, 0.23);
 

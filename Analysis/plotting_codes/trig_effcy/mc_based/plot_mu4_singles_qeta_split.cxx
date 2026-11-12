@@ -264,7 +264,21 @@ TGraphAsymmErrors* RatioInDataBins(const TGraphAsymmErrors* gm, const TGraphAsym
 
 const Color_t kProblemColor = kRed + 1, kExclColor = kBlue + 1;
 const char* kLegProblemA = "|fit/y #minus 1| > 1% and > 3#sigma";
-const char* kLegProblemB = "|fit/y #minus 1| > 1% and 2.5#minus3#sigma (open)";
+const char* kLegProblemB = "|fit/y #minus 1| > 1% and 2.5 to 3#sigma (open)";
+// A fit parameter within 1e-4 of one of its limits is a constraint, not a measurement (absolute tolerance: a relative
+// one scales with the limit range and stops meaning anything, memory reference_paratlimit_tolerance_scales). Marked "*"
+// after the panel label; the split legend explains the mark (plot review 2026-11-11).
+bool ParAtLimit(const TF1* f)
+{
+    for (int i = 0; i < f->GetNpar(); ++i) {
+        double lo = 0., hi = 0.;
+        f->GetParLimits(i, lo, hi);
+        if (hi <= lo) continue;
+        const double v = f->GetParameter(i);
+        if (std::fabs(v - lo) < 1e-4 || std::fabs(v - hi) < 1e-4) return true;
+    }
+    return false;
+}
 const char* kLegExcl     = "excluded: MC mis-simulation (not fitted)";
 // open counterpart of a filled marker, line width 2 (ROOT styles 53-56 = 24-27 drawn with width 2)
 Style_t OpenOf(Style_t mk) { return mk == 21 ? 54 : mk == 20 ? 53 : mk == 22 ? 55 : 56; }
@@ -456,6 +470,8 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
     const FitForm& F = st.form ? *st.form : FormOf(items.at(0).fit);
     // legend entry for the excluded points only in a PNG that shows some (user 2026-11-10)
     TGraphAsymmErrors* exclLeg = nullptr;
+    bool anyAtLimit = false;   // legend note for the "*" panel mark, only in PNGs that show one
+    for (const auto& it : items) anyAtLimit |= ParAtLimit(it.fit);
     if (HasExcl(items)) { exclLeg = new TGraphAsymmErrors(); StyleG(exclLeg, kExclColor, OpenOf(st.ptsMk), 1.2); }
     for (int ip = 0; ip < n; ++ip) {
         const Item& it = items[ip];
@@ -522,6 +538,7 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
             for (size_t k = 1; k < F.eq.size(); ++k) le.push_back({nullptr, Form(F.eq[k].c_str(), piv, piv), ""});
             le.push_back({nullptr, "efficiency = min(#varepsilon(p_{T}), 1)", ""});
             le.push_back({gext, "fit below the lowest point (not applied)", "L"});
+            if (anyAtLimit) le.push_back({nullptr, "* : a fit parameter at its limit", ""});
             MakeRoom(le, lo, hi);
         }
         TGraphAsymmErrors* rat = st.kind == RatioKind::FitOverPts ? FitOverPoints(it.fit, it.pts) : RatioInDataBins(it.pts, it.other);
@@ -558,7 +575,7 @@ std::vector<Stat> DrawSet(const std::string& path, const std::string& tag, const
         if (mark) { auto* ok = withoutFlagged(it.pts); if (ok->GetN()) ok->Draw("PZ same"); } else it.pts->Draw("PZ same");
         if (mark) { if (pA->GetN()) pA->Draw("PZ same"); if (pB->GetN()) pB->Draw("PZ same"); }
         if (hasEx) it.excl->Draw("PZ same");
-        Label(s.top, st.charge + ",  " + QLabel(it.r));
+        Label(s.top, st.charge + ",  " + QLabel(it.r) + (ParAtLimit(it.fit) ? "  *" : ""));
         if (legHere) DrawLeg(le);
         s.bot->cd();
         TH1F* f2 = s.bot->DrawFrame(kXlo, rlo, kXhi, rhi); StyleAxes(f2, true, st.rtitle.c_str(), "p_{T} [GeV]");

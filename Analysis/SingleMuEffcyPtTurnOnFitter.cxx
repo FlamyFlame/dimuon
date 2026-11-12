@@ -161,7 +161,8 @@ protected:
         if (!plot_outdir.empty()) makeDirIfNeeded(plot_outdir);
 
         // text output
-        f_txtout = fopen((data_dir + fitting_outdir + "fit_results.txt").c_str(), "w");
+        // one summary per WP: a Medium run used to overwrite the Tight summary (plot review 2026-11-11)
+        f_txtout = fopen((data_dir + fitting_outdir + "fit_results" + wp_suffix + ".txt").c_str(), "w");
         if (!f_txtout) perror("Error opening fit_results.txt");
 
         // trigger maps (same as your code) :contentReference[oaicite:9]{index=9} :contentReference[oaicite:10]{index=10}
@@ -374,7 +375,12 @@ private:
             std::cerr << "WARNING: no start converged for " << fname << " (lowest chi2 kept)" << std::endl;
         if (f_txtout) {
             fprintf(f_txtout, "=== Fit results (%s) ===\n", fname.c_str());
-            for (int i = 0; i < fTurnOn->GetNpar(); ++i) fprintf(f_txtout, "%s = %.4f\n", fTurnOn->GetParName(i), fTurnOn->GetParameter(i));
+            for (int i = 0; i < fTurnOn->GetNpar(); ++i) {
+                double lo = 0., hi = 0.; fTurnOn->GetParLimits(i, lo, hi);
+                const double v = fTurnOn->GetParameter(i);
+                const bool pinned = hi > lo && (std::fabs(v - lo) < 1e-4 || std::fabs(v - hi) < 1e-4);
+                fprintf(f_txtout, "%s = %.4f%s\n", fTurnOn->GetParName(i), v, pinned ? "   * AT FIT LIMIT" : "");
+            }
         }
         return fTurnOn;
     }
@@ -411,7 +417,8 @@ private:
         // a hardcoded 4x3 silently drew into the wrong pads when the count changed
         {
             const int nb = static_cast<int>(q_eta_bins_for_pT_trg_effcy_graphs.size());
-            const int ncols = big ? 7 : 3, nrows = (nb + 1 + ncols - 1) / ncols;  // +1 legend pad
+            // ncols = ceil(sqrt(N)) >= nrows (subplot rule); N = bins + 1 legend pad
+            const int ncols = big ? 7 : static_cast<int>(std::ceil(std::sqrt(nb + 1.0))), nrows = (nb + 1 + ncols - 1) / ncols;
             c->Divide(ncols, nrows);
         }
         c->SetGrid();
@@ -530,7 +537,10 @@ private:
             ft.SetNDC();
             ft.SetTextFont(42);
             ft.SetTextSize(0.056);
-            if (!use_fine_q_eta) ft.DrawLatex(0.19, 0.750, q_eta_label.c_str());
+            // two-line equation for the 0.1 binning AND the 5-parameter default form (one line is clipped in a
+            // ceil(sqrt N)-column grid; plot review 2026-11-11); the q*eta label then moves to the bottom centre
+            const bool two_line = use_fine_q_eta || fitting_mode == fermi_invpt2;
+            if (!two_line) ft.DrawLatex(0.19, 0.750, q_eta_label.c_str());
             // 0.1 q*eta panels: the top is full (2-line equation + parameters + legend).
             else {
                 // bottom CENTRE of the frame, above the inward tick marks: eps > ~0.5 at ~8-20 GeV in
@@ -560,10 +570,19 @@ private:
                 ? "#varepsilon = P / [1 + exp((x_{0}-p_{T})/w)] [1 + b u + d u^{2}], u = %g/p_{T}"   /* the 2nd pivot argument is unused */
                 : "#varepsilon = P / [1 + exp((x_{0}-p_{T})/w)] #times "
                   "[1 + c ln(1+(p_{T}-%g)/%g)]";
-            if (use_fine_q_eta) {   // two lines: one line is clipped at the pad edge in the 7x7 grid
+            if (two_line) {   // two lines: one line is clipped at the pad edge
                 ft.SetTextSize(0.050);
-                ft.DrawLatex(0.19, 0.950, "#varepsilon = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]");
-                ft.DrawLatex(0.19, 0.900, Form("#times [1 + c ln(1+(p_{T}-%g)/%g)];  drawn: min(#varepsilon, 1)", log_pivot, log_pivot));
+                if (fitting_mode == fermi_invpt2) {
+                    ft.DrawLatex(0.19, 0.950, "#varepsilon = P / [1 + exp((x_{0}-p_{T})/w)]");
+                    ft.DrawLatex(0.19, 0.900, Form("#times [1 + b u + d u^{2}], u = %g/p_{T}%s", log_pivot,
+                                                   use_fine_q_eta ? ";  drawn: min(#varepsilon, 1)" : ""));   // coarse: note in the spare pad
+                } else if (fitting_mode == erf_plus_log) {
+                    ft.DrawLatex(0.19, 0.950, "#varepsilon = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]");
+                    ft.DrawLatex(0.19, 0.900, Form("#times [1 + c ln(1+(p_{T}-%g)/%g)];  drawn: min(#varepsilon, 1)", log_pivot, log_pivot));
+                } else {
+                    ft.DrawLatex(0.19, 0.950, "#varepsilon = P / [1 + exp((x_{0}-p_{T})/w)]");
+                    ft.DrawLatex(0.19, 0.900, Form("#times [1 + c ln(1+(p_{T}-%g)/%g)];  drawn: min(#varepsilon, 1)", log_pivot, log_pivot));
+                }
             } else {
                 ft.DrawLatex(0.19, 0.945, Form(eq_fmt, log_pivot, log_pivot));
             }
@@ -573,16 +592,15 @@ private:
             const double chi2ndf = fit->GetNDF() > 0 ? fit->GetChisquare() / fit->GetNDF() : 0.0;
 
             // A parameter that has run onto one of its own fit limits is a CONSTRAINT, not a
-            // measurement, and must be identifiable as such. The test is relative to the width of
-            // the allowed interval: an absolute tolerance flags a value pinned at 0.10000000 and
-            // misses its neighbour at 0.09999849, which is the same boundary. Applied to every
-            // printed parameter, not only to c.
+            // measurement, and must be identifiable as such. ABSOLUTE tolerance 1e-4 (as the fit_results
+            // summary and the split plots): a tolerance relative to the limit range stops meaning anything
+            // for wide ranges (memory reference_paratlimit_tolerance_scales; plot review 2026-11-11).
             auto at_limit = [&fit](int ipar) {
                 double lo = 0., hi = 0.;
                 fit->GetParLimits(ipar, lo, hi);
                 if (hi <= lo) return "";                      // unbounded: nothing to report
                 const double v = fit->GetParameter(ipar);
-                const double tol = 1e-4 * (hi - lo);
+                const double tol = 1e-4;
                 return (std::fabs(v - lo) < tol || std::fabs(v - hi) < tol) ? "*" : "";
             };
             const bool inv = (fitting_mode == fermi_invpt2);   // 5 parameters: P, x0, w, b, d
@@ -593,7 +611,7 @@ private:
                                    || *at_limit(i_shape2)  || *at_limit(3) || (inv && *at_limit(4));
 
             ft.SetTextSize(0.048);
-            const double y_p1 = use_fine_q_eta ? 0.850 : 0.885, y_p2 = use_fine_q_eta ? 0.800 : 0.825;
+            const double y_p1 = two_line ? 0.850 : 0.885, y_p2 = two_line ? 0.800 : 0.825;
             ft.DrawLatex(0.19, y_p1,
                          Form((fitting_mode == erf_plus_log)
                                   ? "P = %.3f%s, m = %.2f%s GeV, s = %.2f%s GeV"
@@ -605,12 +623,12 @@ private:
                 ft.DrawLatex(0.19, y_p2,
                              Form("b = %.4f%s, d = %.4f%s,  #chi^{2}/ndf = %.2f%s",
                                   fit->GetParameter(3), at_limit(3), fit->GetParameter(4), at_limit(4), chi2ndf,
-                                  any_at_limit ? "    * at a fit limit" : ""));
+                                  (any_at_limit && use_fine_q_eta) ? "  (*: at limit)" : ""));
             else
                 ft.DrawLatex(0.19, y_p2,
                              Form("c = %.4f%s,  #chi^{2}/ndf = %.2f%s",
                                   fit->GetParameter(3), at_limit(3), chi2ndf,
-                                  any_at_limit ? "    * at a fit limit" : ""));
+                                  (any_at_limit && use_fine_q_eta) ? "  (*: at limit)" : ""));
 
             ++idx;
         }
@@ -619,6 +637,19 @@ private:
         // 0.1 q*eta (44 panels): no full-canvas PNG (user 2026-11-11, doc D38) -- the split PNGs are drawn by
         // plotting_codes/trig_effcy/mc_based/plot_mu4_singles_qeta_split.cxx into the same directory.
         if (use_fine_q_eta) return;
+        if (trg == "mu4noL1") return;
+        // coarse grid: the spare pad after the last q*eta panel carries the notes that do not fit above the frames
+        if (fitting_mode == fermi_invpt2) {
+            c->cd(static_cast<int>(q_eta_bins_for_pT_trg_effcy_graphs.size()) + 1);
+            TLatex nt; nt.SetNDC(); nt.SetTextFont(42); nt.SetTextSize(0.065);
+            // headline: what is plotted (sample, WP from wp_suffix, method; same wording as the 0.1-bin split plots)
+            const std::string wp_text = wp_suffix.empty() ? "Tight" : (wp_suffix == "_medium_wp" ? "Medium" : wp_suffix);
+            nt.DrawLatex(0.08, 0.88, ("pp 2024 data, " + wp_text + " muons, " + (musign == "sign1" ? "#mu^{+}" : "#mu^{-}")).c_str());
+            nt.DrawLatex(0.08, 0.79, "#varepsilon_{single}: tag-and-probe");
+            nt.DrawLatex(0.08, 0.71, "P(2mu4 | mu4 tag, #DeltaR > 0.8)");
+            nt.DrawLatex(0.08, 0.57, "drawn: min(#varepsilon(p_{T}), 1)");
+            nt.DrawLatex(0.08, 0.48, "*: fit parameter at its limit");
+        }   // mu4_mu4noL1 is not maintained: fits kept in the file, no PNG (user rule)
         if (ctr.empty()){
             c->SaveAs(Form("%strg_effcy_pT_fitting_%s_%s.png",
                            png_dir.c_str(),

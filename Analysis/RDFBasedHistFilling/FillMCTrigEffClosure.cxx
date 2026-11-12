@@ -902,7 +902,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                 " closure doc D4); the eps^nc_data numerator is the diagnostic, their ratio is"
                 " <r_1 r_2>"
                 " | eps_dR = Step-3 %s fits, plateau mode '%s',"
-                " divided by their own baseline C, applied for dR < %g only"
+                " applied as f (NOT divided by the baseline C), f held at f(%g) above"
                 " | eps_dR CELLS: %d pair pT x %d pair eta (%s) | HISTOGRAM AXES (the pp24 CROSSX"
                 " binning, doc D8): ParamsSet::pT_bins_150, %d log bins %g-%g GeV x %d pair-eta"
                 " panels | base selection: %s | signal cuts: %s%s%s",
