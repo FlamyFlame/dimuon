@@ -262,6 +262,10 @@ def refresh(args):
         if last and ent is not None and rdid != f"{last['outDS']}_EXT0":
             ent, mism = None, False      # farm holds a SUPERSEDED skim (re-skim in flight); lgd swaps it
         r['ntup_entries'] = '' if ent is None else ent
+        if r['note'].startswith('OBSOLETE'):
+            # request declared wrong/obsolete (e.g. the "12+" b=0 requests, doc R3/R5): never skim/farm/use
+            r['stage'] = 'obsolete'
+            continue
         if r['merge_status'] == 'aborted':
             r['stage'] = 'aborted'
         elif r['merge_status'] not in READY:
@@ -337,11 +341,14 @@ def submit(args):
         if not args.ver_tag or args.ver_tag == VER_TAG:
             sys.exit('--resubmit needs --ver-tag different from ' + VER_TAG)
         todo = [r for r in rows if r['merge_tid'] in set(args.resubmit)]
+        if any(r['stage'] == 'obsolete' for r in todo):
+            sys.exit('refusing to resubmit an OBSOLETE request (requests.tsv note)')
         for r in todo:
             if r['skim_status'] not in ('failed', 'broken', 'exhausted', 'aborted'):
                 sys.exit(f"merge {r['merge_tid']}: last skim status '{r['skim_status']}' is not terminal-bad; refusing")
     else:
-        todo = [r for r in rows if r['merge_status'] in READY and r['merge_tid'] not in skim]
+        todo = [r for r in rows if r['merge_status'] in READY and r['merge_tid'] not in skim
+                and r['stage'] != 'obsolete']
         # production retried a merge after we skimmed it (CHANGED) and it is READY again -> FULL re-skim of the
         # (grown) dataset under the next VER_TAG; lgd later swaps the farm (old links removed first, no overlap)
         reskim = [r for r in rows if r['merge_status'] in READY and r['merge_tid'] in skim
@@ -433,7 +440,7 @@ def lgd(args):
     rules = read_rules()
     rec = read_record()
     for r in rows:
-        if not r['skim_tid'] or r['skim_status'] not in SKIM_OK:
+        if not r['skim_tid'] or r['skim_status'] not in SKIM_OK or r['stage'] == 'obsolete':
             continue
         outds = skim[r['merge_tid']][-1]['outDS']
         did = f'{outds}_EXT0'
@@ -502,8 +509,8 @@ def autofix(args):
     for r in rows:
         if r['skim_status'] not in ('failed', 'broken', 'exhausted', 'aborted'):
             continue
-        if 'CHANGED' in r['stage']:
-            continue            # production retried the merge: handled by the re-skim path of `submit`
+        if 'CHANGED' in r['stage'] or r['stage'] == 'obsolete':
+            continue            # re-skim path of `submit` / OBSOLETE request (never resubmit)
         lines = skim[r['merge_tid']]
         if lines[-1]['skim_tid'] != r['skim_tid']:
             continue            # already resubmitted; bookkeeping.tsv predates it (next refresh updates)
