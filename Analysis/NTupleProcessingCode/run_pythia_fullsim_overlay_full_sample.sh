@@ -75,7 +75,7 @@ root -b -l << EOF
 	py.overlay_config_set      = "${SET}";
 	py.fullsim_only_kin        = ${KIN};
 	py.fullsim_farm_via_xrootd = true;
-	// true (default) = QA run on a production still in progress: a (beam, slice) with nothing farmed yet is skipped.
+	// false (default) = production; true = QA of an incomplete production (unfarmed (beam, slice) skipped; stamped, hadd refuses)
 	py.allow_missing_slices    = ${ALLOW_MISSING_SLICES};
 	py.fill_kn_trees_fullsim   = true;
 	py.nevents_max             = ${NEVENTS_MAX};

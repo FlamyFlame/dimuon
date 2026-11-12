@@ -551,3 +551,8 @@ Order: (A) form switch pp24 data+MC fitters + consumers; (B) interpolation schem
   (pre-existing, PythiaAlgCoreT.c ~770-783); the e8613 DSIDs are a subset of the nPDF list (AMI guard cannot tell e8613 from e8599 -- the
   directory derives from isTestSample=false); legacy QA macros (overlay_validation/, overlay_rtag_checks/, plot_muon_truth_q_eta_spectrum,
   plot_pythia_fullsim_overlay_kn_pt_crossx) still read the TEST sample.
+- Code review (/review-analysis-code, .claude/logs/review-analysis-code-*-mu4-default-form-interp-overlay.md) APPROVED it.2. Notes: the pp24
+  Medium MC trig-eff chain (Step 3/4, dR fits, closure) was NOT rerun -> its dR fits carry no form token and the Medium crossx/closure throw
+  until it is rerun (expected); the crossx clamp change moves only the Medium data eps above 60 GeV (held at eps(60)); the overlay submit
+  default list still holds the QA job pair:b12p, which now throws on an unfarmed (beam, slice) unless ALLOW_MISSING_SLICES=true; PbPb template
+  fit throws without overlay_test_sample=true or TEMPLATE_FIT_OVERLAY_FULL_NORM_ACK=1.
