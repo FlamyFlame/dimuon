@@ -398,7 +398,7 @@ void DrawClosureSet(TFile* fin, const DrCorrSample& cfg, const std::string& wp_t
         c.cd();
         auto* hd = new TLatex();
         hd->SetNDC(); hd->SetTextFont(42);
-        hd->SetTextSize(0.0165);   // the dR-fit-only headline also names the cell grid
+        hd->SetTextSize(0.0148);   // the dR-fit-only headline also names the cell grid (0.0165 ran off the canvas)
         hd->DrawLatex(0.035, 0.982,
                       (cfg.sample_text + ",  " + wp_text + ",  " + V.headline
                        + (set_headline.empty() ? "" : ",  " + set_headline)).c_str());

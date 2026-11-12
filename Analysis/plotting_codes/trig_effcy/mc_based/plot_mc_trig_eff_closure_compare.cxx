@@ -288,6 +288,9 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
     if (rmax - rmin < 0.10) { const double m = 0.5 * (rmin + rmax); rmin = m - 0.05; rmax = m + 0.05; }
     const double rpad = 0.08 * (rmax - rmin);
     rmin -= rpad; rmax += rpad;
+    // Clamped to [0.8, 1.2] (plot review 2026-11-12): the statistics-limited top pair-pT bins otherwise set a ~[0, 3] range
+    // in which the percent-level difference between the groupings is invisible. Points outside are counted on the canvas.
+    rmin = std::max(rmin, 0.8); rmax = std::min(rmax, 1.2);
 
     // ---------------- draw --------------------------------------------------------------------
     for (size_t iv = 0; iv < kVersions.size(); ++iv) {
@@ -375,24 +378,21 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
         c.cd();
         auto* hd = new TLatex();
         hd->SetNDC(); hd->SetTextFont(42);
-        hd->SetTextSize(0.0175);
+        hd->SetTextSize(0.0155);   // the headline and the three method lines must fit the canvas width
         hd->DrawLatex(0.030, 0.984,
                       (cfg.sample_text + ",  " + wp_text + ",  " + V.headline).c_str());
-        hd->SetTextSize(0.0145);
+        hd->SetTextSize(0.0128);
         hd->DrawLatex(0.030, 0.884,
                       "w = 1 / [#varepsilon(p_{T,1},q#eta_{1}) "
                       "#varepsilon(p_{T,2},q#eta_{2}) #varepsilon_{#DeltaR}(#DeltaR)],"
                       "   #varepsilon = single-muon mu4 efficiency from the MC turn-on");
         hd->DrawLatex(0.030, 0.864,
-                      Form("#varepsilon_{#DeltaR}(#DeltaR) = f(#DeltaR) for #DeltaR < %g and f(%g) "
-                           "above;  f = the exponential C + A e^{-(#DeltaR/#lambda)^{p}} where its "
-                           "fit is accepted, the polynomial "
-                           "C + u^{2}[A+a_{3}(u#minus1)+a_{4}(u^{2}#minus1)] where it is not,",
+                      Form("#varepsilon_{#DeltaR}(#DeltaR) = f(#DeltaR) for #DeltaR < %g and f(%g) above;   exponential  "
+                           "f = C + A e^{-(#DeltaR/#lambda)^{p}};   polynomial  f = C + u^{2}[A + a_{3}(u - 1) + a_{4}(u^{2} - 1)],",
                            DrCorrectionEvaluator::kDrMax, DrCorrectionEvaluator::kDrMax));
         hd->DrawLatex(0.030, 0.844,
-                      "the linear interpolation of the measured points where neither is, and those "
-                      "measured values themselves where none is #minus IDENTICALLY in both "
-                      "series, which differ only in the cells f is fitted in");
+                      "u #equiv max(0, 1 - #DeltaR/R_{p}),  A #equiv f(0) - C;   per cell: exponential, else polynomial, "
+                      "else linear interpolation of the measured points, else the measured points");
         if (n_offscale > 0)
             hd->DrawLatex(0.030, 0.824,
                           Form("%d ratio point(s) outside the lower-pad range", n_offscale));
@@ -496,7 +496,7 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
 
         TCanvas c2(("c_chi2_" + V.key).c_str(), "", 1100, 850);
         c2.SetLeftMargin(0.145); c2.SetRightMargin(0.035);
-        c2.SetTopMargin(0.105);  c2.SetBottomMargin(0.115);
+        c2.SetTopMargin(0.135);  c2.SetBottomMargin(0.115);
         c2.SetLogx(1);
         c2.SetLogy(chi2_logy ? 1 : 0);
         c2.SetTicks(1, 1);
@@ -513,7 +513,7 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
             h->GetYaxis()->SetTitleOffset(1.50);
             if (chi2_logy) h->GetYaxis()->SetRangeUser(std::min(0.4 * redminpos, 0.5),
                                                         std::max(3.0 * redmax, 2.0));
-            else           h->GetYaxis()->SetRangeUser(0.0, std::max(1.25 * redmax, 1.3));
+            else           h->GetYaxis()->SetRangeUser(0.0, std::max(1.75 * redmax, 1.3));   // room for the legend above the points
             h->Draw(a == 0 ? "PE" : "PE SAME");
         }
 
@@ -525,17 +525,18 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
 
         auto* h2 = new TLatex();
         h2->SetNDC(); h2->SetTextFont(42); h2->SetTextSize(0.0235);
-        h2->DrawLatex(0.100, 0.957,
-                      (cfg.sample_text + ",  " + wp_text + ",  " + V.headline).c_str());
+        // two lines: in one, the headline ran off the canvas
+        h2->DrawLatex(0.100, 0.965, (cfg.sample_text + ",  " + wp_text + ",").c_str());
+        h2->DrawLatex(0.100, 0.935, V.headline.c_str());
         h2->SetTextSize(0.0215);
-        h2->DrawLatex(0.100, 0.922,
+        h2->DrawLatex(0.100, 0.900,
                       // TLatex leaves a visible gap in "1/#varepsilon" -- the inverse power is
                       // both correct and renders cleanly.
                       "C(p_{T}^{pair}, #eta^{pair}) = "
                       "[2mu4 yield weighted by (#varepsilon_{trig}^{pair})^{-1}] / "
                       "[yield with no trigger requirement]");
 
-        auto* leg2 = new TLegend(0.170, 0.630, 0.680, 0.880);
+        auto* leg2 = new TLegend(0.170, 0.700, 0.680, 0.855);
         leg2->SetBorderSize(0); leg2->SetFillStyle(0);
         leg2->SetTextFont(42); leg2->SetTextSize(0.028);
         for (size_t a = 0; a < kApproaches.size(); ++a)

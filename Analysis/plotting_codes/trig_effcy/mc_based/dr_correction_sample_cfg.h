@@ -232,7 +232,8 @@ inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, i
         if (!live)
             s.out_base = s.singles_base + (Mu4Stitch::FitOnlyEnv() ? "mu4_fit_only" : "mu4_interp_units")
                        + (MCTrigEffPairPt::UseFineLowPt() ? "_pair_pt_fine/" : "_pair_pt_coarse/");
-        s.sample_text += std::string(Mu4Stitch::FitOnlyEnv() ? ", #varepsilon_{mu4} fit" : ", #varepsilon_{mu4} interp.")
+        // the eps is the fit everywhere when the interpolation-unit list is empty (D45, 2026-11-12)
+        s.sample_text += std::string((Mu4Stitch::FitOnlyEnv() || Mu4FineQEta::InterpUnits().empty()) ? ", #varepsilon_{mu4} fit" : ", #varepsilon_{mu4} interp.")
                        + (MCTrigEffPairPt::UseFineLowPt() ? ", fine p_{T}^{pair} cells" : ", coarse p_{T}^{pair} cells");
     }
     return s;

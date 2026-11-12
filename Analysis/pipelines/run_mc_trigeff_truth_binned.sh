@@ -101,8 +101,9 @@ if (( 8 >= FIRST_STAGE )); then
     log "stage 8: truth-vs-reco comparison figures"
     ( cd "${PLOT_DIR}" && root -l -b -q -e ".L plot_mc_trig_eff_truth_vs_reco.cxx+" ) \
         >"${LOG_DIR}/compile_plot_mc_trig_eff_truth_vs_reco.log" 2>&1 || fail "compile (comparison)"
-    # reco side of the comparison = the fit-only, coarse pair-pT chain (the truth chain is fit-only too)
-    ( cd "${PLOT_DIR}" && MCTRIGEFF_MU4_FIT_ONLY=1 root -l -b -q 'plot_mc_trig_eff_truth_vs_reco.cxx+()' ) >"${LOG_DIR}/plot_compare.log" 2>&1 \
+    # reco side of the comparison = the live coarse pair-pT chain, fit-only since D45 (2026-11-12: no interpolation units;
+    # the `_mu4fitonly` products of MCTRIGEFF_MU4_FIT_ONLY=1 were archived by D40)
+    ( cd "${PLOT_DIR}" && root -l -b -q 'plot_mc_trig_eff_truth_vs_reco.cxx+()' ) >"${LOG_DIR}/plot_compare.log" 2>&1 \
         || fail "stage 8 (see ${LOG_DIR}/plot_compare.log)"
     grep -q "Error in\|terminate called" "${LOG_DIR}/plot_compare.log" && fail "stage 8: errors in ${LOG_DIR}/plot_compare.log"
 fi

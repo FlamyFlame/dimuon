@@ -573,7 +573,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // sliced off -- while the shorter 3x3 sub-pads happened to survive. Sized off the tallest
     // glyph, not the baseline.
     constexpr double kStripTop = 0.940;
-    const double kColStep = 0.040;
+    const double kColStep = 0.046;
     // rows per column: series name + the plateau line (plateau-corrected mode only) +
     // one per free parameter + chi2/ndf -- or, for the interpolation in the no-correction mode,
     // the single pinned-baseline line that takes the place of both.
@@ -734,7 +734,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         // One column per series, inside the reserved band at the top of the frame. A fit the
         // analysis rejects prints "fit rejected" INSTEAD of its parameters and chi2/ndf: quoting
         // a value that will never be applied presents it as a measurement.
-        TLatex q; q.SetNDC(); q.SetTextFont(42); q.SetTextSize(0.023);
+        TLatex q; q.SetNDC(); q.SetTextFont(42); q.SetTextSize(0.029);   // was 0.023: unreadable at normal zoom (plot review 2026-11-12)
         for (size_t is = 0; is < series.size() && is < 2; ++is) {
             double ty = kAnnTop;
             const double xc = xcol[is];
@@ -882,11 +882,12 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // them let one noisy cell dictate the axis, squashing all the real structure into a sliver.
     // Points whose central value still falls outside the capped range are marked with an arrow
     // by draw_cell(), so nothing is dropped silently.
-    auto compute_range = [&](bool incl_only) -> std::pair<double, double> {
+    // `row`: 0 = the inclusive cell; k > 0 = the cells of pair-pT row k (ONE PNG). Per PNG since 2026-11-12 (plot
+    // review): a range common to every PNG let one noisy high-pT cell squash the turn-on of every other PNG.
+    auto compute_range = [&](int row) -> std::pair<double, double> {
         std::vector<std::pair<int, int>> cells;
-        if (incl_only) cells.push_back({0, 0});
-        else for (int iy = 1; iy <= npt_draw; ++iy)
-                 for (int iz = 1; iz <= neta_draw; ++iz) cells.push_back({iy, iz});
+        if (row == 0) cells.push_back({0, 0});
+        else for (int iz = 1; iz <= neta_draw; ++iz) cells.push_back({row, iz});
 
         double ylo = 1., yhi = 1.;
         for (const auto& s : series) {
@@ -940,13 +941,9 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         return {ylo, yhi};
     };
 
-    const std::pair<double, double> grid_rng = compute_range(false);
-    const std::pair<double, double> incl_rng = compute_range(true);
-    const double g_ylo = grid_rng.first, g_yhi = grid_rng.second;
-    std::cout << "  common y range for every pair-pT PNG in this method/mode dir: ["
-              << g_ylo << ", " << g_yhi << "]  (the fit annotation is in the strip above the "
-                 "frame, so none of this range is reserved for it);  inclusive canvas: ["
-              << incl_rng.first << ", " << incl_rng.second << "]\n";
+    const std::pair<double, double> incl_rng = compute_range(0);
+    std::cout << "  y range: one per pair-pT PNG (shared by its pair-eta panels; the fit annotation is in the strip "
+                 "above the frame);  inclusive canvas: [" << incl_rng.first << ", " << incl_rng.second << "]\n";
 
     // ---- the canvas HEADER STRIP -------------------------------------------------------------
     // Everything the nine panels share: the sample/working point, the DEFINITION of the plotted
@@ -1035,9 +1032,10 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         grid->Draw();
         grid->Divide(ncol, nrow);
         std::vector<std::string> offscale;
+        const std::pair<double, double> row_rng = compute_range(iy);
         for (int iz = 1; iz <= neta_draw; ++iz) {
             grid->cd(iz);
-            draw_cell(iy, iz, g_ylo, g_yhi, offscale);
+            draw_cell(iy, iz, row_rng.first, row_rng.second, offscale);
         }
         c.cd(0);
         draw_header(canv_h, pt_label(iy), offscale, n_leg, barrel_first8 ? 2 : 3);

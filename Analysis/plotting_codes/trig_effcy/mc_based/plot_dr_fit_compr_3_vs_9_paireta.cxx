@@ -50,10 +50,13 @@ const double kXlo = 0.0, kXhi = 1.0;     // the fit / application domain (flat f
 const Color_t kCol9 = kRed + 1, kCol3 = kGreen + 2;
 const char* kDataArea = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/";
 
-TGraphErrors* GetGraph(TFile* f, int iy, int iz)
+// The measured points of a cell: the same Step-3 ratio is written by every method's fit file, but only where that
+// method could use the cell -- so take the first file of the cascade order that has it (null: no MC in the cell).
+TGraphErrors* GetGraph(const std::vector<TFile*>& fs, int iy, int iz)
 {
-    auto* g = dynamic_cast<TGraphErrors*>(f->Get(Form("g_step3_pt%d_eta%d", iy, iz)));
-    return g;   // may be null: an unmeasurable cell has no graph
+    for (TFile* f : fs)
+        if (auto* g = dynamic_cast<TGraphErrors*>(f->Get(Form("g_step3_pt%d_eta%d", iy, iz)))) if (g->GetN() > 0) return g;
+    return nullptr;
 }
 TFile* OpenR(const std::string& p)
 {
@@ -61,10 +64,13 @@ TFile* OpenR(const std::string& p)
     if (!f || f->IsZombie()) throw std::runtime_error("plot_dr_fit_compr_3_vs_9_paireta: cannot open " + p);
     return f;
 }
-std::string TierName(const DrCorrectionCascadeEvaluator& c, int iy, int iz)
+std::string TierName(const DrCorrectionCascadeEvaluator& c, int iy, int iz, bool has_points)
 {
     const int r = c.route[iy - 1][iz - 1];
-    if (r == DrCorrectionCascadeEvaluator::kRawTier) return "measured bins";
+    // raw tier: the evaluator delivers the measured bins only if it kept them (a cell with no populated bin at large dR
+    // keeps none and gets eps_dR = 1, dr_correction_apply.h); "no MC" only when the cell holds no point at all
+    if (r == DrCorrectionCascadeEvaluator::kRawTier)
+        return c.tiers.front()->cells[iy - 1][iz - 1].raw ? "measured bins" : (has_points ? "no correction" : "no correction, no MC");
     const std::string& m = c.methods[r];
     return m == "expo" ? "exponential fit" : m == "polyu_fixedRp" ? "polynomial fit" : m == "interp" ? "interpolation" : m;
 }
@@ -81,8 +87,11 @@ void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", boo
     DrCorrectionCascadeEvaluator c3, c9;
     c3.Load(cfg, use_tight_wp, sign, "nocorr");
     c9.Load(cfg, use_tight_wp, sign, "nocorr_9eta");
-    TFile* f3 = OpenR(DrCorrFitFile(cfg, use_tight_wp, 3, "expo", sign, "nocorr"));
-    TFile* f9 = OpenR(DrCorrFitFile(cfg, use_tight_wp, 3, "expo", sign, "nocorr_9eta"));
+    std::vector<TFile*> f3, f9;   // the cascade order (DrCorrCascadeMethods)
+    for (const auto& m : DrCorrCascadeMethods()) {
+        f3.push_back(OpenR(DrCorrFitFile(cfg, use_tight_wp, 3, m, sign, "nocorr")));
+        f9.push_back(OpenR(DrCorrFitFile(cfg, use_tight_wp, 3, m, sign, "nocorr_9eta")));
+    }
 
     // both groupings must share the pair-pT cells, and the 9-bin eta axis must be the canonical one
     const TH2D* g3 = c3.Grid();
@@ -126,7 +135,7 @@ void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", boo
             // delivered curves
             auto* l9 = new TGraph(); auto* l3 = new TGraph(); auto* lr = new TGraph();
             keep.push_back(l9); keep.push_back(l3); keep.push_back(lr);
-            double ylo = 1e9, yhi = -1e9, rlo = 1e9, rhi = -1e9;
+            double ylo = 1e9, yhi = -1e9, rlo = 1e9, rhi = -1e9, ycen = -1e9;   // ycen: highest CENTRAL value (never capped)
             for (int k = 0; k <= nx; ++k) {
                 const double x = kXlo + (kXhi - kXlo) * k / nx;
                 const double v9 = c9.Eval(x, ptc, eta_c), v3 = c3.Eval(x, ptc, eta_c);
@@ -146,17 +155,19 @@ void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", boo
                     const int n = o->GetN();
                     o->SetPoint(n, x, g->GetY()[i]); o->SetPointError(n, 0., g->GetEY()[i]);
                     ylo = std::min(ylo, g->GetY()[i] - g->GetEY()[i]); yhi = std::max(yhi, g->GetY()[i] + g->GetEY()[i]);
+                    ycen = std::max(ycen, g->GetY()[i]);
                 }
                 o->SetMarkerColor(col); o->SetLineColor(col); o->SetMarkerStyle(mk); o->SetMarkerSize(0.9);
                 return o;
             };
             TGraphErrors* q9 = clip(p9, kCol9, 20);
             TGraphErrors* q3 = clip(p3, kCol3, 24);
-            ylo = std::max(0.0, ylo); yhi = std::min(1.6, yhi);
+            ylo = std::max(0.0, ylo); yhi = std::max(std::min(1.6, yhi), ycen);   // only the error-bar extent is capped
             const double pad = 0.08 * (yhi - ylo + 1e-3);
+            const double legroom = 0.80 * (yhi - ylo + 1e-3);   // the 4-row legend sits above the data
 
             top->cd();
-            TH1* fr = top->DrawFrame(kXlo, ylo - pad, kXhi, yhi + 3.5 * pad);
+            TH1* fr = top->DrawFrame(kXlo, ylo - pad, kXhi, yhi + legroom);
             fr->GetYaxis()->SetTitle(cfg.eps_dr_text.c_str());
             fr->GetXaxis()->SetLabelSize(0); fr->GetYaxis()->SetTitleSize(0.055); fr->GetYaxis()->SetLabelSize(0.050);
             fr->GetYaxis()->SetTitleOffset(1.30);
@@ -168,18 +179,19 @@ void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", boo
             TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.055);
             t.DrawLatex(0.17, 0.92, Form("%.1f < #eta^{pair} < %.1f,  %.3g < p_{T}^{pair} < %.3g GeV",
                                          eta9[iz - 1].first, eta9[iz - 1].second, ptlo, pthi));
-            auto* leg = new TLegend(0.17, 0.66, 0.96, 0.89); keep.push_back(leg);
-            leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetTextFont(42); leg->SetTextSize(0.045);
+            auto* leg = new TLegend(0.17, 0.62, 0.96, 0.89); keep.push_back(leg);
+            leg->SetBorderSize(0); leg->SetFillStyle(1001); leg->SetFillColor(kWhite);   // low-statistics error bars may reach it
+            leg->SetTextFont(42); leg->SetTextSize(0.045);
             if (q9) leg->AddEntry(q9, "MC, 9 #eta^{pair} bins", "pe");
-            leg->AddEntry(l9, ("delivered, 9 #eta^{pair} bins (" + TierName(c9, iy, iz) + ")").c_str(), "l");
+            leg->AddEntry(l9, ("delivered, 9 #eta^{pair} bins (" + TierName(c9, iy, iz, p9 != nullptr) + ")").c_str(), "l");
             if (q3) leg->AddEntry(q3, Form("MC, %.1f < |#eta^{pair}| < %.1f", g3->GetYaxis()->GetBinLowEdge(iz3), g3->GetYaxis()->GetBinUpEdge(iz3)), "pe");
-            leg->AddEntry(l3, ("delivered, 3 |#eta^{pair}| bins (" + TierName(c3, iy, iz3) + ")").c_str(), "l");
+            leg->AddEntry(l3, ("delivered, 3 |#eta^{pair}| bins (" + TierName(c3, iy, iz3, p3 != nullptr) + ")").c_str(), "l");
             leg->Draw();
 
             bot->cd();
             rlo = std::min(rlo, 0.98); rhi = std::max(rhi, 1.02);
             const double rp = 0.1 * (rhi - rlo);
-            TH1* fb = bot->DrawFrame(kXlo, rlo - rp, kXhi, rhi + rp);
+            TH1* fb = bot->DrawFrame(kXlo, std::floor((rlo - rp) * 100.) / 100., kXhi, std::ceil((rhi + rp) * 100.) / 100.);
             fb->GetXaxis()->SetTitle("#DeltaR(#mu_{1}, #mu_{2})");
             fb->GetYaxis()->SetTitle("3 bins / 9 bins");
             fb->GetXaxis()->SetTitleSize(0.13); fb->GetXaxis()->SetLabelSize(0.11);

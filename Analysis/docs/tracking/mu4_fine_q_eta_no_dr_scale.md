@@ -210,6 +210,18 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   the first point (D7): slope jump at x1 ~ 4.24 GeV in ~all fits (x1 < 4.5 = muon cut, so not evaluated by pairs/crossx; BUT in the
   D28 MC-excluded forward bins the hold covers 4.5 to 4.95/5.45/6 GeV, which the crossx region-B SF evaluates); (ii) min(F, 1) cap
   where F > 1; (iii) hold of F(60) above 60 GeV (D12) when F'(60) != 0. Fixes are downstream changes -> USER (not done).
+- D43 (USER 2026-11-12) DEFAULT pp mu4 single-muon turn-on = `fermi_expu_wmin0p2_lmax15` (supersedes D34's Fermi x [1 + b u + d u^2]):
+  eps = P / [1 + exp((x0 - pT)/w)] x [1 + b u + d u^2], u = exp(-(pT - p0)/lambda), p0 = 4 GeV; P [0.3, 1.2], x0 [0, 10], w [0.2, 10],
+  b, d [-1, 1], lambda [0.2, 15]; data AND MC, Tight AND Medium (R14/R15: 0 units with >= 3 abnormal points in MC and data; the only form
+  passing the D42 slope audit). Pb+Pb: whether it performs there is to be tested by ANOTHER agent (Pb+Pb keeps Fermi x [1 + c ln] until then).
+- D44 (USER 2026-11-12) trigger-efficiency SYSTEMATIC alternative form = `fermi_invpt2_shift_pow` (second best; supersedes D35's
+  Fermi x [1 + c1 L + c2 L^2]): u = [(p0 + C)/(pT + C)]^a, C [-3.5, 50], a [0.1, 5]. NOTE for the user (R15 audit): with w >= 0.01 it has
+  8 data turn-on steps (w < 0.05) and 19 data fits with |dlnF/dlnpT|(60) > 0.05, i.e. it violates D42 as fitted today; not retested with w >= 0.2.
+- D45 (USER 2026-11-12) FIT ONLY, NO INTERPOLATION ANYWHERE: data AND MC, pp AND Pb+Pb, every q*eta bin, the full pT range. Implements D40
+  (the 7 D36 MC interpolation units removed). Pb+Pb / overlay evaluators already apply the fit only (the interpolation hook acts on 0.1-q*eta
+  stamped files only).
+- D46 (USER 2026-11-12) Step-3 dR fit ALSO in 9 signed eta^pair bins (`nocorr_9eta`) with the current procedure (0.1 q*eta, D43 form, fit only,
+  eps_dR = f, no post-fit plateau correction); compare 3-|eta^pair| vs 9-eta^pair dR fits and their closures.
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -418,7 +430,39 @@ fits ..._fermi_<form>.root (data: that dir; MC: mc_trig_eff/singles_fits/); plot
   logquad 3/1/15; MC default 3/0/2, expu_w0.2_l15 0/2/0. Every form except expu_w0.2_l15 (incl. the APPLIED default) has the same
   kinds of kinks -> USER to decide which to remove.
 
+### R16 -- D43 default form propagated; 3 vs 9 eta^pair dR grouping (2026-11-12)
+- Fits: nominal (data Tight 88, MC reco 88 / truth 88) == the study fermi_expu_wmin0p2_lmax15 fits, max|dF| = 0. Medium coarse (data, MC 20)
+  refitted with the D43 form: 22 data at-limit lines (d at +-1, lambda at 15). Tight: lambda at 15 in 12/88 data, 11/88 MC fits; F > 1 (capped)
+  in 2 MC reco + 3 truth fits; max |dlnF/dlnpT|(60) data 0.086.
+- Live chain (3 |eta^pair| bins, coarse pair pT, OS, eps_dR = f): products stamped mu4_eff_form = fermi_expu_wmin0p2_lmax15_fit_only. Inclusive
+  closure (cascade) signal 0.9949 / all-OS 1.0002 (D34 + 7 interp units: 0.9950 / 1.0001); per eta^pair (9-74.24 GeV) within 0.16 % of the
+  frozen D34 closure in every bin -> the form change (and dropping the 7 interpolation units) does not move the closure. Truth-binned chain:
+  0.9949 / 1.0001. Legacy comparison (hybrid weight): current signal 0.9957 / all-OS 1.0003 vs previous production 0.9945 / 0.9983.
+- 9 signed eta^pair bins (nocorr_9eta), same everything else: inclusive closure signal 0.9952 / all-OS 0.9995. chi2/ndof of the closure over
+  the 9 eta^pair panels, summed over pair pT: signal 1.93 (9-bin) vs 3.15 (3-bin), all-OS 1.66 vs 2.59; the gain is at 13-37 GeV (per-pT
+  chi2/ndof ~2-3 vs 4.5-5.4). Per eta^pair (9-74.24 GeV), signal [3-bin | 9-bin]: -2.2..-2.0 0.944|0.955, -2..-1.5 1.002|1.001,
+  -1.5..-1 0.988|0.995, -1..-0.5 1.003|0.997, |eta|<0.5 0.983|0.994, 0.5..1 1.008|0.998, 1..1.5 0.998|0.999, 1.5..2 1.002|0.999,
+  2..2.2 0.972|0.960; all-OS all within 0.3 % for 9-bin (3-bin up to 1.25 % at 2..2.2). CAVEAT: a self-closure on the same MC -- finer cells
+  absorb part of the statistical fluctuation by construction.
+- 9-bin cascade routing (OS): 67 expo, 0 polyu, 2 interp, 3 raw measured bins (every tier rejected; 2 of them are 106-150 GeV |eta|>2 cells
+  with NO MC -> eps_dR = 1); 3-bin: 23 expo, 1 interp. PLOT REVIEW (2026-11-12, it.1) found the 9-bin expo fit of 52.2-74.2 GeV x
+  1.0<eta^pair<1.5 accepted but wrong in shape (chi2/ndf 5.4, pulled by low large-weight points; f(0) 0.65 flat to dR 0.3, plateau 1.16) and
+  the 52.2-74.2 x 2.0-2.2 cell on the raw-bin staircase. Cause: h_step3_fit_ok = converged + physical shape, NO goodness-of-fit/outlier test;
+  9-bin cells above ~52 GeV are statistics-limited. chi2/ndf alone does not discriminate (3-bin forward cells 3-7 from real structure; 14
+  accepted 9-bin cells > 2.5). Changing acceptance also changes the delivered 3-bin crossx correction -> USER decision (not applied).
+- Signal closure at the eta^pair edges (|eta^pair| > 2) is 4-9 % low at 9-37 GeV in BOTH groupings while all-OS closes (pre-existing, = D34):
+  the all-OS eps_dR does not transfer to the signal region at forward eta^pair; finer eta^pair cells do not fix it. OPEN for the user.
+- Plots: mc_based/step3_dr_fit/{3,9}_paireta_bin/, compr_3_vs_9_paireta_bin/ (new macro plot_dr_fit_compr_3_vs_9_paireta.cxx),
+  closure/{3,9}_paireta_bin/, closure/approach_comparison/, closure/3_paireta_bin/compr_coarse_qeta_postfit_plateau_corr/; mu4/pT_fitting,
+  applied_eff, fit_over_data regenerated. Producer fixes: plot_dr_correction_fits per-PNG y range + larger parameter text; closure
+  headline size; approach-comparison ratio pads [0.8, 1.2], compact definitions; truth chain stage 8 reads the live (fit-only) reco chain.
+
 ## Remaining Work
+- OPEN (2026-11-12, R16): Step-3 fit ACCEPTANCE has no goodness-of-fit/outlier criterion (bad accepted 9-bin fit 52-74 GeV x 1.0-1.5; raw /
+  empty 9-bin cells) -- USER: acceptance policy, and whether the 9-bin grouping (better closure at 13-37 GeV) should replace the 3-bin fold.
+- OPEN (R16): signal closure 4-9 % low at |eta^pair| > 2, 9-37 GeV, both groupings -- USER: investigation or systematic.
+- OPEN (D42): application kinks (hold below x1, min(F,1) cap in 2 MC + 3 truth fits, hold above 60) unchanged. D44 syst form not retested
+  with w >= 0.2 and violates D42 as fitted. Crossx NOT rerun with the D43 form. Medium chain (Step 3 / dR / closure) not rerun.
 - OPEN (pre-existing, plot review 2026-11-11 W2): the signal-region closure of the crossx-hybrid weight falls steadily from 30.8 to
   74.2 GeV (0.980, 0.973, 0.966, 0.953, 0.908; ~4 sigma trend), identical in all four chains, not introduced by D33-D38 (R2/R3,
   mu4_low_pt_interp_dr_fine_pt.md, mc_trig_eff_closure.md). USER: a C4 investigation, or a closure systematic.
@@ -676,3 +720,29 @@ at 0.961 (5 % low over 10-45 GeV). Above 74.24 GeV both identical (same eps^pair
 2026-11-11 (user follow-up): data expu low-pT spikes diagnosed + fixed in study variants fermi_expu_wmin0p2 and
 fermi_expu_wmin0p2_lmax15 (R15); D42 smoothness rule recorded; application-convention kinks listed for the user. Downstream untouched.
 
+2026-11-12 (session "mu4 expu default + 9-eta dR", user tasks T1-T3) PLAN:
+- T1 record D43-D46 (done above); fit-form comparison doc + analysis_overview + memory.
+- T2 code: Mu4FineQEta.h default form -> expu (6 par, limits as D43; FitBestDefault = the study's ExpUWL start grid so the nominal
+  refit is bit-identical to the study fit), DefaultFormName/PPDataFitDir follow (new data dir trg_effcy_pT_fitting_to_fermi_expu_wmin0p2_lmax15/,
+  invpt2 dir kept); InterpUnits() empty (D45) and FormToken -> fit_only when the list is empty; form-text consumers (data fitter plots,
+  plot_mc_trig_eff, split drawer, applied-eff plot); study macro twists start from a frozen copy of the invpt2 fits (alt form file
+  ..._fermi_invpt2.root) so the D44 systematic stays reproducible. /review-analysis-code.
+  Run: data fits Tight (0.1) + Medium (coarse); MC FitMCSinglesEffcy reco Tight + truth + Medium; check max|dF| vs study fits = 0;
+  live chain run_mc_trigeff_mu4_stitch.sh (coarse, nocorr 3 |eta^pair|): Step 3/4, plateau, dR fits, pair eff, closure, plots;
+  truth-binned chain; plots pT_fitting/applied_eff/fit_over_data; legacy comparison plot_mc_trig_eff_closure_compr_coarse_qeta.cxx.
+- T3 nocorr_9eta: fit_dr_corrections (expo/polyu/interp x os/ss) + plot_dr_correction_fits + FillMCTrigEffClosure nocorr_9eta + closure
+  plots; comparison 3 vs 9 (dR fits + closure, plot_mc_trig_eff_closure_compare.cxx or a new macro). /review-plot on result plots.
+- Crossx NOT rerun (compiles against the new data fit file). Old products: frozen backup fermi_invpt2_7interp_coarse_20261111 covers them.
+
+2026-11-12 T2 progress: code switched (Mu4FineQEta.h default form expu 6 par + FitBestDefault = study ExpUWL grid; InterpUnits EMPTY; FormToken
+-> <form>_fit_only; data fitter mode pp_default -> pp_2024/trg_effcy_pT_fitting_to_fermi_expu_wmin0p2_lmax15/ (D34 dir kept); plot text;
+study macro twists start from the frozen D34 fits (data D34 dir, MC backup/fermi_invpt2_7interp_coarse_20261111/)). Refits: data Tight 88 + Medium
+coarse, MC reco 88 / truth 88 / Medium 20, all converged; nominal == study fit max|dF| = 0 (data and MC). At-limit: data Tight 76 lines, Medium 22
+(d at +-1, lambda at 15 in 12/88 data and 11/88 MC); F > 1 (capped) in 2 MC reco + 3 truth fits; max |dlnF/dlnpT|(60) data 0.086.
+/review-analysis-code APPROVED it.2 (.claude/logs/review-analysis-code-20261112-153302-mu4-expu-default-form.md). New macro
+plotting_codes/trig_effcy/mc_based/plot_dr_fit_compr_3_vs_9_paireta.cxx (T3). Live chain run_mc_trigeff_mu4_stitch.sh started 15:33.
+2026-11-12 T2/T3 DONE (R16): live 3-|eta^pair| chain rerun with the D43 form (fit only), nocorr_9eta dR fits + closure, truth-binned chain
+(stage 8 now reads the live fit-only reco chain), legacy coarse-q*eta comparison, 3-vs-9 dR comparison (new macro), approach-comparison
+closure plots, mu4 singles plots. /review-plot APPROVED it.4 (.claude/logs/review-plot-20261112-163846-mu4-expu-3v9-eta-dr.md); producer fixes
+listed in R16. OPEN for the USER (Remaining Work): Step-3 fit acceptance (no goodness-of-fit test), 3-bin vs 9-bin grouping, forward signal
+non-closure. Crossx NOT rerun.

@@ -134,20 +134,17 @@ w⁻¹ = ε_trig^pair · ε_reco^pair(pair p_T, pair η, ΔR)
 
 - **ε_trig^pair** — *trigger* efficiency, built from the single-muon
   no-correlation efficiency ε^nc(p_T, q·η) measured in data:
-  - pp24 single-muon ε (data ε^nc AND MC ε_MC, 2026-11-11, `docs/tracking/mu4_fine_q_eta_no_dr_scale.md`
-    D28–D38): per charge in q·η bins of width 0.1, fitted from 4 GeV (data probes and, since D33, MC) with the
-    DEFAULT form ε = P / [1 + exp((x₀ − p_T)/w)] × [1 + b u + d u²], u = 4 GeV / p_T (Tight and Medium;
-    `Utilities/Mu4FineQEta.h`). **Data: the fit everywhere** (the 0.1 bins have no statistics to support
-    interpolation). **MC: the fit**, except — TEMPORARY, pending a discussion with collaborators on the
-    non-uniformity — 7 (charge, q·η) units with ≥ 3 points off by > 1 % and > 2.5σ, where the measured points are
-    linearly interpolated (barrel–endcap transition 0.9–1.2 both charges, μ− −1.4..−1.3; μ− 1.1–1.2 below 8 GeV
-    only; `Mu4FineQEta::InterpUnits`, `Utilities/Mu4EffLowPtStitch.h`). MC points in the forward-negative corner
-    (q·η < −1.8, p_T < 4.95–6 GeV) are MC mis-simulation and enter no MC efficiency evaluation (D28). The earlier
-    low-p_T stitch (interpolation below 6 GeV, blend 6–8 GeV) is obsolete (coarse-q·η era). **Systematic
-    alternative fit form: Fermi × [1 + c₁ L + c₂ L²], L = ln(1 + (p_T − 4)/4)** (second best), unless clear
-    mismodelling shows in specific bins — the comparison supporting both choices is
-    `docs/mu4_trigger_eff_fit_form_comparison.md`. Pb+Pb still uses Fermi × [1 + c ln] everywhere
-    (`docs/placeholder.md` item 14; Pb+Pb procedure to be decided after the HIJING-overlay full-sample QA). A Step-3
+  - pp24 single-muon ε (data ε^nc AND MC ε_MC, 2026-11-12, `docs/tracking/mu4_fine_q_eta_no_dr_scale.md`
+    D28–D45): per charge in q·η bins of width 0.1, fitted from 4 GeV (data probes and, since D33, MC) with the
+    DEFAULT form ε = P / [1 + exp((x₀ − p_T)/w)] × [1 + b u + d u²], u = exp(−(p_T − 4 GeV)/λ), w ≥ 0.2 GeV,
+    λ ≤ 15 GeV (`fermi_expu_wmin0p2_lmax15`, D43; Tight and Medium; `Utilities/Mu4FineQEta.h`).
+    **Fit only, no interpolation anywhere** (D45: data and MC, pp and Pb+Pb, every q·η bin, full p_T range; the
+    temporary D36 MC interpolation units are removed). MC points in the forward-negative corner
+    (q·η < −1.8, p_T < 4.95–6 GeV) are MC mis-simulation and enter no MC efficiency evaluation (D28). **Systematic
+    alternative fit form: Fermi × [1 + b u + d u²], u = [(4 + C)/(p_T + C)]^a** (`fermi_invpt2_shift_pow`, second
+    best, D44) — the comparison supporting both choices is
+    `docs/mu4_trigger_eff_fit_form_comparison.md`. Pb+Pb still uses Fermi × [1 + c ln] everywhere until the D43 form
+    is tested there (`docs/placeholder.md` item 14; Pb+Pb procedure to be decided after the HIJING-overlay full-sample QA). A Step-3
     ΔR correction on the fine low-p_T pair-p_T axis (`pair_pt_reco_effcy_bins`, `_ptfine`) exists as a
     comparison; the crossx uses the coarse one until the user decides;
   - PbPb single-mu4: inclusion–exclusion, ε_trig^pair = ε₁^nc + ε₂^nc − ε₁^nc·ε₂^nc;
