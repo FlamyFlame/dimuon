@@ -16,8 +16,9 @@
 #include "Mu4FineQEta.h"
 
 // =================================================================================================
-// The pp24 single-muon mu4 efficiency AS APPLIED (docs/tracking/mu4_fine_q_eta_no_dr_scale.md D36, user
-// 2026-11-11, TEMPORARY pending a discussion with the collaborators):
+// The pp24 single-muon mu4 efficiency AS APPLIED. SINCE 2026-11-12 (doc D45): eps = F everywhere -- the unit list
+// Mu4FineQEta::InterpUnits is EMPTY, so Apply() always returns the fit and every token is "<form>_fit_only". The
+// description below is the D36 scheme (2026-11-11, superseded); its products are recognisable, not reproducible:
 //
 //     eps(pT) = F(pT)                                  everywhere, EXCEPT in the interpolation units
 //     eps(pT) = I(pT) over the unit's range            (Mu4FineQEta::InterpUnits: MC only; data none)
@@ -45,8 +46,10 @@ inline bool Effective(bool requested) { return requested && !FitOnlyEnv(); }
 
 // Provenance token written into products (TNamed "mu4_eff_form"): the fit form of the singles file + whether the
 // interpolation units were applied (with the unit-list checksum, so any change of the list invalidates products).
+// An EMPTY unit list (D45, 2026-11-12: no interpolation anywhere) makes every request fit_only.
 inline std::string FormToken(bool interp, const std::string& fit_form)
 {
+    interp = interp && !Mu4FineQEta::InterpUnits().empty();
     return fit_form + (interp ? "_interp_" + Mu4FineQEta::InterpUnitsChecksum() : std::string("_fit_only"));
 }
 inline const char* FormKey() { return "mu4_eff_form"; }

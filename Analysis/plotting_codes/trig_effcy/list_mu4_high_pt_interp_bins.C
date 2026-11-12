@@ -1,3 +1,5 @@
+// D36-ARCHIVE TOOL (since 2026-11-12, doc D45, the live Mu4FineQEta::InterpUnits() is EMPTY, so MISMATCH is expected and means
+// nothing; kept to quantify how many units the D36 criterion would flag for a given fit).
 // Derives Mu4FineQEta::InterpUnits() (doc mu4_fine_q_eta_no_dr_scale.md D36, user 2026-11-11, TEMPORARY): the
 // (sample, charge, 0.1 q*eta bin) units where the applied eps is the interpolation of the measured points.
 // A unit qualifies with >= kMinPoints points |F/y - 1| > kRelDev AND |F - y| > kNSigma sigma (F = the DEFAULT-form

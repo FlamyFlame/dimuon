@@ -84,7 +84,7 @@ public:
         erf_plus_linear,
         fermi_plus_linear,
         erf,
-        fermi_invpt2      // the DEFAULT pp24 form (doc D34): Mu4FineQEta::DefaultFormula, multi-start FitBestDefault
+        pp_default        // the DEFAULT pp form (doc D43, fermi_expu_wmin0p2_lmax15): Mu4FineQEta::DefaultFormula, multi-start FitBestDefault
     };
     int fitting_mode = erf_plus_log;
 
@@ -147,7 +147,7 @@ protected:
         case erf:                fitting_outdir = "trg_effcy_pT_fitting_to_erf/"; break;
         case erf_plus_linear:    fitting_outdir = "trg_effcy_pT_fitting_to_erf_plus_linear/"; break;
         case fermi_plus_linear:  fitting_outdir = "trg_effcy_pT_fitting_to_fermi_plus_linear/"; break;
-        case fermi_invpt2:       fitting_outdir = "trg_effcy_pT_fitting_to_fermi_invpt2/"; break;
+        case pp_default:         fitting_outdir = std::string("trg_effcy_pT_fitting_to_") + Mu4FineQEta::DefaultFormName() + "/"; break;
         default:
             std::cerr << "Fitting mode invalid; defaulting to erf_plus_log\n";
             fitting_outdir = "trg_effcy_pT_fitting_to_erf_plus_log/";
@@ -155,7 +155,7 @@ protected:
 
         outfile_name = data_dir + fitting_outdir + "single_mu_effcy_pT_fit" + wp_suffix + ".root";
         // the default form's file is the one every consumer reads through Mu4FineQEta::PPDataFitFile
-        if (fitting_mode == fermi_invpt2 && isBNL && outfile_name != Mu4FineQEta::PPDataFitFile(wp_suffix))
+        if (fitting_mode == pp_default && isBNL && outfile_name != Mu4FineQEta::PPDataFitFile(wp_suffix))
             throw std::runtime_error("SingleMuEffcyPtTurnOnFitter: " + outfile_name + " != Mu4FineQEta::PPDataFitFile");
         makeDirIfNeeded(data_dir + fitting_outdir);
         if (!plot_outdir.empty()) makeDirIfNeeded(plot_outdir);
@@ -365,7 +365,7 @@ private:
         return fTurnOn;
     }
 
-    // DEFAULT pp24 form (doc D34): same TF1, limits and multi-start as the MC fitter (one definition, Mu4FineQEta.h);
+    // DEFAULT pp form (doc D43): same TF1, limits and multi-start as the MC fitter (one definition, Mu4FineQEta.h);
     // data low edge = pivot = 4 GeV (D8/D11), x errors off (EX0) in fine and coarse binning alike.
     TF1* fitTurnOnDefault(TGraphAsymmErrors* g){
         std::string fname = g->GetName() ? g->GetName() : "graph";
@@ -387,7 +387,7 @@ private:
 
     TF1* fitTurnOn(TGraphAsymmErrors* g){
         switch(fitting_mode){
-        case fermi_invpt2:      return fitTurnOnDefault(g);
+        case pp_default:        return fitTurnOnDefault(g);
         case erf_plus_log:      return fitTurnOnErfPlusLog(g);
         case fermi_plus_log:    return fitTurnOnFermiPlusLog(g);
         case erf:               return fitTurnOnErf(g);
@@ -539,7 +539,7 @@ private:
             ft.SetTextSize(0.056);
             // two-line equation for the 0.1 binning AND the 5-parameter default form (one line is clipped in a
             // ceil(sqrt N)-column grid; plot review 2026-11-11); the q*eta label then moves to the bottom centre
-            const bool two_line = use_fine_q_eta || fitting_mode == fermi_invpt2;
+            const bool two_line = use_fine_q_eta || fitting_mode == pp_default;
             if (!two_line) ft.DrawLatex(0.19, 0.750, q_eta_label.c_str());
             // 0.1 q*eta panels: the top is full (2-line equation + parameters + legend).
             else {
@@ -553,9 +553,9 @@ private:
             // Written FLAT, not as nested fractions: a superscript inside a fraction denominator
             // inside an outer fraction renders as a smudge at this text size, which defeats the
             // point of drawing the equation at all.
-            if (fitting_mode != erf_plus_log && fitting_mode != fermi_plus_log && fitting_mode != fermi_invpt2)
+            if (fitting_mode != erf_plus_log && fitting_mode != fermi_plus_log && fitting_mode != pp_default)
                 throw std::runtime_error("SingleMuEffcyPtTurnOnFitter: the drawn equation is only "
-                                         "written for erf_plus_log, fermi_plus_log and fermi_invpt2; add the "
+                                         "written for erf_plus_log, fermi_plus_log and pp_default; add the "
                                          "form before enabling another fitting_mode");
             // The pivot printed in the equation is READ BACK from the fitted TF1 rather than
             // retyped: for the two drawn forms the log pivot IS pT_min, which is the TF1's
@@ -566,15 +566,15 @@ private:
             const char* eq_fmt = (fitting_mode == erf_plus_log)
                 ? "#varepsilon = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))] "
                   "[1 + c ln(1+(p_{T}-%g)/%g)]"
-                : (fitting_mode == fermi_invpt2)
-                ? "#varepsilon = P / [1 + exp((x_{0}-p_{T})/w)] [1 + b u + d u^{2}], u = %g/p_{T}"   /* the 2nd pivot argument is unused */
+                : (fitting_mode == pp_default)
+                ? "#varepsilon = P / [1 + exp((x_{0}-p_{T})/w)] [1 + b u + d u^{2}], u = exp(-(p_{T}-%g)/#lambda)"   /* the 2nd pivot argument is unused */
                 : "#varepsilon = P / [1 + exp((x_{0}-p_{T})/w)] #times "
                   "[1 + c ln(1+(p_{T}-%g)/%g)]";
             if (two_line) {   // two lines: one line is clipped at the pad edge
                 ft.SetTextSize(0.050);
-                if (fitting_mode == fermi_invpt2) {
+                if (fitting_mode == pp_default) {
                     ft.DrawLatex(0.19, 0.950, "#varepsilon = P / [1 + exp((x_{0}-p_{T})/w)]");
-                    ft.DrawLatex(0.19, 0.900, Form("#times [1 + b u + d u^{2}], u = %g/p_{T}%s", log_pivot,
+                    ft.DrawLatex(0.19, 0.900, Form("#times [1 + b u + d u^{2}], u = e^{-(p_{T}-%g)/#lambda}%s", log_pivot,
                                                    use_fine_q_eta ? ";  drawn: min(#varepsilon, 1)" : ""));   // coarse: note in the spare pad
                 } else if (fitting_mode == erf_plus_log) {
                     ft.DrawLatex(0.19, 0.950, "#varepsilon = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]");
@@ -603,12 +603,12 @@ private:
                 const double tol = 1e-4;
                 return (std::fabs(v - lo) < tol || std::fabs(v - hi) < tol) ? "*" : "";
             };
-            const bool inv = (fitting_mode == fermi_invpt2);   // 5 parameters: P, x0, w, b, d
+            const bool inv = (fitting_mode == pp_default);   // 6 parameters: P, x0, w, b, d, lambda
             const int i_plateau = (fitting_mode == erf_plus_log) ? 2 : 0;
             const int i_shape1  = (fitting_mode == erf_plus_log) ? 0 : 1;
             const int i_shape2  = (fitting_mode == erf_plus_log) ? 1 : 2;
             const bool any_at_limit = *at_limit(i_plateau) || *at_limit(i_shape1)
-                                   || *at_limit(i_shape2)  || *at_limit(3) || (inv && *at_limit(4));
+                                   || *at_limit(i_shape2)  || *at_limit(3) || (inv && (*at_limit(4) || *at_limit(5)));
 
             ft.SetTextSize(0.048);
             const double y_p1 = two_line ? 0.850 : 0.885, y_p2 = two_line ? 0.800 : 0.825;
@@ -621,8 +621,9 @@ private:
                               fit->GetParameter(i_shape2),  at_limit(i_shape2)));
             if (inv)
                 ft.DrawLatex(0.19, y_p2,
-                             Form("b = %.4f%s, d = %.4f%s,  #chi^{2}/ndf = %.2f%s",
-                                  fit->GetParameter(3), at_limit(3), fit->GetParameter(4), at_limit(4), chi2ndf,
+                             Form("b = %.3f%s, d = %.3f%s, #lambda = %.2f%s GeV,  #chi^{2}/ndf = %.2f%s",
+                                  fit->GetParameter(3), at_limit(3), fit->GetParameter(4), at_limit(4),
+                                  fit->GetParameter(5), at_limit(5), chi2ndf,
                                   (any_at_limit && use_fine_q_eta) ? "  (*: at limit)" : ""));
             else
                 ft.DrawLatex(0.19, y_p2,
@@ -639,7 +640,7 @@ private:
         if (use_fine_q_eta) return;
         if (trg == "mu4noL1") return;
         // coarse grid: the spare pad after the last q*eta panel carries the notes that do not fit above the frames
-        if (fitting_mode == fermi_invpt2) {
+        if (fitting_mode == pp_default) {
             c->cd(static_cast<int>(q_eta_bins_for_pT_trg_effcy_graphs.size()) + 1);
             TLatex nt; nt.SetNDC(); nt.SetTextFont(42); nt.SetTextSize(0.065);
             // headline: what is plotted (sample, WP from wp_suffix, method; same wording as the 0.1-bin split plots)
@@ -730,7 +731,7 @@ protected:
 void single_muon_trig_effcy_pT_fitting(const std::string& wp_suffix = "") {
     auto* fitter = new SingleMuEffcyPtTurnOnFitterPP();
     fitter->wp_suffix = wp_suffix;
-    fitter->fitting_mode = SingleMuEffcyPtTurnOnFitterBase::fermi_invpt2;   // DEFAULT pp24 form, Tight and Medium (D34)
+    fitter->fitting_mode = SingleMuEffcyPtTurnOnFitterBase::pp_default;   // DEFAULT pp form, Tight and Medium (D43)
     fitter->Run();
     delete fitter;
 }

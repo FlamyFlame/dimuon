@@ -17,7 +17,8 @@
 //   true : only the points with lower edge >= 8 GeV (the 4 high-pT bins), EQUAL weights w_i = 1/4 -> is the
 //          high-pT SHAPE, which propagates into the pair-pT dependence of crossx / R_AA, mismodelled?
 //
-// Forms (D34/D35/D38): nominal = the DEFAULT form Fermi x [1 + b u + d u^2] (tag "" = the nominal data/MC fit files, the
+// Forms (D38/D43): nominal = the DEFAULT form Fermi x [1 + b u + d u^2], u = exp(-(pT-p0)/lambda) (D43, 2026-11-12; was u = p0/pT,
+// D34) (tag "" = the nominal data/MC fit files, the
 // ones the analysis applies); alternatives Fermi x [1 + c L], Fermi x [1 + c1 L + c2 L^2] (the systematics alternative,
 // D35), Fermi x monotonic quadratic in L. erf x [1 + c L] is no longer applied and was removed (D38).
 // Inputs: the existing fit files; nothing is refitted.
@@ -37,7 +38,7 @@ namespace Impact {
 
 const std::string kDA = "/usatlas/u/yuhanguo/usatlasdata/";
 const std::string kMCFit = kDA + "pythia_fullsim_full_sample/mc_trig_eff/singles_fits/single_mu_effcy_pT_fit_mc_pp24_full";
-const std::string kDataNom = Mu4FineQEta::PPDataFitFile("");   // the default form (D34)
+const std::string kDataNom = Mu4FineQEta::PPDataFitFile("");   // the default form (D43)
 const std::string kDataAlt = kDA + "dimuon_data/pp_2024/trig_eff_alt_fit_study/single_mu_effcy_pT_fit_";
 const std::string kSpectra = kDA + "pythia_fullsim_full_sample/mc_trig_eff/closure/mc_trig_eff_closure_pp24_full_signal_leg_spectra.root";
 const std::string kPlotsBase = kDA + "dimuon_data/plots/pp_trigger_efficiency/mu4/fit_form_impact_metrics/";
@@ -48,7 +49,7 @@ bool gHighPt = false;
 struct FormDef { std::string tag, label; Color_t col; Style_t mk; };
 // D38 (user 2026-11-11): nominal = the default form (tag "" = the nominal fit files); erf x [1 + c L] removed
 const std::vector<FormDef> kForms = {
-    {"",                       "nominal: Fermi #times [1 + b u + d u^{2}], u = p_{0}/p_{T}", kBlack,      20},
+    {"",                       "nominal: Fermi #times [1 + b u + d u^{2}], u = e^{-(p_{T}-p_{0})/#lambda}", kBlack, 20},
     {"fermi_linlog",           "alt. 1: Fermi #times [1 + c L]",                             kOrange + 7, 34},
     {"fermi_poly2log",         "alt. 2: Fermi #times [1 + c_{1}L + c_{2}L^{2}]",             kBlue + 1,   21},
     {"fermi_logquad_monotone", "alt. 3: Fermi #times monotonic quadratic in L",              kGreen + 2,  33},
@@ -353,14 +354,14 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
         fprintf(o2, "# per form and charge: slices (of 44) with >= 1 type-1 point | with >= 1 type-1 or type-2 point (2.5 sigma); total type-1, type-2 points\n");
         for (int is = 0; is < 2; ++is)
             for (size_t f = 0; f < kForms.size(); ++f) {
-                fprintf(o2, "%-5s %-23s", is == 0 ? "data" : "MC", kForms[f].tag.empty() ? "nominal_fermi_invpt2" : kForms[f].tag.c_str());
+                fprintf(o2, "%-5s %-34s", is == 0 ? "data" : "MC", kForms[f].tag.empty() ? (std::string("nominal_") + Mu4FineQEta::DefaultFormName()).c_str() : kForms[f].tag.c_str());
                 for (int ic = 0; ic < 2; ++ic) {
                     int s1, s2, p1, p2; slices(is, (int)ic, (int)f, s1, s2, p1, p2);
                     fprintf(o2, "  %s: slices >3sig %2d >2.5sig %2d | points type1 %3d type2 %3d", kChg[ic], s1, s2, p1, p2);
                 }
                 fprintf(o2, "\n");
             }
-        fprintf(o2, "\n# per slice (n1,n2) per form 0..3 (nominal Fermi-invpt2, Fermi-lin, Fermi-quad, Fermi-logquad), mu+ | mu-\n");
+        fprintf(o2, "\n# per slice (n1,n2) per form 0..3 (nominal %s, Fermi-lin, Fermi-quad, Fermi-logquad), mu+ | mu-\n", Mu4FineQEta::DefaultFormName());
         for (int is = 0; is < 2; ++is) {
             fprintf(o2, "## %s\n", is == 0 ? "data" : "MC");
             for (size_t k = 0; k < qr.size(); ++k) {

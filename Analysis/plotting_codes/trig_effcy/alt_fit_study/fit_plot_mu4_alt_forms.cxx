@@ -22,8 +22,10 @@
 //                            at the >60 GeV hold). The unconstrained and w-only versions were REMOVED (user 2026-11-11: slope
 //                            discontinuities, must not be used; doc R15/D42).
 //     fermi_invpt2_shift_pow_wide   shift_pow with C in [-3.5, 500], a in [0.1, 100] (limit check of the above)
-//   REMOVED: erf x [1 + b u + d u^2], erf x monotone quad(L) (D32); Fermi x [1 + b u + d u^2] = the NOMINAL since D34
-//            (fitted by the nominal fitters, drawn by plot_mu4_singles_qeta_split.cxx; not refitted here).
+//   REMOVED: erf x [1 + b u + d u^2], erf x monotone quad(L) (D32). Fermi x [1 + b u + d u^2], u = p0/pT was the NOMINAL
+//            2026-11-11 (D34); its fits are frozen (kDataInvPt2Fit / kMCInvPt2Fit) and not refitted here.
+//   SINCE 2026-11-12 (D43) the NOMINAL is fermi_expu_wmin0p2_lmax15 (Mu4FineQEta::DefaultFormula, same start grid), so that
+//            study form reproduces the nominal; D44: fermi_invpt2_shift_pow = the trigger-efficiency systematic form.
 // MC points excluded as MC mis-simulation (Mu4FineQEta::SplitMCExcluded, doc D28) are not fitted; written as <g>_excluded.
 // As nominal: the same num/den 2D hists, 0.1 q*eta bins and live pT grouping (Mu4FineQEta), fit range
 // [p0, 60] with p0 = 4 GeV for data and (since D33) MC, option EX0, multi-start (lowest chi2 among
@@ -41,7 +43,12 @@ namespace AltForms {
 const std::string kDA = "/usatlas/u/yuhanguo/usatlasdata/";
 const std::string kDataIn  = kDA + "dimuon_data/pp_2024/histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid.root";
 const std::string kMCIn    = kDA + "pythia_fullsim_full_sample/mc_trig_eff/hists/mc_trig_eff_hists_pp24_full.root";
-const std::string kDataNomFit = Mu4FineQEta::PPDataFitFile("");   // the default form (D34)
+const std::string kDataNomFit = Mu4FineQEta::PPDataFitFile("");   // the default form (D43: fermi_expu_wmin0p2_lmax15)
+// The D41 twists are twists of Fermi x [1 + b u + d u^2], u = p0/pT (the D34 default until 2026-11-12) and are also started
+// from ITS fitted parameters: the frozen D34 fits (data = the D34 nominal file, its own directory; MC = the frozen D34 nominal
+// backup copy, identical (max |dF| = 0) to the D30 study file singles_fits/..._fermi_invpt2.root, checked 2026-11-12). Keeps the D44 systematic form (fermi_invpt2_shift_pow) reproducible.
+const std::string kDataInvPt2Fit = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/trg_effcy_pT_fitting_to_fermi_invpt2/single_mu_effcy_pT_fit.root";
+const std::string kMCInvPt2Fit   = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_full_sample/mc_trig_eff/backup/fermi_invpt2_7interp_coarse_20261111/singles_fits/single_mu_effcy_pT_fit_mc_pp24_full.root";
 const std::string kMCNomFit   = kDA + "pythia_fullsim_full_sample/mc_trig_eff/singles_fits/single_mu_effcy_pT_fit_mc_pp24_full.root";
 const std::string kStudyDir   = kDA + "dimuon_data/pp_2024/trig_eff_alt_fit_study/";
 const std::string kMCFitDir   = kDA + "pythia_fullsim_full_sample/mc_trig_eff/singles_fits/";
@@ -50,7 +57,7 @@ const double kPtMax = 60.0;
 
 std::string Lexpr(double p0) { return Form("TMath::Log(1.0+(x-%g)/%g)", p0, p0); }
 
-enum class Kind { FermiLin, FermiLogQuad, Shift, ShiftPow, Pow, Cubic, ShiftPowWide, ExpUWL };   // all Fermi turn-ons (D32); Fermi x [1+bu+du^2] is the nominal (D34)
+enum class Kind { FermiLin, FermiLogQuad, Shift, ShiftPow, Pow, Cubic, ShiftPowWide, ExpUWL };   // all Fermi turn-ons (D32); ExpUWL = the nominal since D43
 bool IsLogQuad(Kind k) { return k == Kind::FermiLogQuad; }
 std::string Tag(Kind k)
 {
@@ -267,6 +274,7 @@ void Run(Kind k, bool data, FILE* sum)
     const std::string tag = Tag(k);
     TFile* fin = OpenR(data ? kDataIn : kMCIn);
     TFile* fnom = OpenR(data ? kDataNomFit : kMCNomFit);
+    TFile* finv = OpenR(data ? kDataInvPt2Fit : kMCInvPt2Fit);   // twist starts (see kDataInvPt2Fit)
     if (!Mu4FineQEta::IsStamped(fnom)) throw std::runtime_error("alt_forms: nominal fit file is not a 0.1 q*eta file");
     const std::string fitout = data ? kStudyDir + "single_mu_effcy_pT_fit_" + tag + ".root"
                                     : kMCFitDir + "single_mu_effcy_pT_fit_mc_pp24_full_" + tag + ".root";
@@ -294,7 +302,9 @@ void Run(Kind k, bool data, FILE* sum)
             auto* gn = G<TGraphAsymmErrors>(fnom, "g_" + base);
             auto* fnm = G<TF1>(fnom, "f_" + base);
             TF1* f = MakeTF1(k, "f_" + base, p0);
-            if ((IsTwist(k) ? FitBestTwist(k, g, f, fnm) : FitBestK(k, g, f, p0)) != 0) { ++nbad; std::cerr << "WARNING alt_forms " << tag << ": no start converged for " << f->GetName() << std::endl; }
+            auto* fiv = G<TF1>(finv, "f_" + base);
+            if (fiv->GetNpar() != 5) throw std::runtime_error("alt_forms: twist start " + std::string(fiv->GetName()) + " is not the 5-parameter D34 form");
+            if ((IsTwist(k) ? FitBestTwist(k, g, f, fiv) : FitBestK(k, g, f, p0)) != 0) { ++nbad; std::cerr << "WARNING alt_forms " << tag << ": no start converged for " << f->GetName() << std::endl; }
             fout.cd(); g->Write(); f->Write();
             if (gx && gx->GetN() > 0) gx->Write();
             all.push_back({r, g, nullptr, f, gx});
@@ -335,7 +345,7 @@ void fit_plot_mu4_alt_forms(const std::string& only = "")   // only = a form tag
         const std::string sp = kStudyDir + Tag(k) + "_vs_nominal_summary.txt";
         FILE* sum = fopen(sp.c_str(), "w");
         if (!sum) throw std::runtime_error("alt_forms: cannot write " + sp);
-        fprintf(sum, "# %s vs the nominal default form Fermi x [1+bu+du^2] (D34); n_fail = points with |F/p-1| > 1%% and > 3 sigma (D18), F as applied\n", Tag(k).c_str());
+        fprintf(sum, "# %s vs the nominal default form (%s, D43); n_fail = points with |F/p-1| > 1%% and > 3 sigma (D18), F as applied\n", Tag(k).c_str(), Mu4FineQEta::DefaultFormName());
         Run(k, true, sum);
         Run(k, false, sum);
         fclose(sum);

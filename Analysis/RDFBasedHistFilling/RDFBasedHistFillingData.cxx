@@ -724,7 +724,7 @@ float RDFBasedHistFillingData::EvaluateSingleMuonEffcyPtFitted(const std::string
             // for the pp24 0.1 q*eta fits, which are clamped to the fit range (see the flag).
             const double x_eval = s_mu4_clamp_to_fit_range ? std::min<double>(pt, it->second->GetXmax()) : pt;
             double val = it->second->Eval(x_eval);
-            // pp24 (doc D36): the fit, except in the interpolation units (Mu4FineQEta::InterpUnits -- none for data).
+            // pp24: the fit everywhere (doc D45: Mu4FineQEta::InterpUnits is empty; D36-era hook kept dormant).
             if (s_mu4_low_pt_interp) {
                 const auto r = s_mu4_interp_range.at(key);
                 if (r != Mu4FineQEta::InterpRange::kNone) val = Mu4Stitch::Apply(s_effcy_pT_graph_map.at(key), r, pt, val);

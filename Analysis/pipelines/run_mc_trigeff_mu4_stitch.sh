@@ -8,7 +8,8 @@
 # only for reproducing archived studies (their products were moved to mc_trig_eff/backup/single_version_obsolete_20261111/)
 # and need ALLOW_ALT_CHAIN=1: fit-only mixes no forms but is not the applied eps; the fine pair-pT cells (0.8-4 GeV wide)
 # are far finer than twice the single-muon pT bins they divide by (5-9 GeV above 8 GeV), so they resolve nothing.
-#   MU4FORM=interp    the applied eps (unsuffixed products)
+#   MU4FORM=interp    the applied eps (unsuffixed products). SINCE 2026-11-12 (doc D45) the interpolation-unit list is
+#                     EMPTY, so this chain applies the fit everywhere and its products carry "<form>_fit_only".
 #   MU4FORM=fit       the fit everywhere: MCTRIGEFF_MU4_FIT_ONLY=1 -> `_mu4fitonly` products
 # Plots: the live chain directly in mc_based/ (D40); archived alternatives in mc_based/mu4_<interp_units|fit_only>_pair_pt_<coarse|fine>/.
 #

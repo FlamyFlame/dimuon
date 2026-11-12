@@ -4,8 +4,8 @@
 //
 //   eps(pT) = P / [1 + exp((x0 - pT)/w)] * [1 + c1 L + c2 L^2],   L = ln(1 + (pT - p0)/p0)
 //
-// i.e. the Fermi turn-on with a 2nd-order polynomial in the log variable (nominal since D34: Fermi x
-// [1 + b u + d u^2], u = p0/pT). Everything else as nominal: the same num/den 2D hists (nominal data T&P file, nominal MC
+// i.e. the Fermi turn-on with a 2nd-order polynomial in the log variable (nominal since D43, 2026-11-12: Fermi x
+// [1 + b u + d u^2], u = exp(-(pT-p0)/lambda); D34 had u = p0/pT). Everything else as nominal: the same num/den 2D hists (nominal data T&P file, nominal MC
 // Step 1), 0.1 q*eta bins and live pT grouping (Mu4FineQEta::Ranges / PtEdges / MakeGraph), fit range
 // and pivot p0 = 4 GeV for data and (since D33) MC, option EX0 and a multi-start grid (lowest chi2
 // among converged), as Mu4FineQEta::FitBest. Limits (agent, D21): P [0.3, 1.2], x0 [0, 10] GeV,
@@ -23,7 +23,7 @@ namespace FermiP2 {
 const std::string kDA = "/usatlas/u/yuhanguo/usatlasdata/";
 const std::string kDataIn  = kDA + "dimuon_data/pp_2024/histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid.root";
 const std::string kMCIn    = kDA + "pythia_fullsim_full_sample/mc_trig_eff/hists/mc_trig_eff_hists_pp24_full.root";
-const std::string kDataNomFit = Mu4FineQEta::PPDataFitFile("");   // the default form (D34)
+const std::string kDataNomFit = Mu4FineQEta::PPDataFitFile("");   // the default form (D43)
 const std::string kMCNomFit   = kDA + "pythia_fullsim_full_sample/mc_trig_eff/singles_fits/single_mu_effcy_pT_fit_mc_pp24_full.root";
 const std::string kDataFit = kDA + "dimuon_data/pp_2024/trig_eff_alt_fit_study/single_mu_effcy_pT_fit_fermi_poly2log.root";
 const std::string kMCFit   = kDA + "pythia_fullsim_full_sample/mc_trig_eff/singles_fits/single_mu_effcy_pT_fit_mc_pp24_full_fermi_poly2log.root";
@@ -124,7 +124,7 @@ void Run(const Sample& S, FILE* sum)
     TNamed("fit_form", ("Fermi x [1 + c1 L + c2 L^2], L = ln(1+(pT-p0)/p0); " + Formula(S.data ? 4.0 : Mu4FineQEta::kMCMinPt)).c_str()).Write();
     const auto& qr = Mu4FineQEta::Ranges();
     const double p0 = S.data ? 4.0 : Mu4FineQEta::kMCMinPt;   // MC inputs checked in the preflight (D33)
-    fprintf(sum, "\n# %s: per q*eta bin and charge -- chi2/ndf nominal (Fermi x [1+bu+du^2], D34) vs this form; n points failing the D18 test (|F/p-1|>1%% & >3 sigma)\n", S.label.c_str());
+    fprintf(sum, "\n# %s: per q*eta bin and charge -- chi2/ndf nominal (%s, D43) vs this form; n points failing the D18 test (|F/p-1|>1%% & >3 sigma)\n", S.label.c_str(), Mu4FineQEta::DefaultFormName());
     int nflag_nom = 0, nflag_new = 0;
     for (int ic = 0; ic < 2; ++ic) {
         TH2* hn = G<TH2>(fin, S.data ? std::string("h_pt2nd_vs_q_eta2nd_") + sg[ic] + "_2mu4_sepr" : std::string("h_mc_pt_vs_q_eta_num_") + chg[ic]);

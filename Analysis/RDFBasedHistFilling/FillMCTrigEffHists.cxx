@@ -171,7 +171,7 @@ namespace {
 // <data dir>/<fit subdir>/single_mu_effcy_pT_fit{WP}.root and
 // <data dir>/histograms_real_pairs_<tag>_single_mu4_coarse_q_eta_bin_qeta_fid{WP}.root
 inline std::string DataFitTmpl(const DrCorrSample& s) {
-    // pp-collision samples: the DEFAULT pp24 form (Mu4FineQEta::PPDataFitFile, doc D34); overlay: Pb+Pb Fermi + log
+    // pp-collision samples: the DEFAULT pp form (Mu4FineQEta::PPDataFitFile, doc D43); overlay: Pb+Pb Fermi + log
     return DrCorrIsOverlay(s.key) ? DrCorrDataRefDir(s) + "trg_effcy_pT_fitting_to_fermi_plus_log/single_mu_effcy_pT_fit{WP}.root"
                               : Mu4FineQEta::PPDataFitFile("{WP}");
 }

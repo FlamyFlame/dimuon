@@ -3,7 +3,7 @@
 // mu4_fine_q_eta_no_dr_scale.md D19). pT: the nominal groups below 8 GeV (Mu4FineQEta::PtEdges) and
 // the 4 log bins 8 -> 80 GeV of the alternative fills (read from the filled axis, never retyped).
 // 0.1 q*eta bins (Mu4FineQEta::Ranges), graphs from Mu4FineQEta::MakeGraph, TF1 form, parameter
-// limits, start grid and options as the nominal fitters (since D34 the default form: Mu4FineQEta::MakeDefaultTF1 +
+// limits, start grid and options as the nominal fitters (the default form, D43 since 2026-11-12: Mu4FineQEta::MakeDefaultTF1 +
 // FitBestDefault), fit range [pT_min, 80]: data and (since D33) MC pT_min = 4.
 // Inputs : pp_2024/trig_eff_pt80_study/tp_pp24_single_mu4_pt80.root (fill_pp24_tp_pt80.C)
 //          pythia_fullsim_full_sample/mc_trig_eff/hists/mc_trig_eff_hists_pp24_full_singles_pt80.root

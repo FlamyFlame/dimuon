@@ -133,16 +133,18 @@ inline const QEtaBinning& Ranges()
 enum class Sample { kData, kMC };
 inline const char* SampleName(Sample s) { return s == Sample::kData ? "data" : "MC"; }
 
-// INTERPOLATION UNITS (user 2026-11-11, doc D36, TEMPORARY -- the final choice awaits a discussion with the
-// collaborators: interpolating some slices and not others may introduce non-uniformity). The applied eps is the
+// INTERPOLATION UNITS: NONE (user 2026-11-12, doc D45, implementing the collaborators' D40: never mix interpolation and
+// fit -- the applied eps is the fit in every q*eta bin over the full pT range, data AND MC, pp AND Pb+Pb). The list
+// below is EMPTY; the mechanism is dormant. Archived D36 products are recognisable by their token
+// ("fermi_invpt2_interp_n7_...") but no longer reproducible: every current token is "<form>_fit_only", so any check
+// against an archived product throws. HISTORY (D36, 2026-11-11, superseded): the applied eps was the
 // fit everywhere EXCEPT in these (sample, charge, 0.1 q*eta bin) units, where it is the linear interpolation of
 // the measured points (constant beyond the first / last point) over `range`:
 //   kFull  : all pT;   kBelow : pT < kInterpSplitPt (fit above, hard switch);   kAbove : pT >= kInterpSplitPt.
 // CRITERION (user): a unit qualifies with >= 3 points |F/y - 1| > 1 % AND |F - y| > 2.5 sigma (F = the DEFAULT
 // fit as applied, sigma = the point's error on the side of the fit); range = kBelow if all of them lie below
 // kInterpSplitPt, kAbove if all lie above, else kFull. DATA: none -- the 0.1 bins have no statistics to support
-// interpolation (no data unit qualifies). Derive with plotting_codes/trig_effcy/list_mu4_high_pt_interp_bins.C
-// after any refit; never by hand. The OLD scheme (interpolation < 6 GeV, ln-pT blend 6-8, fit >= 8, data and MC,
+// interpolation (no data unit qualifies). (D36-era derivation tool: plotting_codes/trig_effcy/list_mu4_high_pt_interp_bins.C.) The OLD scheme (interpolation < 6 GeV, ln-pT blend 6-8, fit >= 8, data and MC,
 // + the D14/D18 interpolate-at-all-pT lists) is OBSOLETE: it was set on the coarse q*eta bins.
 constexpr double kInterpSplitPt = 8.0;
 enum class InterpRange { kNone, kFull, kBelow, kAbove };
@@ -154,11 +156,8 @@ struct InterpUnit { Sample sample; int charge; std::pair<float, float> r; Interp
 inline const std::vector<InterpUnit>& InterpUnits()
 {
     static const std::vector<InterpUnit> v = [] {
-        const std::vector<InterpUnit> u = {
-            {Sample::kMC, +1, {0.9f, 1.0f}, InterpRange::kFull},  {Sample::kMC, -1, {0.9f, 1.0f}, InterpRange::kFull},
-            {Sample::kMC, +1, {1.0f, 1.1f}, InterpRange::kFull},  {Sample::kMC, -1, {1.0f, 1.1f}, InterpRange::kFull},
-            {Sample::kMC, +1, {1.1f, 1.2f}, InterpRange::kFull},  {Sample::kMC, -1, {1.1f, 1.2f}, InterpRange::kBelow},
-            {Sample::kMC, -1, {-1.4f, -1.3f}, InterpRange::kFull}};
+        // D36 had 7 MC units: mu+/mu- (0.9,1.0), (1.0,1.1) full; mu+ (1.1,1.2) full; mu- (1.1,1.2) below 8; mu- (-1.4,-1.3) full.
+        const std::vector<InterpUnit> u = {};   // D45: none
         for (const auto& x : u) {
             bool found = false;
             for (const auto& b : Ranges()) found |= (std::fabs(b.first - x.r.first) < 1e-4f && std::fabs(b.second - x.r.second) < 1e-4f);
@@ -186,24 +185,28 @@ inline std::string InterpUnitsChecksum()
     return Form("n%zu_%08x", InterpUnits().size(), h);
 }
 
-// DEFAULT pp24 mu4 TURN-ON FORM (user 2026-11-11, doc D34; data AND MC, Tight AND Medium):
-//   eps(pT) = P / [1 + exp((x0 - pT)/w)] x [1 + b u + d u^2],   u = p0 / pT,   p0 = the fit's low edge (= pivot)
-// The plateau term saturates to P as pT -> inf (the L1 edges move as kappa/pT, doc R4). Limits P [0.3, 1.2],
-// x0 [0, 10], w [0.01, 10], b, d [-1, 1]; multi-start (FitBestDefault); option EX0 (D5). Best of the compared forms
-// (doc D30/R12/R13, docs/mu4_trigger_eff_fit_form_comparison.md). Pb+Pb keeps Fermi x [1 + c ln] (D34 TO-DO).
-inline const char* DefaultFormName() { return "fermi_invpt2"; }
+// DEFAULT pp mu4 TURN-ON FORM (user 2026-11-12, doc D43, superseding D34's u = p0/pT; data AND MC, Tight AND Medium):
+//   eps(pT) = P / [1 + exp((x0 - pT)/w)] x [1 + b u + d u^2],   u = exp(-(pT - p0)/lambda),   p0 = the fit's low edge (= pivot)
+// The plateau term decays exponentially to P (scale lambda): the barrel-endcap transition slices want it (R14: the
+// shift+power twist runs to this limit). Limits P [0.3, 1.2], x0 [0, 10], w [0.2, 10] (a narrower Fermi collapses the
+// DATA turn-on to a step under its single point below 4.5 GeV, R15), b, d [-1, 1], lambda [0.2, 15] (F flat by 60 GeV,
+// no slope jump at the hold above 60, D42); multi-start (FitBestDefault); option EX0 (D5). Study name
+// fermi_expu_wmin0p2_lmax15 (docs/mu4_trigger_eff_fit_form_comparison.md). Pb+Pb keeps Fermi x [1 + c ln] until another
+// agent tests this form there. Systematic alternative: fermi_invpt2_shift_pow (D44, study macro alt_fit_study/).
+inline const char* DefaultFormName() { return "fermi_expu_wmin0p2_lmax15"; }
 constexpr double kDataFitMinPt = 4.0;    // data fit low edge = pivot (D8/D11; MC: MCStep1MinPt)
 constexpr double kFitMaxPt     = 60.0;   // fit upper edge (data and MC)
 inline std::string DefaultFormula(double p0)
 {
-    return Form("[0]/(1.0+TMath::Exp(([1]-x)/[2]))*(1.0+[3]*(%g/x)+[4]*(%g/x)*(%g/x))", p0, p0, p0);
+    const std::string u = Form("TMath::Exp(-(x-%g)/[5])", p0);   // byte-identical to the study formula (alt_fit_study Kind::ExpUWL)
+    return "[0]/(1.0+TMath::Exp(([1]-x)/[2]))*(1.0+[3]*" + u + "+[4]*" + u + "*" + u + ")";
 }
 inline TF1* MakeDefaultTF1(const std::string& name, double p0, double pt_max)
 {
     auto* f = new TF1(name.c_str(), DefaultFormula(p0).c_str(), p0, pt_max);
-    f->SetParNames("P", "x0", "w", "b", "d");
-    f->SetParLimits(0, 0.3, 1.2); f->SetParLimits(1, 0.0, 10.0); f->SetParLimits(2, 0.01, 10.0);
-    f->SetParLimits(3, -1.0, 1.0); f->SetParLimits(4, -1.0, 1.0);
+    f->SetParNames("P", "x0", "w", "b", "d", "lambda");
+    f->SetParLimits(0, 0.3, 1.2); f->SetParLimits(1, 0.0, 10.0); f->SetParLimits(2, 0.2, 10.0);
+    f->SetParLimits(3, -1.0, 1.0); f->SetParLimits(4, -1.0, 1.0); f->SetParLimits(5, 0.2, 15.0);
     return f;
 }
 inline bool IsDefaultForm(const TF1* f) { return f && std::string(f->GetTitle()) == DefaultFormula(f->GetXmin()); }
@@ -212,13 +215,16 @@ inline std::string FormNameOf(const TF1* f)
 {
     if (IsDefaultForm(f)) return DefaultFormName();
     const std::string t = f->GetTitle(), piv = Form("%g", f->GetXmin());
+    if (t == Form("[0]/(1.0+TMath::Exp(([1]-x)/[2]))*(1.0+[3]*(%s/x)+[4]*(%s/x)*(%s/x))", piv.c_str(), piv.c_str(), piv.c_str()))
+        return "fermi_invpt2";   // the D34 default (2026-11-11), archived products only
     const std::string lg = "*(1.0+[3]*TMath::Log(1.0+(x-" + piv + ")/" + piv + "))";
     if (t == "[2]*0.5*(1.0+TMath::Erf((x-[0])/(sqrt(2.0)*[1])))" + lg) return "erf_log";
     if (t == "[0]/(1.0+TMath::Exp(([1]-x)/[2]))" + lg) return "fermi_log";
     return "other";
 }
-// pp24 DATA tag-and-probe fit file of the default form (SingleMuEffcyPtTurnOnFitter, mode fermi_invpt2).
-inline std::string PPDataFitDir() { return "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/trg_effcy_pT_fitting_to_fermi_invpt2/"; }
+// pp24 DATA tag-and-probe fit file of the default form (SingleMuEffcyPtTurnOnFitter, mode pp_default). The directory is
+// named after the form, so a form change never overwrites the previous form's fits (D34 files: ..._to_fermi_invpt2/).
+inline std::string PPDataFitDir() { return std::string("/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/trg_effcy_pT_fitting_to_") + DefaultFormName() + "/"; }
 inline std::string PPDataFitFile(const std::string& wp_suffix) { return PPDataFitDir() + "single_mu_effcy_pT_fit" + wp_suffix + ".root"; }
 
 
@@ -503,9 +509,10 @@ inline int FitBest(TGraphAsymmErrors* g, TF1* f)
     return converged ? 0 : any_status;
 }
 
-// DEFAULT-form fit (MakeDefaultTF1) from a grid of starts, identical to the D30 study fit that selected the form:
-// P {0.6, 0.75, 0.9, 1.0} x x0 {4.5, 3, 4, 5} x w {0.3, 0.7} x b {0, -0.05}, d = 0. Lowest chi2 among converged
-// fits (else the lowest-chi2 fit, status returned); the graph keeps no stored function.
+// DEFAULT-form fit (MakeDefaultTF1) from a grid of starts, identical to the study fit that selected the form (D41/R15,
+// alt_fit_study Kind::ExpUWL): P {0.6, 0.75, 0.9, 1.0} x x0 {4.5, 3, 4, 5} x w {0.3, 0.7} x b {0, -0.05} x lambda
+// {1, 3, 8, 20}, d = 0 (a start above a limit is moved inside it by Minuit). Lowest chi2 among converged fits (else the
+// lowest-chi2 fit, status returned); the graph keeps no stored function.
 inline int FitBestDefault(TGraphAsymmErrors* g, TF1* f)
 {
     if (!IsDefaultForm(f)) throw std::runtime_error(std::string("Mu4FineQEta::FitBestDefault: not the default form: ") + f->GetName());
@@ -515,8 +522,9 @@ inline int FitBestDefault(TGraphAsymmErrors* g, TF1* f)
     for (double P : {0.6, 0.75, 0.9, 1.0})
         for (double x0 : {4.5, 3., 4., 5.})
             for (double w : {0.3, 0.7})
-                for (double b : {0.0, -0.05}) {
-                    f->SetParameters(P, x0, w, b, 0.);
+                for (double b : {0.0, -0.05})
+                  for (double lam : {1., 3., 8., 20.}) {
+                    f->SetParameters(P, x0, w, b, 0., lam);
                     const int st = g->Fit(f, (std::string(FitOption()) + "N").c_str());
                     const double chi2 = f->GetChisquare();
                     if (st == 0 && chi2 < best) { best = chi2; best_par.assign(f->GetParameters(), f->GetParameters() + f->GetNpar()); }

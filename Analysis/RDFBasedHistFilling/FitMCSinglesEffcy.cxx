@@ -95,7 +95,7 @@ enum FittingMode { erf_plus_log, fermi_plus_log };
 
 TF1* FitTurnOn(TGraphAsymmErrors* g, FittingMode mode, const std::string& fname, int& fit_status,
                bool fine_q_eta, bool default_form, double pT_min) {
-    // pp24 FULL sample (Tight and Medium): the DEFAULT form, one definition with the data fitter (doc D34)
+    // pp24 FULL sample (Tight and Medium): the DEFAULT form, one definition with the data fitter (doc D43)
     if (default_form) {
         TF1* f = Mu4FineQEta::MakeDefaultTF1(fname, pT_min, Mu4FineQEta::kFitMaxPt);
         fit_status = Mu4FineQEta::FitBestDefault(g, f);

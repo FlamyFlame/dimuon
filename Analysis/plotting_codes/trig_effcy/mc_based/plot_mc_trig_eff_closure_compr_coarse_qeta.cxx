@@ -6,8 +6,9 @@
 // OVERLAID in the spectra AND the ratio pads (user 2026-11-11,
 // docs/tracking/mu4_fine_q_eta_no_dr_scale.md Latest Stage):
 //
-//   current   0.1 q*eta bins, eps = Fermi x [1 + b u + d u^2], u = 4 GeV/pT (fit; D36 interpolation
-//             units), eps_dR = f(dR) below dR = 1, f(1) above (no post-fit plateau correction)
+//   current   0.1 q*eta bins, eps = Fermi x [1 + b u + d u^2], u = exp(-(pT - 4 GeV)/lambda) (the D43 default form,
+//             fit only in every bin, D45), eps_dR = f(dR) below dR = 1, f(1) above (no post-fit plateau correction).
+//             Until 2026-11-12: u = 4 GeV/pT + 7 D36 interpolation units (frozen plots: backup_fermi_invpt2_7interp_coarse_20261111/)
 //   previous  the PRODUCTION procedure of the 2026-10-13 pp24 cross section: coarse q*eta bins,
 //             eps = erf x [1 + c ln(1 + (pT - 4.5)/4.5)] fit everywhere, eps_dR = f(dR)/C below
 //             dR = 1 and 1 above (post-fit plateau correction)
@@ -58,6 +59,7 @@
 #include "../../../RDFBasedHistFilling/CommonEffcyConfig.h"
 #include "../../../Utilities/CommonLogYRange.h"
 #include "../../../Utilities/PairEtaPanelBins.h"
+#include "../../../Utilities/Mu4FineQEta.h"
 
 namespace {
 
@@ -318,8 +320,8 @@ void Draw(Figure& F, double psplit)
     hd.DrawLatex(0.03, 0.910, Form("w = 1 / [#varepsilon(p_{T,1}, q#eta_{1})  #varepsilon(p_{T,2}, q#eta_{2})  #varepsilon_{#DeltaR}(#DeltaR)] "
                                    "for p_{T}^{pair} < %.4g GeV, 1/#varepsilon^{pair}(p_{T}^{pair}, |#eta^{pair}|) above "
                                    "(MC pair efficiency, signal mass window)", psplit));
-    hd.DrawLatex(0.03, 0.893, "0.1 q#eta bins: #varepsilon = P / [1 + exp((x_{0} - p_{T})/w)] #times [1 + b u + d u^{2}], u = 4 GeV/p_{T}, "
-                              "linear interpolation in 7 (charge, q#eta) bins;  #varepsilon_{#DeltaR} = f(#DeltaR) for #DeltaR < 1, f(1) above");
+    hd.DrawLatex(0.03, 0.893, "0.1 q#eta bins: #varepsilon = P / [1 + exp((x_{0} - p_{T})/w)] #times [1 + b u + d u^{2}], u = exp(-(p_{T} - 4 GeV)/#lambda), "
+                              "fit in every bin;  #varepsilon_{#DeltaR} = f(#DeltaR) for #DeltaR < 1, f(1) above");
     hd.DrawLatex(0.03, 0.876, "coarse q#eta bins: #varepsilon = P/2 [1 + erf((p_{T} - #mu)/#sqrt{2}#sigma)] #times [1 + c ln(p_{T}/4.5 GeV)];  "
                               "#varepsilon_{#DeltaR} = f(#DeltaR)/C for #DeltaR < 1, 1 above;  f = C + A exp[-(#DeltaR/#lambda)^{p}] fitted");
     c.SaveAs(F.png.c_str());
@@ -341,7 +343,7 @@ void plot_mc_trig_eff_closure_compr_coarse_qeta()
     // the procedures the legend names, checked against what each file carries
     auto form = [](TFile* f) { auto* t = dynamic_cast<TNamed*>(f->Get("mu4_eff_form")); return std::string(t ? t->GetTitle() : "ABSENT"); };
     auto prov = [](TFile* f) { auto* t = dynamic_cast<TNamed*>(f->Get("provenance")); return std::string(t ? t->GetTitle() : ""); };
-    if (form(fc.get()).rfind("fermi_invpt2_interp_n7", 0) != 0 || prov(fc.get()).find("NOT divided by the baseline C") == std::string::npos)
+    if (form(fc.get()) != std::string(Mu4FineQEta::DefaultFormName()) + "_fit_only" || prov(fc.get()).find("NOT divided by the baseline C") == std::string::npos)
         throw std::runtime_error("closure compr: " + kCurrentFile + " is not the 0.1-q*eta / eps_dR = f closure (form " + form(fc.get()) + ")");
     if (form(fp.get()) != "fit_only" || prov(fp.get()).find("divided by their own baseline C") == std::string::npos
         || prov(fp.get()).find("trg_effcy_pT_fitting_to_erf_plus_log/backup_coarse_q_eta_bin_obsolete/") == std::string::npos)

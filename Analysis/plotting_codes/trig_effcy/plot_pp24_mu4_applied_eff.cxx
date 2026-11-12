@@ -9,7 +9,8 @@
 // Two figure families, each in two views (log pT: full range; `_zoom` = 4-10 GeV):
 //   applied_eff/<source>/eff_pt_in_q_eta_bins_<charge>{,_zoom}_q_eta_<group>.png
 //       points + the APPLIED eps (red) + the fit (blue), with a ratio pad holding the two as DISCRETE markers at
-//       the measured points. Applied = the fit everywhere except the D36 interpolation units
+//       the measured points. Applied = the fit everywhere (D45, 2026-11-12). Historically (D36, dormant code below): the fit
+//       except the D36 interpolation units
 //       (Mu4FineQEta::InterpUnits, MC only), where it is the linear interpolation of the points over the unit's range
 //       (Mu4Stitch::Apply via SingleMuEffEvaluator, per TF1 Mu4Stitch::RangeOfName). Those panels are labelled; a
 //       dashed vertical line marks the 8 GeV switch in a unit interpolated on one side only.
@@ -18,7 +19,7 @@
 //       the fit's mismodelling.
 // A vertical dashed black line marks the 4.5 GeV analysis threshold. Lines are drawn by
 // SingleMuEffEvaluator, the object every consumer evaluates, so the figures show what is applied.
-// The drawn equation is that of the loaded TF1s (detected, never assumed; nominal = the D34 default form).
+// The drawn equation is that of the loaded TF1s (detected, never assumed; nominal = the D43 default form).
 //
 // Usage (from Analysis/plotting_codes/trig_effcy/):
 //   root -l -b -q 'plot_pp24_mu4_applied_eff.cxx+()'         // Tight, current products
@@ -179,8 +180,8 @@ std::vector<std::string> FormRows(const Evs& e)
     const TF1* f = e.fit->tf1_map.begin()->second;
     const double piv = f->GetXmin();
     if (Mu4FineQEta::IsDefaultForm(f))
-        return {"#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)]",
-                Form("    #times [1 + b u + d u^{2}],  u = %g / p_{T}", piv),
+        return {"#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)],  w #geq 0.2 GeV",
+                Form("    #times [1 + b u + d u^{2}],  u = exp(-(p_{T}-%g)/#lambda),  #lambda #leq 15 GeV", piv),
                 "efficiency = min(#varepsilon(p_{T}), 1)"};
     if (e.fit->fit_form == "erf_log")
         return {"#varepsilon(p_{T}) = 0.5 P [1 + erf((p_{T}-m)/(#sqrt{2}s))]",
@@ -332,7 +333,8 @@ void DrawOverlay(const Evs& e, const Source& S, int charge, bool zoom, const std
         if (leg_here) {
             const auto fr_rows = FormRows(e);
             le = {{gp, S.label, "pe"},
-                  {line, data ? "applied #varepsilon_{mu4} (= fit; no interpolated cell in data)"
+                  {line, Mu4FineQEta::InterpUnits().empty() ? "applied #varepsilon_{mu4} (= fit)"
+                              : data ? "applied #varepsilon_{mu4} (= fit; no interpolated cell in data)"
                               : "applied #varepsilon_{mu4} (fit; interpolated where labelled)", "l"},
                   {fit_line, "fit:  " + fr_rows[0], "l"},
                   {nullptr, fr_rows[1], ""},
@@ -427,7 +429,7 @@ void plot_pp24_mu4_applied_eff(bool use_tight_wp = true, std::string data_fit = 
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
     if (data_fit.empty())
-        data_fit = Mu4FineQEta::PPDataFitFile(wp);   // the default form (D34)
+        data_fit = Mu4FineQEta::PPDataFitFile(wp);   // the default form (D43)
     if (mc_fit.empty())
         mc_fit = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_full_sample/mc_trig_eff/singles_fits/"
                  "single_mu_effcy_pT_fit_mc_pp24_full" + wp + ".root";

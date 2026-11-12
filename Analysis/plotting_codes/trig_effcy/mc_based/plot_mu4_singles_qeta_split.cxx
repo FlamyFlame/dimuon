@@ -5,7 +5,7 @@
 // (no full-canvas PNG, no parameter table; the fit parameters are in the fit files) and sit directly in the set's directory (no split/).
 // Every panel label names the charge, and a minimal legend (markers, curve, fitted form, the min(eps, 1) cap) sits in the LAST panel,
 // whose y range is extended to make room, so any crop to the panels stays self-explanatory (D23). The drawn equation is the one of the
-// TF1 actually fitted (FormOf: detected from the TF1 title, never assumed; nominal = Mu4FineQEta default form, D34).
+// TF1 actually fitted (FormOf: detected from the TF1 title, never assumed; nominal = Mu4FineQEta default form, D43).
 //   A. truth- vs reco-binned MC points (no fits) + truth/reco ratio pad
 //        -> plots/pp_trigger_efficiency/mc_based_truth_binned/step1_singles/
 //   B. data tag-and-probe vs MC (points + MC fit as applied) + MC/data ratio pad
@@ -385,10 +385,10 @@ struct FitForm {
     std::function<bool(const TF1*)> is;   // true if the TF1 is of this form
     std::string name;
 };
-// D34 default pp24 form (Mu4FineQEta::DefaultFormula), u = p0 / pT with p0 = the fit's low edge
+// D43 default pp form (Mu4FineQEta::DefaultFormula), u = exp(-(pT - p0)/lambda) with p0 = the fit's low edge
 const FitForm& DefaultForm()
 {
-    static const FitForm f{{"#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)]", "    #times [1 + b u + d u^{2}],  u = %g / p_{T}"},
+    static const FitForm f{{"#varepsilon(p_{T}) = P / [1 + exp((x_{0}-p_{T})/w)],  w #geq 0.2 GeV", "    #times [1 + b u + d u^{2}],  u = exp(-(p_{T}-%g)/#lambda),  #lambda #leq 15 GeV"},
                            [](const TF1* t) { return Mu4FineQEta::IsDefaultForm(t); }, Mu4FineQEta::DefaultFormName()};
     return f;
 }
@@ -618,7 +618,7 @@ TFile* LoadMC(bool truth, DrCorrSample& id, const char* what)
 }
 TFile* LoadData()
 {
-    TFile* f = Open(Mu4FineQEta::PPDataFitFile(""));   // Tight, the default form (D34)
+    TFile* f = Open(Mu4FineQEta::PPDataFitFile(""));   // Tight, the default form (D43)
     if (!Mu4FineQEta::IsStamped(f)) throw std::runtime_error("data singles fit file is not Mu4FineQEta-stamped");
     return f;
 }

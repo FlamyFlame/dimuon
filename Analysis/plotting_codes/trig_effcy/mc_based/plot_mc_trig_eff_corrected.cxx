@@ -386,7 +386,7 @@ SampleCfg MakeCfg(const std::string& sample, bool use_tight_wp, int overlay_year
     if (sample == "pp_full" || sample == "pp") {
         c.data_hist_file = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/"
                            "histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid" + wp + ".root";
-        c.data_fit_file  = Mu4FineQEta::PPDataFitFile(wp);   // the default form (D34)
+        c.data_fit_file  = Mu4FineQEta::PPDataFitFile(wp);   // the default form (D43)
         c.ctr         = "";
         c.data_text   = "pp 2024 data";
     } else if (DrCorrIsOverlay(sample)) {
@@ -401,7 +401,7 @@ SampleCfg MakeCfg(const std::string& sample, bool use_tight_wp, int overlay_year
     } else if (sample == "noovl") {
         c.data_hist_file = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/"
                            "histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid" + wp + ".root";
-        c.data_fit_file  = Mu4FineQEta::PPDataFitFile(wp);   // the default form (D34)
+        c.data_fit_file  = Mu4FineQEta::PPDataFitFile(wp);   // the default form (D43)
         c.ctr         = "";
         c.data_text   = "pp 2024 data";
     } else {

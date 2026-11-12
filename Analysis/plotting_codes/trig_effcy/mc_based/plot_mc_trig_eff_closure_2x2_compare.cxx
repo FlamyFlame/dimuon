@@ -187,6 +187,9 @@ void plot_mc_trig_eff_closure_2x2_compare(bool use_tight_wp = true)
     const std::string outdir = kOutDir + (use_tight_wp ? "" : "medium/");
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
+    // D36-ARCHIVE macro: with no interpolation units (D45, 2026-11-12) "interp" and "fit" are the same eps.
+    if (Mu4FineQEta::InterpUnits().empty())
+        throw std::runtime_error("plot_mc_trig_eff_closure_2x2_compare: no interpolation units since D45 -- interp == fit, nothing to compare");
     const std::string stitched = Mu4Stitch::FormToken(true, Mu4FineQEta::DefaultFormName()),
                       fit_only = Mu4Stitch::FormToken(false, Mu4FineQEta::DefaultFormName());
     const std::string stem = kClosureDir + "mc_trig_eff_closure_pp24_full" + wp;
