@@ -145,6 +145,14 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   (25: 1 each). data26 started ~18:12 after the refill; it recompiled because the pp session changed
   dr_correction_sample_cfg.h (commit a1fdd10, 16:14), used here only for GetDrCorrCtrBin (centrality edges) → fit code identical
   for all four years.
+### 2026-11-12 step 6b (reco-eff chain, coarse 3D per centrality, D9) + commits
+- Scratch driver `<scratchpad>/run_recoeff_chain.sh` per ctr 0..5: truth-binned build+plot, reco-binned build+plot, migration
+  plots, strict + split (nom, rw) closure fill + plots: 54/54 steps rc 0, 0 error lines; 246 PNGs under
+  `pythia_fullsim_hijing_overlay_full_sample/plots/reco_eff_pair/tight/ctr<lo>_<hi>/{truth_binned,reco_binned,bin_migration,...}`,
+  closure files `reco_eff/closure/pair_reco_eff_split_closure_hijing_overlay_pbpb24_full_ctr<lo>_<hi>_tightWP[_strict_same_sample].root`.
+  /review-plot pending (result plots).
+- Commits d5f2932 (NTP weights), bdd24d8 (ctr tags + ctr_bin args), 395e76c (reco-eff closures), 816973f (mu4 form study, union
+  closure filler, docs). pp session informed (Muon.h / dr_correction_sample_cfg.h pp-neutral).
 ### 2026-11-12 step 4b (overlay Step 1 per centrality + RDF overlay filling + data26 forms)
 - FillMCTrigEffHists("overlay", Step 1+2, Tight, ctr_bin 0..5): `mc_trig_eff/hists/mc_trig_eff_hists_hijing_overlay_pbpb24_full_ctr<lo>_<hi>.root`
   (72 TH1D + 32 TH2D each, 0 errors).
@@ -284,6 +292,25 @@ stored weight (w_z folded once), Step 1 reads the 4 GeV tree, RDF overlay class 
 | A2.4 | MC centrality = 2023 FCal edges (placeholder) vs 2024 data definition | physics | placeholder (docs/placeholder.md) |
 | cosm. | stale header comments (build_overlay_fullsim_pair_reco_eff.C:9, fill_overlay_fullsim_pair_bin_migration.C:9-12, hadd header weight text); `pair.year = 24` hard-coded (PythiaFullSimOverlayExtras.h:139) also for the pbpb23 TEST; RunYear 24 in the overlay RDF class | COSMETIC | TODO |
 | legacy | overlay_validation/, overlay_rtag_checks/, r17618-vs-r17662, plot_pythia_fullsim_overlay_kn_pt_crossx read TEST on purpose | OK | keep |
+
+### R3 — Pb+Pb mu4 fit-form ranking (step 4; 528 units per sample = 44 q·η × 2 charges × 6 centralities; abnormal point = |F/y−1| > 1 % and > 2.5σ, unit abnormal = ≥ 3; MC with the D28 exclusion, D8)
+| form | data 23–26 abn pts | overlay MC abn pts | all 2640 units: abn units / abn pts / >3σ pts | χ²/ndf | unconverged | step / cap / hold kinks |
+|---|---|---|---|---|---|---|
+| **fermi_expu_wmin0p2_lmax15** (pp default D43) | 46 | 11 | 0 / 57 / 5 | 1.105 | 0 | 0 / 163 / 289 |
+| **fermi_invpt2_pow** | 66 | 12 | 0 / 78 / 10 | 1.190 | 0 | 254 / 179 / 504 |
+| fermi_invpt2_shift_pow (pp syst D44) | 53 | 12 | 0 / 65 / 6 | 1.374 | 36 (MC) | 209 / 215 / 598 |
+| fermi_invpt2 (D34) | 89 | 15 | 0 / 104 / 21 | 1.110 | 5 | 246 / 226 / 343 |
+| fermi_invpt3 | 71 | 10 | 0 / 81 / 14 | 1.221 | 49 | 311 / 233 / 467 |
+| fermi_invpt2_shift | 71 | 14 | 0 / 85 / 11 | 1.197 | 0 | 231 / 240 / 945 |
+| fermi_poly2log (pp syst D35) | 104 | 22 | 1 / 126 / 20 | 1.157 | 1 | 186 / 527 / 2258 |
+| fermi_linlog (Pb+Pb applied so far) | 216 | 35 | 6 / 251 / 59 | 1.275 | 0 | 152 / 437 / 1309 |
+| fermi_logquad_monotone | 174 | 35 | 7 / 209 / 41 | 1.340 | 2 | 172 / 384 / 788 |
+TOP TWO: (1) fermi_expu_wmin0p2_lmax15 — best in every year, in MC and combined on every criterion (same form as pp → one form for
+pp and Pb+Pb); (2) fermi_invpt2_pow (0 unconverged; shift_pow has fewer abnormal points but 36 unconverged MC fits). Per-year tables:
+`pbpb_20<yy>/trig_eff_fit_form_study_0p1_q_eta/form_ranking.txt`, MC `<overlay>/mc_trig_eff/singles_fits/form_study_0p1_q_eta/form_ranking.txt`.
+Caveat (as pp R14): parameters at a limit in ~75 % of expu units, mostly d = ±1 (~45 %), then b, λ, w = 0.2. The fit is judged as applied.
+Applied: Mu4FineQEta::UsedForMC / UsesDefaultForm include "overlay" (Tight, not corrected) → FitMCSinglesEffcy overlay = 0.1 q·η,
+default form, D28 exclusion; Pb+Pb DATA product = the study file of that form (not propagated to the crossx, per Objective).
 
 ### R2 — reco-eff statistics per centrality (step 6; truth population T, Kish N_eff from the migration cells; 2.95 M events)
 Coarse axis (9, 12.79, 18.18, 25.85, 36.74, 52.23, 74.24, 105.5, 150): N_eff per pT bin 0–5 %: 9084 / 9117 / 4864 / 1970 / 820 / 376 / 263 / 132;

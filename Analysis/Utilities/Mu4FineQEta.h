@@ -456,11 +456,14 @@ inline double MCStep1MinPt(const std::string& sample, bool corrected_mc)
     return (!corrected_mc && (sample == "pp_full" || sample == "overlay")) ? kMCMinPt : kAnalysisMinPt;
 }
 // MC products fitted with the DEFAULT pp24 form (D34): the pp24 FULL sample, Tight and Medium, not the corrected study.
-inline bool UsesDefaultForm(const std::string& sample, bool corrected_mc) { return sample == "pp_full" && !corrected_mc; }
+// SINCE 2026-11-12 also the HIJING overlay FULL sample (key "overlay"): the Pb+Pb form study ranks the pp default first on Pb+Pb
+// data 23-26 AND the overlay MC (docs/tracking/pbpb_overlay_full_efficiencies.md R3), so Pb+Pb uses the same form.
+inline bool UsesDefaultForm(const std::string& sample, bool corrected_mc) { return (sample == "pp_full" || sample == "overlay") && !corrected_mc; }
 // Which MC single-muon products use the 0.1 q*eta binning (FitMCSinglesEffcy writes the stamp by this rule).
 inline bool UsedForMC(const std::string& sample, bool use_tight_wp, bool corrected_mc)
 {
-    return sample == "pp_full" && use_tight_wp && !corrected_mc;
+    // + the HIJING overlay FULL sample (Tight; pbpb_overlay_full_efficiencies.md: 0.1 q*eta, the pp D28 forward exclusion D8)
+    return (sample == "pp_full" || sample == "overlay") && use_tight_wp && !corrected_mc;
 }
 
 // Lower evaluation limit of a turn-on in a stamped file: the first measured point. Nothing constrains
