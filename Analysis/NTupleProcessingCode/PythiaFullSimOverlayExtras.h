@@ -25,7 +25,7 @@ protected:
     std::vector<float>* overlay_truth_vtx_z{nullptr};
     // event_tree (config-set mode): one row per processed event, for the vertex / event-level QA
     TTree* overlay_event_tree{nullptr};
-    struct { Int_t cfg_vtxz, cfg_b, beam, kin, centrality, n_vtx; Float_t weight, w_vtxz, vtx_x, vtx_y, vtx_z, truth_vtx_z, FCal_Et; } ev_row{};
+    struct { Int_t cfg_vtxz, cfg_b, beam, kin, centrality, n_vtx; Float_t weight, w_vtxz, w_b, vtx_x, vtx_y, vtx_z, truth_vtx_z, FCal_Et; } ev_row{};
 
     bool CfgSetMode() { return !self().overlay_config_set.empty(); }
     // Pb+Pb 2024 FULL production: FCal Sigma E_T -> centrality with the 2023 FCal edges (user 2026-11-09;
@@ -71,6 +71,7 @@ protected:
         overlay_event_tree->Branch("n_vtx",       &ev_row.n_vtx,       "n_vtx/I");
         overlay_event_tree->Branch("weight",      &ev_row.weight,      "weight/F");
         overlay_event_tree->Branch("w_vtxz",      &ev_row.w_vtxz,      "w_vtxz/F");
+        overlay_event_tree->Branch("w_b",         &ev_row.w_b,         "w_b/F");
         overlay_event_tree->Branch("vtx_x",       &ev_row.vtx_x,       "vtx_x/F");
         overlay_event_tree->Branch("vtx_y",       &ev_row.vtx_y,       "vtx_y/F");
         overlay_event_tree->Branch("vtx_z",       &ev_row.vtx_z,       "vtx_z/F");
@@ -78,11 +79,11 @@ protected:
         overlay_event_tree->Branch("FCal_Et",     &ev_row.FCal_Et,     "FCal_Et/F");
         // what this run read: one row per chained (kin, beam, config); filled here (InitInput ran before)
         TTree* tc = new TTree("cfgset_counts", "events chained per (kin, beam, config) and their w_z");
-        Int_t k, b, z, ib; Long64_t n; Double_t w;
+        Int_t k, b, z, ib; Long64_t n; Double_t w, wb;
         tc->Branch("kin", &k, "kin/I"); tc->Branch("beam", &b, "beam/I");
         tc->Branch("cfg_vtxz", &z, "cfg_vtxz/I"); tc->Branch("cfg_b", &ib, "cfg_b/I");
-        tc->Branch("n_events", &n, "n_events/L"); tc->Branch("w_vtxz", &w, "w_vtxz/D");
-        for (const auto& c : self().fullsim_cfgset_counts) { k = c.kin; b = c.beam; z = c.cfg_vtxz; ib = c.cfg_b; n = c.n_events; w = c.w_vtxz; tc->Fill(); }
+        tc->Branch("n_events", &n, "n_events/L"); tc->Branch("w_vtxz", &w, "w_vtxz/D"); tc->Branch("w_b", &wb, "w_b/D");
+        for (const auto& c : self().fullsim_cfgset_counts) { k = c.kin; b = c.beam; z = c.cfg_vtxz; ib = c.cfg_b; n = c.n_events; w = c.w_vtxz; wb = c.w_b; tc->Fill(); }
         tc->ResetBranchAddresses();
     }
 
@@ -98,6 +99,7 @@ protected:
         ev_row.centrality = Centrality2023(ev_row.FCal_Et);
         ev_row.weight     = static_cast<float>(self().fullsim_weight_factor);
         ev_row.w_vtxz     = static_cast<float>(self().cur_w_vtxz);
+        ev_row.w_b        = static_cast<float>(self().cur_w_b);
         const bool hv = overlay_vtx_z && !overlay_vtx_z->empty();
         ev_row.n_vtx      = overlay_vtx_z ? (int)overlay_vtx_z->size() : 0;
         ev_row.vtx_x      = hv ? overlay_vtx_x->at(0) : 1e6f;
@@ -121,6 +123,7 @@ protected:
                 muon.ev_cfg_vtxz = self().cur_cfg_vtxz;
                 muon.ev_cfg_b    = self().cur_cfg_b;
                 muon.ev_w_vtxz   = static_cast<float>(self().cur_w_vtxz);
+                muon.ev_w_b      = static_cast<float>(self().cur_w_b);
                 const bool hv = overlay_vtx_z && !overlay_vtx_z->empty();
                 muon.ev_vtx_x = hv ? overlay_vtx_x->at(0) : 1e6f;
                 muon.ev_vtx_y = hv ? overlay_vtx_y->at(0) : 1e6f;

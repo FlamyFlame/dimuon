@@ -125,6 +125,7 @@ struct MuonOverlayCfgExtra {
     int   ev_beam{-1};      // 0 pp, 1 pn, 2 np, 3 nn
     int   ev_kin{-1};       // pT-hat slice index (kinRanges)
     float ev_w_vtxz{1.f};   // vertex-z weight already folded into ev_weight / pair weight
+    float ev_w_b{1.f};      // b-interval weight (N_kb / (n_b N_kb,b), uniform b: pbpb_overlay_full_efficiencies.md D1), folded in too
     float ev_vtx_x{1e6}, ev_vtx_y{1e6}, ev_vtx_z{1e6};  // reco vertex [0] (mm)
     float ev_truth_vtx_z{1e6};                          // truth vertex [0] (mm)
 };

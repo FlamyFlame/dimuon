@@ -8,7 +8,8 @@
 # of the chosen CONFIG SET -- rerun this script to pick up whatever has been farmed since.
 #   SET = b0to12 : 5 vertex z x b {0-5, 5-9, 9-12} fm
 #   SET = b12p   : 5 vertex z x "12+" (generated with b = 0 fm; never combine with b0to12)
-# Weight = sigma*eps(e8599) * r_iso / N(beam, slice over the set) * w_z (Gaussian vertex-z weight).
+# Weight = sigma*eps(e8599) * r_iso * (1/n_b) / N(beam, slice, b) * w_z  (uniform b weights, n_b = 3 b intervals of the
+# set -- pbpb_overlay_full_efficiencies.md D1, 2026-11-12; w_z = Gaussian vertex-z weight per (beam, slice, b)).
 # Reads the LGD farm over xrootd (needs a valid grid proxy).
 #
 # Usage: ./run_pythia_fullsim_overlay_full_sample.sh MODE SET [KIN]

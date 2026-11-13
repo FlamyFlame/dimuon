@@ -647,6 +647,7 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
     }
     fullsim_file_cfg_kn_beam.assign(nKinRanges, std::vector<std::vector<int>>(nBeamTypes));
     fullsim_file_wz_kn_beam.assign(nKinRanges, std::vector<std::vector<double>>(nBeamTypes));
+    fullsim_file_wb_kn_beam.assign(nKinRanges, std::vector<std::vector<double>>(nBeamTypes));
     if (fullsim_only_kin >= nKinRanges)
         throw std::runtime_error("InitInputFullsim: fullsim_only_kin out of range");
 
@@ -767,10 +768,12 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
                 // pT-hat slice from a sigma-weighted combination -- a BIAS, not just a
                 // statistics loss (a partial farm is self-correcting, since N_beam is measured
                 // from the files actually chained; a missing slice is not).
-                if (ibeam == 0 && !allow_missing_slices)
+                // FULL overlay (config set, 4 isospin beams): a missing pn/np/nn beam breaks the 4:6:6:9 mix just as
+                // silently (pbpb_overlay_full_efficiencies.md, audit A2.2) -> fatal for EVERY beam in production mode.
+                if ((ibeam == 0 || cfgset) && !allow_missing_slices)
                     throw std::runtime_error("InitInputFullsim: NO input for pTH"
                         + std::to_string(kin_lo) + "_" + std::to_string(kin_hi)
-                        + " beam pp -- looked for '" + fname + "' and '" + fparts
+                        + " beam " + beam_names.at(ibeam) + " -- looked for '" + fname + "' and '" + fparts
                         + "'. Refusing to run: a missing pT-hat slice biases the "
                           "cross-section-weighted combination. (Symlink farm unreachable?)");
                 if (ibeam == 0)
@@ -814,15 +817,33 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
                             wz_cfg[ic] = (OverlayPbPb24VtxZFrac().at(cfg_list[ic].first) / fsum)
                                        / (static_cast<double>(n_cfg[ic]) / static_cast<double>(Ng));
                 }
-                auto& fwz = fullsim_file_wz_kn_beam[ikin][ibeam];
-                fwz.clear();
-                for (int k = 0; k < (int)fcfg.size(); ++k) fwz.push_back(wz_cfg[fcfg[k]]);
+                // w_b = N(kin,beam) / (n_b * N(kin,beam,b)): uniform b weights (D1 of
+                // pbpb_overlay_full_efficiencies.md). n_b = b intervals DEFINED in the set; a b interval
+                // with no farmed file of this (kin, beam) is reported (its 1/n_b share is then absent).
+                std::set<int> b_def;
+                for (const auto& c : cfg_list) b_def.insert(c.second);
+                const double n_b = static_cast<double>(b_def.size());
+                std::map<int, long long> N_b;
+                long long N_all = 0;
+                for (int ic = 0; ic < (int)cfg_list.size(); ++ic) { N_b[cfg_list[ic].second] += n_cfg[ic]; N_all += n_cfg[ic]; }
+                std::vector<double> wb_cfg(cfg_list.size(), 0.);
                 for (int ic = 0; ic < (int)cfg_list.size(); ++ic)
-                    if (n_cfg[ic] > 0) fullsim_cfgset_counts.push_back({ikin, ibeam, cfg_list[ic].first, cfg_list[ic].second, n_cfg[ic], wz_cfg[ic]});
+                    if (n_cfg[ic] > 0) wb_cfg[ic] = static_cast<double>(N_all) / (n_b * static_cast<double>(N_b[cfg_list[ic].second]));
+                for (int ib : b_def)
+                    if (N_b[ib] == 0)
+                        std::cout << "InitInputFullsim: WARNING b interval " << OverlayPbPb24BTags().at(ib) << " has NO farmed events for pTH"
+                                  << kin_lo << "_" << kin_hi << " " << beam_names.at(ibeam)
+                                  << " -- its 1/" << n_b << " share of this (slice, beam) is absent" << std::endl;
+                auto& fwz = fullsim_file_wz_kn_beam[ikin][ibeam];
+                auto& fwb = fullsim_file_wb_kn_beam[ikin][ibeam];
+                fwz.clear(); fwb.clear();
+                for (int k = 0; k < (int)fcfg.size(); ++k) { fwz.push_back(wz_cfg[fcfg[k]]); fwb.push_back(wb_cfg[fcfg[k]]); }
+                for (int ic = 0; ic < (int)cfg_list.size(); ++ic)
+                    if (n_cfg[ic] > 0) fullsim_cfgset_counts.push_back({ikin, ibeam, cfg_list[ic].first, cfg_list[ic].second, n_cfg[ic], wz_cfg[ic], wb_cfg[ic]});
                 std::cout << "  config-set pTH" << kin_lo << "_" << kin_hi << " " << beam_names.at(ibeam) << ":";
                 for (int ic = 0; ic < (int)cfg_list.size(); ++ic)
                     if (n_cfg[ic] > 0) std::cout << " " << OverlayPbPb24ConfigTag(cfg_list[ic].first, cfg_list[ic].second)
-                                                 << "=" << n_cfg[ic] << "(w_z=" << wz_cfg[ic] << ")";
+                                                 << "=" << n_cfg[ic] << "(w_z=" << wz_cfg[ic] << ",w_b=" << wb_cfg[ic] << ")";
                 std::cout << std::endl;
             }
             evChains_kn_beam[ikin][ibeam] = ch;
@@ -972,6 +993,50 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
         nominal_beam_ratio["pn"] = 0.0;
         nominal_beam_ratio["np"] = 0.0;
         nominal_beam_ratio["nn"] = 0.0;
+    }
+
+    // ---- FULL overlay (config set): ISOSPIN COMPLETION per (slice, b) ----
+    // A (beam, slice, b) cell can be unfarmed while the other beams of that (slice, b) exist (e.g. np pTH14_24 b 5-9,
+    // pp pTH125_300 b 0-5 on 2026-11-12). Each b interval feeds its own centrality range, so dropping the cell would
+    // remove r_iso(beam) sigma(beam) from that slice's cross-section IN THAT CENTRALITY RANGE only, i.e. change the
+    // pT-hat mixture there (a slice-dependent factor: does not cancel in efficiencies). Instead the present beams of
+    // that (slice, b) are scaled by S_all / S_present, S = sum r_iso(beam) sigma*eps(beam) over all / present beams:
+    // the slice keeps its full sigma in every b; only the isospin composition of that (slice, b) changes (a
+    // percent-level effect on muon kinematics). pbpb_overlay_full_efficiencies.md D4. Folded into w_b.
+    if (cfgset) {
+        const std::vector<std::string> bn = {"pp", "pn", "np", "nn"};
+        std::set<int> b_def;
+        for (const auto& c : cfg_list) b_def.insert(c.second);
+        for (int ikin = 0; ikin < nKinRanges; ++ikin) {
+            double S_all = 0.;
+            std::map<int, double> S_pres;
+            for (int ibeam = 0; ibeam < nBeamTypes; ++ibeam) {
+                if (!evChains_kn_beam[ikin][ibeam]) continue;
+                const double rs = nominal_beam_ratio.at(bn.at(ibeam)) * ami_weight_kn_beam[ikin][ibeam];
+                S_all += rs;
+                std::set<int> b_here;
+                for (int ic : fullsim_file_cfg_kn_beam[ikin][ibeam]) b_here.insert(cfg_list.at(ic).second);
+                for (int ib : b_here) S_pres[ib] += rs;
+            }
+            if (S_all <= 0.) continue;
+            for (int ib : b_def) {
+                if (S_pres[ib] <= 0.) {
+                    std::cout << "InitInputFullsim: WARNING slice " << ikin << " b " << OverlayPbPb24BTags().at(ib)
+                              << ": NO beam farmed -- this slice is absent from that b interval" << std::endl;
+                    continue;
+                }
+                const double fac = S_all / S_pres[ib];
+                if (std::fabs(fac - 1.) > 1e-12)
+                    std::cout << "InitInputFullsim: isospin completion slice " << ikin << " b " << OverlayPbPb24BTags().at(ib)
+                              << ": present beams scaled by " << fac << std::endl;
+                for (int ibeam = 0; ibeam < nBeamTypes; ++ibeam) {
+                    auto& fwb = fullsim_file_wb_kn_beam[ikin][ibeam];
+                    const auto& fcfg = fullsim_file_cfg_kn_beam[ikin][ibeam];
+                    for (size_t k = 0; k < fcfg.size(); ++k) if (cfg_list.at(fcfg[k]).second == ib) fwb[k] *= fac;
+                }
+                for (auto& c : fullsim_cfgset_counts) if (c.kin == ikin && c.cfg_b == ib) c.w_b *= fac;
+            }
+        }
     }
 }
 
@@ -1310,7 +1375,8 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
                         cur_cfg_vtxz = cfg_list.at(ic).first;
                         cur_cfg_b    = cfg_list.at(ic).second;
                         cur_w_vtxz   = fullsim_file_wz_kn_beam.at(ikin).at(ibeam).at(tn);
-                        fullsim_weight_factor = ami_w * nom_ratio / static_cast<double>(N_proc) * cur_w_vtxz;
+                        cur_w_b      = fullsim_file_wb_kn_beam.at(ikin).at(ibeam).at(tn);
+                        fullsim_weight_factor = ami_w * nom_ratio / static_cast<double>(N_proc) * cur_w_vtxz * cur_w_b;
                     }
                     int nb = ch->GetEntry(jev);
                     // A READ ERROR (nb < 0) is fatal: the event would be skipped while still counted in

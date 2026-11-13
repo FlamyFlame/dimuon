@@ -387,13 +387,19 @@ public:
     // per (kin, beam): config-set index of every chained file (chain order) and its w_z
     std::vector<std::vector<std::vector<int>>>    fullsim_file_cfg_kn_beam;
     std::vector<std::vector<std::vector<double>>> fullsim_file_wz_kn_beam;
+    std::vector<std::vector<std::vector<double>>> fullsim_file_wb_kn_beam;   // per chained file: w_b (cur_w_b)
     // current event (set in the fullsim event loop; read by the overlay Extras)
     int    cur_cfg_vtxz = -1, cur_cfg_b = -1, cur_beam = -1, cur_kin = -1;
     // config-set bookkeeping written to the output tree "cfgset_counts" (one row per chained
     // (kin, beam, config)): the record of what this run actually read
-    struct CfgSetCount { int kin, beam, cfg_vtxz, cfg_b; long long n_events; double w_vtxz; };
+    struct CfgSetCount { int kin, beam, cfg_vtxz, cfg_b; long long n_events; double w_vtxz; double w_b; };
     std::vector<CfgSetCount> fullsim_cfgset_counts;
     double cur_w_vtxz = 1.;
+    // b-interval weight (config-set mode): UNIFORM over the b intervals of the set (user 2026-11-12,
+    // docs/tracking/pbpb_overlay_full_efficiencies.md D1): w_b = N(kin,beam) / (n_b * N(kin,beam,b)),
+    // n_b = number of b intervals DEFINED in the set (fixed, not the number farmed), so each b interval
+    // carries 1/n_b of sigma*eps*r_iso whatever its farmed size. Folded into fullsim_weight_factor.
+    double cur_w_b = 1.;
 
     // ---- AMI provenance (BLOCKING; see InitInputFullsim and FullSimSampleType.h) ----
     // The AMI weight is that of the PYTHIA EVGEN a sample was simulated from (never of its AOD
