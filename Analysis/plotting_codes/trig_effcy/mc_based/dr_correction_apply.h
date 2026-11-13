@@ -514,7 +514,7 @@ inline std::string DrCorrCrossxPolyCellsText()
         if (bmax - bmin + 1 != (int)pb.size())
             throw std::runtime_error("DrCorrCrossxPolyCellsText: the polynomial pT bins are not contiguous");
         const int ig = cells[i].abs_eta_group;
-        out += std::string(i ? " and" : "") + Form(" %.3g < p_{T}^{pair} < %.3g GeV at %.3g < |#eta^{pair}| < %.3g",
+        out += std::string(i ? " and" : "") + Form(" %.4g < p_{T}^{pair} < %.4g GeV at %.3g < |#eta^{pair}| < %.3g",
                                                    e.at(bmin - 1), e.at(bmax), g.at(ig - 1), g.at(ig));
     }
     return out;

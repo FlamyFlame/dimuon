@@ -317,7 +317,7 @@ void DrawClosureSet(TFile* fin, const DrCorrSample& cfg, const std::string& wp_t
         // Header strip reserved at the TOP of the canvas: with nine dense two-pad panels no
         // quadrant is free, so the legend and the defining equations get their own space rather
         // than being laid over data (.claude/conventions/atlas-plotting.md, legend placement).
-        const double head = 0.17;
+        const double head = (kCorrected.front().key == "crossx_hybrid") ? 0.205 : 0.17;   // crossx: one more routing line
         TCanvas c((tag + "c_closure_" + V.key).c_str(), "", 1800, 1750);
 
         for (int iz = 1; iz <= neta; ++iz) {
@@ -427,14 +427,14 @@ void DrawClosureSet(TFile* fin, const DrCorrSample& cfg, const std::string& wp_t
             const auto& e = pms.pair_pt_coarse_bins;
             const double psplit = e.at(e.size() - 3);
             hd->DrawLatex(0.035, 0.855,
-                          Form("p_{T}^{pair} < %.4g GeV: f = exponential (%s), else interpolation of the measured points;",
-                               psplit, DrCorrCrossxPolyCellsText().c_str()));
-            hd->DrawLatex(0.035, 0.834,
+                          Form("p_{T}^{pair} < %.4g GeV: f = exponential, else interpolation of the measured points;", psplit));
+            hd->DrawLatex(0.035, 0.836, (DrCorrCrossxPolyCellsText() + ";").c_str());
+            hd->DrawLatex(0.035, 0.817,
                           Form("p_{T}^{pair} > %.4g GeV: w = 1/#varepsilon^{pair}(p_{T}^{pair}, |#eta^{pair}|), "
                                "MC pair efficiency (signal mass window)", psplit));
         }
         if (n_offscale > 0)
-            hd->DrawLatex(0.035, per_form_set ? 0.855 : (crossx ? 0.813 : 0.834),   // below the routing lines
+            hd->DrawLatex(0.035, per_form_set ? 0.855 : (crossx ? 0.800 : 0.834),   // below the routing lines
                           Form("%d ratio point(s) outside the lower-pad range", n_offscale));
 
         // One canvas-level legend, laid out as a single row in the reserved strip.

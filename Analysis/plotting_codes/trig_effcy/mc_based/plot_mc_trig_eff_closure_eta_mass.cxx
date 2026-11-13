@@ -213,7 +213,7 @@ void DrawView(View& V, const DrCorrSample& cfg, const std::string& wp_text)
     const int ncol = (int)std::ceil(std::sqrt((double)np));
     const int nrow = (int)std::ceil((double)np / ncol);
 
-    const double head = 0.10;
+    const double head = hybrid ? 0.125 : 0.10;   // hybrid: one more header line (the polynomial cells)
     TCanvas c(("c_" + tag).c_str(), "", 1650, 1650);
     for (int ip = 0; ip < np; ++ip) {
         c.cd();
@@ -282,9 +282,9 @@ void DrawView(View& V, const DrCorrSample& cfg, const std::string& wp_text)
     hd.DrawLatex(0.03, 0.918, Form("p_{T}^{pair} < %.4g GeV:  w = 1 / [#varepsilon(p_{T,1},q#eta_{1}) #varepsilon(p_{T,2},q#eta_{2}) "
                                    "#varepsilon_{#DeltaR}(#DeltaR)],  #varepsilon = MC single-muon mu4 efficiency, "
                                    "#varepsilon_{#DeltaR} = f(#DeltaR) for #DeltaR < %g, f(%g) above", psplit, DrCorrectionEvaluator::kDrMax, DrCorrectionEvaluator::kDrMax));
-    hd.DrawLatex(0.03, 0.897, Form("f = exponential fit (%s), else interpolation;  "
-                                   "p_{T}^{pair} > %.4g GeV:  w = 1 / #varepsilon^{pair}(p_{T}^{pair}, |#eta^{pair}|), "
-                                   "MC pair efficiency (signal mass window)", DrCorrCrossxPolyCellsText().c_str(), psplit));
+    hd.DrawLatex(0.03, 0.900, (std::string("f = exponential fit, else interpolation; ") + DrCorrCrossxPolyCellsText()).c_str());
+    hd.DrawLatex(0.03, 0.882, Form("p_{T}^{pair} > %.4g GeV:  w = 1 / #varepsilon^{pair}(p_{T}^{pair}, |#eta^{pair}|), "
+                                   "MC pair efficiency (signal mass window)", psplit));
     }
     auto* leg = new TLegend(0.03, 0.935, 0.80, 0.965);
     leg->SetNColumns(2); leg->SetBorderSize(0); leg->SetFillStyle(0);

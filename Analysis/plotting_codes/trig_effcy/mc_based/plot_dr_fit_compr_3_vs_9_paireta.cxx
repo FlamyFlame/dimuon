@@ -131,13 +131,28 @@ void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", boo
     for (int iy = 1; iy <= npt_a; ++iy) {
         const double ptlo = g9->GetXaxis()->GetBinLowEdge(iy), pthi = g9->GetXaxis()->GetBinUpEdge(iy);
         const double ptc = std::sqrt(ptlo * pthi);
-        TCanvas cv("cv", "", 520 * ncol, 520 * nrow);
-        cv.Divide(ncol, nrow, 0.002, 0.002);
+        // header strip (sample, selection, quantity and the two fit forms) above the panel grid
+        const double head = 0.075;
+        TCanvas cv("cv", "", 520 * ncol, (int)(520 * nrow / (1.0 - head)));
+        cv.cd();
+        {
+            TLatex h; h.SetNDC(); h.SetTextFont(42); h.SetTextSize(0.0125);
+            h.DrawLatex(0.01, 0.982, (cfg.sample_text + ",  Tight muons,  opposite-sign pairs,  "
+                                      + std::string(Form("%.4g < p_{T}^{pair} < %.4g GeV", ptlo, pthi))).c_str());
+            h.SetTextSize(0.0105);
+            h.DrawLatex(0.01, 0.962, Form("#varepsilon_{#DeltaR}^{2mu4}(#DeltaR) #equiv P(pair passes 2mu4 | #DeltaR) / (#varepsilon_{1}#varepsilon_{2}),"
+                                          "   applied as f(#DeltaR) for #DeltaR < %g, f(%g) above", DrCorrectionEvaluator::kDrMax, DrCorrectionEvaluator::kDrMax));
+            h.DrawLatex(0.01, 0.944, "exponential  f = C + A e^{-(#DeltaR/#lambda)^{p}};   polynomial  f = C + u^{2}[A + a_{3}(u - 1) + a_{4}(u^{2} - 1)],"
+                                     "  u #equiv max(0, 1 - #DeltaR/R_{p}),  A #equiv f(0) - C");
+        }
+        auto* grid = new TPad("grid", "", 0., 0., 1., 1. - head);
+        grid->Draw();
+        grid->Divide(ncol, nrow, 0.002, 0.002);
         std::vector<TObject*> keep;
         for (int iz = 1; iz <= neta; ++iz) {
             const double eta_c = 0.5 * (eta9[iz - 1].first + eta9[iz - 1].second);
             const int iz3 = g3->GetYaxis()->FindBin(DrCorrectionEvaluator::CellLookupEta(eta_c, c3.expo.eta_folded));
-            cv.cd(iz);
+            grid->cd(iz);
             auto* top = new TPad(Form("t%d", iz), "", 0, 0.30, 1, 1); keep.push_back(top);
             auto* bot = new TPad(Form("b%d", iz), "", 0, 0, 1, 0.30); keep.push_back(bot);
             top->SetBottomMargin(0.02); top->SetLeftMargin(0.15); top->SetRightMargin(0.04); top->SetTopMargin(0.10);

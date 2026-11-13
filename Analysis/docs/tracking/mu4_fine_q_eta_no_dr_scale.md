@@ -765,3 +765,6 @@ values (crossx evaluator, region A, 6 PNGs; region-B PNGs removed), 3-bin MC clo
 all-OS 1.0003 -> 1.0001), closure / legacy / approach-comparison plots regenerated. Census 3-bin 12 expo / 6 poly / 0 interp; 9-bin
 39 / 14 / 0 + 1 raw (study). The 9-bin closure (approach comparison) still uses the cascade (expo -> polyu -> interp -> raw), not the D47 routing.
 
+2026-11-12 D47 plots: /review-plot APPROVED it.2 (.claude/logs/review-plot-*-d47-applied-dr-compr.md): plot A gets a header strip (sample, Tight,
+opposite sign, pT range, eps_dR definition, both fit forms); crossx closure headers list the polynomial cells on their own line (no clipping);
+legacy comparison states the 0.1-q*eta f routing. Code review APPROVED it.4 (review-analysis-code-*-crossx-poly-cells-d47.md).

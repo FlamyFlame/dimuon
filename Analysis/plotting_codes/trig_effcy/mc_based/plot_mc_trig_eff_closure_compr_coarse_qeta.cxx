@@ -55,6 +55,7 @@
 #include <TSystem.h>
 
 #include "dr_correction_ratio.h"   // THE conditional-error implementation
+#include "dr_correction_apply.h"   // DrCorrCrossxPolyCellsText (the crossx polynomial cells)
 #include "../../../MuonObjectsParamsAndHelpers/ParamsSet.h"
 #include "../../../RDFBasedHistFilling/CommonEffcyConfig.h"
 #include "../../../Utilities/CommonLogYRange.h"
@@ -207,7 +208,7 @@ void Draw(Figure& F, double psplit)
     const int np = (int)F.panels.size();
     const int ncol = (int)std::ceil(std::sqrt((double)np));
     const int nrow = (int)std::ceil((double)np / ncol);
-    const double head = 0.13;
+    const double head = 0.15;   // 4 header lines
     const std::string tag = gSystem->BaseName(F.png.c_str());
     TCanvas c(("c_" + tag).c_str(), "", 1800, 1800);
     std::vector<TObject*> keep;
@@ -321,8 +322,9 @@ void Draw(Figure& F, double psplit)
                                    "for p_{T}^{pair} < %.4g GeV, 1/#varepsilon^{pair}(p_{T}^{pair}, |#eta^{pair}|) above "
                                    "(MC pair efficiency, signal mass window)", psplit));
     hd.DrawLatex(0.03, 0.893, "0.1 q#eta bins: #varepsilon = P / [1 + exp((x_{0} - p_{T})/w)] #times [1 + b u + d u^{2}], u = exp(-(p_{T} - 4 GeV)/#lambda), "
-                              "fit in every bin;  #varepsilon_{#DeltaR} = f(#DeltaR) for #DeltaR < 1, f(1) above");
-    hd.DrawLatex(0.03, 0.876, "coarse q#eta bins: #varepsilon = P/2 [1 + erf((p_{T} - #mu)/#sqrt{2}#sigma)] #times [1 + c ln(p_{T}/4.5 GeV)];  "
+                              "fit in every bin;  #varepsilon_{#DeltaR} = f(#DeltaR) for #DeltaR < 1, f(1) above,");
+    hd.DrawLatex(0.03, 0.876, ("    f = exponential fit, else interpolation; " + DrCorrCrossxPolyCellsText()).c_str());
+    hd.DrawLatex(0.03, 0.859, "coarse q#eta bins: #varepsilon = P/2 [1 + erf((p_{T} - #mu)/#sqrt{2}#sigma)] #times [1 + c ln(p_{T}/4.5 GeV)];  "
                               "#varepsilon_{#DeltaR} = f(#DeltaR)/C for #DeltaR < 1, 1 above;  f = C + A exp[-(#DeltaR/#lambda)^{p}] fitted");
     c.SaveAs(F.png.c_str());
     std::cout << "  wrote " << F.png << std::endl;
