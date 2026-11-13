@@ -166,6 +166,9 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
    (`pbook retry`) or `submit --resubmit <merge tid> --ver-tag <new> [--nfiles-per-job 1]` (refuses unless the
    last skim is failed/broken/exhausted/aborted; new skim_state line), never silently skip.
    ORPHAN warning → a PanDA skim task missing from skim_state: reconcile by hand before submitting.
+   If an input dataset is only complete at a failing site: `rucio add-rule --lifetime 2592000 <AOD DID> 1
+   BNL-OSG2_LOCALGROUPDISK`, add a `holds.tsv` line (merge, rule id, reason), re-skim when the watcher reports the
+   rule OK, then delete the hold line.
 5. Unattended: `[AUTO_SUBMIT=1] bash ../scripts/overlay_full_watch.sh [POLL_MIN] [MAX_ITER]` (harness background or
    tmux) loops refresh + lgd and exits with ONE line: `DONE` / `ACTION: …` (failed skim, mismatch,
    warning, overlap above the R1 baseline 16, newly READY datasets to submit) / `TIMEOUT`. Log
@@ -203,6 +206,22 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 4. [ ] LGD rules + farm + entry check for all skimmed; bookkeeping updated; storage estimate (task 4).
 
 ## Progress Log
+
+### 2026-11-13 partial re-skim → never link partial skims; input staging to BNL
+- v2 re-skim 53622847 of merge 53160711 (72850 pn pTH14_24, b0–5) ended `finished` with 10/35 files: 25 failed at
+  UKI-LT2-RHUL_VP on STAGE-IN (pilot 1151 transfer timeout, 1324 service not available). The input's only complete
+  replica is at UKI-LT2-QMUL_DATADISK (the site excluded after its 1235 memory failures) → remote reads from QMUL
+  storage failed. `lgd` had linked the partial output (10000 of 35000 entries, MISMATCH record): links + record
+  REMOVED by hand. `retryTask` accepted, then the task went `exhausted` ("failed/total HEP score rate 0.932 > 0.9.
+  No further retries").
+- Fix: input AOD (35 files, 168.3 GB) replicated to BNL-OSG2_LOCALGROUPDISK, rule **5c9d2ac4aa644ffe871fc0899d5d1f87**
+  (30-day lifetime, self-cleaning); merge put on HOLD (`holds.tsv`). When the rule is OK the watcher exits ACTION →
+  re-skim v3 (brokerage then has a BNL replica).
+- Code: `lgd` NEVER links a partial skim (entries ≠ AOD events at skim time → links removed, no record,
+  `PARTIAL-SKIM`); `autofix` (now run on every watcher pass) retries a `finished` skim with failed files via
+  `Client.retryTask(newParams={'excludedSite': <failing sites>})`, ≤ 2 per task (`skim_retries.tsv`); `holds.tsv`
+  merges are skipped by autofix and checked by the watcher.
+- Status iter 36: 166 available_ok.
 
 ### 2026-11-12 memory failure (1235); rule deletion confirmed; overlaps 16 → 10
 - 53 "12+" LGD rules confirmed gone (0 left, 17:03 UTC).

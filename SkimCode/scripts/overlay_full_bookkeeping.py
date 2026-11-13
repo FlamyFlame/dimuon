@@ -485,8 +485,16 @@ def lgd(args):
         if n is None:
             print(f"COUNT-RETRY merge {r['merge_tid']}: entry count failed/timed out (links made, no record; next pass)")
             continue
-        aod = int(r['nevents_used'])
-        tag = '' if n == aod else f' !!! MISMATCH: AOD events={aod}'
+        aod = int(skim[r['merge_tid']][-1]['aod_events'])     # AOD events at skim time
+        if n != aod:
+            # PARTIAL skim (e.g. a 'finished' task with failed files, 53622847 2026-11-13): never expose it ->
+            # remove the links, no record; `autofix` retries the skim task, the next pass links the full output
+            for old in glob.glob(os.path.join(NTUP_DIR, f'{base}.part*.root')):
+                os.remove(old)
+            print(f"PARTIAL-SKIM merge {r['merge_tid']}: {n} entries of {aod} AOD events (skim {r['skim_tid']}); "
+                  f"links removed, not recorded")
+            continue
+        tag = ''
         with open(RECORD, 'a') as f:
             f.write(f"{r['ntup']} | {did} -> {LGD_RSE} symlink farm {base}.part01-{len(pfns):02d} | "
                     f"{time.strftime('%F')} | {n} entries{tag}\n")
@@ -496,6 +504,16 @@ def lgd(args):
 SITE_ERRORS = {1104: 'User work directory too large', 1150: 'Looping job killed by pilot',
                1235: 'Payload exceeded maximum allowed memory'}
 MAX_FAILED_ATTEMPTS = 3
+MAX_RETRIES = 2
+RETRY_LOG = os.path.join(BK_DIR, 'skim_retries.tsv')    # skim_tid, merge_tid, date, excluded sites
+HOLDS = os.path.join(BK_DIR, 'holds.tsv')    # merge_tid, input rule id (BNL LGD), reason, date: autofix skips;
+                                              # the watcher exits ACTION when the input rule is OK -> re-skim by hand
+
+
+def read_holds():
+    if not os.path.exists(HOLDS):
+        return {}
+    return {l.split('\t')[0]: l.rstrip('\n').split('\t') for l in open(HOLDS) if l.strip() and not l.startswith('#')}
 
 
 def autofix(args):
@@ -507,6 +525,10 @@ def autofix(args):
     -> +--memory=4000, 1 file/job)."""
     rows = read_bk()
     skim = read_skim_state()
+    holds = read_holds()
+    rows = [r for r in rows if r['merge_tid'] not in holds]
+    for h in holds.values():
+        print(f'HOLD merge {h[0]}: input rule {h[1]} ({h[2]})')
     todo, other = [], []
     for r in rows:
         if r['skim_status'] not in ('failed', 'broken', 'exhausted', 'aborted'):
@@ -552,6 +574,34 @@ def autofix(args):
         else:
             other.append(f"{r['merge_tid']} (skim {lines[-1]['skim_tid']} {lines[-1]['ver_tag']} {r['skim_status']}, "
                          f"{nfail} failed attempts, latest errors {sorted(latest_codes, key=str)[:4] if nfail else '?'})")
+    # PARTIAL 'finished' skims (some files failed; lgd refuses to link them) -> retryTask (allowed for finished
+    # user tasks) excluding the sites where files failed; <= MAX_RETRIES per skim task, logged in RETRY_LOG
+    retried = collections.Counter(l.split('\t')[0] for l in open(RETRY_LOG)) if os.path.exists(RETRY_LOG) else {}
+    for r in rows:
+        if r['stage'] != 'skim:finished' or r['skim_status'] != 'finished':
+            continue
+        t = (get_json(f"{PANDA}/task/{r['skim_tid']}/?json").get('task') or {})
+        nfailed = (t.get('dsinfo') or {}).get('nfilesfailed') or 0
+        if not nfailed:
+            continue                                   # complete; lgd links it once the LGD rule is OK
+        if retried.get(r['skim_tid'], 0) >= MAX_RETRIES:
+            other.append(f"{r['merge_tid']} (skim {r['skim_tid']} finished with {nfailed} failed files, "
+                         f"{retried[r['skim_tid']]} retries done)")
+            continue
+        d = get_json(f"{PANDA}/jobs/?jeditaskid={r['skim_tid']}&jobstatus=failed&json&limit=500")
+        jobs = d.get('jobs', d) if isinstance(d, dict) else d
+        bad_sites = sorted({j.get('computingsite') for j in jobs if j.get('computingsite')})
+        print(f"RETRY skim {r['skim_tid']} (merge {r['merge_tid']}): {nfailed} failed files; exclude {bad_sites}")
+        if args.dry_run:
+            continue
+        from pandaclient import Client
+        st, out = Client.retryTask(int(r['skim_tid']), newParams={'excludedSite': bad_sites} if bad_sites else None)
+        ok = st == 0 and isinstance(out, tuple) and out[0] == 0
+        if not ok:
+            other.append(f"{r['merge_tid']} (retry of skim {r['skim_tid']} refused: {out})")
+            continue
+        with open(RETRY_LOG, 'a') as f:
+            f.write(f"{r['skim_tid']}\t{r['merge_tid']}\t{time.strftime('%F %T')}\t{','.join(bad_sites)}\n")
     for o in other:
         print(f'NEEDS-HUMAN {o}')
     for mtid, vt, nfpj, excl, more in todo:

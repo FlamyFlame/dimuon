@@ -35,6 +35,15 @@ for ((i = 1; i <= MAX_ITER; i++)); do
 	fi
 	rm -f "$ITER_OUT"
 	python3 ../scripts/overlay_full_bookkeeping.py refresh --no-rucio > /dev/null 2>&1   # pick up new farms
+	# holds: merges waiting for their input to be replicated to BNL LGD -> stop when a rule is OK
+	if [[ -f ${BK}/holds.tsv ]]; then
+		while IFS=$'\t' read -r hm hr _; do
+			[[ -z "$hm" || "$hm" == \#* ]] && continue
+			if rucio rule-info "$hr" 2>/dev/null | grep -qE '^ *State: *OK'; then
+				echo "ACTION: input staged at BNL for held merge $hm (rule $hr OK) -> re-skim it"; exit 0
+			fi
+		done < ${BK}/holds.tsv
+	fi
 	ov=$(grep -oP 'duplicated events!\): \K[0-9]+' ${BK}/summary.txt)
 	# CHANGED (production retried a merge we skimmed) is handled automatically: re-skim once READY again
 	warn=$(grep -c -E "ORPHAN|NAME-MISMATCH|TAG-MISMATCH|ENTRY-MISMATCH|UNPARSED" ${BK}/summary.txt)
@@ -44,13 +53,13 @@ for ((i = 1; i <= MAX_ITER; i++)); do
 	pend=$(awk -F'\t' 'NR>2 && $19 ~ /^skim:/' ${BK}/bookkeeping.tsv | wc -l)
 	ok=$(awk -F'\t' 'NR>2 && $19 ~ /^available_ok/' ${BK}/bookkeeping.tsv | wc -l)
 	echo "iter $i: available_ok $ok, skim-in-flight $pend, READY_unskimmed $ready, skim-bad $bad, warnings $warn, changed $changed, overlaps $ov" >> "$LOG"
-	if [[ "$bad" -gt 0 && "${AUTO_SUBMIT:-0}" == 1 ]]; then
-		# known mechanical failure (pilot 1104 workdir overflow, first attempt) -> resubmit; else stop
+	if [[ "${AUTO_SUBMIT:-0}" == 1 ]]; then
+		# every pass: site-side failed skims -> resubmit; partial 'finished' skims -> retryTask; else stop
 		fx=$(python3 ../scripts/overlay_full_bookkeeping.py autofix 2>&1); frc=$?; echo "$fx" >> "$LOG"
 		if [[ $frc -ne 0 ]] || echo "$fx" | grep -q "SUBMIT FAILED"; then
 			echo "ACTION: failed skim(s) need a human: $(echo "$fx" | grep -E 'NEEDS-HUMAN|SUBMIT FAILED' | head -3 | tr '\n' ' ')"; exit 1
 		fi
-		echo "iter $i: autofix resubmitted $(echo "$fx" | grep -c 'skim jediTaskID')" >> "$LOG"
+		echo "iter $i: autofix resubmitted $(echo "$fx" | grep -c 'skim jediTaskID'), retried $(echo "$fx" | grep -c '^RETRY')" >> "$LOG"
 		bad=0
 	fi
 	if [[ "${ov:-0}" -gt $OVERLAP_BASELINE || "$warn" -gt 0 || "$bad" -gt 0 ]]; then
