@@ -222,6 +222,8 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
   `Client.retryTask(newParams={'excludedSite': <failing sites>})`, ≤ 2 per task (`skim_retries.tsv`); `holds.tsv`
   merges are skipped by autofix and checked by the watcher.
 - Status iter 36: 166 available_ok.
+- 2026-11-13 15:14 EST: input rule 5c9d2ac4… OK (35/35 at BNL) → re-skim Nov2026.v3 **53644348** (excluded QMUL,
+  RHUL_VP, AGLT2; 1 file/job; 4000 MB; params verified); hold removed. 168 available_ok.
 
 ### 2026-11-12 memory failure (1235); rule deletion confirmed; overlaps 16 → 10
 - 53 "12+" LGD rules confirmed gone (0 left, 17:03 UTC).
