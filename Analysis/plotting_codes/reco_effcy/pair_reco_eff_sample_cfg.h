@@ -46,6 +46,7 @@
 #include <TH1D.h>
 #include <TH3D.h>
 #include <TString.h>
+#include <TSystem.h>
 
 #include "../../MuonObjectsParamsAndHelpers/ParamsSet.h"
 
@@ -79,6 +80,7 @@ struct PairRecoEffSample {
     // the TNamed "pair_pt_binning" = pt_binning_name.
     std::vector<double> pt_edges;
     std::string pt_binning_name;      // "pair_pt_reco_effcy_bins" | "pair_pt_coarse_bins"
+    std::string ctr_tag_plot_suffix;  // "" | "_ptfine" (FULL overlay opt-in fine pT axis: plot root reco_eff_pair_ptfine/)
 
     std::string MigrationFile() const  { return reco_dir + "pair_bin_migration_" + product_label + ".root"; }
     std::string RecoBinnedFile() const { return reco_dir + "pair_reco_eff_reco_binned_" + product_label + ".root"; }
@@ -91,7 +93,7 @@ struct PairRecoEffSample {
         if (!is_overlay)   // the pp24 layout, unchanged
             return plots_root + "pp24_reco_effcy_plots/" + wp + "/"
                  + (view == "truth_binned" ? std::string("applied/") : "signal_region/all_os/" + view + "/");
-        return plots_root + "reco_eff_pair/" + wp + "/" + ctr_tag.substr(1) + "/" + view + "/";
+        return plots_root + "reco_eff_pair" + ctr_tag_plot_suffix + "/" + wp + "/" + ctr_tag.substr(1) + "/" + view + "/";
     }
 };
 
@@ -153,7 +155,13 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
     }
     {
         static const ParamsSet pms{};
-        const bool fine = (key == "pp_full");
+        // FULL overlay: the pp fine low-pT axis is OPT-IN (env PAIR_RECO_EFF_OVERLAY_PTFINE=1; pbpb_overlay_full_efficiencies.md
+        // step 6: adopted only if the per-centrality 3D-cell statistics support it). Its products carry "_ptfine" in the
+        // label, so the coarse and fine overlay products can never overwrite each other.
+        const char* ovl_fine_env = gSystem->Getenv("PAIR_RECO_EFF_OVERLAY_PTFINE");
+        const bool ovl_fine = (key == "overlay") && ovl_fine_env && std::string(ovl_fine_env) == "1";
+        const bool fine = (key == "pp_full") || ovl_fine;
+        if (ovl_fine) { s.product_label += "_ptfine"; s.ctr_tag_plot_suffix = "_ptfine"; }
         s.pt_edges = fine ? pms.pair_pt_reco_effcy_bins : pms.pair_pt_coarse_bins;
         s.pt_binning_name = fine ? "pair_pt_reco_effcy_bins" : "pair_pt_coarse_bins";
     }

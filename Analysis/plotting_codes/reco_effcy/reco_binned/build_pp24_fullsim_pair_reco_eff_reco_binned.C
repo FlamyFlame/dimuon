@@ -79,7 +79,9 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
                                  "docs/tracking/pair_reco_eff_bin_by_bin_reco_binned.md D7");
     using EV = PairRecoEffRecoBinnedEvaluator;
     const std::vector<double> ept = S.pt_edges, eeta = EV::EtaEdges(), em = EV::MinvEdges();
-    const bool write_nodes = (S.key == "pp_full");   // D3: interpolation for the pp24 MC-only product only
+    // D3: interpolation for the pp24 MC-only product; the FULL overlay gets the SAME procedure (fine axis + ln-pT
+    // interpolation) when it runs on the opt-in fine axis (pbpb_overlay_full_efficiencies.md step 6)
+    const bool write_nodes = (S.key == "pp_full") || (S.key == "overlay" && S.pt_binning_name == "pair_pt_reco_effcy_bins");
     const int npt = ept.size() - 1, neta = eeta.size() - 1, nm = em.size() - 1;
 
     const std::string reco_dir   = S.reco_dir;
