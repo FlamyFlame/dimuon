@@ -279,8 +279,9 @@ sample_plot_base() {
   fi
   case "$sample" in
     pp|pp_full) echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency/mc_based${tag}/" ;;
-    overlay)    echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based${tag}/pbpb24_full/" ;;   # FULL production (D39); = DrCorrSample plot_leaf
-    overlay_test) echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based${tag}/pbpb${OVERLAY_YEAR}/" ;;
+    overlay)    echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based${tag}/pbpb24_full$(ovl_ctr_tag)/" ;;   # FULL production (D39); = DrCorrSample plot_leaf (every bin tagged)
+    overlay_test) local t=""; [[ "$CTR_BIN" != 0 ]] && t="$(ovl_ctr_tag)"
+                  echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based${tag}/pbpb${OVERLAY_YEAR}${t}/" ;;
     noovl)      echo "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/r17663_no_overlay_trigger_efficiency/mc_based${tag}/" ;;
     *) fail "unknown sample '$sample'" ;;
   esac

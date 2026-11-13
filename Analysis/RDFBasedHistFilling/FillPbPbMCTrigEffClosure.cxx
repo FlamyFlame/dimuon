@@ -5,14 +5,17 @@
 // centrality bin per run (docs/tracking/pbpb_overlay_full_efficiencies.md, Physics Procedure §2 / §3d; user 2026-11-12).
 //
 // Pb+Pb pairs are triggered by mu4 on AT LEAST ONE leg. The per-pair trigger probability the analysis applies is
-//       p = eps1 + eps2 - eps1 * eps2 * eps_dR^cross(dR; pair pT, eta^pair)              (eps_dR^single == 1: Step 4 ignored, user)
+//       p = eps_dR^single(dR) (eps1 + eps2) - eps1 * eps2 * eps_dR^cross(dR; pair pT, eta^pair)   (NOMINAL "full", user 2026-11-13;
+//           the first version with eps_dR^single == 1 and the pp-shape cascade is kept as series "cascade")
 // eps_j = the overlay MC single-muon mu4 turn-on of leg j (0.1 q*eta fits, same file Step 3 was inverse-weighted with),
 // eps_dR^cross = the Step-3 dR fit cascade of THIS centrality bin (expo -> polyu -> interp -> raw; eps_dR = f, flat f(1)
 // above dR = 1: dr_correction_apply.h). The test:
 //       C = Sum_{pairs with m1.passmu4 || m2.passmu4} w / p   /   Sum_{all pairs} w   = 1 ?
 // in (pair pT, eta^pair) on the CROSSX axes (ParamsSet::pT_bins_150 x the 9 pair_eta_proj_ranges_coarse_incl_gap panels),
 // for two versions: "all_os" (the Step-3 pair selection) and "signal" (+ the data-like single-b reco signal cuts).
-// A second series "nodr" applies p0 = eps1 + eps2 - eps1 eps2 (no dR correction), to show what the correction does.
+// Series: "cascade" = eps_dR^cross from the pp cascade (expo with the pp A <= 0 restriction), eps_dR^single == 1 (the first
+// requested version, kept); "nodr" = eps1 + eps2 - eps1 eps2; "interp" = cross term from the interp tier, no Step 4;
+// "full" = NOMINAL (user 2026-11-13): eps_dR^single (eps1 + eps2) - eps1 eps2 eps_dR^cross, both interp (free dR shape).
 // Errors: conditional (binomial-correct) as the pp closure: A = Sum_fired a^2, B = Sum_fired a^2 p, a = w/p; the plot
 // stage applies SetConditionalRatioErrors (dr_correction_ratio.h).
 //
@@ -112,6 +115,16 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
         if (Mu4FineQEta::ReadExclusion(ff.get()) != Mu4FineQEta::ExclusionToken(eps->fine_q_eta) || Mu4Stitch::ReadForm(ff.get()) != eps->Token())
             throw std::runtime_error("FillPbPbMCTrigEffClosure: dR fit file " + path + " has other form/exclusion tokens -- refit");
     }
+    // DIAGNOSTIC series (2026-11-12): the `interp` tier ALONE (piecewise interpolation of the measured Step-3 bins, no
+    // parametric shape) -- the cascade's expo tier carries the pp shape restriction A <= 0 (correlation = inefficiency),
+    // which cannot follow the Pb+Pb small-dR ENHANCEMENT (pbpb_overlay_full_efficiencies.md R4).
+    auto* edr_interp = new DrCorrectionEvaluator();
+    edr_interp->Load(cfg, use_tight_wp, "interp", kSign, plateau_mode);
+    // NOMINAL Pb+Pb series "full" (USER 2026-11-13, D10 of the tracking doc): the complete union weight with the Step-4
+    // single-leg factor and a FREE dR shape for both terms (the pp expo restriction A <= 0 does not apply to Pb+Pb):
+    //   p = eps_dR^single(dR) (eps1 + eps2) - eps1 eps2 eps_dR^cross(dR),  both = the `interp` tier (raw f, flat f(1) above 1)
+    auto* esg_interp = new DrCorrectionEvaluator();
+    esg_interp->Load(cfg, use_tight_wp, "interp", kSign, plateau_mode, 4);
     const double pt_lo = edr->pt_cell_edges.front(), pt_hi = edr->pt_cell_edges.back();
     const bool folded = DrCorrModeMergeEta(plateau_mode);
     const double eta_hi = edr->eta_cell_edges.back(), eta_lo = folded ? -eta_hi : edr->eta_cell_edges.front();
@@ -143,8 +156,12 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
     ROOT::RDF::RNode dn = d.Filter("m1_passmu4 || m2_passmu4", "pair fires single mu4 (union)");
     dn = dn.Define("e1", [eps](float pt, float eta, int q) { return eps->Eval(pt, eta, q); }, {"b1_pt", "b1_eta", "b1_charge"})
            .Define("e2", [eps](float pt, float eta, int q) { return eps->Eval(pt, eta, q); }, {"b2_pt", "b2_eta", "b2_charge"})
-           .Define("edr", [edr](float dr, float ppt, float peta) { return edr->Eval(dr, ppt, peta); }, {"b_dr", "b_pair_pt", "b_pair_eta"});
-    const std::map<std::string, std::string> pexpr = {{"cascade", "e1 + e2 - e1 * e2 * edr"}, {"nodr", "e1 + e2 - e1 * e2"}};
+           .Define("edr", [edr](float dr, float ppt, float peta) { return edr->Eval(dr, ppt, peta); }, {"b_dr", "b_pair_pt", "b_pair_eta"})
+           .Define("edri", [edr_interp](float dr, float ppt, float peta) { return edr_interp->Eval(dr, ppt, peta); }, {"b_dr", "b_pair_pt", "b_pair_eta"})
+           .Define("esgi", [esg_interp](float dr, float ppt, float peta) { return esg_interp->Eval(dr, ppt, peta); }, {"b_dr", "b_pair_pt", "b_pair_eta"});
+    const std::map<std::string, std::string> pexpr = {{"cascade", "e1 + e2 - e1 * e2 * edr"}, {"nodr", "e1 + e2 - e1 * e2"},
+                                                      {"interp", "e1 + e2 - e1 * e2 * edri"},
+                                                      {"full", "esgi * (e1 + e2) - e1 * e2 * edri"}};
     for (const auto& [k, e] : pexpr)
         dn = dn.Define("p_" + k, e).Define("w_" + k, "weight / p_" + k)
                .Define("wA_" + k, "w_" + k + " * w_" + k).Define("wB_" + k, "w_" + k + " * w_" + k + " * p_" + k)

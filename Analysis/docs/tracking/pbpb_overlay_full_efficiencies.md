@@ -102,6 +102,19 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 - D9 (USER 2026-11-12) Pb+Pb pair reco eff on the canonical COARSE 3D cells (pair_pt_coarse_bins × coarse η^pair × m) per
   centrality, existing 3D→2D→inclusive fallback; the pp fine low-pT axis is NOT used for Pb+Pb (opt-in code kept,
   env PAIR_RECO_EFF_OVERLAY_PTFINE=1, `_ptfine` products/plots). Revisit when the production completes. Evidence = R2.
+- D10 (USER 2026-11-13) Pb+Pb trigger weight = the FULL union ε_ΔR^single(ε1+ε2) − ε1ε2 ε_ΔR^cross (Step 4 INCLUDED) with a
+  FREE ΔR shape (the pp expo restriction A ≤ 0 = "inefficiency only" does not hold for Pb+Pb): nominal = the `interp` tier of
+  BOTH steps, raw f (no plateau division), flat f(1) above ΔR = 1 (Step 4 fitted in mode nocorr, like Step 3). KEEP the first
+  version (cascade with the pp shape, ε_ΔR^single ≡ 1) and make a closure figure comparing the two directly.
+  Code: DrCorrectionEvaluator / DrCorrectionCascadeEvaluator get an optional `step` (default 3 → pp unchanged).
+- Q (USER 2026-11-13) "Step 3 requires BOTH muons to pass mu4, not either?" → YES: numerator = m1.passmu4 && m2.passmu4, each
+  offline muon individually matched (IMatchingTool, ΔR < 0.02, `MuonTriggerMatchDR`) to an HLT_mu4 muon; NOT the event-level
+  2mu4 decision and NOT "either muon". Difference to 2mu4: the single-chain per-muon match has no exclusive assignment (the dimuon
+  match disambiguates a shared HLT object), so two offline muons within ~0.04 can share one HLT muon — but the enhancement extends
+  smoothly to ΔR ≈ 0.2 (0–5 %: 1.46, 1.32, 1.27, 1.15 in 0.05 steps; 50–80 %: 1.19 … 1.05), far beyond the cone → a genuine
+  positive correlation of the two legs' trigger outcomes at small ΔR (consistent with shared L1 RoI / HLT seeding), followed by a
+  dip 0.91–0.97 at ΔR 0.25–0.45 (pp-like overlap inefficiency). The single-leg ratio has the SAME shape (0–5 %: 1.17 at ΔR < 0.05,
+  0.96–0.98 at 0.25–0.45, ≈ 1 above 0.5): the other muon's presence raises this leg's match probability at small ΔR.
 - D5 (agent) production NTP with allow_missing_slices = FALSE: every (beam, slice) of set b0to12 has ≥ 1 farmed config
   (checked), so the production setting runs; a missing (beam, slice) — now for ANY beam (audit A2.2) — is fatal. Supersedes
   §3a's "true is required" (written before the farm check).
@@ -145,6 +158,15 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   (25: 1 each). data26 started ~18:12 after the refill; it recompiled because the pp session changed
   dr_correction_sample_cfg.h (commit a1fdd10, 16:14), used here only for GetDrCorrCtrBin (centrality edges) → fit code identical
   for all four years.
+### 2026-11-12 step 5a (overlay MC trig chain per centrality on the R3 form)
+- Mu4FineQEta.h (812d4ff): UsedForMC / UsesDefaultForm include "overlay". Chain `<scratchpad>/run_ovl_trig_chain.sh` ctr 0..5:
+  FillMCTrigEffHists Step 1+2 (refilled: Step 2 now with the D28 leg exclusion) → FitMCSinglesEffcy (0.1 q·η, fermi_expu_wmin0p2_lmax15,
+  [4, 60], D28) → Step 3: 6/6 rc 0, 0 errors; `mc_trig_eff/singles_fits/single_mu_effcy_pT_fit_mc_hijing_overlay_pbpb24_full_ctr<lo>_<hi>.root`,
+  `mc_trig_eff/hists/..._ctr<lo>_<hi>_step3.root` (30 TH1D + 6 TH2D + 30 TH3D each).
+- Production MC fits vs the form-study fits: max |ΔF| over [4.5, 60] = 0 for all 528 TF1 (bit-identical).
+- dR fits / closure HELD until the pp session commits D47 (dr_correction_sample_cfg.h, DrCorrectionCrossxEvaluator.h,
+  dr_correction_apply.h, FillMCTrigEffClosure.cxx). Top-two split plots (data 23–26 + MC, 6 centralities) running →
+  `dimuon_data/plots/pbpb_trigger_efficiency/mu4_fine_q_eta/<sample>/<form>/<ctr>/`.
 ### 2026-11-12 step 6b (reco-eff chain, coarse 3D per centrality, D9) + commits
 - Scratch driver `<scratchpad>/run_recoeff_chain.sh` per ctr 0..5: truth-binned build+plot, reco-binned build+plot, migration
   plots, strict + split (nom, rw) closure fill + plots: 54/54 steps rc 0, 0 error lines; 246 PNGs under
@@ -292,6 +314,43 @@ stored weight (w_z folded once), Step 1 reads the 4 GeV tree, RDF overlay class 
 | A2.4 | MC centrality = 2023 FCal edges (placeholder) vs 2024 data definition | physics | placeholder (docs/placeholder.md) |
 | cosm. | stale header comments (build_overlay_fullsim_pair_reco_eff.C:9, fill_overlay_fullsim_pair_bin_migration.C:9-12, hadd header weight text); `pair.year = 24` hard-coded (PythiaFullSimOverlayExtras.h:139) also for the pbpb23 TEST; RunYear 24 in the overlay RDF class | COSMETIC | TODO |
 | legacy | overlay_validation/, overlay_rtag_checks/, r17618-vs-r17662, plot_pythia_fullsim_overlay_kn_pt_crossx read TEST on purpose | OK | keep |
+
+### R4 — Step-3 ΔR fits + Pb+Pb union MC closure (step 5; overlay FULL, Tight, OS, mode nocorr = 3 |η^pair| groups)
+- Products per centrality: `mc_trig_eff/dr_correction/dr_correction_{plateaus,fits_*_step3_{expo,polyu_fixedRp,interp}_{os,ss}_nocorr}_hijing_overlay_pbpb24_full_ctr<lo>_<hi>.root`,
+  plots `plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_ctr<lo>_<hi>/step3_dr_fit/3_paireta_bin/` (108 PNG + readback per ctr).
+  (Driver artefact check looked in pbpb24_full/ without the centrality leaf → 12 false "missing" per run; driver fixed.)
+- Closure C = Σ_fired w/p / Σ_all w, p = ε1 + ε2 − ε1ε2 ε_ΔR (`mc_trig_eff/closure/mc_trig_eff_closure_..._ctr<lo>_<hi>_union_nocorr.root`):
+  | ctr | raw union ε (all OS) | C nodr all/sig | C cascade all/sig | C interp-only all/sig |
+  |---|---|---|---|---|
+  | 0–5 | 0.924 | 0.996 / 0.986 | 1.033 / 1.021 | 1.053 / 0.997 |
+  | 5–10 | 0.945 | 0.993 / 0.983 | 1.030 / 1.019 | — |
+  | 10–20 | 0.959 | 0.993 / 0.989 | 1.024 / 1.019 | — |
+  | 20–30 | 0.970 | 0.997 / 0.992 | 1.030 / 1.021 | — |
+  | 30–50 | 0.973 | 0.995 / 0.994 | 1.027 / 1.025 | — |
+  | 50–80 | 0.975 | 0.995 / 0.995 | 1.020 / 1.018 | 1.009 / 0.989 |
+- Diagnosis: (i) the MEASURED cross-term ratio R = Σ w[both mu4]/(ε1ε2) / Σ w is NON-MONOTONIC in ΔR: 0–0.25: 1.216 (0–5 %)…1.090
+  (50–80 %) = an ENHANCEMENT (close muons both matched), 0.25–0.5: 0.95–0.97 (dip), > 0.5: ≈ 1.00; each of the first two bins holds
+  ~26 % of the pairs. The pp `expo` tier carries the pp shape restriction A ≤ 0 (f monotone increasing; "correlation = inefficiency",
+  user 2026-09-07) → it cannot follow the Pb+Pb enhancement. (ii) the single-leg ratio (Step 4, ε_ΔR^single, set ≡ 1 by the request)
+  is NOT 1: inclusive OS 1.0165 (0–5 %), 1.0087, 1.0066, 1.0078, 1.0061, 1.0028 (50–80 %); inclusive cross term 1.049 … 1.011.
+  With ε_single ≡ 1 the union formula is not self-consistent: the interp-only series has p > 1 in 4–18 k pairs. Ignoring Step 4
+  alone predicts C ≈ [s(ε1+ε2) − Rε1ε2]/[(ε1+ε2) − Rε1ε2] ≈ 1.033 for s = 1.0165, ε ≈ 0.95 (= the measured 0–5 % cascade C).
+  → USER 2026-11-13 (D10): include Step 4 + free ΔR shape; keep the first version; comparison figure.
+- D10 result (Step 4 fitted nocorr, interp + expo; closure series "full" = ε_single(ε1+ε2) − ε1ε2 ε_cross, both interp):
+  | ctr | full all-OS | full signal | first version (cascade, pp shape, no Step 4) all-OS | signal |
+  |---|---|---|---|---|
+  | 0–5 | 1.0134 ± 0.0020 | 0.9907 ± 0.0036 | 1.0329 ± 0.0020 | 1.0207 ± 0.0037 |
+  | 5–10 | 1.0138 ± 0.0024 | 0.9954 ± 0.0042 | 1.0297 ± 0.0024 | 1.0190 ± 0.0043 |
+  | 10–20 | 0.9829 ± 0.0016 | 0.9789 ± 0.0029 | 1.0236 ± 0.0017 | 1.0192 ± 0.0031 |
+  | 20–30 | 1.0103 ± 0.0016 | 0.9968 ± 0.0028 | 1.0296 ± 0.0015 | 1.0212 ± 0.0026 |
+  | 30–50 | 1.0210 ± 0.0009 | 1.0136 ± 0.0016 | 1.0266 ± 0.0009 | 1.0251 ± 0.0015 |
+  | 50–80 | 1.0262 ± 0.0018 | 1.0184 ± 0.0024 | 1.0199 ± 0.0013 | 1.0181 ± 0.0022 |
+  Step 4 + free shape removes most of the central signal-region bias (0.98–1.00 in 0–30 %) but neither version closes at 1 %
+  everywhere; per (pT, η^pair) bin both scatter ±5 % (cell statistics). "full" still has p > 1 in 1–21 k pairs (noise of the
+  interp tier in sparse cells). HYPOTHESIS (untested): the pp convention "flat f(1) above ΔR = 1" — the measured single-leg ratio
+  above ΔR = 1 is 1.02–1.05 in 0–5 % (≈ 45 % of all-OS pairs sit at ΔR > 1), which fits the all-OS > signal pattern.
+  Figures: `plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_ctr<lo>_<hi>/closure/union_closure_{all_os,signal}.png`,
+  `.../mc_based/closure_vs_centrality/union_closure_inclusive_vs_centrality.png` (plot_pbpb_mc_trig_eff_closure.cxx).
 
 ### R3 — Pb+Pb mu4 fit-form ranking (step 4; 528 units per sample = 44 q·η × 2 charges × 6 centralities; abnormal point = |F/y−1| > 1 % and > 2.5σ, unit abnormal = ≥ 3; MC with the D28 exclusion, D8)
 | form | data 23–26 abn pts | overlay MC abn pts | all 2640 units: abn units / abn pts / >3σ pts | χ²/ndf | unconverged | step / cap / hold kinks |

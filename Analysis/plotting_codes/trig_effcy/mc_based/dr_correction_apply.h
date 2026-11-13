@@ -133,6 +133,10 @@ struct DrCorrectionEvaluator {
     std::unique_ptr<TH2D> h_fit_ok;            // also supplies the cell axes
     std::unique_ptr<TH2D> h_plateau;           // the cell's OWN measured plateau; screens C
     std::string method, sign, label, mode;
+    // Step 3 (cross / 2mu4 term, DEFAULT) or Step 4 (single leg, eps_dR^single). Step 4 is read with the SAME
+    // no-plateau-correction convention as Step 3 (raw f, flat f(1) above dR = 1); used by the Pb+Pb union closure
+    // (docs/tracking/pbpb_overlay_full_efficiencies.md, 2026-11-13). pp consumers never pass it.
+    int step = 3;
     // Set from DrCorrModeMergeEta(mode) at Load() time. A folded |eta| grouping's Y axis (of
     // h_fit_ok) runs 0 -> eta_max, NOT -eta_max -> eta_max, so Eval() below must look the cell up
     // by |pair_eta|, never by the signed value -- a signed lookup on that axis would send every
@@ -173,8 +177,10 @@ struct DrCorrectionEvaluator {
     // plateau_mode has NO default: the meaning of "nocorr" changed on 2026-10-15 and a default
     // would silently move a caller from one correction to the other.
     void Load(const DrCorrSample& cfg, bool use_tight_wp, const std::string& method_in,
-              const std::string& sign_in, const std::string& plateau_mode)
+              const std::string& sign_in, const std::string& plateau_mode, int step_in = 3)
     {
+        if (step_in != 3 && step_in != 4) throw std::runtime_error("DrCorrectionEvaluator: step must be 3 or 4");
+        step = step_in;
         method = method_in;
         sign   = sign_in;
         mode   = plateau_mode;
@@ -187,7 +193,7 @@ struct DrCorrectionEvaluator {
                                      "for it. Use 'nocorr' or 'nocorr_9eta'.");
 
         const std::string fit_path =
-            DrCorrFitFile(cfg, use_tight_wp, 3, method, sign, plateau_mode);
+            DrCorrFitFile(cfg, use_tight_wp, step, method, sign, plateau_mode);
         TFile* ff = TFile::Open(fit_path.c_str(), "READ");
         if (!ff || ff->IsZombie())
             throw std::runtime_error("DrCorrectionEvaluator: cannot open " + fit_path +
@@ -195,9 +201,9 @@ struct DrCorrectionEvaluator {
                                      + plateau_mode + "' and sign '" + sign + "' first");
         MCTrigEffBinning::CheckStamp(ff, "DrCorrectionEvaluator fit file");
 
-        auto* ok = dynamic_cast<TH2D*>(ff->Get("h_step3_fit_ok"));
+        auto* ok = dynamic_cast<TH2D*>(ff->Get(Form("h_step%d_fit_ok", step)));
         if (!ok)
-            throw std::runtime_error("DrCorrectionEvaluator: no h_step3_fit_ok in " + fit_path);
+            throw std::runtime_error("DrCorrectionEvaluator: no h_stepN_fit_ok in " + fit_path);
         h_fit_ok.reset(static_cast<TH2D*>(ok->Clone("h_fit_ok_clone")));
         h_fit_ok->SetDirectory(nullptr);
 
@@ -205,12 +211,12 @@ struct DrCorrectionEvaluator {
         // reference the fitted baseline C is screened against below (user decision 2026-09-10).
         // Absent only in a fit file older than that stage, in which case the ratio screen is
         // skipped rather than guessed -- see the comment at the screen itself.
-        auto* plat_h = dynamic_cast<TH2D*>(ff->Get("h_step3_plateau"));
+        auto* plat_h = dynamic_cast<TH2D*>(ff->Get(Form("h_step%d_plateau", step)));
         if (plat_h) {
             h_plateau.reset(static_cast<TH2D*>(plat_h->Clone("h_plateau_clone")));
             h_plateau->SetDirectory(nullptr);
         } else {
-            std::cout << "  ** WARNING: no h_step3_plateau in " << fit_path
+            std::cout << "  ** WARNING: no h_stepN_plateau in " << fit_path
                       << " -- the C-vs-measured-plateau screen is INACTIVE for this file."
                       << std::endl;
         }
@@ -234,8 +240,8 @@ struct DrCorrectionEvaluator {
         // would silently deliver half of it (dr_correction_cell_groups.h).
         DrAxisGroups Gpt, Geta;
         const std::string hist_path = DrCorrHistFile(cfg, use_tight_wp,
-                                                     MCTrigEffPairPt::FileSuffix() + "_step3");
-        const std::string hp = "h_mc_dr_" + sign + "_zoom_vs_pt_eta_";
+                                                     MCTrigEffPairPt::FileSuffix() + "_step" + std::to_string(step));
+        const std::string hp = std::string(step == 3 ? "h_mc_dr_" : "h_mc_single_dr_") + sign + "_zoom_vs_pt_eta_";
 
         int& n_fitted  = n_cells_fitted;
         int& n_fallback = n_cells_raw;
@@ -248,7 +254,7 @@ struct DrCorrectionEvaluator {
                     // is the FLAT BRANCH the producer pinned to the last measured knot below R_p,
                     // which is what the fitted C is for the parametric forms -- so the screens
                     // mean the same thing here.
-                    auto* gk = dynamic_cast<TGraph*>(ff->Get(Form("gknots_step3_pt%d_eta%d",
+                    auto* gk = dynamic_cast<TGraph*>(ff->Get(Form("gknots_step%d_pt%d_eta%d", step,
                                                                   iy, iz)));
                     if (gk && gk->GetN() > 1) {
                         const double C = gk->Eval(kDrMax);   // the flat branch, by construction
@@ -272,7 +278,7 @@ struct DrCorrectionEvaluator {
                                   << C << " -> rejected, falling back to the raw bins" << std::endl;
                     }
                 } else if (h_fit_ok->GetBinContent(iy, iz) > 0.5) {
-                    auto* f = dynamic_cast<TF1*>(ff->Get(Form("f_step3_pt%d_eta%d", iy, iz)));
+                    auto* f = dynamic_cast<TF1*>(ff->Get(Form("f_step%d_pt%d_eta%d", step, iy, iz)));
                     // The free baseline is the LAST parameter in both nocorr formulas
                     // (fit_dr_corrections.cxx MakeMethodCfg: expo -> [3], polyu_fixedRp -> [4]).
                     if (f && f->GetNpar() > 0) {

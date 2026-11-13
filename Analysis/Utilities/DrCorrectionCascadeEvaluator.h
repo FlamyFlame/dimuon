@@ -106,7 +106,8 @@ struct DrCorrectionCascadeEvaluator {
 
     void Load(const DrCorrSample& cfg, bool use_tight_wp, const std::string& sign_in,
               const std::string& plateau_mode,
-              const std::vector<std::string>& method_list = DrCorrCascadeMethods())
+              const std::vector<std::string>& method_list = DrCorrCascadeMethods(),
+              int step = 3)   // 4 = the single-leg eps_dR^single (Pb+Pb union closure); pp passes nothing
     {
         if (method_list.empty())
             throw std::runtime_error("DrCorrectionCascadeEvaluator: empty tier list");
@@ -117,7 +118,7 @@ struct DrCorrectionCascadeEvaluator {
 
         for (const auto& m : methods) {
             auto e = std::make_unique<DrCorrectionEvaluator>();
-            e->Load(cfg, use_tight_wp, m, sign, mode);
+            e->Load(cfg, use_tight_wp, m, sign, mode, step);
             tiers.push_back(std::move(e));
         }
         CheckSameGrid();
