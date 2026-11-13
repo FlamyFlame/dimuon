@@ -204,7 +204,7 @@ Remaining Work); Medium-WP regeneration; the open R12 bound on the delivered f/C
 - **D4 (user, 2026-09-17) — fallbacks.** poly → interp in the poly cells (three until 2026-11-12, six since D8), expo → interp
   elsewhere, no raw-bin tier, throw when nothing usable.
 - **D7 (user correction, 2026-09-17) — the polynomial cells are an OPPOSITE-SIGN-series choice
-  only; the same-sign series is expo → interp in every cell.** Encoded as
+  only; the same-sign series is expo → interp in every cell.** (Cell list superseded by D8: DrCorrCrossxPolyCells.) Encoded as
   `DrCorrCrossxPolyPtBins(sign)` ("os" → {2,3,4}, "ss" → {}, else throw), read by
   `DrCorrectionCrossxEvaluator` for the series it loads. With D2 in force (same-sign pairs on
   the OS numbers) this changes no current output; it prevents the SS series from inheriting the
@@ -314,7 +314,7 @@ Remaining Work); Medium-WP regeneration; the open R12 bound on the delivered f/C
 
 ### R1 — Load-time census and per-pair routing (pp24 nominal RDF stage, Tight)
 
-- Region A: **18 cells routed — 15 expo, 3 polyu_fixedRp (exactly the three named cells:
+- Region A (2026-09-17, PRE-D8; since D8 = 12 expo / 6 polyu_fixedRp, Progress Log 2026-11-12): **18 cells routed — 15 expo, 3 polyu_fixedRp (exactly the three named cells:
   [12.8,18.2), [18.2,25.8), [25.8,36.7) × |η| [2.0,2.2)), 0 interp**. Delivered ε_ΔR over the 18
   cells spans [0.284 (bin 6 × |η| group 2, at ΔR → 0), 1]. Per pair: 1 295 666 region-A
   evaluations, 96.5 % expo / 3.5 % poly, 0 outside the grid; 40 % of the expo evaluations are at
