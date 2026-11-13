@@ -118,6 +118,23 @@ void PbPbExtras<Derived>::FillMuonPairExtra(int pair_ind){
 }
 
 template <class Derived>
+template <class MuonT>
+void PbPbExtras<Derived>::FillSingleMuonExtra(MuonT& mu){
+  // Event-level fields of the single muon (single_muon_only_events mode, Run 3 only). The centrality is
+  // computed by the SAME code path as the pair's avg_centrality (MuonPairPbPb::PairValueCalcHook: skim
+  // `centrality` branch, overridden by the 2023 FCal table for 2025/26), so the mixing centrality is on
+  // exactly the convention of the analysis pairs.
+  MuonPairPbPb tmp;
+  tmp.year    = self().run_year;
+  tmp.FCal_Et = FCal_Et * 1e-6f;  // MeV -> TeV, as in FillMuonPairExtra
+  tmp.m1.ev_centrality = centrality;
+  tmp.m2.ev_centrality = centrality;
+  tmp.PairValueCalcHook();
+  mu.ev_centrality = tmp.avg_centrality;
+  mu.ev_FCal_Et    = FCal_Et * 1e-6f;
+}
+
+template <class Derived>
 void PbPbExtras<Derived>::FillSingleMuonTreeExtra(){
   if (turn_on_ctr_binned_tree_writing){
     for (int jctr = 0; jctr < self().pms.nCtrIntvls; jctr++){

@@ -1,0 +1,14 @@
+# Single-muon-only-event single-muon trees (TF10). One job per (year, WP, part).
+# Edit the queue list: "<year> <tight> <part>". Pb+Pb 2024 has 2 parts.
+executable = run_pbpb_single_mu_only_evts.sh
+arguments  = $(yr) $(tight) $(part)
+output = logs/run_pbpb_single_mu_only_evts_$(yr)_tight$(tight)_part$(part).out
+error  = logs/run_pbpb_single_mu_only_evts_$(yr)_tight$(tight)_part$(part).err
+log    = logs/run_pbpb_single_mu_only_evts_$(yr)_tight$(tight)_part$(part).log
+request_memory = 2GB
+queue yr, tight, part from (
+24 0 1
+24 0 2
+24 1 1
+24 1 2
+)

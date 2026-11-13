@@ -46,6 +46,7 @@ protected:
     using Base::pms;
     using Base::output_file_path;
     using Base::output_hist_file_path;
+    using Base::m_outHistFile;
 
     DimuonDataAlgCoreT(int run_year_input, int file_batch_input)
         : run_year (run_year_input), file_batch (file_batch_input){}
@@ -111,6 +112,11 @@ protected:
     std::vector<int>     *muon_quality     =nullptr; // only used for mu4 trigger-efficiency study
     std::vector<float>   *muon_d0          =nullptr; // only used for mu4 trigger-efficiency study
     std::vector<float>   *muon_z0          =nullptr; // only used for mu4 trigger-efficiency study
+    // per-muon ID-track branches: only used in the single_muon_only_events mode
+    std::vector<float>   *muon_trk_pt      =nullptr;
+    std::vector<float>   *muon_trk_eta     =nullptr;
+    std::vector<float>   *muon_trk_phi     =nullptr;
+    std::vector<int>     *muon_trk_charge  =nullptr;
   
     std::vector<int>     *muon_pair_muon1_index       =nullptr;
     std::vector<float>   *muon_pair_muon1_pt          =nullptr;
@@ -148,6 +154,22 @@ protected:
     void TChainFill(){ return self().TChainFillHook(); }
 
     bool IsPhotoProduction();
+
+    // --------------- single_muon_only_events mode (template_fit_analysis_decisions.md TF10, §4c) ---------------
+    void InitInputBranchesSingleMuonOnlyEvents();       // per-muon branches (called after SetBranchStatus("*",0))
+    bool PassSingleMuonSel(int imu, bool tight) const;  // per-muon mirror of PassCuts_DataCore + PassD0Z0_DataCore
+    void ProcessSingleMuonOnlyEvent(Long64_t jentry);
+    MuonT single_muon_buf{};                            // the stored single muon (muon_raw_ptr points here)
+    TH1D* h_single_mu_only_evt_counts{nullptr};         // event bookkeeping, written to the hist file
+    enum SingleMuOnlyCount { kEvSel = 0, kZeroMedium, kOneMedium, kMultiMedium, kFailMu4, kFailTight, kWritten, kNSingleMuOnlyCount };
+
+    // --------------- FillSingleMuonImpl (event-level fields of the single muon, e.g. Pb+Pb centrality) ---------------
+    template <class E>
+    void CallFillSingleMuon(MuonT& mu) {
+        if constexpr (requires(E& e, MuonT& m) { e.FillSingleMuonExtra(m); }) {
+            static_cast<E&>(self()).FillSingleMuonExtra(mu);
+        }
+    }
 
 
     // --------------- TChainFillImpl ---------------
@@ -243,7 +265,14 @@ protected:
         }
     }
 
-    void InitializeExtra_DataCore(){}
+    void InitializeExtra_DataCore(){
+        if (!single_muon_only_events) return;
+        m_outHistFile->cd();
+        h_single_mu_only_evt_counts = new TH1D("h_single_mu_only_evt_counts", "single-muon-only events", kNSingleMuOnlyCount, 0, kNSingleMuOnlyCount);
+        const char* labels[kNSingleMuOnlyCount] = {"pass event sel", "0 Medium muons", "1 Medium muon", ">=2 Medium muons",
+                                                   "1 Medium, not mu4-matched", "1 Medium+mu4, not Tight (Tight tree only)", "written"};
+        for (int i = 0; i < kNSingleMuOnlyCount; i++) h_single_mu_only_evt_counts->GetXaxis()->SetBinLabel(i+1, labels[i]);
+    }
 
     // --------------- PassCutsImpl ---------------
     template <class E>
@@ -325,6 +354,14 @@ protected:
     }
 
     void HistAdjust_DataCore(){}
+    void PrintSingleMuonOnlyCounts() const {
+        // called at the end of ProcessDataHook: base HistAdjust returns before the hooks when the (unused,
+        // empty) pair cut-acceptance histograms cannot be normalized, which is always the case in this mode.
+        std::cout << "single_muon_only_events bookkeeping (requireTight = " << requireTight << "):" << std::endl;
+        for (int i = 1; i <= kNSingleMuOnlyCount; i++)
+            std::cout << "  " << h_single_mu_only_evt_counts->GetXaxis()->GetBinLabel(i) << ": "
+                      << (Long64_t)h_single_mu_only_evt_counts->GetBinContent(i) << std::endl;
+    }
 
    // --------------- PrintInstructionsImpl ---------------
     template <class E>
@@ -364,6 +401,15 @@ public:
     int resonance_cut_mode = 1; // only applies to nominal (not-trigger-efficiency) analysis
 
     bool pbpb_run3_mu4_force_nominal = false; // PbPb Run3: set true for nominal/crossx analysis with single mu4 (skips trigger efficiency derivation)
+
+    // Single-muon trees from SINGLE-MUON-ONLY events (Pb+Pb Run 3 only; template_fit_analysis_decisions.md
+    // TF10 §4c, user 2026-11-13): input of the data-driven mixed-event combinatoric template. An event is kept iff
+    // EXACTLY ONE muon passes the full NTP single-muon selection with the MEDIUM WP (regardless of requireTight,
+    // so the trees are exclusive from both the Tight and the Medium pair samples) AND that muon is matched to
+    // HLT_mu4_L1MU3V. requireTight then additionally requires that muon to be Tight (Tight events ⊂ Medium events).
+    // Requires output_single_muon_tree = true, pbpb_run3_mu4_force_nominal = true, trigger_mode = 1.
+    // Output suffix "_single_mu_only_evts" (never clobbers the nominal single_muon_trees).
+    bool single_muon_only_events = false;
 
     bool turn_on_track_charge = false; // turn on if track charge is stored
 

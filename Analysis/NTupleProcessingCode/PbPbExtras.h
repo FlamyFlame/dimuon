@@ -43,6 +43,7 @@ protected:
     void InitOutputSettingsExtra();
 
     void FillSingleMuonTreeExtra();
+    template <class MuonT> void FillSingleMuonExtra(MuonT& mu); // single_muon_only_events: event centrality + FCal
     void FillMuonPairTreeExtra();
 
     void FillMuonPairExtra(int pair_ind);

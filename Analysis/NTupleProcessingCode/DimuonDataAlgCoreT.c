@@ -69,6 +69,16 @@ void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::InitParams_DataCore()
     if (use_mu8_for_trg_eff) std::cout << "Using HLT_mu8_L1MU5VF as a support trigger!" << std::endl;
     
     trigger_effcy_calc = (trigger_mode == 0 || trigger_mode == 1) && !pbpb_run3_mu4_force_nominal;
+
+    if (single_muon_only_events) {
+        if (!isPbPb || !isRun3)
+            throw std::runtime_error("single_muon_only_events: Pb+Pb Run 3 only");
+        if (!output_single_muon_tree)
+            throw std::runtime_error("single_muon_only_events requires output_single_muon_tree = true");
+        if (trigger_mode != 1 || !pbpb_run3_mu4_force_nominal || trigger_effcy_calc || isMinBias)
+            throw std::runtime_error("single_muon_only_events requires the nominal single-mu4 setup "
+                                     "(trigger_mode = 1, pbpb_run3_mu4_force_nominal = true, not MinBias)");
+    }
     if (trigger_effcy_calc) resonance_cut_mode = 2; // for sub-GeV mass region, apply narrow-window cuts for each individual resonance peak
 
     if (pbpb_run3_mu4_force_nominal && trigger_mode == 1) std::cout << "PbPb Run3: using single_mu4 for NOMINAL analysis (not trigger efficiency)." << std::endl;
@@ -364,6 +374,8 @@ void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputBranchesDimu
         else
             fChainRef()->SetBranchStatus("muon_b_HLT_mu8_L1MU5VF", 1);
     }
+
+    if (single_muon_only_events) InitInputBranchesSingleMuonOnlyEvents();
 }
 
 template <class PairT, class MuonT, class Derived, class... Extras>
@@ -389,6 +401,106 @@ void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::TrigModeToSuffixMap()
     }
     
     if (trigger_effcy_calc && !filter_out_photo_resn_for_trig_effcy) trig_suffix += "_no_photo_resn_cuts"; // if not filter out photoprod/resn pairs for trigger efficiency study
+}
+
+template <class PairT, class MuonT, class Derived, class... Extras>
+void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputBranchesSingleMuonOnlyEvents(){
+    // Called AFTER SetBranchStatus("*",0): enable each branch before SetBranchAddress (else code 3, buffer
+    // not connected). muon_deltaP_overP and the mu4 branches are already connected by the dimuon init.
+    auto connect = [&](const char* name, auto* addr){
+        if (!fChainRef()->GetBranch(name))
+            throw std::runtime_error(std::string("single_muon_only_events: input branch missing: ") + name);
+        fChainRef()->SetBranchStatus(name, 1);
+        if (fChainRef()->SetBranchAddress(name, addr) < 0)
+            throw std::runtime_error(std::string("single_muon_only_events: SetBranchAddress failed: ") + name);
+    };
+    connect("muon_pt"         , &muon_pt);
+    connect("muon_eta"        , &muon_eta);
+    connect("muon_phi"        , &muon_phi);
+    connect("muon_quality"    , &muon_quality);
+    connect("muon_d0"         , &muon_d0);
+    connect("muon_z0"         , &muon_z0);
+    connect("muon_trk_pt"     , &muon_trk_pt);
+    connect("muon_trk_eta"    , &muon_trk_eta);
+    connect("muon_trk_phi"    , &muon_trk_phi);
+    connect("muon_trk_charge" , &muon_trk_charge);
+}
+
+template <class PairT, class MuonT, class Derived, class... Extras>
+bool DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::PassSingleMuonSel(int imu, bool tight) const {
+    // Per-muon copy of PassCuts_DataCore (nominal mode, trigger_effcy_calc = false) and of the Pb+Pb
+    // primary-vertex PassD0Z0_DataCore. Same bits, same comparison operators, same thresholds.
+    const int q = muon_quality->at(imu);
+    if ((q & 1) == 0) return false;                       // combined muon
+    if (tight) { if ((q & 16) == 0) return false; }       // tight muon
+    else       { if ((q & 8)  == 0) return false; }       // medium muon
+    if ((q & 32)  == 0) return false;                     // IDCuts
+    if ((q & 256) == 0) return false;                     // MuonCuts
+
+    const float eta = muon_eta->at(imu);
+    if (fabs(eta) > 2.4) return false;
+    const float pt = fabs(muon_pt->at(imu)) / 1000.0;
+    if (pt < 4.5f) return false;                          // nominal-mode threshold (PassCuts_DataCore)
+    if (muon_deltaP_overP->at(imu) > pms.deltaP_overP_thrsh) return false; // ONE-SIDED
+
+    const double z0sinTheta = fabs(muon_z0->at(imu) * sin(2.0*atan(exp(-eta))));
+    if (!(fabs(muon_d0->at(imu)) < pms.d0cut && z0sinTheta < pms.z0cut)) return false;
+
+    if (turn_on_track_charge) {
+        const int charge = (muon_pt->at(imu) > 0) ? 1 : -1;
+        if (muon_trk_charge->at(imu) != charge) return false;
+    }
+    return true;
+}
+
+template <class PairT, class MuonT, class Derived, class... Extras>
+void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessSingleMuonOnlyEvent(Long64_t jentry){
+    // Event already passed PassEventSelHook (Pb+Pb 5 cuts + bad runs/LBs).
+    h_single_mu_only_evt_counts->Fill(kEvSel + 0.5);
+
+    // Veto counted with the MEDIUM selection for both WPs (user 2026-11-13, TF10).
+    int n_medium = 0, imu_sel = -1;
+    const int n_mu = muon_pt->size();
+    for (int imu = 0; imu < n_mu; imu++) {
+        if (!PassSingleMuonSel(imu, false)) continue;
+        n_medium++;
+        imu_sel = imu;
+    }
+    if (n_medium == 0) { h_single_mu_only_evt_counts->Fill(kZeroMedium + 0.5); return; }
+    if (n_medium >= 2) { h_single_mu_only_evt_counts->Fill(kMultiMedium + 0.5); return; }
+    h_single_mu_only_evt_counts->Fill(kOneMedium + 0.5);
+
+    // Trigger: the muon must be matched to HLT_mu4_L1MU3V (mirrors TrigMatch case 1, mu6/mu8 support off).
+    if (!muon_b_HLT_mu4) throw std::runtime_error("single_muon_only_events: muon_b_HLT_mu4 is null");
+    if (!(b_HLT_mu4 && muon_b_HLT_mu4->at(imu_sel))) { h_single_mu_only_evt_counts->Fill(kFailMu4 + 0.5); return; }
+
+    const bool is_tight = PassSingleMuonSel(imu_sel, true);
+    if (requireTight && !is_tight) { h_single_mu_only_evt_counts->Fill(kFailTight + 0.5); return; }
+
+    single_muon_buf = MuonT{};
+    MuonT& mu = single_muon_buf;
+    mu.ind      = imu_sel;
+    mu.ev_num   = jentry;
+    mu.pt       = fabs(muon_pt->at(imu_sel)) / 1000.0;
+    mu.eta      = muon_eta->at(imu_sel);
+    mu.phi      = muon_phi->at(imu_sel);
+    mu.charge   = (muon_pt->at(imu_sel) > 0) ? 1 : -1;  // sign of pt stores charge
+    mu.d0       = muon_d0->at(imu_sel);
+    mu.z0       = muon_z0->at(imu_sel);
+    mu.quality  = muon_quality->at(imu_sel);
+    mu.dP_overP = muon_deltaP_overP->at(imu_sel);
+    mu.passmu4  = true;
+    mu.passmu4noL1 = false;
+    mu.pass_tight  = is_tight;
+    mu.trk_pt   = fabs(muon_trk_pt->at(imu_sel)) / 1000.0;
+    mu.trk_eta  = muon_trk_eta->at(imu_sel);
+    mu.trk_phi  = muon_trk_phi->at(imu_sel);
+    mu.trk_charge = turn_on_track_charge ? muon_trk_charge->at(imu_sel) : 0; // as in FillMuonPair_DataCore
+    (CallFillSingleMuon<Extras>(mu), ...);
+
+    muon_raw_ptr = &single_muon_buf;
+    FillSingleMuonTree();
+    h_single_mu_only_evt_counts->Fill(kWritten + 0.5);
 }
 
 
@@ -429,7 +541,8 @@ void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::InitOutputSettings_Da
     std::string test_suffix = this->is_test_run ? "_test" : "";
     // track-charge-consistency check pass: distinct output so nominal pairs are never clobbered
     std::string trkqcut_suffix = turn_on_track_charge ? "_trkqcut" : "";
-    std::string outfile_ending = run_suffix + file_batch_suffix + trig_suffix + mindR_suffix_output + tight_suffix + resonance_cut_suffix + trkqcut_suffix + test_suffix + ".root";
+    std::string single_mu_only_suffix = single_muon_only_events ? "_single_mu_only_evts" : "";
+    std::string outfile_ending = run_suffix + file_batch_suffix + trig_suffix + mindR_suffix_output + tight_suffix + resonance_cut_suffix + trkqcut_suffix + single_mu_only_suffix + test_suffix + ".root";
     output_file_path = data_dir + file_name_base + outfile_ending;
     output_hist_file_path = data_dir + "hists_cut_acceptance" + outfile_ending;
 
@@ -681,6 +794,8 @@ void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook(){
 
         if (!this->PassEventSelHook()) continue;
 
+        if (single_muon_only_events) { ProcessSingleMuonOnlyEvent(jentry); continue; }
+
 		std::vector<int> muon_index_list = {};
 		std::vector<int>::iterator it;
 
@@ -856,6 +971,7 @@ void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook(){
             mpairRef().reset(); // make sure the reference to the last muon pair gets reset
         }
 	}//loop over events
+    if (single_muon_only_events) PrintSingleMuonOnlyCounts();
 }
 
 
