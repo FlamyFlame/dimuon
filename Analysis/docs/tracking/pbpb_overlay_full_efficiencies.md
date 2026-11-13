@@ -1,0 +1,321 @@
+# Pb+Pb efficiencies from the HIJING-overlay FULL sample (mu4 fine q·η, Step-3 ΔR, pair reco eff)
+
+Mode: **IMPLEMENTATION**. Opened 2026-11-12 (session "hijing overlay efficiencies"). Parents:
+`hijing_overlay_pbpb24_full_sample_ntp_qa.md` (NTP config-set mode, QA), `mu4_fine_q_eta_no_dr_scale.md`
+(pp procedure, D37/D39 = overlay full-sample code switch, D43–D46), `mc_trigger_efficiency.md` (§3 Pb+Pb union / cross term),
+`pair_reco_eff_bin_by_bin_reco_binned.md`, `pair_reco_eff_fine_low_pt_interp.md`.
+
+## Objective
+User 2026-11-12 (target: R_AA with non-placeholder Pb+Pb efficiencies by the weekend; this doc = the efficiencies ONLY,
+NOT propagated to Pb+Pb yields / crossx / R_AA — the user validates them first):
+1. Code readiness of the WHOLE Pb+Pb-MC chain for the FULL overlay sample as PRODUCTION mode: production pointers correct;
+   I/O of every chain (trig eff, crossx-side readers, reco eff, migration, det response, template fit) cleanly separated
+   between FULL (production) and the TEST samples (pbpb24 test, pbpb23 test = legacy, one-switch selectable); remove the
+   0–5 %-only setting (every production result centrality-binned, all bins); sum all configurations (pT-hat, isospin — AMI
+   weights for those two —, vertex z Gaussian weight, b slices uniform weight) in every Pb+Pb-MC plot; find any other
+   test-only setting.
+2. Single-muon mu4 ε in 0.1 q·η bins, pp pT binning, Pb+Pb data per year (23/24/25/26) + overlay MC, centrality-binned; test
+   the pp fit forms on Pb+Pb, rank them, list the top two.
+3. Best form → Step-3 ΔR fit (no Step 4) → Pb+Pb-MC-only closure with
+   ε^pair = ε(pT1) + ε(pT2) − ε(pT1) ε(pT2) ε_ΔR^cross(ΔR; pair pT, η^pair).
+4. Pair reco efficiency plots (truth- and reco-binned, bin-migration criteria, closure strict / split / reweighted), same 3D
+   binning as pp incl. the fine low-pT axis if the statistics allow.
+
+## Autonomy Contract (ACTIVE — re-read on every compaction)
+- Mandate: run autonomously to DONE; do NOT pause to confirm progress. Finishing a
+  plan, a passing small test, or one pipeline stage is NOT a stopping point.
+- Done = (1) audit table of every test-only setting in the Pb+Pb-MC chain, each fixed or justified; FULL = production default,
+  TEST/pbpb23 reachable by one switch with distinct I/O; NTP rerun on the farmed FULL datasets with uniform-b weighting
+  (pair, single_muon, mc_trig pair, mc_trig_single_muon_mupt4), hadded, sanity-checked; (2) Pb+Pb mu4 ε (data 23/24/25/26
+  incl. refilled pbpb26 T&P, overlay MC) in 0.1 q·η × centrality, all pp forms fitted, ranking table + top two; plots;
+  (3) Step-3 ΔR fits (centrality-binned) with the best form + MC closure plots; (4) pair reco-eff plot sets (truth-/reco-binned,
+  migration criteria, strict / split / reweighted closures), centrality-binned, binning choice justified by statistics;
+  reviews (/review-analysis-code, /review-plot), docs, INDEX, commit. NOT: Pb+Pb yields, crossx, R_AA.
+- Stop-and-ask = ANY physics-results-bending ambiguity (no fixed list; use judgment;
+  when unsure whether an ambiguity is blocking, treat it as blocking → AskUserQuestion).
+
+## Physics Procedure (AUTHORITATIVE)
+### 1. Motivation
+Pb+Pb trigger and reconstruction efficiencies depend on the detector occupancy (centrality). The test samples were one
+0–5 fm slice at one vertex (0–5 % only); the FULL production (5 z × b 0–5/5–9/9–12 fm × 4 isospin beams × 6 pT-hat slices)
+covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
+### 2. Top-level equations
+- MC event weight: w = σ·ε_filt(e8599 nPDF; beam, slice) [nb] × r_iso(beam) × (1/3) / N(beam, slice, b) × w_z,
+  r_iso = 4:6:6:9 / 25, b ∈ {0–5, 5–9, 9–12} fm each with weight 1/3 (USER 2026-11-12: uniform b weights; normalized per b
+  interval so a partially farmed interval is not under-weighted), w_z = Gaussian vertex weight per (beam, slice, b) group
+  (f_z = 0.08:0.23:0.38:0.23:0.08, renormalized over the z present in the group). "12+" (b = 0, BAD_CONFIG) never read.
+- Centrality: MC from FCal ΣE_T with the 2023 edges (placeholder for 2024, `docs/placeholder.md`); classes = the crossx
+  classes of `PbPbBaseClass` (0–5, 5–10, 10–20, 20–30, 30–50, 50–80 %). MC 50–80 % is filled only by the b 9–12 tail
+  (≈ 50–65 %): produced, flagged (USER 2026-11-12).
+- Single-muon: ε(pT, q·η; charge, centrality) per 0.1 q·η bin (axis of `Mu4FineQEta`, pp definition), pT axis = the pp
+  data/MC axis, one fitted function per unit (pp D45: fit only, no interpolation).
+- Pair (Pb+Pb trigger = single mu4, at least one leg): ε^pair = ε1 + ε2 − ε1 ε2 ε_ΔR^cross(ΔR; pair-pT cell, η^pair cell[, centrality]),
+  ε_ΔR^single ≡ 1 (Step 4 ignored, user). ε_ΔR^cross = f(ΔR) below ΔR = 1, f(1) above (pp D1/D10 convention, no 1/C).
+- Pair reco: ε^reco_j = N[R_j]/N[T_j] per reco 3D cell (pT, η^pair, m) per centrality class (pp D7 definition).
+### 3. Steps
+(a) NTP: uniform-b normalization + isospin completion (D4); rerun modes pair / single_muon / mc_trig (pair) /
+    mc_trig_single_muon_mupt4 / reco_seeded on set b0to12 over the farmed datasets, allow_missing_slices = false (D5).
+(b) mu4 Step 1: MC = truth-seeded Pythia muons, Tight, reco pT ≥ 4.0 (mupt4 tree), numerator = mu4-matched; data = Pb+Pb T&P
+    per year (existing hists 23/24/25, refilled 26), Tight. Same fit ranges / EX0 / weighted-mean x as pp.
+(c) Form study: every pp study form; criterion = pp D36/D41 (abnormal point |F/y − 1| > 1 % and > 2.5σ; unit = (charge, q·η)
+    with ≥ 3), χ²/ndf, parameters at limits, D42 slope audit; ranked separately for data and MC.
+(d) Step 3 per centrality class with the best form; ΔR fit; closure = Σ_MC pairs w·ε^pair vs Σ w·(pass trigger).
+(e) Reco eff: migration filler + builder per centrality; fine low-pT axis iff N_eff per cell supports it (pp criterion).
+### 4. Negative constraints
+- No propagation to Pb+Pb yields / crossx / R_AA. pp code paths and pp outputs untouched.
+- Never read set B ("12+"). Never re-invent a binning (pair pT, η^pair, q·η, centrality from their single sources).
+- No Step-4 correction (ε_ΔR^single ≡ 1). No interpolation of ε anywhere.
+- No HIJING muons in MC efficiencies (truth-seeded Pythia only).
+
+## Context
+- Concurrency: session "mu4 efficiencies 1/pT twists" is editing (uncommitted) Mu4FineQEta.h, Mu4EffLowPtStitch.h,
+  FitMCSinglesEffcy.cxx, SingleMuEffcyPtTurnOnFitter.cxx, plot_mc_trig_eff.cxx, plot_mu4_singles_qeta_split.cxx,
+  plot_pp24_mu4_applied_eff.cxx, fit_plot_mu4_alt_forms.cxx → do not edit those until it commits (message sent 2026-11-12 15:40).
+  Session "hijing overlay skim" grows the farm (merging-record.txt) → NTP input is a snapshot at submission (recorded).
+- Open items inherited from D39 (mu4 doc): template-fit normalization of a centrality-selected overlay; corrected-MC study has
+  no 4.5 GeV input for the FULL overlay; overlay Medium Step 1 from 4 GeV; a missing np/pn/nn beam silently skipped
+  (PythiaAlgCoreT.c ~770–783); legacy QA macros read the TEST sample.
+
+## Design Decisions
+- D1 (USER 2026-11-12) b intervals uniform: weight 1/3 each, normalized per (beam, slice, b) (replaces the 2026-11-09 QA
+  event-count mix N(beam, slice)).
+- D2 (USER 2026-11-12) data T&P: refill pbpb26 only (its hists predate the 2026-10-13 ntuple); 23/24/25 existing.
+- D3 (USER 2026-11-12) MC 50–80 % produced and flagged (b 9–12 tail only, ≈ 50–65 %).
+- D4 (agent, follows from D1 + "sum all configurations") ISOSPIN COMPLETION per (slice, b): an unfarmed (beam, slice, b) cell
+  (2026-11-12: pp pTH125_300 b 0–5, np pTH14_24 b 5–9) is not dropped; the present beams of that (slice, b) are scaled by
+  S_all/S_present, S = Σ r_iso σε. Physics: each b interval feeds its own centrality range; dropping the cell would remove
+  r_iso σ of that beam from that slice's cross-section only there, i.e. change the pT-hat mixture in that centrality range
+  (slice-dependent → does not cancel in efficiencies). Completion keeps every slice at its full σ in every b; only the
+  isospin composition of that cell changes (negligible for muon kinematics). Folded into w_b; printed per job.
+- D6 (USER 2026-11-12) reco-eff split closure "rw" prior for Pb+Pb = Pb+Pb DATA reco η^pair per centrality class (crossx
+  signal selection, 23+24+25+26 summed), weighted with the CURRENT Pb+Pb crossx trigger weight; only the within-cell shape
+  changes. **REVISIT (USER 2026-11-12): redo this reweighting once the Pb+Pb trigger efficiencies are finalized** (the current
+  Pb+Pb crossx trigger weight is the pre-existing coarse-q·η Fermi+log one, not this doc's result).
+- D7 (USER 2026-11-12) the rw split closure is a DIAGNOSTIC only (no direct impact on the procedure / results) → a reasonable
+  data-side guard suffices: a fine η^pair bin is reweighted only if the Pb+Pb data target has ≥ 10 RAW pairs (Poisson error
+  ≲ 30 %) in addition to the pp guard N_eff(R_B) ≥ 20; else w = 1 (`kMinDataCounts`, fill_overlay_fullsim_reco_eff_split_closure.C).
+- D8 (USER 2026-11-12) the pp D28 MC forward low-pT exclusion (Mu4FineQEta::MCExclusions, identical list and pT bounds)
+  APPLIES to the overlay MC: excluded from the MC mu4 fits and from Steps 2–4. Evidence (diagnosis, overlay MC / Pb+Pb 2024
+  data, same graph maker): −2.4 < q·η < −2.0 MC/data 1.5–2.9 at 4.25–4.57 GeV, 1.1–1.6 at 4.72 GeV, in 0–5, 5–10, 10–20, 30–50 %
+  and both charges (same pattern as pp: the MC turn-on is too early forward-negative). Side observation: in +1.8 < q·η < +2.2
+  MC/data ≈ 0.75–0.85 at 4.7–5.2 GeV (MC LOWER) — not excluded (not part of D28), noted for the data/MC comparison.
+- D9 (USER 2026-11-12) Pb+Pb pair reco eff on the canonical COARSE 3D cells (pair_pt_coarse_bins × coarse η^pair × m) per
+  centrality, existing 3D→2D→inclusive fallback; the pp fine low-pT axis is NOT used for Pb+Pb (opt-in code kept,
+  env PAIR_RECO_EFF_OVERLAY_PTFINE=1, `_ptfine` products/plots). Revisit when the production completes. Evidence = R2.
+- D5 (agent) production NTP with allow_missing_slices = FALSE: every (beam, slice) of set b0to12 has ≥ 1 farmed config
+  (checked), so the production setting runs; a missing (beam, slice) — now for ANY beam (audit A2.2) — is fatal. Supersedes
+  §3a's "true is required" (written before the farm check).
+
+## Implementation Plan
+| # | Step | § | Review | Status |
+|---|---|---|---|---|
+| 1 | Readiness audit (2 independent read-only subagents, cross-checked) | Obj 1 | — | DONE (R1) |
+| 2 | NTP uniform-b weight + fixes from audit; NTP rerun (Condor) + hadd + checks | §2, §3a | /review-analysis-code | TODO |
+| 3 | pbpb26 data T&P refill | §3b | — | TODO |
+| 4 | Pb+Pb mu4 fine-q·η fitters (data per year, MC) × centrality; form study + ranking | §3b–c | /review-analysis-code, /review-plot | TODO |
+| 5 | Step 3 per centrality + ΔR fit + closure | §3d | /review-analysis-code, /review-plot | TODO |
+| 6 | Reco eff: stats → binning; migration/builder/plots/closures per centrality | §3e | /review-analysis-code, /review-plot | TODO |
+| 7 | Docs (pythia_fullsim_overlay.md, placeholder.md, INDEX), commit | — | — | TODO |
+
+## Progress Log
+### 2026-11-12 step 2a (NTP uniform-b weight, code) + step 3 start
+- Coordination: pp session committed its T2 code (e88602d) and runs pp24 chains in the shared checkout for ~1–2 h; agreed: NO
+  edits to trig-eff files (FillMCTrigEff*, FitMCSinglesEffcy, Mu4*.h, dr_correction_*, evaluators, plot_mc_trig_eff*) until it
+  messages "done". NTP / reco-eff / data hist filling are free.
+- NTP code: `PythiaAlgCoreT.{h,c}` per-file `w_b = N(kin,beam) / (n_b N(kin,beam,b))`, n_b = b intervals DEFINED in the set
+  (3), folded into `fullsim_weight_factor` (= σε r_iso w_z /(3 N_b)); a b interval with no farmed event for a (slice, beam) is
+  printed as WARNING (its 1/3 is then absent). Stored: `cfgset_counts.w_b`, `event_tree.w_b`, muon `ev_w_b` (Muon.h
+  `MuonOverlayCfgExtra`). Run-script header updated.
+- Smoke (NEVENTS_MAX=300, pair, kin2, ALLOW_MISSING_SLICES=false → no (beam, slice) missing in b0to12): rc 0; hand check pp
+  pTH24_40 N = 180000, b0–5 108000 → w_b 0.5556, b5–9/9–12 36000 → 1.6667; pn b5–9 22000 of 118000 → 1.788. Output
+  `..._cfgset_b0to12_kin2_smoketest_wb.root` (to delete).
+- Step 3: pbpb26 T&P refill started (backup `pbpb_2026/backup/..._qeta_fid.root.bak_20260917_pre_refill`), same call as
+  `pipeline_pbpb_trig_eff.sh` stage 5 (trigger_mode 1, mindR_trig 0.02).
+- Step 1 DONE: two independent read-only audits (A producer-side, B consumer-backward); merged → R1 table; verbatim records
+  → `pbpb_overlay_full_efficiencies_audit.md` (scratch files deleted).
+### 2026-11-12 step 3 (pbpb26 T&P refill) + step 4a (data form study)
+- pbpb26 T&P refilled 16:06 (ROOT rc 0). New/old probe counts: ctr0_5 sign1 den 0.9758, num 0.9754; ctr30_50 sign2 den 0.9241;
+  ctr50_80 sign2 den 0.9243 (2026 run/LB exclusion, centrality-dependent as expected from the excluded runs).
+- NEW macro `plotting_codes/trig_effcy/pbpb_mu4/fit_pbpb_mu4_forms.cxx` (forms + fitters INCLUDED from
+  alt_fit_study/fit_plot_mu4_alt_forms.cxx; fermi_poly2log copied verbatim from fit_plot_mu4_fermi_poly2log.cxx — the two pp
+  macros cannot be included together (guard-less split drawer) — diff-checked identical; fermi_invpt2 formula = the
+  Mu4FineQEta::FormNameOf string). 9 forms × 528 units (44 q·η × 2 charges × 6 centralities) per sample. Outputs
+  `pbpb_20<yy>/trig_eff_fit_form_study_0p1_q_eta/{single_mu_effcy_pT_fit_<form>.root, <form>_summary.txt}`.
+- data23/24/25 done (16:05–~17:00): unconverged units only for logquad (23: 1), invpt3 (23: 5, 24: 6, 25: 18), invpt2/poly2log
+  (25: 1 each). data26 started ~18:12 after the refill; it recompiled because the pp session changed
+  dr_correction_sample_cfg.h (commit a1fdd10, 16:14), used here only for GetDrCorrCtrBin (centrality edges) → fit code identical
+  for all four years.
+### 2026-11-12 step 4b (overlay Step 1 per centrality + RDF overlay filling + data26 forms)
+- FillMCTrigEffHists("overlay", Step 1+2, Tight, ctr_bin 0..5): `mc_trig_eff/hists/mc_trig_eff_hists_hijing_overlay_pbpb24_full_ctr<lo>_<hi>.root`
+  (72 TH1D + 32 TH2D each, 0 errors).
+- RDF overlay hist filling (FULL, cfgset_b0to12) → `histograms_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12.root`
+  (15 MB, RDF_OVERLAY_DONE).
+- data26 form study complete (9/9). A first overlay MC form study WITHOUT the forward exclusion was stopped after D8 (not a result);
+  rerun with the D28 exclusion (fit_pbpb_mu4_forms.cxx MC branch: SplitMCExcluded + exclusion token in the file).
+### 2026-11-12 step 2c (NTP production done + merged + checked)
+- Cluster 43: 30/30 jobs wrote their outputs; only warnings = the two unfarmed cells, isospin-completed (×1.19039 slice 5 b0–5,
+  ×1.31546 slice 1 b5–9). hadd (NEWER_THAN submission stamp) of all 5 modes rc 0; old QA merges moved to `<sample>/backup/` by the script.
+- Checks (every merged file): event_tree 2 953 000 = merging-record snapshot (155 datasets of b0to12); cfgset_counts 155 rows;
+  allow_missing_slices = false. OS pairs: pair / mc_trig 1 438 765, reco_seeded 884 503; single-muon trees: mupt4 4 915 079,
+  single_muon 4 524 918. Σw per (slice, b) IDENTICAL across b0–5/5–9/9–12 in every slice (e.g. kin0 7.9474 nb each, kin5 0.069936)
+  → uniform b weights (D1) verified; per-beam sums ≈ 4:6:6:9 with the completion visible (kin1 b5–9: np 0, others ×1.315).
+### 2026-11-12 step 6a (reco-eff closure port, subagent; scratch merged verbatim below, then deleted)
+- NEW (plotting_codes/reco_effcy/reco_binned/): `fill_overlay_fullsim_reco_eff_split_closure.C` (copy of the pp core with the
+  overlay sample/centrality; header lists the mirrored pp lines; event key (ev_kin, ev_beam, ev_num): ev_num = entry index in the
+  (slice, beam) TChain, checked 0 events with varying weight/centrality/config), `fill_pbpb_data_pair_eta_smoothness.C` (D6
+  target: subclasses RDFBasedHistFillingPbPb, FillHistogramsCrossx's own weighted node, one year per process, +
+  `combine_pbpb_data_pair_eta_smoothness()` 23+24+25+26), `plot_overlay_fullsim_reco_eff_split_closure.cxx`,
+  `pbpb_pair_eta_smoothness_common.h` (target paths, `dimuon_data/pbpb_combined_reco_eff_rw/`).
+- Functional test on the OLD QA overlay file (not results): strict coarse3D_m eta_in_pt 64/72 bins exactly 1, m_in_pt 24/32; every
+  off bin = a fallback / floor cell (pT bins 5–7); total 0.99998. 2024 data target counts = the nominal crossx file (5176 pairs 0–5 %).
+- OPEN (physics, for the user): the pp rw guard requires only MC N_eff and D > 0; Pb+Pb 0–5 % data is sparse above ~26 GeV
+  (22/44 fine bins empty at pT bin 6, 38/44 at bin 7) → data fluctuations enter w = D/R directly. Extend the guard with a minimum
+  data count per fine bin? (not changed.)
+- 18:46 D6 rw target produced: `dimuon_data/pbpb_combined_reco_eff_rw/pair_eta_smoothness_pbpb{23,24,25,26}_single_mu4.root` (162 hists
+  each, rc 0) + `..._pbpb_combined_23_24_25_26_single_mu4.root`.
+<details><summary>subagent scratch (verbatim)</summary>
+
+# _sub_recoeff_closure_1 — overlay FULL reco-eff split/strict closure port (subagent scratch, append-only)
+
+##### Task
+Port pp24 split + strict same-sample reco-eff closure to HIJING overlay FULL (Pb+Pb 2024 cond.), one FCal ctr bin per run.
+New files only: reco_binned/fill_overlay_fullsim_reco_eff_split_closure.C, reco_binned/fill_pbpb_data_pair_eta_smoothness.C,
+reco_binned/plot_overlay_fullsim_reco_eff_split_closure.cxx. No git, no edits to existing files.
+
+##### Step 0 (read) — DONE
+- pp filler core (fill_pp24_fullsim_reco_eff_split_closure.C) is a single function with hardcoded input/output/D source
+  (L186-190, L329 SmoothnessDataFile) -> NOT parameterizable without editing; decision: copy the core with minimal changes.
+- Overlay migration filler applies centrality via Filter([lo,hi](int ctr){ctr>=lo&&ctr<hi}, {"avg_centrality"}) on df_all
+  BEFORE the signal Defines (fill_pp24_fullsim_pair_bin_migration.C L118-122), same sig_truth/sig_reco builders as pp.
+- Pb+Pb crossx (RDFBasedHistFillingPbPb.cxx FillHistogramsCrossx L1009-): tight filter L1042-45, centrality acceptance
+  L1071-77, signal_cuts L1028-33, w_trig = 1/(e1+e2-e1 e2) L1087-1099, df_map "df_single_b_crossx_weighted" L1248.
+  Plan for data filler: subclass PbPb, call parent FillHistogramsCrossx, then drop its booked histos and book the fine
+  eta^pair hists on df_map["df_single_b_crossx_weighted"] with weight*w_trig (zero retyped cuts).
+
+##### Step 1 plan: inspect overlay NTP columns / event key
+
+##### Step 1 results — overlay event key (DONE)
+- NTuple processing fullsim path (PythiaAlgCoreT.c ProcessDataHook L1300-1390): ev_num = jev = entry index in the
+  (kin, beam) TChain (ALL files/configs of that slice+beam chained) -> unique within (kin, beam), NOT a per-file index.
+  Config-set weight = ami*nom_ratio/N_proc * w_vtxz(file) * w_b(file) (L1376) = per-event constant.
+- Per-kin Condor jobs hadded (run_pythia_fullsim_overlay_full_sample.sh L36-38) -> each (kin, beam) chain complete in one job.
+- Leaves present: m1.ev_kin, m1.ev_beam, m1.ev_num, m1.ev_cfg_vtxz, m1.ev_cfg_b (int).
+- Check on the on-disk OLD file (scratchpad evkey_check.C): 1047194 OS pairs, 1019301 events by (kin,beam,ev_num);
+  m1/m2 mismatch 0; weight varies within event 0; avg_centrality varies 0; cfg varies 0;
+  (ev_num, weight) keys = 1019301, colliding events 0 -> the pp key would also be valid here.
+- DECISION: overlay hash key = (m1.ev_kin, m1.ev_beam, m1.ev_num) (unique by construction, no float in the key).
+- Data trigger-eff fits are process-static (s_effcy_pT_fit_map, OpenEffcyPtFitFile L720-724 returns if loaded)
+  -> data filler runs ONE year per process, plus a combine step.
+
+##### Step 2 plan — overlay filler (copy of pp core; pp core not parameterizable: hardcoded in_file/out L186-190, D source L329-337, tight-only throw L151, "Pythia pp24" texts)
+Changes vs pp: sample = GetPairRecoEffSample("overlay",24,ctr_bin,out_dir); centrality Filter == migration filler L118-122;
+event key (ev_kin, ev_beam, ev_num); ept = S.pt_edges (checked == coarse EV::PtEdges()); D_k from Pb+Pb combined data file
+h_pair_eta_fine_trig<ctr_tag>_pt<k>; strict mode tolerates a missing D file (rw := nom, recorded); optional ntup_override +
+max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_split_closure_<label>_<wp>WP[_strict_same_sample][_ptfine].root
+
+##### Step 2 results — overlay filler written + strict test (DONE)
+- Files: reco_binned/fill_overlay_fullsim_reco_eff_split_closure.C, reco_binned/pbpb_pair_eta_smoothness_common.h (path helpers, new).
+- Compiles (ACLiC). Small test (max_entries 1e5): 26744 pairs in 0-5%, OK.
+- STRICT, ctr_bin 0, Tight, FULL on-disk OLD QA file (functional only): 1047194 pairs, 283690 in 0-5%;
+  eps_inclusive 0.364477; coarse3D_m empty 3D cells 15/288 (2D 0/72); inR outside cells 2.
+  Output: scratchpad/recoeff_test/reco_eff/closure/pair_reco_eff_split_closure_hijing_overlay_pbpb24_full_ctr0_5_tightWP_strict_same_sample.root
+  Cell-aligned check (scratchpad strict_check.C / strict_explain.C), replica 0, coarse3D_m:
+   eta_in_pt: 72 bins, 64 exactly 1 (|x-1|<1e-6); 8 off (0.406-0.989), ALL in pT bins 5-7 containing a cell with T>0,R=0 (10 cells)
+              or eps<kMinEff floor (4 cells) -> explained (Eval fallback/floor), as stated in the pp header.
+   m_in_pt:   32 bins, 24 exactly 1; 8 off (0.936-0.996), all explained the same way.
+   totals corr/truth: coarse3D_m 0.999980, fine3D_m 0.999938, fine2D 0.999994, coarse3D_dR 0.999275.
+
+##### Step 3 — data filler + plotter (in progress)
+- reco_binned/fill_pbpb_data_pair_eta_smoothness.C: subclass of RDFBasedHistFillingPbPb; calls parent FillHistogramsCrossx,
+  clears hist maps, books on df_map "df_single_b_crossx_weighted" (weight, weight*w_trig), per ctr bin (crossx ctr_filter string),
+  per coarse pT. First run failed: column "cw_raw" already defined by parent (PbPb.cxx L1232) -> renamed to rwt_raw / rwt_trig.
+  combine_pbpb_data_pair_eta_smoothness(): sums 23-26, throws on any missing year / WP / ctr mismatch.
+- Overlay filler: added rw_data_dir test override (+ TNamed test_run).
+- reco_binned/plot_overlay_fullsim_reco_eff_split_closure.cxx: compiled; strict run on test output -> 3 PNGs in
+  scratchpad/recoeff_test/plots/reco_eff_pair/tight/ctr0_5/reco_binned/closure/strict_same_sample/ (eta_in_pt checked visually:
+  ratio = 1 except the explained high-pT bins).
+- Data test running in background into scratchpad/recoeff_test/rw/ (4 years + combine).
+- 2024 data check: counts ctr0_5 = 5176.0, ctr50_80 = 1817.0 == crossx h2d_op_crossx_w_signal_cuts_vs_pair_eta_vs_pair_pt_ctr*_counts of histograms_real_pairs_pbpb_2024_single_mu4_no_trg_plots_nominal.root (exact). trig ctr0_5 = 5833.9; counts ctr0_5 pt7 = 0.
+
+##### Step 4 results — full functional test (DONE)
+- Data test (scratchpad/recoeff_test/rw/): 4 years filled (162 hists each, ctr0_5..ctr50_80), combined OK.
+  Combined 0-5% Tight counts per coarse pT bin: 18474, 14660, 6677, 2358, 769, 185, 35, 6 (empty fine bins 0,0,0,1,1,4,22,38 of 44).
+- SPLIT ctr0 Tight on OLD QA file + test D_k: half A 141659 / B 142031 pairs; eps_incl 0.365607; coarse3D_m empty 28/288 (2D 3/72);
+  reweight guard (w=1) 108/220 fine bins; per group w=1: 6,7,20,40,38 of 44; others w in [0.62,1.62].
+  Output scratchpad/recoeff_test/reco_eff/closure/pair_reco_eff_split_closure_hijing_overlay_pbpb24_full_ctr0_5_tightWP.root
+- Plotter: 19 split PNGs + 3 strict PNGs under scratchpad/recoeff_test/plots/reco_eff_pair/tight/ctr0_5/reco_binned/closure/.
+  Visual: low pT closes within errors; higher pT panels statistics-limited on the old QA file (functional only, NOT a result).
+##### Open: (a) data-side statistical guard on D_k (only D>0 now; pp data large, Pb+Pb 0-5% high-pT sparse); (b) ptfine for overlay pending user.
+
+</details>
+### 2026-11-12 step 2b (audit fixes in the NTP) + NTP production rerun
+- `PythiaAlgCoreT.c`: (i) a missing beam of ANY isospin is fatal in config-set mode unless allow_missing_slices (A2.2);
+  (ii) isospin completion per (slice, b) (D4), post-pass after the isospin ratios, scales w_b of the present beams; printed.
+  Smoke NEVENTS_MAX=200 pair kin5 / kin1: "isospin completion slice 5 b b0_5fm: × 1.19039" (pp 4/25 missing → 25/21 = 1.190 ✓),
+  "slice 1 b b5_9fm: × 1.31546" (np 6/25 missing → 25/19 = 1.316 ✓), rc 0.
+- Condor cluster 43 (30 jobs = {pair, single_muon, mc_trig_single_muon_mupt4, mc_trig_pair, reco_seeded} × 6 slices, set b0to12,
+  ALLOW_MISSING_SLICES=false), logs `<sample>/logs/ntp_20261112_160106/`; merging-record snapshot at submission =
+  `<scratchpad>/merging-record_at_submit.txt` (155 lines). Then hadd per mode (NEWER_THAN = submission stamp).
+
+## Results & Observations
+### R1 — readiness audit (step 1; two independent audits, cross-checked; verbatim: `pbpb_overlay_full_efficiencies_audit.md`)
+Both audits agree on every BLOCKING item; A adds A2.2 (missing pn/np/nn) and the pipeline/data-reference items, B adds N6/N7.
+Verified OK by both: the D39 `overlay` (FULL) / `overlay_test` (legacy) switch, distinct FULL vs TEST I/O (directory, `_full`
+label, `_cfgset_b0to12` token), no production reader of set B, e8599 nPDF AMI guard, 4 beams 4:6:6:9, every fill uses the full
+stored weight (w_z folded once), Step 1 reads the 4 GeV tree, RDF overlay class + reco-eff plotters loop all 6 centralities.
+| ID | Finding | Severity | Status |
+|---|---|---|---|
+| A2.1/B1 | b intervals mixed by event count (N over the whole set) → slice-dependent pT-hat mixture per centrality | BLOCKING | FIXED (D1, w_b) |
+| A2.1 farm | (beam, slice, b) cells unfarmed (pp pTH125_300 b0–5, np pTH14_24 b5–9) | BLOCKING | FIXED (D4 isospin completion) |
+| A2.2 | missing pn/np/nn beam skipped silently even with allow_missing_slices=false | BLOCKING | FIXED (fatal in config-set mode) |
+| A8.1/B2 | QA merges (11-09, old weight, no stamp) sit at the production path; no reader checks stamps / completeness | BLOCKING | production NTP rerun overwrites them (hadd backs up); reader-side stamp check TODO (FullSimSampleType.h is in the pp session's recompile set → after it finishes) |
+| A2.3 | doc said allow_missing=true required vs hadd refusing QA slices | contradiction | resolved (D5) |
+| N1 | 0–5 % default / one ctr_bin per call; ctr_bin 0 writes UNSUFFIXED product names (read as inclusive); 7 macros have no ctr argument (fit_dr_corrections, plot_dr_correction_fits, combine_dr_correction_fits, plot_mc_singles_2d_effcy, write_mc_pair_statistics_tables[_projected], plot_mc_trig_eff_corrected `_ctr0_5`); template-fit stacks 0–5 % + cf.at(0) | NEEDED | TODO steps 4–6 (trig-eff files after the pp session) |
+| N2 | FULL `_mc_trig_cfgset_b0to12` + `_reco_seeded_cfgset_b0to12` NTP outputs absent | NEEDED | running (cluster 43) |
+| N3 | corrected-MC study: no 4.5 GeV single-muon tree for FULL (throws; run_mc_trigeff_corrected.sh includes overlay by default) | NEEDED | TODO (exclude overlay from the default list or port to 4 GeV) |
+| A-PbPb | no Pb+Pb pair-eff / MC closure step (FillMCTrigEffPairEff/Closure pp-only); overlay Step 1 coarse q·η + Fermi+log + pp forward veto | NEEDED | TODO steps 4–5 |
+| A-reco | reco-eff pT axis coarse for overlay; no overlay closures (strict/split/reweighted) | NEEDED | TODO step 6 (fine axis = the pp canonical vector, statistics check) |
+| A-pipe | pipeline_pythia_fullsim_overlay.sh runs/merges only `pair` | NEEDED | TODO |
+| A-data | MC-vs-data reference = one year (DrCorrDataRefDir 2024) | NEEDED | TODO step 4 (per-year data fits) |
+| N4 | 50–80 % = b 9–12 tail (≈ 50–65 %) | physics | D3 (flagged) |
+| N5 | Pb+Pb crossx uses the pp-anchored placeholder | out of scope | not propagated (Objective) |
+| N6 | plot_muon_truth_q_eta_spectrum.cxx hard-codes TEST, output name untagged (23/24 overwrite) | NEEDED | TODO |
+| N7 | hijing + isTestSample=false without overlay_config_set fails only by missing files | COSMETIC | TODO guard |
+| A2.4 | MC centrality = 2023 FCal edges (placeholder) vs 2024 data definition | physics | placeholder (docs/placeholder.md) |
+| cosm. | stale header comments (build_overlay_fullsim_pair_reco_eff.C:9, fill_overlay_fullsim_pair_bin_migration.C:9-12, hadd header weight text); `pair.year = 24` hard-coded (PythiaFullSimOverlayExtras.h:139) also for the pbpb23 TEST; RunYear 24 in the overlay RDF class | COSMETIC | TODO |
+| legacy | overlay_validation/, overlay_rtag_checks/, r17618-vs-r17662, plot_pythia_fullsim_overlay_kn_pt_crossx read TEST on purpose | OK | keep |
+
+### R2 — reco-eff statistics per centrality (step 6; truth population T, Kish N_eff from the migration cells; 2.95 M events)
+Coarse axis (9, 12.79, 18.18, 25.85, 36.74, 52.23, 74.24, 105.5, 150): N_eff per pT bin 0–5 %: 9084 / 9117 / 4864 / 1970 / 820 / 376 / 263 / 132;
+5–10 %: 4185 … 95; 30–50 %: 12270 … 216. Smallest 3D cell (36 (η, m) cells per pT bin): 0–5 % 59 / 51 / 23 / 8 / 3 / 2 / 2 / 1; cells with
+N_eff < 100: 7 / 8 / 10 / 31 / 35 / 36 / 35 / 32 (0–5 %), 4 / 5 / 8 / 26 / … (30–50 %), 9–14 at the lowest bins elsewhere.
+Fine axis (15 bins): lowest-bin N_eff 532–1515 (pp: 36.5k), smallest 3D cell 2–21 (pp: 249–576), 15–36 of 36 cells < 100 in EVERY
+bin → fine low-pT axis not supported (D9). Both axes: migration closure vs the RDF overlay class max |rel diff| = 0 (12 files).
+Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<hi>[_ptfine].root`.
+
+## Remaining Work
+- FUTURE (user remark 2026-11-12, NOT this doc's task; for another agent, pp AND Pb+Pb): the pp split closure WITH reweighting
+  shows ENHANCED non-closure vs the MC prior → the data/MC η^pair difference matters when MC-derived reco efficiencies are applied
+  to data → the reweighting should become part of the reco-efficiency EVALUATION itself (not only of the closure test). That agent
+  refines and finalizes the reweighting: (1) a refined minimum count per fine η^pair bin, (2) smoothing of the data (target) η^pair
+  distributions. The rw closure here is a simple diagnostic to visualize that non-closure (D7), not a precision procedure.
+- REVISIT (user 2026-11-12, D6): reco-eff "rw" split closure with the FINALIZED Pb+Pb trigger efficiencies as the data
+  trigger weight.
+
+## Latest Stage
+2026-11-12 ~18:45. DONE: audit (R1), NTP fixes (D1/D4/D5), pbpb26 T&P refill, data23/24/25 form study (data26 running).
+Code since: dr_correction_sample_cfg.h FULL-overlay `ctr_file_suffix` = the tag for EVERY bin (bin 0 → `_ctr0_5`; TEST/pp
+unchanged; pp session informed + agreed); run_mc_trigeff_round7.sh `label_of` follows (OVL_CTR_TAG).
+RUNNING: Condor 43 (NTP, ~16/30 done), data26 form study.
+NEXT (in order):
+1. hadd 5 modes (NEWER_THAN stamp) → sanity (cfgset_counts vs merging-record snapshot, w_b, entries).
+2. Overlay Step 1 per centrality: FillMCTrigEffHists("overlay", false, true, ..., 24, k) k = 0..5 (Step-1 hists only).
+3. Overlay MC form study (fit_pbpb_mu4_forms "overlay", mc_input = DrCorrHistFile pattern) + D28 check: overlay MC vs Pb+Pb data
+   in q·η < −1.8 at low pT → ASK the user whether the pp forward exclusion applies to the overlay.
+4. Rank data + MC → top two; switch Mu4FineQEta::UsedForMC / UsesDefaultForm to include "overlay" (Tight) if the best form is the
+   pp default (expu) → FitMCSinglesEffcy overlay per ctr; Pb+Pb data production fit (SingleMuEffcyPtTurnOnFitter PbPb, 0.1 q·η,
+   best form) per year; plots (best two) for data + MC.
+5. Step 3 per ctr (FillMCTrigEffHists do_step3) → fit_dr_corrections per ctr (needs a ctr argument) → new Pb+Pb union closure
+   macro (ε1+ε2−ε1ε2ε_ΔR^cross, ε_ΔR^single ≡ 1) → plots.
+6. Reco eff: RDF overlay hist filling (FULL) → statistics per 3D cell × centrality (coarse vs fine pT) → migration/builder/plots
+   per ctr → strict/split closures + rw prior (D6, Pb+Pb data per centrality).
