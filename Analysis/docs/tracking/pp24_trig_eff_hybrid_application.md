@@ -64,8 +64,8 @@ correlation barely depends on the SIGN of pair η — `mc_trigeff_dr_binning_app
 closure ranking R4-retracted/R5: the fold is the BEST of the four approaches after the lookup-bug
 fix) and to the **no-a-priori-plateau** fit family (free baseline C determined by the ΔR < 1 data
 alone; the far plateau window never enters). The fit-form choice per cell is the user's, made on
-the regenerated fit figures: **expo everywhere except three forward cells where the polynomial
-describes the points and expo rails** (§3b).
+the regenerated fit figures: **expo everywhere except the six cells of §3b (|η^pair| [2.0,2.2) × pair-pT bins 1–4,
+[0,1) × bins 1–2; D8) where the polynomial describes the points and expo rails** (§3b).
 
 ### 2. Top-level equation
 
@@ -201,7 +201,7 @@ Remaining Work); Medium-WP regeneration; the open R12 bound on the delivered f/C
   leakage into the window is found to be significant the window may shrink and the new window
   applies everywhere — determining that is NOT this task. Template-fit changes are OUT of scope →
   hand-over note in Remaining Work.
-- **D4 (user, 2026-09-17) — fallbacks.** poly → interp in the three poly cells, expo → interp
+- **D4 (user, 2026-09-17) — fallbacks.** poly → interp in the poly cells (three until 2026-11-12, six since D8), expo → interp
   elsewhere, no raw-bin tier, throw when nothing usable.
 - **D7 (user correction, 2026-09-17) — the polynomial cells are an OPPOSITE-SIGN-series choice
   only; the same-sign series is expo → interp in every cell.** Encoded as
