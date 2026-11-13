@@ -352,6 +352,23 @@ stored weight (w_z folded once), Step 1 reads the 4 GeV tree, RDF overlay class 
   Figures: `plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_ctr<lo>_<hi>/closure/union_closure_{all_os,signal}.png`,
   `.../mc_based/closure_vs_centrality/union_closure_inclusive_vs_centrality.png` (plot_pbpb_mc_trig_eff_closure.cxx).
 
+### R5 — Pb+Pb vs pp closure, single-b signal region, 3 |η^pair| vs 9 η^pair ΔR cells (USER 2026-11-13)
+Signal region = MCTrigEffPairSel::SingleBSignalCutsReco (OS, Tight, 1.08 < m < 2.9 GeV, pair pT > 9 GeV, gap cuts, |η^pair| < 2.2 =
+the crossx selection). Metrics on the crossx bins (pT_bins_150 × 9 η^pair), pT < 74.24 GeV (pp ΔR-correction range), conditional
+errors (scratch closmetric.C):
+| sample / weight | signal C | signal χ²/ndf vs 1 | signal w-rms(C−1) | all-OS C | all-OS w-rms |
+|---|---|---|---|---|---|
+| pp24 ΔR cascade, 3 \|η\| | 0.9949 ± 0.0012 | 3.0 | 1.9 % | 1.0002 | 1.0 % |
+| pp24 ΔR cascade, 9 η | 0.9952 ± 0.0012 | 1.8 | 1.5 % | 0.9995 | 0.8 % |
+| Pb+Pb full (Step 4 + free shape), 3 \|η\|, 0–5 / 5–10 / 10–20 / 20–30 / 30–50 / 50–80 % | 0.991 / 0.995 / 0.979 / 0.997 / 1.014 / 1.018 | 1.7 / 2.0 / 2.5 / 8.3 / 7.5 / 6.1 | 3.1 / 3.4 / 4.5 / 4.5 / 4.3 / 3.4 % | 1.013 / 1.014 / 0.983 / 1.010 / 1.021 / 1.026 | 3.6–5.4 % |
+| Pb+Pb full, 9 η | 0.994 / 1.004 / 0.979 / 1.001 / 1.014 / 1.022 | 2.4 / 3.8 / (one ~0-error bin) / 5.6 / 67 / 6.0 | 5.0 / 8.7 / 5.8 / 6.9 / 4.9 / 5.2 % | 1.016 / 1.036 / 0.988 / 1.017 / 1.022 / 1.033 | 6.1–14 % |
+| Pb+Pb first version (pp shape, no Step 4), 3 \|η\| | 1.018–1.025 | 5–74 | 3.0–4.7 % | 1.020–1.033 | 2.8–4.8 % |
+→ Pb+Pb non-closure is WORSE than pp: inclusive offset 1–2 % (pp 0.5 %), per-bin spread 2–3× pp. 9 η helps pp (more statistics per
+cell) but HURTS Pb+Pb (per-cell statistics, spread ×1.5–2) → 3 |η^pair| stays the Pb+Pb choice. User note: ΔR > 1 does not
+matter for single-b signal pairs (ΔR ≲ 0.8, narrower at high pT) → no full-ΔR-range fit. Figures:
+`.../pbpb24_full_ctr<lo>_<hi>/closure/union_closure_3eta_vs_9eta_{all_os,signal}.png`,
+`.../closure_vs_centrality/union_closure_3eta_vs_9eta_inclusive_vs_centrality.png`.
+
 ### R3 — Pb+Pb mu4 fit-form ranking (step 4; 528 units per sample = 44 q·η × 2 charges × 6 centralities; abnormal point = |F/y−1| > 1 % and > 2.5σ, unit abnormal = ≥ 3; MC with the D28 exclusion, D8)
 | form | data 23–26 abn pts | overlay MC abn pts | all 2640 units: abn units / abn pts / >3σ pts | χ²/ndf | unconverged | step / cap / hold kinks |
 |---|---|---|---|---|---|---|

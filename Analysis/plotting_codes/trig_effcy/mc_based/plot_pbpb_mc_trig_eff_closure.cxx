@@ -26,6 +26,7 @@
 #include <TSystem.h>
 #include <cmath>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -177,4 +178,103 @@ void plot_pbpb_mc_trig_eff_closure()
         for (int ib = 0; ib < nctr; ++ib) std::cout << Form(" %d-%d%% %.4f+-%.4f", clo[ib], chi[ib], incl[k][ib].first, incl[k][ib].second);
         std::cout << std::endl;
     }
+}
+
+// -------------------------------------------------------------------------------------------------
+// 3 |eta^pair| vs 9 eta^pair dR-fit cells (user 2026-11-13): the NOMINAL "full" series with each cell grouping, per centrality
+// (all OS + signal region) + the inclusive closure vs centrality. Inputs: ..._union_nocorr.root and ..._union_nocorr_9eta.root.
+// Outputs: <plots>/.../pbpb24_full_ctr<lo>_<hi>/closure/union_closure_3eta_vs_9eta_<ver>.png,
+//          <plots>/.../closure_vs_centrality/union_closure_3eta_vs_9eta_inclusive_vs_centrality.png
+void plot_pbpb_mc_trig_eff_closure_eta_modes()
+{
+    using namespace PbPbClosurePlot;
+    gROOT->SetBatch(kTRUE);
+    gStyle->SetOptStat(0); gStyle->SetOptTitle(0);
+    const std::string plot_root = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based/";
+    struct M { std::string mode, leg; Color_t col; int mk; };
+    const std::vector<M> modes = {{"nocorr", "3 |#eta^{pair}| #DeltaR-fit cells", kBlack, 20}, {"nocorr_9eta", "9 #eta^{pair} #DeltaR-fit cells", kAzure + 2, 25}};
+    const int nctr = 6;
+    std::vector<std::vector<std::pair<double, double>>> incl(4, std::vector<std::pair<double, double>>(nctr));
+    std::vector<int> clo, chi;
+    for (int ib = 0; ib < nctr; ++ib) {
+        const DrCorrSample cfg = GetDrCorrSample("overlay", true, 24, ib);
+        clo.push_back(cfg.ctr_lo); chi.push_back(cfg.ctr_hi);
+        std::vector<std::unique_ptr<TFile>> fs;
+        for (const auto& m : modes) {
+            const std::string in = DrCorrClosureFile(cfg, true, "_union_" + m.mode);
+            fs.emplace_back(TFile::Open(in.c_str(), "READ"));
+            if (!fs.back() || fs.back()->IsZombie()) throw std::runtime_error("cannot open " + in);
+        }
+        const std::string out_dir = cfg.out_base + "closure/";
+        gSystem->mkdir(out_dir.c_str(), kTRUE);
+        int iv = 0;
+        for (const std::string ver : {"all_os", "signal"}) {
+            TH2D* hd = Get2(*fs[0], "h_closure_" + ver + "_den");
+            const int neta = hd->GetNbinsY();
+            const int ncol = (int)std::ceil(std::sqrt((double)neta)), nrow = (neta + ncol - 1) / ncol;
+            TCanvas c(Form("cm_%d_%s", ib, ver.c_str()), "", 600 * ncol, 480 * nrow + 120);
+            TPad top("top", "", 0, 1.0 - 120.0 / (480 * nrow + 120), 1, 1); top.Draw();
+            TPad grid("grid", "", 0, 0, 1, 1.0 - 120.0 / (480 * nrow + 120)); grid.Draw();
+            grid.Divide(ncol, nrow, 0.001, 0.001);
+            std::vector<TObject*> keep;
+            for (int iy = 1; iy <= neta; ++iy) {
+                grid.cd(iy);
+                gPad->SetLogx(); gPad->SetLeftMargin(0.15); gPad->SetBottomMargin(0.14); gPad->SetTopMargin(0.08); gPad->SetRightMargin(0.03);
+                for (size_t im = 0; im < modes.size(); ++im) {
+                    TH1D* r = Ratio(*fs[im], ver, "full", iy, Form("rm_%d_%s_%zu_%d", ib, ver.c_str(), im, iy));
+                    keep.push_back(r);
+                    r->SetMarkerStyle(modes[im].mk); r->SetMarkerColor(modes[im].col); r->SetLineColor(modes[im].col);
+                    if (im == 0) {
+                        r->GetYaxis()->SetRangeUser(0.8, 1.2);
+                        r->GetXaxis()->SetTitle("p_{T}^{pair} [GeV]"); r->GetYaxis()->SetTitle("corrected / all pairs");
+                        r->GetXaxis()->SetTitleSize(0.055); r->GetYaxis()->SetTitleSize(0.055);
+                        r->GetXaxis()->SetLabelSize(0.048); r->GetYaxis()->SetLabelSize(0.048); r->GetXaxis()->SetMoreLogLabels();
+                        r->Draw("E1");
+                    } else r->Draw("E1 SAME");
+                }
+                auto* l1 = new TLine(hd->GetXaxis()->GetXmin(), 1.0, hd->GetXaxis()->GetXmax(), 1.0);
+                l1->SetLineStyle(2); l1->SetLineColor(kGray + 2); l1->Draw(); keep.push_back(l1);
+                TLatex t; t.SetNDC(); t.SetTextSize(0.055);
+                t.DrawLatex(0.20, 0.85, Form("%.1f < #eta^{pair} < %.1f", hd->GetYaxis()->GetBinLowEdge(iy), hd->GetYaxis()->GetBinUpEdge(iy)));
+            }
+            top.cd();
+            TLatex h; h.SetNDC(); h.SetTextSize(0.24);
+            h.DrawLatex(0.01, 0.62, Form("Pythia8+HIJING, Pb+Pb 2024 conditions, %d-%d%%, opposite-sign Tight pairs%s, #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross}",
+                                         cfg.ctr_lo, cfg.ctr_hi, ver == "signal" ? ", signal region" : ""));
+            TLegend lg(0.01, 0.02, 0.99, 0.48); lg.SetNColumns(2); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextSize(0.20);
+            for (size_t im = 0; im < modes.size(); ++im) lg.AddEntry(keep[im], modes[im].leg.c_str(), "lp");
+            lg.Draw();
+            c.SaveAs((out_dir + "union_closure_3eta_vs_9eta_" + ver + ".png").c_str());
+            for (size_t im = 0; im < modes.size(); ++im) incl[2 * im + iv][ib] = Inclusive(*fs[im], ver, "full");
+            for (auto* o : keep) delete o;
+            ++iv;
+        }
+    }
+    const std::string sdir = plot_root + "closure_vs_centrality/";
+    gSystem->mkdir(sdir.c_str(), kTRUE);
+    TCanvas c("c_incl_m", "", 1000, 760);
+    c.SetLeftMargin(0.13); c.SetBottomMargin(0.12); c.SetTopMargin(0.16);
+    TH1D fr("frm", ";FCal centrality class;corrected / all pairs", nctr, 0, nctr);
+    for (int ib = 0; ib < nctr; ++ib) fr.GetXaxis()->SetBinLabel(ib + 1, Form("%d-%d%%", clo[ib], chi[ib]));
+    fr.GetYaxis()->SetRangeUser(0.95, 1.06); fr.GetXaxis()->SetLabelSize(0.05); fr.Draw("AXIS");
+    TLine l(0, 1, nctr, 1); l.SetLineStyle(2); l.SetLineColor(kGray + 2); l.Draw();
+    TLegend lg(0.13, 0.84, 0.99, 0.995); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextSize(0.028);
+    const char* vname[2] = {"all opposite-sign pairs", "signal region"};
+    std::vector<TGraphErrors*> gs;
+    for (size_t im = 0; im < modes.size(); ++im)
+        for (int iv = 0; iv < 2; ++iv) {
+            auto* g = new TGraphErrors();
+            for (int ib = 0; ib < nctr; ++ib) {
+                g->SetPoint(ib, ib + 0.35 + 0.1 * (2 * im + iv), incl[2 * im + iv][ib].first);
+                g->SetPointError(ib, 0, incl[2 * im + iv][ib].second);
+            }
+            g->SetMarkerStyle(iv == 0 ? modes[im].mk : (modes[im].mk == 20 ? 21 : 26));
+            g->SetMarkerColor(modes[im].col); g->SetLineColor(modes[im].col); g->SetMarkerSize(1.3);
+            g->Draw("P SAME"); gs.push_back(g);
+            lg.AddEntry(g, Form("%s; %s", modes[im].leg.c_str(), vname[iv]), "p");
+        }
+    lg.Draw();
+    TLatex t; t.SetNDC(); t.SetTextSize(0.030);
+    t.DrawLatex(0.15, 0.78, "Pythia8+HIJING, Pb+Pb 2024 conditions, Tight pairs, #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross}");
+    c.SaveAs((sdir + "union_closure_3eta_vs_9eta_inclusive_vs_centrality.png").c_str());
 }
