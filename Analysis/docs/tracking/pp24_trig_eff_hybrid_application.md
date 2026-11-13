@@ -100,18 +100,20 @@ SF(i) = ε^nc_data(pT_i, q_i·η_i) / ε_MC(pT_i, q_i·η_i)          w_trig = 1
 **(a) Region A cells** = `ParamsSet::pair_pt_coarse_bins` bins 1–6 × the 3 sign-independent
 |η^pair| groups `MakeDrEtaGroups(..., true)` builds from
 `CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap` — |η| < 1 / [1, 2) / [2, 2.2) — i.e.
-the `nocorr_etamerge` plateau mode, **opposite-sign series**, Step-3 fit files
-`dr_correction_fits_pp24_full_step3_<method>_os_nocorr_etamerge.root`. 18 cells.
+the `nocorr` plateau mode (called `nocorr_etamerge` until 2026-10-15), **opposite-sign series**, Step-3 fit files
+`dr_correction_fits_pp24_full_step3_<method>_os_nocorr.root`. 18 cells.
 
-**(b) Fit form per region-A cell — PER SIGN SERIES (user correction, 2026-09-17).**
+**(b) Fit form per region-A cell — PER SIGN SERIES (user correction, 2026-09-17; cells extended 2026-11-12, D8 below =
+`mu4_fine_q_eta_no_dr_scale.md` D47).**
 *Opposite-sign series:* primary = `expo` (`f = C + A exp[−(ΔR/λ)^p]`, A ≤ 0, p ≥ 1) in every
-cell EXCEPT the three **(pair-pT bins 2, 3, 4 = [12.8,18.2), [18.2,25.8), [25.8,36.7)) × (the
-last |η| group, [2.0, 2.2))**, whose primary is the constrained polynomial `polyu_fixedRp` — a
-choice made on the OS fit figures. *Same-sign series:* `expo` primary in EVERY cell, no
-polynomial anywhere (`DrCorrCrossxPolyPtBins("ss")` is empty; any other series token throws).
+cell EXCEPT the six **(|η| group [2.0, 2.2) × pair-pT bins 1–4 = [9, 36.7) GeV) and (|η| group [0, 1) × pair-pT bins
+1–2 = [9, 18.2) GeV)**, whose primary is the constrained polynomial `polyu_fixedRp` — a choice made on the OS fit
+figures (`DrCorrCrossxPolyCells`). *Same-sign series:* `expo` primary in EVERY cell, no
+polynomial anywhere (`DrCorrCrossxPolyCells("ss")` is empty; any other series token throws).
 Under D2 no same-sign series is loaded by the cross-section today; the rule binds the day D2 is
-reverted. The OS cells are named by their INDEX on the canonical axes (1-based pT bin 2..4, the
-LAST η group) and their physical ranges are printed from the axes at load time.
+reverted. The OS cells are named by INDEX on the canonical axes ((|η| group of the fold, 1-based pT bins)) and their
+physical ranges are printed from the axes at load time. The 9-signed-η^pair STUDY grouping (`nocorr_9eta`, comparison
+only) applies the rule of the |η| group each signed cell lies in.
 **Fallback** for every region-A cell = the linear **interpolation** (`interp`) if the primary is
 rejected by the producer's `fit_ok` or by the two baseline screens (`DrCorrPlateauUsable`,
 `DrCorrBaselineConsistent`). **No polynomial fallback for expo cells, no raw-bin tier**: a
@@ -207,6 +209,13 @@ Remaining Work); Medium-WP regeneration; the open R12 bound on the delivered f/C
   `DrCorrectionCrossxEvaluator` for the series it loads. With D2 in force (same-sign pairs on
   the OS numbers) this changes no current output; it prevents the SS series from inheriting the
   OS poly cells when D2 is reverted. Config-only, user-confirmed.
+- **D8 (user, 2026-11-12; = `mu4_fine_q_eta_no_dr_scale.md` D47) — more polynomial-primary OS cells.** OLD (D7): pair-pT
+  bins 2–4 × |η| [2.0, 2.2). NEW: |η| [2.0, 2.2) × pair-pT bins 1–4 ([9, 36.7) GeV) and |η| [0, 1) × pair-pT bins 1–2
+  ([9, 18.2) GeV). User choice (no reason stated); observed by the agent on the
+  Step-3 OS figures (0.1-q·η mu4 ε, ε_ΔR = f): at 9–12.8 GeV the measured ε_ΔR in these cells dips at ΔR ≈ 0.1–0.25
+  below its small-ΔR value (non-monotonic), which the polynomial follows and the monotone exponential cannot. Code: `DrCorrCrossxPolyCells(sign)` = (|η| group of the
+  fold, pT bins) in `dr_correction_sample_cfg.h` (replaces `DrCorrCrossxPolyPtBins`); all 6 cells accepted by the
+  polynomial fit (none falls back). Crossx NOT rerun; the MC closure's crossx_hybrid series refilled.
 - **D5 — the mass window becomes a `ParamsSet` constant** (`signal_minv_min = 1.08`,
   `signal_minv_max = 2.9`, doubles, formatted with `%g` so every generated selection string is
   BYTE-IDENTICAL to the retyped `minv > 1.08 && minv < 2.9` → bit-identical outputs, no rerun
@@ -289,6 +298,17 @@ Remaining Work); Medium-WP regeneration; the open R12 bound on the delivered f/C
 - 2026-09-17 02:45 — **D7 applied** (`dr_correction_sample_cfg.h`, `DrCorrectionCrossxEvaluator.h`):
   poly cells per sign series; PP recompiled; standalone test identical (OS: 3 poly cells; SS: 0;
   bad token throws). No output changes (D2), no rerun needed.
+
+- 2026-11-12 (D8 = mu4_fine_q_eta_no_dr_scale.md D47): `dr_correction_sample_cfg.h` DrCorrCrossxPolyPtBins ->
+  DrCorrCrossxPolyCells / DrCorrCrossxIsPolyCell ((|eta| fold group, pT bins); landed in commit bdd24d8 of another session);
+  `Utilities/DrCorrectionCrossxEvaluator.h` (fold-group poly test; optional mode argument for the `nocorr_9eta` STUDY with
+  the kRawStudy/kRawStudyPoly placeholder routes; the crossx default unchanged otherwise and still throws), `dr_correction_apply.h`
+  DrCorrCrossxPolyCellsText, `plot_dr_correction_applied_demo.cxx`. Census, crossx grouping: 18 region-A cells = 12 expo /
+  6 polyu_fixedRp (6 asked) / 0 interp; 9-eta study: 39 / 14 / 0 + 1 raw ([52.2,74.2) x (2.0,2.2)). MC closure (crossx_hybrid,
+  signal / all-OS): 0.9957 / 1.0003 -> 0.9966 / 1.0001. Largest applied change: ~+8 % at the smallest dR in [9,12.8) x
+  |eta| [2.0,2.2). /review-analysis-code (log review-analysis-code-*-crossx-poly-cells-d47.md). The applied demo
+  (plot_dr_correction_applied_demo.cxx, default ipt = 3) throws on the SAME-SIGN expo cell pt3 x [2.0,2.2) not fit_ok --
+  pre-existing, same-sign untouched by D8.
 
 ## Results & Observations
 
@@ -400,6 +420,9 @@ The hybrid closure booked on ALL opposite-sign pairs (not only the signal region
 
 ## Remaining Work
 
+- **2026-11-12 (D8): the pp24 crossx (and hence R_AA) is STALE** -- the region-A eps_dR changed in the 3 new polynomial
+  cells (and, since 2026-11-11/12, with the 0.1-q*eta mu4 eps of `mu4_fine_q_eta_no_dr_scale.md`); rerun pending (user).
+
 - **R_AA is STALE**: it uses this pp24 file as denominator; the concurrent Pb+Pb driver
   (`run_pbpb_all.sh YEARS="23 25 26"`, PID 2579325) refills the Pb+Pb crossx inputs and does NOT
   run R_AA itself — rerun R_AA (`run_year_trigger_mode 6`) after it finishes, never mid-refill.
@@ -414,6 +437,9 @@ The hybrid closure booked on ALL opposite-sign pairs (not only the signal region
 - Revert D1 and D2 when the requested high-pT (and SS-filtered) MC samples arrive.
 
 ## Latest Stage
+
+**2026-11-12 — D8 DONE** (code + MC closure refill; crossx NOT rerun). See Progress Log 2026-11-12.
+
 
 **2026-09-17 02:30 — DONE.** Code, run, both reviews (code PASS iter 2; plots PASS iter 3), docs.
 Committed by explicit path (see Progress Log). Open for the user: Remaining Work (seam systematic

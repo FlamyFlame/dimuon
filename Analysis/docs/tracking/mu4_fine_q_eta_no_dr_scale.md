@@ -222,6 +222,12 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   stamped files only).
 - D46 (USER 2026-11-12) Step-3 dR fit ALSO in 9 signed eta^pair bins (`nocorr_9eta`) with the current procedure (0.1 q*eta, D43 form, fit only,
   eps_dR = f, no post-fit plateau correction); compare 3-|eta^pair| vs 9-eta^pair dR fits and their closures.
+- D47 (USER 2026-11-12) crossx POLYNOMIAL-PRIMARY Step-3 cells, opposite sign (was D7 of pp24_trig_eff_hybrid_application.md, = its D8: pair-pT
+  bins 2-4 = [12.8, 36.7) GeV x |eta^pair| 2.0-2.2): (a) |eta^pair| 2.0-2.2: pair-pT bins 1-4 = [9, 36.7) GeV (bin 1 added); (b) NEW
+  |eta^pair| 0-1: pair-pT bins 1-2 = [9, 18.2) GeV. Same rule in the 9-eta^pair variant (cells (-2.2,-2.0), (2.0,2.2) for (a); (-1,-0.5),
+  (-0.5,0.5), (0.5,1) for (b)). Same sign unchanged (expo -> interp). Expo primary elsewhere, interp the only fallback. Changes the
+  delivered crossx correction (crossx NOT rerun; closure crossx_hybrid series refilled). The 3-vs-9 dR comparison plots show the APPLIED
+  values (crossx evaluator routing, region A = pair pT < 74.24 GeV only).
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -746,3 +752,16 @@ plotting_codes/trig_effcy/mc_based/plot_dr_fit_compr_3_vs_9_paireta.cxx (T3). Li
 closure plots, mu4 singles plots. /review-plot APPROVED it.4 (.claude/logs/review-plot-20261112-163846-mu4-expu-3v9-eta-dr.md); producer fixes
 listed in R16. OPEN for the USER (Remaining Work): Step-3 fit acceptance (no goodness-of-fit test), 3-bin vs 9-bin grouping, forward signal
 non-closure. Crossx NOT rerun.
+
+2026-11-12 (user, D47) PLAN: (1) dr_correction_sample_cfg.h: DrCorrCrossxPolyPtBins(sign) -> DrCorrCrossxPolyCells(sign) = list of
+(|eta^pair| group index on the 3-group fold, coarse pair-pT bins); os {3: 1-4, 1: 1-2}, ss {} -- indices, never retyped edges;
+(2) DrCorrectionCrossxEvaluator: poly-primary test per (pT bin, fold group of the cell), mode argument (default DrCorrCrossxMode(); the
+nocorr_9eta study maps each signed cell to its fold group; a 9-bin cell with neither primary nor interp -> labelled raw placeholder for the
+STUDY only, crossx still throws); DrCorrCrossxPolyCellsText + applied demo follow; (3) plot_dr_fit_compr_3_vs_9_paireta.cxx -> crossx
+evaluator for both modes, region-A PNGs only; (4) rerun 3-bin closure (crossx_hybrid series) + closure plots + legacy compr; /review-analysis-code,
+/review-plot.
+2026-11-12 D47 DONE: code (sample_cfg, DrCorrectionCrossxEvaluator, apply.h text, applied demo), 3-vs-9 dR comparison now the APPLIED
+values (crossx evaluator, region A, 6 PNGs; region-B PNGs removed), 3-bin MC closure refilled (crossx_hybrid signal 0.9957 -> 0.9966,
+all-OS 1.0003 -> 1.0001), closure / legacy / approach-comparison plots regenerated. Census 3-bin 12 expo / 6 poly / 0 interp; 9-bin
+39 / 14 / 0 + 1 raw (study). The 9-bin closure (approach comparison) still uses the cascade (expo -> polyu -> interp -> raw), not the D47 routing.
+

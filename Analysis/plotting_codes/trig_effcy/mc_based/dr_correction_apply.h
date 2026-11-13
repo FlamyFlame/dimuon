@@ -493,25 +493,31 @@ struct DrCorrectionEvaluator {
 };
 
 // The cross-section's polynomial-primary cells in physics words, for figure headers: composed from
-// the canonical pair-pT axis, DrCorrCrossxPolyPtBins and the |eta^pair| fold of the crossx mode --
-// never retyped (.claude/CLAUDE.md §Binnings). Assumes the named pT bins are contiguous (checked).
+// the canonical pair-pT axis, DrCorrCrossxPolyCells and the |eta^pair| fold -- never retyped
+// (.claude/CLAUDE.md §Binnings). Assumes each entry's pT bins are contiguous (checked).
 inline std::string DrCorrCrossxPolyCellsText()
 {
     static const ParamsSet pms{};
     static const CommonEffcyConfig ecfg{};
     const auto& e = pms.pair_pt_coarse_bins;
-    const auto& pb = DrCorrCrossxPolyPtBins(DrCorrCrossxSign());
-    if (pb.empty()) return "no polynomial cells";
-    const int bmin = *std::min_element(pb.begin(), pb.end()), bmax = *std::max_element(pb.begin(), pb.end());
-    if (bmax - bmin + 1 != (int)pb.size())
-        throw std::runtime_error("DrCorrCrossxPolyCellsText: the polynomial pT bins are not contiguous");
+    const auto& cells = DrCorrCrossxPolyCells(DrCorrCrossxSign());
+    if (cells.empty()) return "no polynomial cells";
     std::vector<double> eta;
     eta.push_back(ecfg.pair_eta_proj_ranges_coarse_incl_gap.front().first);
     for (const auto& r : ecfg.pair_eta_proj_ranges_coarse_incl_gap) eta.push_back(r.second);
     TAxis src((int)eta.size() - 1, eta.data());
-    const std::vector<double> g = MakeDrEtaGroups(&src, DrCorrModeMergeEta(DrCorrCrossxMode())).edges;
-    return Form("polynomial for %.3g < p_{T}^{pair} < %.3g GeV, |#eta^{pair}| > %.3g",
-                e.at(bmin - 1), e.at(bmax), g.at(g.size() - 2));
+    const std::vector<double> g = MakeDrEtaGroups(&src, true).edges;
+    std::string out = "polynomial for";
+    for (size_t i = 0; i < cells.size(); ++i) {
+        const auto& pb = cells[i].pt_bins;
+        const int bmin = *std::min_element(pb.begin(), pb.end()), bmax = *std::max_element(pb.begin(), pb.end());
+        if (bmax - bmin + 1 != (int)pb.size())
+            throw std::runtime_error("DrCorrCrossxPolyCellsText: the polynomial pT bins are not contiguous");
+        const int ig = cells[i].abs_eta_group;
+        out += std::string(i ? " and" : "") + Form(" %.3g < p_{T}^{pair} < %.3g GeV at %.3g < |#eta^{pair}| < %.3g",
+                                                   e.at(bmin - 1), e.at(bmax), g.at(ig - 1), g.at(ig));
+    }
+    return out;
 }
 
 #endif  // DR_CORRECTION_APPLY_H

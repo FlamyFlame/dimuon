@@ -39,10 +39,11 @@
 //
 //     per region-A (pair pT, |eta^pair|) cell:
 //        primary  = the EXPONENTIAL   f = C + A exp[-(dR/lambda)^p]              (DrCorrCrossxMethod)
-//                   EXCEPT the cells DrCorrCrossxPolyPtBins(sign) x the LAST |eta| group, whose
+//                   EXCEPT the cells DrCorrCrossxPolyCells(sign) ((|eta^pair| group, pair-pT bins)), whose
 //                   primary is the constrained POLYNOMIAL
 //                   f = C + u^2 [A + a3(u-1) + a4(u^2-1)]                          (DrCorrCrossxPolyMethod)
-//                   -- a choice made PER SIGN SERIES: three cells for "os", NONE for "ss"
+//                   -- a choice made PER SIGN SERIES: "os" = |eta^pair| 2.0-2.2 x [9, 36.7) GeV and |eta^pair| 0-1
+//                   x [9, 18.2) GeV (user 2026-11-12, mu4_fine_q_eta_no_dr_scale.md D47), NONE for "ss"
 //                   (the same-sign series is always expo -> interp; user, 2026-09-17)
 //        fallback = the linear INTERPOLATION through the measured points          (DrCorrCrossxFallbackMethod)
 //                   if the primary is rejected
@@ -72,7 +73,7 @@
 // `fine_low_pt` the fit files are the `_ptfine` ones (MCTRIGEFF_PAIRPT_FINE must be set, since the
 // file names follow it) and the guard compares against ParamsSet::pair_pt_reco_effcy_bins.
 // Region A = the fine bins below the SAME split edge (coarse edge N-2); the polynomial-primary
-// cells are the fine bins whose PARENT coarse bin is named by DrCorrCrossxPolyPtBins (user
+// cells are the fine bins whose PARENT coarse bin is named by DrCorrCrossxPolyCells (user
 // 2026-10-31: inherit the parent's form for the closure); a fine cell with neither its primary nor
 // `interp` accepted takes the PARENT coarse cell's delivered eps_dR (user 2026-10-31; route kParent).
 // The cross-section never passes it.
@@ -88,7 +89,8 @@ struct DrCorrectionCrossxEvaluator {
     DrCorrectionEvaluator interp;    // DrCorrCrossxFallbackMethod()
     std::string mode, sign;
 
-    enum Route { kExpo = 0, kPoly = 1, kInterp = 2, kParent = 3, kRegionB = -1 };
+    enum Route { kExpo = 0, kPoly = 1, kInterp = 2, kParent = 3, kRawStudy = 4, kRawStudyPoly = 5, kRegionB = -1 };
+    // kRawStudy / kRawStudyPoly: the raw-bin placeholder of the cell's PRIMARY evaluator (expo / poly), 9-eta study only
     // Per-cell routing decided ONCE at load time; kRegionB marks the top two pair-pT bins, which
     // this struct does not serve.
     std::vector<std::vector<int>> route;
@@ -98,7 +100,7 @@ struct DrCorrectionCrossxEvaluator {
     // (RDFBasedHistFillingBaseClass.cxx). A plain ++ here is a data race -- harmless to the
     // returned value (every lookup is a const read of a histogram or TF1) but it would corrupt
     // exactly the census that tells us which curve each pair was corrected by.
-    std::atomic<long long> n_eval{0}, n_expo{0}, n_poly{0}, n_interp{0}, n_outside{0}, n_parent{0};
+    std::atomic<long long> n_eval{0}, n_expo{0}, n_poly{0}, n_interp{0}, n_outside{0}, n_parent{0}, n_raw_study{0};
     // FINE GRID ONLY (closure, user 2026-10-31): a fine cell with neither its primary nor `interp`
     // accepted takes its PARENT coarse cell's delivered eps_dR -- the coarse crossx evaluator,
     // loaded on demand. On the coarse grid (the crossx) such a cell still throws.
@@ -107,15 +109,28 @@ struct DrCorrectionCrossxEvaluator {
     // Per-CELL census, decided once at load time.
     int n_cells_expo = 0, n_cells_poly = 0, n_cells_interp = 0;   // as ROUTED
     int n_cells_poly_primary = 0;                                   // how many cells ASK for poly
+    int n_cells_raw_study = 0;                                      // STUDY grouping only (see Load)
 
     // The cell edges this correction is defined on, exposed so the caller can state them.
     std::vector<double> pt_cell_edges, eta_cell_edges;
 
     bool fine_low_pt = false;
 
-    void Load(const DrCorrSample& cfg, bool use_tight_wp, bool fine_low_pt_in = false)
+    // `mode_in`: the cell grouping. The cross-section uses DrCorrCrossxMode() (the 3-group |eta^pair| fold). The
+    // "nocorr_9eta" STUDY (signed eta^pair cells, D46/D47) is accepted for comparisons: each signed cell takes the
+    // polynomial rule of the fold group it lies in, and a cell with neither its primary nor `interp` accepted is routed
+    // to DrCorrectionEvaluator's own raw-bin placeholder (kRawStudy, counted and printed) instead of throwing -- the
+    // study must be drawable; the cross-section's grouping still throws there.
+    void Load(const DrCorrSample& cfg, bool use_tight_wp, bool fine_low_pt_in = false,
+              const std::string& mode_in = DrCorrCrossxMode())
     {
-        mode = DrCorrCrossxMode();
+        mode = mode_in;
+        if (mode != DrCorrCrossxMode() && mode != "nocorr_9eta")
+            throw std::runtime_error("DrCorrectionCrossxEvaluator: grouping '" + mode + "' is neither the crossx one ('"
+                                     + DrCorrCrossxMode() + "') nor the nocorr_9eta study");
+        const bool study = (mode != DrCorrCrossxMode());
+        if (study && fine_low_pt_in)
+            throw std::runtime_error("DrCorrectionCrossxEvaluator: the nocorr_9eta study has no fine pair-pT variant");
         sign = DrCorrCrossxSign();
         fine_low_pt = fine_low_pt_in;
         if (fine_low_pt != MCTrigEffPairPt::UseFineLowPt())
@@ -157,26 +172,50 @@ struct DrCorrectionCrossxEvaluator {
         const TAxis* ax = expo.h_fit_ok->GetXaxis();
         const TAxis* ay = expo.h_fit_ok->GetYaxis();
 
-        // The poly-primary cells: named COARSE pair-pT bins x the LAST |eta| group. Validated against
-        // the coarse region A (a bin index past it would silently name nothing). On the fine grid a
-        // cell inherits its PARENT coarse bin's choice.
-        const std::vector<int>& poly_pt_bins = DrCorrCrossxPolyPtBins(sign);   // per SIGN series
-        for (int b : poly_pt_bins)
-            if (b < 1 || b > n_coarse - 2)
-                throw std::runtime_error("DrCorrectionCrossxEvaluator: DrCorrCrossxPolyPtBins names "
-                    "pair-pT bin " + std::to_string(b) + ", outside region A (1.."
-                    + std::to_string(n_coarse - 2) + ")");
+        // The poly-primary cells: named (|eta^pair| GROUP of the 3-group fold, COARSE pair-pT bins). Validated against the
+        // coarse region A and the fold (an index past them would silently name nothing). On the fine grid a cell inherits
+        // its PARENT coarse bin's choice; in the signed 9-eta study a cell inherits the fold group it lies in.
+        const auto& poly_cells = DrCorrCrossxPolyCells(sign);   // per SIGN series
+        static const CommonEffcyConfig ecfg_fold{};
+        std::vector<double> eta_src;
+        eta_src.push_back(ecfg_fold.pair_eta_proj_ranges_coarse_incl_gap.front().first);
+        for (const auto& r : ecfg_fold.pair_eta_proj_ranges_coarse_incl_gap) eta_src.push_back(r.second);
+        TAxis eta_src_ax((int)eta_src.size() - 1, eta_src.data());
+        const std::vector<double> fold = MakeDrEtaGroups(&eta_src_ax, true).edges;   // |eta^pair| group edges
+        const int n_fold = (int)fold.size() - 1;
+        for (const auto& c : poly_cells) {
+            if (c.abs_eta_group < 1 || c.abs_eta_group > n_fold)
+                throw std::runtime_error("DrCorrectionCrossxEvaluator: DrCorrCrossxPolyCells names |eta^pair| group "
+                    + std::to_string(c.abs_eta_group) + ", outside the fold (1.." + std::to_string(n_fold) + ")");
+            for (int b : c.pt_bins)
+                if (b < 1 || b > n_coarse - 2)
+                    throw std::runtime_error("DrCorrectionCrossxEvaluator: DrCorrCrossxPolyCells names "
+                        "pair-pT bin " + std::to_string(b) + ", outside region A (1.."
+                        + std::to_string(n_coarse - 2) + ")");
+        }
         TAxis coarse_ax(n_coarse, coarse.data());
         auto parent_coarse_bin = [&](int iy) { return coarse_ax.FindFixBin(ax->GetBinCenter(iy)); };
-        auto is_poly_primary = [&](int iy, int iz) {
-            const int pb = parent_coarse_bin(iy);
-            return iz == neta && std::find(poly_pt_bins.begin(), poly_pt_bins.end(), pb) != poly_pt_bins.end();
+        // fold group of cell iz: the cell itself in a folded grouping; else the group holding the cell's |eta| range
+        auto fold_group = [&](int iz) {
+            if (expo.eta_folded) return iz;
+            const double lo = ay->GetBinLowEdge(iz), hi = ay->GetBinUpEdge(iz);
+            const double alo = (lo < 0. && hi > 0.) ? 0. : std::min(std::fabs(lo), std::fabs(hi));
+            const double ahi = std::max(std::fabs(lo), std::fabs(hi));
+            for (int g = 1; g <= n_fold; ++g)
+                if (alo >= fold[g - 1] - 1e-6 && ahi <= fold[g] + 1e-6) return g;
+            throw std::runtime_error(Form("DrCorrectionCrossxEvaluator: eta^pair cell [%g,%g) straddles a |eta^pair| group edge", lo, hi));
         };
-        std::cout << "DrCorrectionCrossxEvaluator: polynomial-primary cells for the "
-                  << DrCorrSignText(sign) << " series: " << poly_pt_bins.size()
-                  << (poly_pt_bins.empty() ? " (expo -> interp everywhere)" : " (pair-pT bins") ;
-        for (int b : poly_pt_bins) std::cout << " " << b;
-        std::cout << (poly_pt_bins.empty() ? "" : " x the last |eta| group)") << std::endl;
+        auto is_poly_primary = [&](int iy, int iz) {
+            return DrCorrCrossxIsPolyCell(sign, parent_coarse_bin(iy), fold_group(iz));
+        };
+        std::cout << "DrCorrectionCrossxEvaluator: polynomial-primary cells for the " << DrCorrSignText(sign) << " series:"
+                  << (poly_cells.empty() ? " none (expo -> interp everywhere)" : "");
+        for (const auto& c : poly_cells) {
+            std::cout << " [|eta^pair| " << fold[c.abs_eta_group - 1] << "-" << fold[c.abs_eta_group] << " x pair-pT bins";
+            for (int b : c.pt_bins) std::cout << " " << b;
+            std::cout << "]";
+        }
+        std::cout << std::endl;
 
         route.assign(npt, std::vector<int>(neta, kRegionB));
         std::cout << "DrCorrectionCrossxEvaluator [" << cfg.mc_label << " / " << DrCorrSignText(sign)
@@ -212,6 +251,12 @@ struct DrCorrectionCrossxEvaluator {
                     std::cout << "  ** cell " << cell << ": primary " << primary_name << " AND "
                               << DrCorrCrossxFallbackMethod() << " REJECTED -> the PARENT coarse cell's "
                                  "eps_dR (fine-grid closure only)" << std::endl;
+                } else if (study) {
+                    route[iy - 1][iz - 1] = want_poly ? kRawStudyPoly : kRawStudy;
+                    ++n_cells_raw_study;
+                    std::cout << "  ** cell " << cell << ": primary " << primary_name << " AND "
+                              << DrCorrCrossxFallbackMethod() << " REJECTED -> raw-bin placeholder (" << mode
+                              << " STUDY only)" << std::endl;
                 } else {
                     throw std::runtime_error("DrCorrectionCrossxEvaluator: region-A cell " + cell
                         + " has neither its primary (" + primary_name + ") nor the fallback ("
@@ -225,6 +270,7 @@ struct DrCorrectionCrossxEvaluator {
                   << DrCorrCrossxPolyMethod() << " (" << n_cells_poly_primary << " asked for it), "
                   << n_cells_interp << " on the " << DrCorrCrossxFallbackMethod() << " fallback"
                   << (fine_low_pt ? Form(", %d on the PARENT coarse cell", n_cells_parent) : "")
+                  << (study ? Form(", %d on the raw-bin placeholder (study)", n_cells_raw_study) : "")
                   << std::endl;
         ReportDeliveredExtrema(neta);
     }
@@ -254,6 +300,8 @@ struct DrCorrectionCrossxEvaluator {
         if (r == kPoly)   { ++n_poly;   return poly  .Eval(dr, pair_pt, pair_eta); }
         if (r == kInterp) { ++n_interp; return interp.Eval(dr, pair_pt, pair_eta); }
         if (r == kParent) { ++n_parent; return parent->Eval(dr, pair_pt, pair_eta); }
+        if (r == kRawStudy)     { ++n_raw_study; return expo.Eval(dr, pair_pt, pair_eta); }   // the primary's raw placeholder
+        if (r == kRawStudyPoly) { ++n_raw_study; return poly.Eval(dr, pair_pt, pair_eta); }
         ++n_expo;
         return expo.Eval(dr, pair_pt, pair_eta);
     }
@@ -267,7 +315,8 @@ struct DrCorrectionCrossxEvaluator {
                   << n_poly << " on " << DrCorrCrossxPolyMethod() << " (" << pct(n_poly) << "%), "
                   << n_interp << " on the " << DrCorrCrossxFallbackMethod() << " fallback ("
                   << pct(n_interp) << "%), " << n_parent << " on the PARENT coarse cell ("
-                  << pct(n_parent) << "%), " << n_outside << " OUTSIDE the cell grid ("
+                  << pct(n_parent) << "%), " << n_raw_study << " on the raw-bin placeholder (9-eta study only; "
+                  << pct(n_raw_study) << "%), " << n_outside << " OUTSIDE the cell grid ("
                   << pct(n_outside) << "%, eps_dR = 1; must be 0 -- the hybrid restricts region A "
                      "to the grid)" << std::endl;
         expo.PrintStats();
@@ -342,7 +391,8 @@ private:
         if (r == kPoly)   return poly  .Eval(dr, pair_pt, pair_eta);
         if (r == kInterp) return interp.Eval(dr, pair_pt, pair_eta);
         if (r == kParent) return parent->EvalNoCount(dr, pair_pt, pair_eta);
-        return expo.Eval(dr, pair_pt, pair_eta);
+        if (r == kRawStudyPoly) return poly.Eval(dr, pair_pt, pair_eta);
+        return expo.Eval(dr, pair_pt, pair_eta);   // kExpo, kRawStudy
     }
 
     // The coarse crossx evaluator, for the kParent route. Its fit files are named by the pair-pT

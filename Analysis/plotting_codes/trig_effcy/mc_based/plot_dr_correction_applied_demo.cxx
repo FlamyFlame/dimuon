@@ -4,9 +4,9 @@
 // the cross-section APPLIES in each cell (docs/tracking/pp24_trig_eff_hybrid_application.md §3b),
 // for BOTH sign series -- i.e. what is applied once same-sign pairs get their own numbers (D2
 // reverted). Per cell and sign the method comes from the application config, never retyped here:
-//   opposite sign: DrCorrCrossxPolyMethod() in the cells of DrCorrCrossxPolyPtBins("os") x the
-//                  LAST |eta^pair| group, DrCorrCrossxMethod() (expo) elsewhere;
-//   same sign:     DrCorrCrossxPolyPtBins("ss") (empty) -> expo everywhere.
+//   opposite sign: DrCorrCrossxPolyMethod() in the cells DrCorrCrossxPolyCells("os") ((|eta^pair| group, pair-pT
+//                  bins)), DrCorrCrossxMethod() (expo) elsewhere;
+//   same sign:     DrCorrCrossxPolyCells("ss") (empty) -> expo everywhere.
 // Inputs = the persisted fits of fit_dr_corrections.cxx in the applied mode DrCorrCrossxMode()
 // (no plateau correction, 3-group |eta^pair| fold): TF1 f_step3_pt<i>_eta<j> + the measured
 // TGraphErrors g_step3_pt<i>_eta<j> it was fitted to; fit_ok from h_step3_fit_ok must be 1.
@@ -75,11 +75,9 @@ void plot_dr_correction_applied_demo(int ipt = 3) {
     etab.push_back(cfg.pair_eta_proj_ranges_coarse_incl_gap.back().second);
     const int neta = (int)etab.size() - 1;
 
-    const auto& poly_os = DrCorrCrossxPolyPtBins("os");
-    const auto& poly_ss = DrCorrCrossxPolyPtBins("ss");
-    auto method_for = [&](const std::vector<int>& poly, int ieta) -> std::string {
-        const bool is_poly = ieta == neta && std::find(poly.begin(), poly.end(), ipt) != poly.end();
-        return is_poly ? DrCorrCrossxPolyMethod() : DrCorrCrossxMethod();
+    // ieta = the |eta^pair| group of the fold (the demo draws the crossx grouping)
+    auto method_for = [&](const std::string& sign, int ieta) -> std::string {
+        return DrCorrCrossxIsPolyCell(sign, ipt, ieta) ? DrCorrCrossxPolyMethod() : DrCorrCrossxMethod();
     };
 
     TCanvas c("c", "", 1560, 620);
@@ -108,7 +106,7 @@ void plot_dr_correction_applied_demo(int ipt = 3) {
 
         for (int is = 0; is < 2; ++is) {   // 0 = same sign, 1 = opposite sign
             const std::string sign = is == 0 ? "ss" : "os";
-            Cell cl = LoadCell(s, method_for(is == 0 ? poly_ss : poly_os, ie), sign, ipt, ie);
+            Cell cl = LoadCell(s, method_for(is == 0 ? "ss" : "os", ie), sign, ipt, ie);
             const int col = is == 0 ? colSS : colOS;
             cl.g->SetMarkerStyle(is == 0 ? 22 : 20); cl.g->SetMarkerSize(1.0);
             cl.g->SetMarkerColor(col + 1); cl.g->SetLineColor(col + 1);
