@@ -99,6 +99,23 @@ categories of reco muon pairs in the reco fiducial are:
   not matter as long as the template fit handles BOTH the hadronic and the fake templates** — no measurement of the
   leakage fraction is required (a measurement from the reco-seeded output was started and stopped on this ruling).
 
+### 4c. Data-driven combinatoric template (TF10, user 2026-11-13; Pb+Pb only)
+- **Input = single-muon trees from SINGLE-MUON-ONLY events**, mutually exclusive from the events that carry the
+  analysis muon pairs. Purpose: the combinatoric template (4) is built by pairing muons from **different (mixed)
+  events with |Δcentrality| < 5 %** (percentile units). Events WITH muon pairs are NOT used, in case their muons
+  have different kinematics that would bias the template.
+- **Event definition (user 2026-11-13):** exactly ONE muon in the event passes the full analysis single-muon
+  selection with the **Medium** WP (combined ∧ Medium ∧ IDCuts ∧ MuonCuts, |η| < 2.4, pT ≥ 4.5 GeV, one-sided
+  Δp/p < 0.12, primary-vertex |d0| / |z0 sinθ|), after the Pb+Pb event selection (5 cuts + bad runs/LBs).
+  Counting with Medium for BOTH trees makes them exclusive from both the Tight and the Medium pair samples.
+- **Two trees:** Medium (the muon above) and Tight (same events, the muon also Tight) → Tight-tree events ⊂
+  Medium-tree events. Tight = nominal, Medium = WP systematic.
+- **Trigger (user 2026-11-13):** the muon must be matched to HLT_mu4_L1MU3V (the event fired it), mirroring the
+  Pb+Pb nominal single-mu4 trigger; with one muon in the event it is the triggering muon.
+- **Centrality:** per-event, same convention as the pair NTP (skim `centrality` for 2023/24; FCal → 2023 table for
+  2025/26, `MuonPairPbPb::PairValueCalcHook`).
+- **Years:** the mode is year-independent; one year is used if its statistics suffice, else years are combined.
+
 ### 5. Negative constraints
 - Do NOT use the `_nosel` sample or the 0–4 GeV range as the primary template-fit input (TF1, TF2).
 - Do NOT apply a trigger requirement or weight to the MC templates (TF1). Data carry the trigger-only weight.
@@ -118,12 +135,16 @@ categories of reco muon pairs in the reco fiducial are:
 ## Design Decisions
 - **TF1–TF8** above (user, 2026-10-15).
 - **TF9** above (user, 2026-11-02): hadronic→fake leakage acceptable while the fit has both templates.
+- **TF10** above (user, 2026-11-13): combinatoric template from single-muon-only events, mixed with |Δctr| < 5 %;
+  Medium-selected one-muon veto, mu4-matched muon.
 
 ## Implementation Plan
 1. [x] Record TF1–TF4; mark the old template-fit docs explorative (header + INDEX).
 2. [x] Settle the open plotting ambiguities with the user → TF5–TF8.
 3. [ ] NTuple processing: generator origin for hadronic muons; reco-seeded mode for pp (§4) → /review-analysis-code.
 4. [ ] Data template-fit histograms in the TF5 binning (pp24, Pb+Pb 2024 0–5 %) → /review-analysis-code.
+6. [x] (TF10, §4c) NTP mode: single-muon trees from single-muon-only Pb+Pb events (Tight + Medium), produce, check
+   statistics per centrality → /review-analysis-code.
 5. [ ] Plots: category stack vs data + provenance stack, pp24 + Pb+Pb 2024 0–5 %, reco fiducial, linear y → /review-plot.
 
 ## Progress Log
@@ -187,6 +208,20 @@ categories of reco muon pairs in the reco fiducial are:
   OS b+c 3.00 pb (0.07 %), resonance 78.7 pb (1.90 %), total 4134.8, data/MC 0.588 (unchanged); SS b+c 4.03 pb (2.72 %),
   resonance 9.03 (6.09 %), total 148.2, data/MC 1.263 (unchanged).
 
+- **Step 6 (TF10, 2026-11-13) DONE.** NTP flag `single_muon_only_events` in `NTupleProcessingCode/DimuonDataAlgCoreT.{h,c}`
+  (`InitInputBranchesSingleMuonOnlyEvents`, `PassSingleMuonSel` = per-muon mirror of `PassCuts_DataCore` +
+  `PassD0Z0_DataCore`, `ProcessSingleMuonOnlyEvent`, bookkeeping `h_single_mu_only_evt_counts`) + `PbPbExtras::FillSingleMuonExtra`
+  (centrality via `MuonPairPbPb::PairValueCalcHook`); runner `run_pbpb_single_mu_only_evts.{sh,sub}` (year-independent).
+  Test (pbpb24 part1, first 300k events): independent raw re-derivation 0/112 309 failures, centrality == skim branch for all,
+  0 overlap with the 1879 nominal pairs. /review-analysis-code APPROVED it.1 (4 INFO;
+  `.claude/logs/review-analysis-code-20261113-181140-single-mu-only-evts.md`). Condor 44 failed (`set -e` + atlasLocalSetup → exit 1,
+  fixed); Condor 45 exit 0. Pb+Pb 2024 (both parts): pass event sel 91 951 987; 0 / 1 / ≥2 Medium muons 53 229 191 / 38 018 737 /
+  704 059; 1 Medium not mu4-matched 3 364 895; **Medium tree 34 653 842 muons, Tight tree 32 803 538** (1 850 304 not Tight).
+  hadded: `pbpb_2024/single_muon_trees_pbpb_2024_single_mu4_mindR_0_02[_tight]_single_mu_only_evts.root`. Per 5 % centrality
+  (Medium): 0–5 % 5.15 M … 40–45 % 1.49 M … 80–85 % 84 k (+102 k at > 85 %, ev_centrality = −1). **Statistics verdict: one
+  year (2024) suffices** — even 80–85 % offers ~10^10 mixed pairs within |Δctr| < 5 % vs O(10^3) data pairs per class;
+  other years not produced (run the same script if needed).
+
 ## Results & Observations
 - **Truth-match coverage of the hadronic class (2026-11-02, see TF9).** All three Pythia hadronic sources (π/K decay
   in flight, punch-through, material interactions) land in hadronic or fake; none in real. Note `truth_match_id` is
@@ -197,4 +232,7 @@ categories of reco muon pairs in the reco fiducial are:
 Steps 2–5.
 
 ## Latest Stage
-**2026-10-16 06:05 — Step 4 done for pp24 and pbpb24 (post flavor fix).** Next: /review-plot on both stack sets.
+**2026-11-13 — Step 6 (TF10) DONE**: Pb+Pb 2024 single-muon-only-event trees (Medium + Tight) produced. Next (not
+started): mixed-event combinatoric template fill from these trees (|Δctr| < 5 %); then Steps 5 (plots).
+
+**(prev) 2026-10-16 06:05 — Step 4 done for pp24 and pbpb24 (post flavor fix).** Next: /review-plot on both stack sets.

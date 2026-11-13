@@ -50,6 +50,24 @@ The OS resonance veto is applied **OS-only at the ntuple stage** (`DimuonAlgCore
 - `run_pp_17.sub`, `run_pp_24.sub` -- pp data
 - `run_pbpb_23.sub`, `run_pbpb_24_nominal.sub` -- PbPb data
 - Various specialized `.sub` files for trigger studies, single-muon trees, etc.
+- `run_pbpb_single_mu_only_evts.{sh,sub}` -- Pb+Pb single-muon trees from SINGLE-MUON-ONLY events (below)
+
+## Single-muon trees from single-muon-only events (Pb+Pb, `single_muon_only_events`)
+
+Input of the data-driven mixed-event combinatoric template (`docs/tracking/template_fit_analysis_decisions.md`
+TF10 §4c; mixing partners within |Δcentrality| < 5 %). Flag `PbPbAnalysis::single_muon_only_events = true`
+(requires `output_single_muon_tree = true`, `pbpb_run3_mu4_force_nominal = true`, trigger_mode 1; Run 3 only; throws
+otherwise). After the Pb+Pb event selection, an event is kept iff **exactly one** muon passes the NTP single-muon
+selection with the **Medium** WP (`PassSingleMuonSel`, a per-muon mirror of `PassCuts_DataCore` + `PassD0Z0_DataCore`:
+combined/Medium/IDCuts/MuonCuts, |η| ≤ 2.4, pT ≥ 4.5 GeV, one-sided Δp/p, PV |d0|, |z0 sinθ|; no gap cuts) and that
+muon is matched to HLT_mu4_L1MU3V. The veto is counted with Medium for both WPs, so the trees are disjoint from the
+Tight and the Medium pair samples; `requireTight = true` additionally requires the muon Tight (Tight ⊂ Medium events).
+`ev_centrality` follows the pair convention (`MuonPairPbPb::PairValueCalcHook`). Output
+`single_muon_trees_pbpb_20YY_part<N>_single_mu4_mindR_0_02[_tight]_single_mu_only_evts.root` (tree `muon_tree`,
+branch `MuonObj` = `MuonPbPb`) + bookkeeping histogram `h_single_mu_only_evt_counts` in the matching
+`hists_cut_acceptance_*` file. Usage: `run_pbpb_single_mu_only_evts.sh <year> <tight 0|1> <part>`.
+Produced 2026-11-13 for Pb+Pb 2024 only (hadded `single_muon_trees_pbpb_2024_single_mu4_mindR_0_02[_tight]_single_mu_only_evts.root`:
+Medium 34 653 842 muons, Tight 32 803 538; ≥ 84 k muons in every 5 % centrality class up to 85 %).
 
 ## PbPb event selection
 
