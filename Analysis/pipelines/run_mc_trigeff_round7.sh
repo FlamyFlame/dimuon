@@ -87,8 +87,15 @@ if [[ "$CTR_BIN" != 0 ]]; then
         || fail "could not resolve CTR_BIN=$CTR_BIN to a _ctr<lo>_<hi> tag (got '$CTR_SUF')"
     log "CTR_BIN=$CTR_BIN -> centrality token $CTR_SUF"
 fi
+# The FULL overlay ("overlay") tags EVERY bin, 0-5 % included (DrCorrSample::ctr_file_suffix since 2026-11-12,
+# pbpb_overlay_full_efficiencies.md); the legacy overlay_test keeps "" for bin 0. Resolved by the C++ table.
+OVL_CTR_TAG="$(cd "$PLOT_DIR" && root -l -b -q -e '#include "dr_correction_sample_cfg.h"' \
+                 -e "std::cout << \"CTRTAG=\" << GetDrCorrCtrBin(${CTR_BIN}, 24).tag << std::endl;" \
+                 2>&1 | sed -n 's/^CTRTAG=//p' || true)"
+[[ "$OVL_CTR_TAG" =~ ^_ctr[0-9]+_[0-9]+$ ]] || fail "could not resolve CTR_BIN=$CTR_BIN to the FULL-overlay tag (got '$OVL_CTR_TAG')"
 # Product label = sample label + centrality token (DrCorrHistFile / DrCorrSinglesFitFile order).
-label_of(){ local l; l="$(fullsim_sample_label "$1")" || fail "unknown sample $1"; echo "${l}${CTR_SUF}"; }
+label_of(){ local l; l="$(fullsim_sample_label "$1")" || fail "unknown sample $1"
+            if [[ "$1" == overlay ]]; then echo "${l}${OVL_CTR_TAG}"; else echo "${l}${CTR_SUF}"; fi; }
 
 # A ROOT macro that throws still exits 0 -- never trust the exit code, check the artefact.
 # But "the artefact exists and is non-empty" is satisfied by EVERY stale file from the previous

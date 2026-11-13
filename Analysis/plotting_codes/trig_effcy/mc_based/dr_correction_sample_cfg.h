@@ -20,6 +20,7 @@
 #ifndef DR_CORRECTION_SAMPLE_CFG_H
 #define DR_CORRECTION_SAMPLE_CFG_H
 
+#include <algorithm>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -49,7 +50,7 @@ struct DrCorrSample {
     int         ctr_bin = 0;
     int         ctr_lo  = -1, ctr_hi = -1;  // edges [%]; -1 for the pp-collision samples
     std::string ctr_tag;         // DATA object token "_ctr<lo>_<hi>" (overlay) or "" (pp)
-    std::string ctr_file_suffix; // PRODUCT-name / plot-leaf token: "" for ctr_bin 0 (keeps the
+    std::string ctr_file_suffix; // PRODUCT-name / plot-leaf token; FULL overlay: ALWAYS the tag (2026-11-12); TEST: "" for ctr_bin 0 (keeps the
                                  // nominal 0-5 % names byte-identical), else == ctr_tag
 };
 
@@ -179,16 +180,18 @@ inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, i
     } else if (DrCorrIsOverlay(key)) {
         const bool is_test = DrCorrIsOverlayTest(key);
         FullSimCheckOverlaySample(is_test, overlay_year);   // "overlay" (FULL) = 2024 conditions only
-        // CENTRALITY: ONE bin per call (ctr_bin). TODO (D39a, future agent): ALL Pb+Pb efficiencies,
-        // the MC trig eff included, are to be binned in centrality over 0-80 % (50-80 % may be skipped
-        // until the "12+ fm" slices are regenerated). The multi-bin loop belongs in the DRIVERS
-        // (pipelines/run_mc_trigeff_round7.sh, run_dr_correction_fits.sh: loop CTR_BIN over the
-        // PbPbBaseClass "default" bins), not here -- this table stays one (sample, bin) identity.
+        // CENTRALITY: ONE bin per call (ctr_bin). ALL Pb+Pb efficiencies are binned in centrality over 0-80 %
+        // (D39a; pbpb_overlay_full_efficiencies.md; MC 50-80 % = the b 9-12 fm tail only, flagged); the multi-bin
+        // loop is in the DRIVERS (run_mc_trigeff_round7.sh / run_dr_correction_fits.sh take CTR_BIN; loop it over the PbPbBaseClass
+        // "default" bins) -- this table stays one (sample, bin) identity.
         const DrCorrCtrBin cb = GetDrCorrCtrBin(ctr_bin, overlay_year);
         s.ctr_lo          = cb.lo;
         s.ctr_hi          = cb.hi;
         s.ctr_tag         = cb.tag;
-        s.ctr_file_suffix = (ctr_bin == 0) ? "" : cb.tag;
+        // FULL production: EVERY bin carries its tag, 0-5 % included (pbpb_overlay_full_efficiencies.md: every
+        // production result is centrality-binned, an untagged name would read as centrality-integrated). The legacy
+        // TEST samples keep "" for bin 0 (their products stay byte-identical).
+        s.ctr_file_suffix = (ctr_bin == 0 && is_test) ? "" : cb.tag;
         s.sample_dir     = FullSimSampleInputDir(FullSimSampleType::hijing, is_test, overlay_year);
         s.mc_label       = FullSimOverlayProductLabel(is_test, overlay_year);   // ..._pbpb24_full | ..._pbpb<yy>
         // The conditions year is the LEAF of the plot root, exactly as the data-side trees put it
@@ -476,11 +479,11 @@ inline std::string DrCorrFitFile(const DrCorrSample& s, bool use_tight_wp, int s
 //       plateau mode "nocorr" = the 3-group |eta^pair| fold),
 //       OPPOSITE-sign series, on the 3-group |eta^pair| fold (DrCorrCrossxMode below). The
 //       primary fit form per cell is DrCorrCrossxMethod() ("expo"), EXCEPT -- in the
-//       OPPOSITE-SIGN series ONLY -- the cells named by DrCorrCrossxPolyPtBins(sign) x the LAST
-//       |eta| group, whose primary is the constrained polynomial (user choice on the 2026-09-10
-//       OS fit figures: the polynomial describes the points where expo rails at p = 8). The
+//       OPPOSITE-SIGN series ONLY -- the cells named by DrCorrCrossxPolyCells(sign), whose primary
+//       is the constrained polynomial (user choice on the 2026-09-10 OS fit figures, extended
+//       2026-11-12: the polynomial describes the points where expo rails at p = 8). The
 //       SAME-SIGN series is expo -> interp in EVERY cell, no polynomial anywhere (user,
-//       2026-09-17): DrCorrCrossxPolyPtBins("ss") is empty. The ONLY fallback is
+//       2026-09-17): DrCorrCrossxPolyCells("ss") is empty. The ONLY fallback is
 //       DrCorrCrossxFallbackMethod() ("interp"); there is NO raw-bin tier any more, and a cell
 //       with neither its primary nor the interpolation accepted THROWS at load time.
 //   REGION B, bins N-1..N ([74.24, 150) GeV): eps^pair_MC(cell) * SF(1) * SF(2)
@@ -498,24 +501,34 @@ inline const char* DrCorrCrossxPolyMethod()     { return "polyu_fixedRp"; }   //
 inline const char* DrCorrCrossxFallbackMethod() { return "interp"; }          // the ONLY fallback
 inline const char* DrCorrCrossxSign()           { return "os"; }
 inline const char* DrCorrCrossxMode()           { return "nocorr"; }
-// The region-A cells whose PRIMARY is the polynomial, PER SIGN SERIES (user, 2026-09-17):
-//   "os"  pair-pT bins 2, 3, 4 (1-based on ParamsSet::pair_pt_coarse_bins -- [12.8,18.2),
-//         [18.2,25.8), [25.8,36.7) GeV on the 9 -> 150 axis) x the LAST |eta^pair| group
-//         ([2.0, 2.2), the most forward). Named by INDEX so the choice follows the canonical
-//         axes; the physical ranges are printed from the axes at load time.
+// The region-A cells whose PRIMARY is the polynomial, PER SIGN SERIES, as (|eta^pair| GROUP of the 3-group fold
+// MakeDrEtaGroups, 1-based) x (coarse pair-pT bins, 1-based on ParamsSet::pair_pt_coarse_bins). Named by INDEX so the
+// choice follows the canonical axes; the physical ranges are printed from the axes at load time.
+//   "os" (user 2026-11-12, mu4_fine_q_eta_no_dr_scale.md D47; was pair-pT bins 2-4 x the last group, 2026-09-17):
+//         group 3 (|eta^pair| 2.0-2.2): pair-pT bins 1-4 = [9, 36.7) GeV
+//         group 1 (|eta^pair| 0-1):     pair-pT bins 1-2 = [9, 18.2) GeV
 //   "ss"  NONE -- the same-sign series is always expo -> interp. (Today the same-sign PAIRS are
 //         weighted with the opposite-sign numbers, doc D2, so no "ss" series is loaded by the
 //         crossx; this entry binds the rule for the day D2 is reverted.)
-// Any other series token throws: the choice was made per series on the fit figures and must not
-// be inherited by a series nobody looked at.
-inline const std::vector<int>& DrCorrCrossxPolyPtBins(const std::string& sign)
+// A grouping with SIGNED eta^pair cells (the "nocorr_9eta" study) applies the rule of the fold group each cell lies in
+// (DrCorrectionCrossxEvaluator). Any other series token throws: the choice was made per series on the fit figures and
+// must not be inherited by a series nobody looked at.
+struct DrCorrPolyCells { int abs_eta_group; std::vector<int> pt_bins; };
+inline const std::vector<DrCorrPolyCells>& DrCorrCrossxPolyCells(const std::string& sign)
 {
-    static const std::vector<int> os = {2, 3, 4};
-    static const std::vector<int> ss = {};
+    static const std::vector<DrCorrPolyCells> os = {{3, {1, 2, 3, 4}}, {1, {1, 2}}};
+    static const std::vector<DrCorrPolyCells> ss = {};
     if (sign == "os") return os;
     if (sign == "ss") return ss;
-    throw std::runtime_error("DrCorrCrossxPolyPtBins: the polynomial-primary cells are defined per "
+    throw std::runtime_error("DrCorrCrossxPolyCells: the polynomial-primary cells are defined per "
                              "sign series (\"os\" / \"ss\"), got '" + sign + "'");
+}
+inline bool DrCorrCrossxIsPolyCell(const std::string& sign, int pt_bin, int abs_eta_group)
+{
+    for (const auto& c : DrCorrCrossxPolyCells(sign))
+        if (c.abs_eta_group == abs_eta_group && std::find(c.pt_bins.begin(), c.pt_bins.end(), pt_bin) != c.pt_bins.end())
+            return true;
+    return false;
 }
 // Region B: the single-value pair efficiency's (sign, mass window, cell mode).
 inline const char* PairTrigEffCrossxSign()   { return "os"; }

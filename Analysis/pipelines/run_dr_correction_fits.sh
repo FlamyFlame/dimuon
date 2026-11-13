@@ -94,8 +94,11 @@ MC_PLOT_DIR="${ANALYSIS_DIR}/plotting_codes/trig_effcy/mc_based"
 # Sample dirs / labels / product layout: the shell twin of FullSimSampleType.h. Honours
 # OVERLAY_YEAR (default 24; 23 = the _pbpb23 overlay sample) and passes it to every macro.
 # "overlay" = the HIJING-overlay FULL production (D39; OVERLAY_YEAR 24 only), "overlay_test" = legacy.
-# TODO (D39a, future agent): centrality bins over 0-80 % for the overlay (today ctr_bin 0 = 0-5 % only).
+# CENTRALITY (overlay only): CTR_BIN (default 0) = one PbPbBaseClass "default" bin per invocation; loop it outside
+# (pipelines/run_pbpb_overlay_mc_trigeff.sh). The FULL overlay tags EVERY bin (0-5 % = _ctr0_5, 2026-11-12); pp: 0 only.
 source "${SCRIPT_DIR}/fullsim_sample_layout.sh"
+CTR_BIN="${CTR_BIN:-0}"
+[[ "$CTR_BIN" =~ ^[0-9]+$ ]] || { echo "CTR_BIN must be a non-negative integer" >&2; exit 1; }
 
 SAMPLES="${SAMPLES:-pp_full overlay}"
 WPS="${WPS:-tight medium}"
@@ -245,7 +248,15 @@ wp_dir()    { echo ""; }
 # Sample identity: fullsim_sample_layout.sh (the shell twin of dr_correction_sample_cfg.h /
 # FullSimSampleType.h). The shell only LOCATES artefacts; the macros read the header.
 sample_mc_dir() { fullsim_sample_dir "$1" || fail "unknown sample '$1'"; }
-sample_label()  { fullsim_sample_label "$1" || fail "unknown sample '$1'"; }
+sample_label()  { local l; l="$(fullsim_sample_label "$1")" || fail "unknown sample '$1'"
+                  if [[ "$1" == overlay ]]; then echo "${l}$(ovl_ctr_tag)"
+                  elif [[ "$1" == overlay_test && "$CTR_BIN" != 0 ]]; then echo "${l}$(ovl_ctr_tag)"
+                  else [[ "$CTR_BIN" == 0 ]] || fail "CTR_BIN=$CTR_BIN is valid for the overlay samples only (got '$1')"; echo "$l"; fi; }
+# the C++ table's tag of CTR_BIN (GetDrCorrCtrBin) -- never re-derived here
+ovl_ctr_tag() { local t; t="$(cd "${MC_PLOT_DIR}" && root -l -b -q -e '#include "dr_correction_sample_cfg.h"' \
+                  -e "std::cout << \"CTRTAG=\" << GetDrCorrCtrBin(${CTR_BIN}, ${OVERLAY_YEAR}).tag << std::endl;" 2>&1 \
+                  | sed -n 's/^CTRTAG=//p' || true)"
+                [[ "$t" =~ ^_ctr[0-9]+_[0-9]+$ ]] || fail "cannot resolve CTR_BIN=$CTR_BIN (got '$t')"; echo "$t"; }
 # MUST mirror dr_correction_sample_cfg.h::DrCorrOutTag + the out_base strings: each variant is
 # its OWN top-level tree, mc_based{_pt4bin}{_medium}. This shell only VALIDATES what the C++
 # wrote, and every time the two constructions have drifted apart the driver has either reported
@@ -312,7 +323,7 @@ for sample in ${SAMPLES}; do
       log "Stage 1 [${sample}/${wp}]: SKIPPED (SKIP_MEASURE=1), reusing ${PLATEAU_FILE}"
     else
       log "Stage 1 [${sample}/${wp}]: plot_mc_trig_eff -> Step 1-4 plots + plateau ROOT file"
-      root -l -b -q "plot_mc_trig_eff.cxx+(\"${sample}\", ${WPF}, ${OVERLAY_YEAR})" > \
+      root -l -b -q "plot_mc_trig_eff.cxx+(\"${sample}\", ${WPF}, ${OVERLAY_YEAR}, ${CTR_BIN})" > \
         "/tmp/drfit_measure_${sample}_${wp}.log" 2>&1 || true
     fi
     if ! root_file_has_objects "${PLATEAU_FILE}" h_step3_ss_plateau h_step3_ss_plateau_inclusive \
@@ -353,7 +364,7 @@ for sample in ${SAMPLES}; do
             # deleted first so the artefact check below cannot pass on a stale file
             rm -f "${FIT_FILE}"
             log "Stage 2 [${sample}/${wp}/step${step}/${method}/${STEXT}/${PMTEXT}]: guard report + fit"
-            root -l -b -q "fit_dr_corrections.cxx+(\"${sample}\", ${WPF}, ${step}, \"${method}\", \"${sgn}\", \"${pmode}\", ${OVERLAY_YEAR})" \
+            root -l -b -q "fit_dr_corrections.cxx+(\"${sample}\", ${WPF}, ${step}, \"${method}\", \"${sgn}\", \"${pmode}\", ${OVERLAY_YEAR}, ${CTR_BIN})" \
               > "${FITLOG}" 2>&1 || true
           fi
 
@@ -407,7 +418,7 @@ for sample in ${SAMPLES}; do
         for view in ${VIEWS}; do
           VIEWDIR=""; [[ "${step}" == "3" && "${view}" == "dr0_2" ]] && VIEWDIR="dR0_2/"
           log "Stage 3 [${sample}/${wp}/step${step}/${method}/${PMTEXT}/${view}]: plots + read-back check"
-          root -l -b -q "plot_dr_correction_fits.cxx+(\"${sample}\", ${WPF}, ${step}, \"${method}\", \"${pmode}\", \"${view}\", ${OVERLAY_YEAR})" \
+          root -l -b -q "plot_dr_correction_fits.cxx+(\"${sample}\", ${WPF}, ${step}, \"${method}\", \"${pmode}\", \"${view}\", ${OVERLAY_YEAR}, false, ${CTR_BIN})" \
             > "/tmp/drfit_plot_${sample}_${wp}_${step}_${method}_${pmode}_${view}.log" 2>&1 || true
 
           # Expected PNG count DERIVED from the binning in the fit file: one canvas per pair-pT

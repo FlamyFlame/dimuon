@@ -363,11 +363,12 @@ std::string CellName(const std::string& base, int step, int iy, int iz)
 void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp = true,
                         int step = 3, const std::string& method = "expo",
                         const std::string& sign = "os",
-                        const std::string& plateau_mode = "nocorr", int overlay_year = 24)
+                        const std::string& plateau_mode = "nocorr", int overlay_year = 24,
+                        int ctr_bin = 0)   // HIJING overlay centrality bin (GetDrCorrCtrBin); pp: must be 0
 {
     gROOT->SetBatch(kTRUE);
 
-    const DrCorrSample cfg = GetDrCorrSample(sample, use_tight_wp, overlay_year);
+    const DrCorrSample cfg = GetDrCorrSample(sample, use_tight_wp, overlay_year, ctr_bin);
     const StepCfg      S   = MakeStepCfg(step, sign);
     // THE mode switch. Both predicates validate the token (they throw on anything else). Never
     // compare `plateau_mode` to a literal here: "nocorr_9eta" is ALSO a no-plateau-correction
@@ -1509,9 +1510,9 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
 // Convenience: every method for one (sample, WP, step, sign).
 void fit_dr_corrections_all(const std::string& sample = "pp_full", bool use_tight_wp = true,
                             int step = 3, const std::string& sign = "os",
-                            const std::string& plateau_mode = "nocorr", int overlay_year = 24)
+                            const std::string& plateau_mode = "nocorr", int overlay_year = 24, int ctr_bin = 0)
 {
     for (const std::string& m : {"powerlaw_fixedRp", "powerlaw_floatRp", "expo",
                                  "polyu_fixedRp", "interp"})
-        fit_dr_corrections(sample, use_tight_wp, step, m, sign, plateau_mode, overlay_year);
+        fit_dr_corrections(sample, use_tight_wp, step, m, sign, plateau_mode, overlay_year, ctr_bin);
 }

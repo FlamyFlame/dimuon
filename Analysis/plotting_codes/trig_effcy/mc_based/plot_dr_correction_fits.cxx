@@ -291,7 +291,8 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
                              int step = 3, const std::string& method = "polyu_fixedRp",
                              const std::string& plateau_mode = "nocorr",
                              const std::string& dr_view = "dr0_1", int overlay_year = 24,
-                             bool barrel_first8 = false)
+                             bool barrel_first8 = false,
+                             int ctr_bin = 0)   // HIJING overlay centrality bin (GetDrCorrCtrBin); pp: must be 0
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
@@ -312,7 +313,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     const bool        etamerge = DrCorrModeMergeEta(plateau_mode);
     const std::string mode_dir = DrCorrPlateauModeDir(plateau_mode);
 
-    const DrCorrSample cfg = GetDrCorrSample(sample, use_tight_wp, overlay_year);
+    const DrCorrSample cfg = GetDrCorrSample(sample, use_tight_wp, overlay_year, ctr_bin);
     const std::string wp_suf  = DrCorrWpSuffix(use_tight_wp);
     const std::string wp_text = use_tight_wp ? "Tight muons" : "Medium muons";
     const std::string wp_dir  = DrCorrWpDir(use_tight_wp);
