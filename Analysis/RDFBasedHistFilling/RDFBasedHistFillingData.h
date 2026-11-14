@@ -223,9 +223,8 @@ enum HistFillingCycle{
     // read the mixed pairs built by ScrambGen::RunSingleMuOnly from SINGLE-MUON-ONLY events
     // (muon_pairs_pbpb_20YY_single_mu4_single_mu_only_evts[_tight]_scrambled.root, WP from isTight) and write a
     // distinct *_template_fit_mixed_event_single_mu_only output. In this mode the template-fit histograms carry the
-    // PROVISIONAL weight 1/(eps1*eps2) (each muon's mu4 efficiency at its own pT, q*eta, own-event centrality;
-    // user decision open), with the 1/eps_union (data-pair weight) and unweighted variants booked alongside for the
-    // sanity histograms (suffixes _wunion, _wnone).
+    // weight 1/(eps1*eps2) (TF11, user 2026-11-13): each muon's mu4 efficiency at its own pT, q*eta and own-event
+    // centrality -- each muon passed mu4 independently in its own event, so no same-event dR trigger correlation.
     bool mixed_event_single_mu_only = false;
     // PUBLIC (cling-macro set; must stay public, cf. the incident above). OS-SS SUBTRACTION crossx pass
     // (Pb+Pb): books ONLY the TAA-weighted + counts families that the combined crossx plotter draws

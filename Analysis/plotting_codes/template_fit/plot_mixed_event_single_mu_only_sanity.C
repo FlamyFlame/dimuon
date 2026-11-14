@@ -2,8 +2,7 @@
 // (template_fit_analysis_decisions.md TF10 §4c, Step 7). Diagnosis-type plots (exempt from /review-plot).
 //
 // Per centrality bin and WP, shape comparison (each curve normalized to unit area, per unit x):
-//   mixed OS / SS with the provisional weight 1/(eps1*eps2), mixed OS with 1/eps_union and unweighted,
-//   data OS / SS (trigger-only weight 1/eps_union).
+//   mixed OS / SS (weight 1/(eps1*eps2), TF11), data OS / SS (trigger-only weight 1/eps_union).
 // Quantities: dphi, pair pT, eta^pair, m_mumu (integrated), m_mumu in the 8 coarse pair-pT bins, m_mumu in the
 // coarse eta^pair cells; each for the 0-4 GeV view and the fit window (range labels read from the histogram axes).
 // Input histograms h1d_tfsc_* / h2d_tfsc_* from RDFBasedHistFillingPbPb (low_mass_template_calc pass).
@@ -113,8 +112,6 @@ void plot_mixed_event_single_mu_only_sanity(const std::string wp = "tight",
     const std::vector<Curve> curves = {
         {"mixed", "",        "op", "mixed OS, 1/(#varepsilon_{1}#varepsilon_{2})", kRed+1,   1, 0,  false},
         {"mixed", "",        "ss", "mixed SS, 1/(#varepsilon_{1}#varepsilon_{2})", kRed+1,   2, 0,  false},
-        {"mixed", "_wunion", "op", "mixed OS, 1/#varepsilon_{union}",              kAzure+2, 1, 0,  false},
-        {"mixed", "_wnone",  "op", "mixed OS, unweighted",                         kGreen+2, 1, 0,  false},
         {"data",  "",        "ss", "data SS",                                      kBlack,   1, 24, true},
         {"data",  "",        "op", "data OS",                                      kBlack,   1, 20, true},
     };
