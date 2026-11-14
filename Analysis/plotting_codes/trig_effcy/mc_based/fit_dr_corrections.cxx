@@ -380,6 +380,11 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
         ? "NO plateau correction (raw eps, free baseline C)" : "plateau-normalized")
         + (etamerge ? ", pair-eta MERGED into three sign-independent |eta| bins" : "");
     const MethodCfg    M   = MakeMethodCfg(method, nocorr);
+    // Effective flat onset of THIS fit: the interp tier of the HIJING overlay FULL in a nocorr mode interpolates the measured
+    // knots over the whole fit range (pbpb_overlay_full_efficiencies.md D10) -> its R_p is kFitHi; everything else keeps S.flat_onset.
+    // Written into the report and the provenance ("Rp="), which the plotter reads for the equation and the read-back test.
+    const bool   interp_full_range = (method == "interp") && nocorr && DrCorrIsOverlay(sample) && !DrCorrIsOverlayTest(sample);
+    const double rp_eff = interp_full_range ? kFitHi : S.flat_onset;
     const std::string  wp_suf  = DrCorrWpSuffix(use_tight_wp);
     const std::string  wp_text = use_tight_wp ? "Tight muons" : "Medium muons";
     const std::string  sign_text = DrCorrSignText(sign);          // throws on an unknown token
@@ -915,7 +920,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                                    "measured knot value above Rp")
                           : "linear interpolation of the measured points, 1 above Rp")
                 : M.formula) << "\n"
-        << "# flat onset Rp = " << S.flat_onset << " ; fit range dR in [" << kFitLo << ","
+        << "# flat onset Rp = " << rp_eff << " ; fit range dR in [" << kFitLo << ","
         << kFitHi << "]\n"
         << r_etamerge_note
         << r_shape_note
@@ -931,7 +936,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
               "#   apply in this mode (a cell whose far-dR plateau cannot be measured is still "
               "perfectly fittable). A cell is skipped\n"
               "#   here only for too few points or a failed/unphysical fit, and fit_ok = (fit "
-              "valid) AND (f > 0 over [0, Rp]).\n"
+              "valid) AND (f > 0 over [0, Rp]) (Rp as stated above).\n"
               "#   Source of the reported plateau: "
             : "# each cell's curve is divided by ITS OWN large-dR plateau (from ")
         << plateau_path << ", keys h_" << ptag << "_*"
@@ -1080,7 +1085,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 // raw f up to dR = 1, flat f(1) above) -> knots over the WHOLE fit range [kFitLo, kFitHi]; holding one
                 // 0.05-wide bin from Rp = 0.3/0.5 on put a single noisy knot under every single-b pair at dR 0.3-0.8
                 // (plot review 2026-11-13, issue 1).
-                const double rp_knots = (nocorr && DrCorrIsOverlay(sample) && !DrCorrIsOverlayTest(sample)) ? kFitHi : S.flat_onset;
+                const double rp_knots = rp_eff;
                 for (int i = 0; i < g->GetN(); ++i) {
                     double x, y;
                     g->GetPoint(i, x, y);
@@ -1442,7 +1447,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 S.quantity.c_str(), method.c_str(),
                 M.formula.empty() ? "linear interpolation (TGraph knots)" : M.formula.c_str(),
                 shape_prov.c_str(),
-                S.flat_onset, kFitLo, kFitHi, kTF1RangeHi, plateau_path.c_str(), ptag.c_str(),
+                rp_eff, kFitLo, kFitHi, kTF1RangeHi, plateau_path.c_str(), ptag.c_str(),
                 hist_path.c_str(), S.h_prefix.c_str(),
                 violations.empty() ? "PASS" : "reported, not enforced"))
         .Write();

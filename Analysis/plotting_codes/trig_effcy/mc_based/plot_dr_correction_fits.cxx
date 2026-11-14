@@ -1291,7 +1291,9 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // One report per SERIES (the fits are per series), named after the physics:
     // readback_check.txt / readback_check_same_sign.txt / readback_check_opposite_sign.txt.
     for (const auto& s : series) {
-        const double Rp = (step == 3) ? 0.5 : 0.3;
+        // the fit's OWN flat onset from its provenance (D10: the overlay FULL interp tier interpolates up to dR = 1);
+        // fall back to the step's nominal onset for files that predate the stamp
+        const double Rp = rp_prov > 0. ? rp_prov : ((step == 3) ? 0.5 : 0.3);
         constexpr double kFlatTol = 1e-3;   // shape: allowed deviation from 1 beyond Rp
         // Compact support is a property of the stored formula, read back from the file itself
         // rather than assumed from the method name.
