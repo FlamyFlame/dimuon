@@ -121,8 +121,9 @@ categories of reco muon pairs in the reco fiducial are:
   q·η and own-event centrality. There is NO ΔR trigger correlation term (unlike same-event pairs, e.g. 2mu4 ε_ΔR): the two
   muons never were in the detector together. Data pairs keep 1/ε_union (ε_union = 1 − (1−ε1)(1−ε2), Pb+Pb single mu4). The
   1/ε_union and unweighted variants are removed (no weighting ambiguity).
-- **OPEN DECISION (user) — muons from 80–84 % events** entering the 50–80 % bin through the ±4 % window: currently the
-  nearest ε map below (50–80 %); alternative: drop them before mixing.
+- **TF12 — muons from 80–84 % events (FINAL, user 2026-11-13):** a mixed muon from an 80–84 % event that enters a pair
+  with avg_centrality < 80 (|Δctr| ≤ 4 window, only the upper edge of the 50–80 % bin) takes the NEAREST mu4 ε map below
+  (50–80 %) for its own-event weight (`own_ctr_suffix`, RDFBasedHistFillingPbPb.cxx). Not dropped.
 
 ### 5. Negative constraints
 - Do NOT use the `_nosel` sample or the 0–4 GeV range as the primary template-fit input (TF1, TF2).
@@ -145,6 +146,7 @@ categories of reco muon pairs in the reco fiducial are:
 - **TF9** above (user, 2026-11-02): hadronic→fake leakage acceptable while the fit has both templates.
 - **TF10** above (user, 2026-11-13): combinatoric template from single-muon-only events, mixed with |Δctr| < 5 %;
   Medium-selected one-muon veto, mu4-matched muon.
+- **TF12** above (user, 2026-11-13): 80–84 % muons keep the nearest ε map (alternative 'drop before mixing' not adopted).
 - **TF11** above (user, 2026-11-13): mixed-pair weight 1/(ε1·ε2) final (no same-event ΔR correlation); old: provisional
   with 1/ε_union and unweighted variants filled for comparison → variants removed.
 
@@ -281,8 +283,8 @@ categories of reco muon pairs in the reco fiducial are:
 Steps 2–5.
 
 ## Latest Stage
-**2026-11-13 — TF11 applied** (weight 1/(ε1·ε2) final; variants removed; templates refilled; plots redrawn). Open: 80–84 %
-muon ε treatment (nearest map vs drop). Next: use the template in the Pb+Pb template fit (Step 5).
+**2026-11-13 — TF11 applied** (weight 1/(ε1·ε2) final; variants removed; templates refilled; plots redrawn). 80–84 % muons: nearest
+map (TF12, final). Next: use the template in the Pb+Pb template fit (Step 5).
 
 **2026-11-13 — Step 7 (TF10) DONE** (/review-analysis-code APPROVED it.2). Mixed-event combinatoric template for Pb+Pb
 2024 (Tight + Medium) built and sanity-checked. **OPEN USER DECISION:** (a) weight — DECIDED (TF11); (b) own-centrality ε for 80–84 % muons (nearest map vs drop). Next: use it
