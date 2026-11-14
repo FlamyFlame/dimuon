@@ -541,7 +541,9 @@ void ReportAcceptance(const char* label, const FillCounts& fc) {
 
 // overlay_year: HIJING-overlay conditions year of the second sample -- 24 (default) = the pbpb24
 // test sample, 23 = the _pbpb23 one (FullSimSampleType.h); directory and label move together.
-void plot_muon_truth_q_eta_spectrum(int overlay_year = 24) {
+// overlay_test_sample = false (DEFAULT): the HIJING-overlay FULL production (config set b0to12, Pb+Pb 2024); true: the legacy TEST
+// sample of `overlay_year` (24 or 23). Output names carry the sample, so FULL / TEST / year never overwrite each other (audit N6).
+void plot_muon_truth_q_eta_spectrum(int overlay_year = 24, bool overlay_test_sample = false) {
     gROOT->SetBatch(true);
     gStyle->SetOptStat(0);
     gStyle->SetPadTickX(1);
@@ -578,11 +580,9 @@ void plot_muon_truth_q_eta_spectrum(int overlay_year = 24) {
              + "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_single_muon_full.root",
          "Pythia8 hard-QCD dimuon, pp #sqrt{s} = 5.36 TeV, full simulation",
          "muon_truth_q_eta_spectrum_pp24_fullsim"},
-        {FullSimSampleInputDir(FullSimSampleType::hijing, /*is_test_sample=*/true, overlay_year)
-             + "muon_pairs_pythia_fullsim_" + FullSimSampleLabel(FullSimSampleType::hijing, overlay_year)
-             + "_no_data_resonance_cuts_single_muon.root",
+        {FullSimOverlayNtpFile(overlay_test_sample, overlay_year, "", false, "_single_muon"),
          "Pythia8 hard-QCD dimuon + HIJING overlay, Pb+Pb #sqrt{s_{NN}} = 5.36 TeV",
-         "muon_truth_q_eta_spectrum_pbpb_overlay"}};
+         "muon_truth_q_eta_spectrum_" + FullSimOverlayProductLabel(overlay_test_sample, overlay_year)}};
 
     struct Filled {
         TH1D *all, *pos, *neg, *lopt, *hipt;
@@ -760,7 +760,7 @@ void plot_muon_truth_q_eta_spectrum(int overlay_year = 24) {
                  "no reco match / working point / trigger; unit area",
                  kTruthPtMin, kTruthEtaMax),
             0.972, 0.938, 0.030, 0.026);
-        c.SaveAs((std::string(kOutDir) + "/muon_truth_q_eta_spectrum_pp_vs_pbpb_shape.png")
+        c.SaveAs((std::string(kOutDir) + "/muon_truth_q_eta_spectrum_pp_vs_pbpb_shape_" + FullSimOverlayProductLabel(overlay_test_sample, overlay_year) + ".png")
                      .c_str());
     }
 
