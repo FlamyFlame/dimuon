@@ -341,6 +341,23 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   ALLOW_MISSING_SLICES=false), logs `<sample>/logs/ntp_20261112_160106/`; merging-record snapshot at submission =
   `<scratchpad>/merging-record_at_submit.txt` (155 lines). Then hadd per mode (NEWER_THAN = submission stamp).
 
+### 2026-11-13 coarse vs fine pair-pT reco-eff comparison (user request; D9/D12 judged by eye; nothing applied changes)
+- Fine products built (env PAIR_RECO_EFF_OVERLAY_PTFINE=1): `reco_eff/pair_reco_eff_reco_binned_hijing_overlay_pbpb24_full_ctr<lo>_<hi>_ptfine.root`
+  (6 ctr, rc 0; carry ln-pT nodes + interp marker, as pp). Inclusive ε identical to coarse (0–5 %: 0.365149).
+- NEW `plotting_codes/reco_effcy/reco_binned/plot_overlay_fullsim_pair_reco_eff_pt_binning_compr.cxx` (includes the pp reco-binned plotter
+  helpers): reco-binned ε, coarse (pair_pt_coarse_bins) vs fine (pair_pt_reco_effcy_bins) per subplot; same 3 figures/layout as `vs_*`
+  (vs_pair_pt: both series with pT-bin bars; vs_pair_eta / vs_minv: 8 coarse pT panels, coarse + its fine sub-bins); ratio pad
+  ε(fine)/ε(coarse parent), error = fine error only (subset, correlated). Checks pass for all 6 ctr: fine cells summed == coarse (T, R, TR;
+  rel diff 0), each axis == its product (0). 18 PNGs + values txt → `plots/reco_eff_pair/tight/ctr<lo>_<hi>/reco_binned/pt_binning_comparison/`.
+  Diagnosis plots (binning decision aid) → no /review-plot.
+- Strict same-sample closure, ptfine mode (procedures coarse3D_m / ptfine3D_m / ptfine3D_m_interp, = pp R1/R2):
+  `reco_eff/closure/..._ctr<lo>_<hi>_tightWP_strict_same_sample_ptfine.root`, plots `.../reco_binned/closure/pt_fine_interp/procedures/strict_same_sample/`
+  (6 PNG × 6 ctr). 0–5 %: coarse shows the pp-like ±5–10 % saw-tooth below 26 GeV in pT_bins_150; fine cell-wise = 1 there BY
+  CONSTRUCTION (crossx bins are unions of fine cells); fine+interp within a few %.
+- Observation (5–10 %, lowest-statistics class): fine low-pT points scatter ±10–30 % around the coarse value in forward |η^pair| > 1.5
+  cells (errors comparable), central cells ±5–15 %; lowest fine bin 9–9.83 GeV sits 20–40 % below the coarse cell in most η cells
+  (same within-cell slope as pp). User judges.
+
 ## Results & Observations
 ### R1 — readiness audit (step 1; two independent audits, cross-checked; verbatim: `pbpb_overlay_full_efficiencies_audit.md`)
 Both audits agree on every BLOCKING item; A adds A2.2 (missing pn/np/nn) and the pipeline/data-reference items, B adds N6/N7.
@@ -473,16 +490,7 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   trigger weight.
 
 ## Latest Stage
-2026-11-13 (session "test fine pair pT bin hijing overlay") — USER request: judge D12 by eye. Plan (§3e, D9/D12; no applied
-result changes, coarse stays nominal):
-(1) checked: coarse reco-binned (reco- vs truth-binned overlay) plots exist for all 6 centralities (`.../ctr<lo>_<hi>/reco_binned/vs_*`);
-(2) build the `_ptfine` reco-binned products (env PAIR_RECO_EFF_OVERLAY_PTFINE=1; migration `_ptfine` files exist since 2026-11-12);
-(3) NEW plotter `reco_binned/plot_overlay_fullsim_pair_reco_eff_pt_binning_compr.cxx`: reco-binned ε, coarse vs fine pT axis
-    overlaid per subplot, same 3 PNGs / layout as vs_pair_pt, vs_pair_eta, vs_minv (coarse pT panels; fine sub-bins of each coarse
-    panel as extra series; ratio pad fine/coarse parent) → `.../reco_binned/pt_binning_comparison/`; checks: fine cells summed ==
-    coarse cells, cells == both products;
-(4) strict same-sample closure ptfine mode (procedures coarse3D_m / ptfine3D_m / ptfine3D_m_interp, = pp) per centrality →
-    `.../reco_binned/closure/pt_fine_interp/procedures/strict_same_sample/`. Diagnosis plots (binning decision aid).
+2026-11-13: coarse-vs-fine pair-pT reco-eff comparison + strict ptfine closures DONE (Progress Log); awaiting the user's binning judgement (D12).
 
 2026-11-12 ~18:45. DONE: audit (R1), NTP fixes (D1/D4/D5), pbpb26 T&P refill, data23/24/25 form study (data26 running).
 Code since: dr_correction_sample_cfg.h FULL-overlay `ctr_file_suffix` = the tag for EVERY bin (bin 0 → `_ctr0_5`; TEST/pp
