@@ -116,6 +116,15 @@ categories of reco muon pairs in the reco fiducial are:
   2025/26, `MuonPairPbPb::PairValueCalcHook`).
 - **Years:** the mode is year-independent; one year is used if its statistics suffice, else years are combined.
 
+- **OPEN DECISION (user, 2026-11-13) — mixed-pair weight.** Data pairs carry 1/ε_union, ε_union = 1 − (1−ε1)(1−ε2)
+  (Pb+Pb single-mu4: a pair is recorded if either muon fires), i.e. the fit is on trigger-corrected data whose uncorrelated
+  part is ∝ n(p1)·n(p2). Each mixed muon comes from an event it alone triggered → drawn from n(p)·ε(p) → a mixed pair is
+  ∝ n1ε1·n2ε2, so the consistent weight is **1/(ε1·ε2)** (each ε at the muon's own pT, q·η, own-event centrality); 1/ε_union
+  would leave a residual ε1ε2/ε_union. Currently PROVISIONAL nominal = 1/(ε1·ε2); 1/ε_union and unweighted are filled
+  alongside. Shapes nearly identical after the pair cuts (muons mostly near the mu4 plateau). Not decided.
+- **OPEN DECISION (user) — muons from 80–84 % events** entering the 50–80 % bin through the ±4 % window: currently the
+  nearest ε map below (50–80 %); alternative: drop them before mixing.
+
 ### 5. Negative constraints
 - Do NOT use the `_nosel` sample or the 0–4 GeV range as the primary template-fit input (TF1, TF2).
 - Do NOT apply a trigger requirement or weight to the MC templates (TF1). Data carry the trigger-only weight.
