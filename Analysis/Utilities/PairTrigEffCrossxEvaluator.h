@@ -83,7 +83,10 @@ struct PairTrigEffCrossxEvaluator {
 
     // `fine_low_pt`: region A on the fine low-pT pair-pT grid (MC closure ONLY, MCTRIGEFF_PAIRPT_FINE;
     // docs/tracking/mu4_low_pt_interp_dr_fine_pt.md §3d). Region B is unchanged either way.
-    void Load(const DrCorrSample& cfg, bool use_tight_wp, bool fine_low_pt = false)
+    // `dr_mode`: the eps_dR cell grouping of region A -- the crossx's DrCorrCrossxMode(), or the "nocorr_9eta" STUDY (MC
+    // closure ONLY, mu4_fine_q_eta_no_dr_scale.md D46/D47: the same applied routing on 9 signed eta^pair cells).
+    void Load(const DrCorrSample& cfg, bool use_tight_wp, bool fine_low_pt = false,
+              const std::string& dr_mode = DrCorrCrossxMode())
     {
         static const ParamsSet pms{};
         const std::vector<double>& e = pms.pair_pt_coarse_bins;
@@ -93,7 +96,7 @@ struct PairTrigEffCrossxEvaluator {
         p_lo = e.front(); p_split = e[n_pt_total - 2]; p_hi = e.back();
 
         // ---- region A
-        dr.Load(cfg, use_tight_wp, fine_low_pt);
+        dr.Load(cfg, use_tight_wp, fine_low_pt, dr_mode);
         if ((!fine_low_pt && dr.n_pt_region_a != n_pt_total - 2) ||
             std::fabs(dr.pt_cell_edges[dr.n_pt_region_a] - p_split) > 1e-6)
             throw std::runtime_error("PairTrigEffCrossxEvaluator: the dR cascade's region A does not end "

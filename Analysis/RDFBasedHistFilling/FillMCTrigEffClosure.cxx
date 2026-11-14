@@ -145,7 +145,8 @@ const char* kCascadeKey = "cascade";
 // THE pp24 CROSS-SECTION's OWN per-pair trigger weight (PairTrigEffCrossxEvaluator, the hybrid of
 // pp24_trig_eff_hybrid_application.md), fed eps_MC for the single-muon inputs (closure D4: the test
 // is self-contained) -> region A eps_MC1 eps_MC2 eps_dR^crossx, region B eps^pair_MC x (eps_MC/eps_MC)^2
-// = eps^pair_MC. Booked only in the crossx plateau mode (the hybrid ignores the closure's mode) and
+// = eps^pair_MC. Booked in the crossx plateau mode and (2026-11-12, D47) in the nocorr_9eta study with ITS region-A
+// grouping (PairTrigEffCrossxEvaluator dr_mode), and
 // on the signal version (eps^pair is a signal-window quantity, kPairEffVersion).
 // pair_eta_w_shape_reco_eff_closure.md, user 2026-10-15.
 const char* kCrossxHybridKey = "crossx_hybrid";
@@ -696,13 +697,22 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                // eps^pair <= 1 by construction, but K can exceed 1 as a fluctuation.
                .Define("pgt1_" + k, "p_" + k + " > 1.0 ? 1.0 : 0.0");
     }
-    const bool book_hybrid = (plateau_mode == DrCorrCrossxMode());
+    // the 9-eta STUDY gets the same hybrid with ITS region-A grouping (applied routing, D46/D47), so the two groupings
+    // can be compared as the cross-section would apply them
+    // Study booking only where the hybrid's inputs exist: Tight, the canonical pair-pT cells (no _pt4bin / _ptfine
+    // fits for the hybrid's region A guard); other 9-eta variants skip it (printed).
+    static const ParamsSet pms_hyb{};
+    const bool study_hybrid_ok = plateau_mode == "nocorr_9eta" && use_tight_wp && !MCTrigEffPairPt::UseFineLowPt()
+                                 && MCTrigEffPairPt::Edges(pms_hyb) == pms_hyb.pair_pt_coarse_bins;
+    if (plateau_mode == "nocorr_9eta" && !study_hybrid_ok)
+        std::cout << "FillMCTrigEffClosure: nocorr_9eta crossx_hybrid series NOT booked (Tight + canonical pair-pT cells only)" << std::endl;
+    const bool book_hybrid = (plateau_mode == DrCorrCrossxMode() || study_hybrid_ok);
     PairTrigEffCrossxEvaluator* hybrid = nullptr;
     if (book_hybrid) {
         hybrid = new PairTrigEffCrossxEvaluator();
         // The fine low-pT pair-pT variant is opt-in (MCTRIGEFF_PAIRPT_FINE); the crossx itself never
         // passes it, so its binning guard stays on the canonical coarse axis.
-        hybrid->Load(cfg, use_tight_wp, MCTrigEffPairPt::UseFineLowPt());
+        hybrid->Load(cfg, use_tight_wp, MCTrigEffPairPt::UseFineLowPt(), plateau_mode);
         const std::string k = kCrossxHybridKey;
         dn = dn.Define("p_" + k,
                        [ev = hybrid](float dr, float ppt, float peta, double e1, double e2,

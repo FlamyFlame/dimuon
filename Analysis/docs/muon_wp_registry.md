@@ -134,6 +134,9 @@ sites (marked ⚠) move the number; **cosmetic** sites (labels) do not but must 
 - `plotting_codes/trig_effcy/mc_based/plot_mc_trig_eff_closure.cxx` — `use_tight_wp` arg
   (default **TIGHT**); Medium lands in the `mc_based_medium/` plot tree via `DrCorrOutTag`.
 - `pipelines/run_mc_trigeff_closure.sh` — `WPS` env var, default `"tight medium"` (both produced).
+- `plotting_codes/trig_effcy/mc_based/plot_mc_trig_eff_closure_compr_3_vs_9_paireta.cxx` (2026-11-13, D47) — `use_tight_wp` arg
+  (default **TIGHT**); Medium reads the `_medium_wp` closures and writes `compr_3_vs_9_paireta_bin/medium/`. The 9-eta
+  crossx_hybrid series it needs is booked by FillMCTrigEffClosure for Tight only today (Medium: not available).
 
 **Pythia-fullsim crossx (2026-07-20):** `plotting_codes/pythia_plotting_codes/plot_pythia_fullsim_kn_pt_crossx.cxx`
 — **`g_use_tight_wp` config var, default TIGHT** (was HARD-CODED to `pair_pass_medium` in 4 places

@@ -49,7 +49,8 @@
 #            LAYOUT in the crossx mode nocorr (user 2026-11-03): the cross-section's own hybrid weight
 #            (dR fits below 74 GeV, single-value pair eff above) is the DEFAULT -> closure_pair_pt_*.png
 #            and eta_mass_views/ directly under <mode dir>; the dR-fit-only cascade -> <mode dir>/dR_fit_only/.
-#            Other modes (nocorr_9eta) carry no hybrid: the cascade stays at the top level.
+#            Other modes (nocorr_9eta): the cascade stays at the top level (since 2026-11-13 the Tight canonical-cell
+#            9-eta file also carries the hybrid, for plot_mc_trig_eff_closure_compr_3_vs_9_paireta.cxx only).
 #   Stage 4  plot_mc_trig_eff_closure_compare -> <plot base>/closure/approach_comparison/*.png
 #            the 2 approaches overlaid with the no-trigger series (3 lines), PLUS the single-panel
 #            pair-eta-summed chi^2/ndof non-closure chi^2/ndof(pT) = [sum_eta (C-1)^2/sigma_C^2] /

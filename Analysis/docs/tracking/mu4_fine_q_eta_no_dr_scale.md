@@ -768,3 +768,17 @@ all-OS 1.0003 -> 1.0001), closure / legacy / approach-comparison plots regenerat
 2026-11-12 D47 plots: /review-plot APPROVED it.2 (.claude/logs/review-plot-*-d47-applied-dr-compr.md): plot A gets a header strip (sample, Tight,
 opposite sign, pT range, eps_dR definition, both fit forms); crossx closure headers list the polynomial cells on their own line (no clipping);
 legacy comparison states the 0.1-q*eta f routing. Code review APPROVED it.4 (review-analysis-code-*-crossx-poly-cells-d47.md).
+2026-11-13 (user: "where are the below-74 GeV pair-pT and the pair-eta 3/9-bin comparisons?") -- they did not exist (approach_comparison/
+had only full-range pT with the cascade + chi2). Done: PairTrigEffCrossxEvaluator::Load(..., dr_mode) (default = crossx grouping);
+FillMCTrigEffClosure books the crossx_hybrid series also in nocorr_9eta (region A = the 9-bin APPLIED eps_dR, region B identical);
+9-bin closure refilled; NEW plot_mc_trig_eff_closure_compr_3_vs_9_paireta.cxx -> plots/.../mc_based/closure/compr_3_vs_9_paireta_bin/
+(pT < 74.24 GeV in 9 eta^pair panels; eta^pair and m views for 9-74.24 GeV + the 6 region-A cells; one shared no-trigger reference).
+Region-A closure (applied, D47) [3-bin | 9-bin]: all-OS 0.9999 | 0.9993; signal 0.9966 | 0.9967; signal per eta^pair -2.2..-2.0 0.966|0.978,
+-2..-1.5 1.002|1.001, -1.5..-1 0.988|0.995, -1..-0.5 1.004|0.996, |eta|<0.5 0.985|0.996, 0.5..1 1.009|0.998, 1..1.5 0.998|0.999, 1.5..2 1.002|0.999,
+2..2.2 0.995|0.983. NOTE: D47's polynomial cells improved the 3-bin signal edge closure (-2.2..-2.0 0.944 -> 0.966, 2.0..2.2 0.972 -> 0.995,
+cascade vs applied). Reviews pending.
+2026-11-13 reviews: /review-analysis-code APPROVED it.2 (9-eta hybrid booked for Tight canonical cells only; closure plotters keep the
+cascade at top level outside the crossx grouping; macro WP switch + registry); /review-plot APPROVED it.2. Self-closure caveat: per-cell
+pulls (trigger-binomial errors only) chi2/n 259/108 (3-bin) vs 131/108 (9-bin); 3-bin |eta^pair| < 0.5 signal 0.9845 +- 0.0021; the 9-bin
+edge (2.0,2.2) is worse (0.983 +- 0.008); finer cells absorb fluctuations of the same sample (not an independent preference).
+The older approach_comparison/ (cascade routing, full pT range) coexists; USER: keep / move / delete.

@@ -519,7 +519,10 @@ void plot_mc_trig_eff_closure(const std::string& sample = "pp_full", bool use_ti
     // DEFAULT (user 2026-11-03): where the file carries the cross-section's hybrid weight (the crossx
     // plateau mode), ITS closure is the top-level figure and the dR-fit-only cascade moves to
     // dR_fit_only/; elsewhere the cascade stays at the top level.
-    const bool have_crossx = fin->Get("h_closure_all_os_num_epsmc_crossx_hybrid") &&
+    // ONLY in the crossx grouping: the nocorr_9eta study file also carries the hybrid since 2026-11-13 (D47 comparison,
+    // drawn by plot_mc_trig_eff_closure_compr_3_vs_9_paireta.cxx), but its own figures keep the cascade at the top level
+    const bool have_crossx = plateau_mode == DrCorrCrossxMode() &&
+                             fin->Get("h_closure_all_os_num_epsmc_crossx_hybrid") &&
                              fin->Get("h_closure_signal_num_epsmc_crossx_hybrid");
     if (have_crossx)
         DrawClosureSet(fin, cfg, wp_text, plateau_mode, kCorrectedCrossx, outdir,
