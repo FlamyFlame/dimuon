@@ -140,6 +140,9 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   step1_eff_pt_{muplus,muminus}_q_eta_<group>.png`. /review-plot APPROVED it.1 (INFO only).
 - Reviewer observations (to quantify): barrel plateau MC > data (e.g. μ− −0.5<q·η<−0.4 ≈ 0.80 vs 0.57) — MC P(mu4 | reco μ) vs data
   T&P P(mu4 | mu4 tag); a few applied fits bend above ~30 GeV driven by single sparse points (μ+ −2.0<q·η<−1.9 data, μ+ −1.9<q·η<−1.8 MC).
+- Same macro run for ctr_bin 1–5 (user): 12 PNGs each in `pbpb24_full_ctr{5_10,10_20,20_30,30_50,50_80}/step1_singles/mc_vs_data/`, rc 0
+  (72 PNGs in all). Not re-reviewed: same code as the approved 0–5 % set. Visual (50–80 %, μ+ barrel): data sparse, data fits swing
+  strongly above ~15 GeV on single points (0.0<q·η<0.1 falls to ≈ 0.37 at 60 GeV; −0.4<q·η<−0.3 rises to 1.0); MC/data plateau ≈ 1.1–1.5.
 ### 2026-11-12 step 2a (NTP uniform-b weight, code) + step 3 start
 - Coordination: pp session committed its T2 code (e88602d) and runs pp24 chains in the shared checkout for ~1–2 h; agreed: NO
   edits to trig-eff files (FillMCTrigEff*, FitMCSinglesEffcy, Mu4*.h, dr_correction_*, evaluators, plot_mc_trig_eff*) until it
