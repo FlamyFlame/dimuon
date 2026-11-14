@@ -154,6 +154,7 @@
 #include "dr_correction_ratio.h"
 #include "dr_correction_plateau.h"
 #include "dr_correction_cell_groups.h"
+#include "dr_correction_coarse_dr.h"
 #include "../../../Utilities/MCTrigEffPlateauWindow.h"
 
 #include <algorithm>
@@ -174,6 +175,37 @@
 // muons out of the shared L1 RoI / MS sector.
 constexpr double kFlatOnsetStep3 = 0.5;
 constexpr double kFlatOnsetStep4 = 0.3;
+
+// ---- Pb+Pb SMALL-dR ENHANCEMENT forms (pbpb_overlay_full_efficiencies.md D13, user 2026-11-14) ----
+// HIJING overlay FULL, no-plateau-correction modes ONLY (the methods throw elsewhere). In Pb+Pb both
+// the cross term (Step 3) and the single-leg ratio (Step 4) are ENHANCED at small dR, confined to
+// dR < 0.3, so the pp inefficiency-only expo (A <= 0) cannot follow them. The constraint is FLIPPED:
+//   expo_enh       : f = C + A exp[-ln(100) (dR/R_e)^p],  A in [0,5], p in [1,8], R_e in [0.05, R_max]
+//                    R_e = the dR where the excess has fallen to 1 % of A -> "back on the plateau
+//                    by R_max" is the BOX limit R_e <= R_max (smooth, no kink).
+//   polyu_enh      : the polyu quartic C + u^2[A + a3(u-1) + a4(u^2-1)], u = max(0, 1 - dR/R_p),
+//                    A = f(0) - C in [0,50], R_p FIXED = R_max: exactly C (value AND slope) beyond.
+//   polyu_enh_rp05 : EXPLORATORY (D13 iii): the same quartic with R_p = 0.5, so the curve can also
+//                    follow the dip at dR 0.25-0.45 seen after the enhancement; it does NOT enforce
+//                    "plateau by 0.3".
+// R_max = 0.3 (HARD, user), widened for an individual cell ONLY through kEnhRmaxOverride below
+// (empty: no cell has required it).
+constexpr double kEnhRmax = 0.3;
+constexpr double kEnhRp05 = 0.5;
+constexpr double kLn100   = 4.605170185988091;   // ln(100): R_e = dR where the excess is 1 % of A
+// iy/iz = fit-cell indices of the plateau mode `mode` (nocorr: 3 |eta^pair| cells, nocorr_9eta: 9)
+struct EnhRmaxOverride { int step; std::string mode; int iy, iz, ctr_bin; double rmax; };
+const std::vector<EnhRmaxOverride> kEnhRmaxOverride = {};
+inline bool IsEnhMethod(const std::string& m)
+{
+    return m == "expo_enh" || m == "polyu_enh" || m == "polyu_enh_rp05";
+}
+inline double EnhRmax(int step, const std::string& mode, int iy, int iz, int ctr_bin)
+{
+    for (const auto& o : kEnhRmaxOverride)
+        if (o.step == step && o.mode == mode && o.iy == iy && o.iz == iz && o.ctr_bin == ctr_bin) return o.rmax;
+    return kEnhRmax;
+}
 
 // The zoom histogram spans dR in [0,1] with 20 bins; that is the fit domain. The bins inside
 // the PLATEAU WINDOW (MCTrigEffPlateauWindow.h) are what DEFINED the plateau, so re-fitting
@@ -287,9 +319,20 @@ MethodCfg MakeMethodCfg(const std::string& m, bool nocorr = false)
     }
     if (m == "interp")             // linear interpolation of the measured points, 1 above Rp
         return {m, "", 0, 0, false};
+    // ---- Pb+Pb enhancement forms (D13; see kEnhRmax). nocorr ONLY: the baseline C is free. ----
+    if (IsEnhMethod(m)) {
+        if (!nocorr)
+            throw std::runtime_error("fit_dr_corrections: method '" + m + "' is defined for the "
+                                     "no-plateau-correction modes only (D13)");
+        if (m == "expo_enh")       // f = C + A exp[-ln100 (dR/R_e)^p]
+            return {m, Form("[3]+[0]*TMath::Exp(-%.15g*TMath::Power(x/[1],[2]))", kLn100), 4, 4, false};
+        const std::string u = "TMath::Max(0.,1.-x/[3])";   // R_p = [3], FIXED
+        return {m, "[4]+TMath::Power(" + u + ",2)*([0]+[1]*(" + u + "-1)+[2]*(TMath::Power(" + u
+                   + ",2)-1))", 5, 4, false};
+    }
     throw std::runtime_error("fit_dr_corrections: unknown method '" + m +
                              "' (powerlaw_fixedRp | powerlaw_floatRp | expo | polyu_fixedRp | "
-                             "interp)");
+                             "interp | expo_enh | polyu_enh | polyu_enh_rp05)");
 }
 
 template <typename T>
@@ -384,7 +427,14 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     // knots over the whole fit range (pbpb_overlay_full_efficiencies.md D10) -> its R_p is kFitHi; everything else keeps S.flat_onset.
     // Written into the report and the provenance ("Rp="), which the plotter reads for the equation and the read-back test.
     const bool   interp_full_range = (method == "interp") && nocorr && DrCorrIsOverlay(sample) && !DrCorrIsOverlayTest(sample);
-    const double rp_eff = interp_full_range ? kFitHi : S.flat_onset;
+    const bool   enh = IsEnhMethod(method);
+    if (enh && !(DrCorrIsOverlay(sample) && !DrCorrIsOverlayTest(sample)))
+        throw std::runtime_error("fit_dr_corrections: method '" + method + "' is the Pb+Pb overlay "
+                                 "FULL enhancement form (D13); sample '" + sample + "' is not it");
+    // enhancement forms: R_max (0.3; a per-cell override is reported per cell) or 0.5 (polyu_enh_rp05)
+    const double rp_eff = interp_full_range ? kFitHi
+                        : enh ? (method == "polyu_enh_rp05" ? kEnhRp05 : kEnhRmax)
+                        : S.flat_onset;
     const std::string  wp_suf  = DrCorrWpSuffix(use_tight_wp);
     const std::string  wp_text = use_tight_wp ? "Tight muons" : "Medium muons";
     const std::string  sign_text = DrCorrSignText(sign);          // throws on an unknown token
@@ -936,7 +986,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
               "#   apply in this mode (a cell whose far-dR plateau cannot be measured is still "
               "perfectly fittable). A cell is skipped\n"
               "#   here only for too few points or a failed/unphysical fit, and fit_ok = (fit "
-              "valid) AND (f > 0 over [0, Rp]) (Rp as stated above).\n"
+              "valid) AND (f > 0 over " + std::string(enh ? "[0, 1]" : "[0, Rp]") + ") (Rp as stated above).\n"
               "#   Source of the reported plateau: "
             : "# each cell's curve is divided by ITS OWN large-dR plateau (from ")
         << plateau_path << ", keys h_" << ptag << "_*"
@@ -966,6 +1016,11 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     // F6 bookkeeping: which cells ended with a free parameter pinned on a fit limit.
     std::vector<std::string> atlimit_cells;
     std::map<std::string, int> atlimit_par_count;
+    // D13 enhancement forms only: cells fitted as flat C (expo_enh with A = 0), and cells whose fitted
+    // baseline C is SUSPECT (|C - 1| > 0.2 AND > 3 sigma) -- REPORTED, not screened: the cause is far-dR points
+    // carried by 1-2 high-weight pairs (Kish N_eff ~ 1) with an unreliable conditional error (review 2026-11-14 #2);
+    // a point-level N_eff rule is a USER decision (D13).
+    std::vector<std::string> enh_flat_cells, enh_suspect_c;
 
     // iy/iz = 0 is the inclusive cell, fitted first.
     for (int iy = 0; iy <= npt; ++iy) {
@@ -992,6 +1047,8 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             const char* etalab = inclusive ? "inclusive"
                 : Form("[%.1f,%.1f)", hplat->GetYaxis()->GetBinLowEdge(iz),
                                       hplat->GetYaxis()->GetBinUpEdge(iz));
+            // owned copy for the D13 bookkeeping below (Form's buffer is reused by later Form calls)
+            const std::string cell_lab = std::string(ptlab) + " x " + etalab;
 
             // Do not even attempt a fit on an unmeasurable cell -- the same screen the guard
             // and the plot stage use. Fitting one wastes the fit and writes chi2/parameters
@@ -1014,13 +1071,22 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
 
             // measured curve: normalized to 1 at large dR (corr) or RAW (nocorr, where the
             // asymptote is the free parameter C instead of an external divisor)
-            TH1D* r = DrGroupCellRatio(h3n, h3d, h3a, h3b, h3p, h3q, G, Geta, iy, iz, nm.c_str());
-            if (!nocorr) r->Scale(1.0 / plateau);   // scales contents AND errors
-
             // points that carry information (a zero-denominator bin has error 0)
-            auto* g = new TGraphErrors();
+            TGraphErrors* g = nullptr;
             int k = 0;
             double knot_rel = 0.;
+            if (enh) {
+                // D13: fine 0.05 bins below the per-step threshold, COARSE above (dr_correction_coarse_dr.h:
+                // summed num/denom/errA/errB(/covP/covQ) before the ratio). nocorr only -> no plateau scaling.
+                g = DrCoarseCellGraph(h3n, h3d, h3a, h3b, h3p, h3q, G, Geta, iy, iz, step, kFitLo, kFitHi,
+                                      CellName("g", step, iy, iz).c_str());
+                k = g->GetN();
+                for (int i = 0; i < k; ++i)
+                    if (g->GetY()[i] > 0.) knot_rel += g->GetErrorY(i) / g->GetY()[i];
+            } else {
+            TH1D* r = DrGroupCellRatio(h3n, h3d, h3a, h3b, h3p, h3q, G, Geta, iy, iz, nm.c_str());
+            if (!nocorr) r->Scale(1.0 / plateau);   // scales contents AND errors
+            g = new TGraphErrors();
             for (int i = 1; i <= r->GetNbinsX(); ++i) {
                 const double x = r->GetBinCenter(i);
                 if (x < kFitLo || x > kFitHi) continue;
@@ -1032,6 +1098,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 ++k;
             }
             delete r;
+            }
             g->SetName(CellName("g", step, iy, iz).c_str());
             if (k > 0) knot_rel /= k;
 
@@ -1284,6 +1351,58 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 f->SetParLimits(2, -100.0, 100.0);
                 f->FixParameter(3, S.flat_onset);
                 if (nocorr) f->SetParLimits(4, C_lo, C_hi);
+            } else if (enh) {
+                // ---- D13 Pb+Pb ENHANCEMENT forms: the constraint FLIPPED to A >= 0 ------------------
+                // A = f(0) - C >= 0 (small-dR ENHANCEMENT, never an inefficiency). A cell railed AT
+                // A = 0 is the boundary case: flat at C, no correction (high pair pT, where the
+                // enhancement disappears). expo_enh: p >= 1 (f'(0) = 0 for p > 1, as the pp Step-3
+                // restriction) and R_e <= R_max (excess < 1 % of A beyond R_max). Several starting
+                // points (MINUIT finds the A = 0 boundary minimum from some seeds; prototype 2026-11-14),
+                // the lowest-chi2 VALID one seeds the final fit below.
+                const double rmax = EnhRmax(step, plateau_mode, iy, iz, ctr_bin);
+                const double A_seed = std::max(0.05, std::min(A0, 4.0));
+                std::vector<std::vector<double>> seeds;
+                if (method == "expo_enh") {
+                    f->SetParNames("A", "R_{e}", "p", "C");
+                    f->SetParLimits(0, 0.0, 5.0);
+                    f->SetParLimits(1, 0.05, rmax);
+                    f->SetParLimits(2, 1.0, 8.0);
+                    f->SetParLimits(3, C_lo, C_hi);
+                    for (double re : {0.4 * rmax, 0.67 * rmax, 0.9 * rmax})
+                        for (double pp : {1.5, 3.0, 6.0}) seeds.push_back({A_seed, re, pp, C0});
+                } else {
+                    const double rp = (method == "polyu_enh_rp05") ? kEnhRp05 : rmax;
+                    f->SetParNames("A", "a_{3}", "a_{4}", "R_{p}", "C");
+                    f->SetParLimits(0, 0.0, 50.0);
+                    f->SetParLimits(1, -100.0, 100.0);
+                    f->SetParLimits(2, -100.0, 100.0);
+                    f->FixParameter(3, rp);
+                    f->SetParLimits(4, C_lo, C_hi);
+                    for (const auto& a34 : std::vector<std::pair<double,double>>{{0., 0.}, {1., 0.}, {-1., 1.}})
+                        seeds.push_back({A_seed, a34.first, a34.second, rp, C0});
+                }
+                double best = -1.;
+                std::vector<double> bestp = seeds.front();
+                for (const auto& sd : seeds) {
+                    f->SetParameters(sd.data());
+                    TFitResultPtr fs = g->Fit(f, "QRNS");
+                    if (fs.Get() == nullptr || !fs->IsValid()) continue;
+                    if (best < 0. || fs->Chi2() < best) {
+                        best = fs->Chi2();
+                        bestp.assign(f->GetParameters(), f->GetParameters() + f->GetNpar());
+                    }
+                }
+                f->SetParameters(bestp.data());
+                // expo_enh at A = 0 (no enhancement, e.g. high pair pT): R_e and p are UNDETERMINED there,
+                // MINUIT reports an invalid fit / a meaningless C error (review 2026-11-14 #1). Fix A = 0 and
+                // R_e, p at nominal values (they do not enter f when A = 0) -> a one-parameter constant fit of C.
+                if (method == "expo_enh" && bestp[0] < 1e-4) {
+                    f->FixParameter(0, 0.0);
+                    f->FixParameter(1, 0.67 * rmax);
+                    f->FixParameter(2, 3.0);
+                    f->SetParameter(3, bestp[3]);
+                    enh_flat_cells.push_back(cell_lab);
+                }
             } else {
                 if (nocorr) {
                     f->SetParNames("A", "n", "R_{p}", "C");
@@ -1300,6 +1419,25 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             }
 
             TFitResultPtr fr = g->Fit(f, "QRNS");
+            // expo_enh: the FINAL fit can also rail A at 0 (or fail there) although the chosen seed had A > 0
+            // (review 2026-11-14 it.2 #1) -> same flat-C treatment as above: A = 0, R_e and p fixed, refit C only.
+            if (method == "expo_enh") {
+                double alo = 0., ahi = 0.;
+                f->GetParLimits(0, alo, ahi);
+                const bool a_fixed = !(alo < ahi);
+                const bool final_ok = (fr.Get() != nullptr) && fr->IsValid();
+                // LOWER limit only: an invalid fit railed at the UPPER limit is a large enhancement, not "no enhancement"
+                if (!a_fixed && (f->GetParameter(0) < 1e-4 || (!final_ok && f->GetParameter(0) - alo < 1e-4))) {
+                    const double rmax_c = EnhRmax(step, plateau_mode, iy, iz, ctr_bin);
+                    const double c_keep = f->GetParameter(3);
+                    f->FixParameter(0, 0.0);
+                    f->FixParameter(1, 0.67 * rmax_c);
+                    f->FixParameter(2, 3.0);
+                    f->SetParameter(3, c_keep);
+                    enh_flat_cells.push_back(cell_lab);
+                    fr = g->Fit(f, "QRNS");
+                }
+            }
             const bool ok = (fr.Get() != nullptr) && fr->IsValid() && fr->Ndf() > 0;
             const double chi2ndf = ok ? fr->Chi2() / fr->Ndf() : -1.;
 
@@ -1318,7 +1456,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             // records. Consumers must require h_stepN_fit_ok == 1.
             bool physical = true;
             for (int k = 0; k <= 200; ++k) {
-                const double x = kFitLo + (S.flat_onset - kFitLo) * k / 200.0;
+                const double x = kFitLo + ((enh ? kFitHi : S.flat_onset) - kFitLo) * k / 200.0;
                 if (f->Eval(x) <= 0.) { physical = false; break; }
             }
             // fit_ok is the flag CONSUMERS gate on, so it must apply the SAME screen as the
@@ -1367,6 +1505,12 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             }
             if (!atlim.empty())
                 atlimit_cells.push_back(std::string(ptlab) + " x " + etalab + " : " + atlim);
+            if (enh && ok) {
+                const int ic = M.npar - 1;   // C is the last parameter of every enhancement form
+                const double cv = f->GetParameter(ic), ce = f->GetParError(ic);
+                if (std::fabs(cv - 1.0) > 0.2 && (ce <= 0. || std::fabs(cv - 1.0) > 3.0 * ce))
+                    enh_suspect_c.push_back(cell_lab + Form(" : C = %.3f +- %.3f", cv, ce));
+            }
 
             rep << std::left << std::setw(22) << ptlab << std::setw(16) << etalab
                 << std::setw(12) << Form("%.4f", plateau) << std::setw(10) << k;
@@ -1417,7 +1561,19 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     // The shape restriction belongs in the ROOT file too, not only in the text report: the ROOT
     // file is what dr_correction_apply.h / DrCorrectionCrossxEvaluator.h actually consume, so a
     // consumer must be able to see, from the artefact alone, that A and p were CONSTRAINED.
-    const std::string shape_prov = (step != 3) ? std::string()
+    // (the method-specific part is copied into a std::string first: never nest Form() calls)
+    const std::string enh_desc = !enh ? std::string()
+        : method == "expo_enh"
+            ? std::string(Form("p in [1,8], R_e in [0.05,R_max], R_max=%.2f (excess < 1%% of A beyond R_e)", kEnhRmax))
+        : method == "polyu_enh"
+            ? std::string(Form("R_p FIXED = R_max, R_max=%.2f (exactly C beyond)", kEnhRmax))
+            : std::string(Form("R_p FIXED = %.2f (EXPLORATORY: dip allowed), R_max=n/a", kEnhRp05));
+    const std::string shape_prov = enh
+        ? std::string("; SHAPE (D13 Pb+Pb enhancement, Steps 3+4): A = f(0)-C >= 0 (closure: a value ON A = 0 is"
+                      " the no-enhancement boundary; expo_enh then fits C only); ") + enh_desc
+          + std::string(Form("; dR points: fine below %.2f, coarse edges above (dr_correction_coarse_dr.h);"
+                             " per-cell R_max overrides: %d", DrCoarseFarEdges(step).front(), (int)kEnhRmaxOverride.size()))
+        : (step != 3) ? std::string()
         : (method == "expo")
         ? std::string("; SHAPE RESTRICTION (Step-3 expo only): A in [-5,0] (small-dR plateau below"
                       " the large-dR one) and p in [1,8] (turning point at dR>0 / f'(0)=0);"
@@ -1507,6 +1663,14 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     for (const auto& kv : atlimit_par_count)
         rep << "#   " << kv.first << ": " << kv.second << " cell(s)\n";
     for (const auto& c : atlimit_cells) rep << "#     " << c << "\n";
+    if (enh) {
+        rep << "# D13: cells fitted as FLAT C (expo_enh, A = 0 -> R_e, p fixed, C only): " << enh_flat_cells.size() << "\n";
+        for (const auto& c : enh_flat_cells) rep << "#     " << c << "\n";
+        rep << "# D13: cells with a SUSPECT baseline (|C-1| > 0.2 and > 3 sigma; reported, NOT screened -- far-dR points"
+               " carried by 1-2 high-weight pairs): " << enh_suspect_c.size() << "\n";
+        for (const auto& c : enh_suspect_c) rep << "#     " << c << "\n";
+        rep << "# D13: per-cell R_max overrides in effect: " << kEnhRmaxOverride.size() << "\n";
+    }
     rep << "# mean chi2/ndf over " << chi2_all.size() << " converged cells = "
         << (chi2_all.empty() ? "n/a"
                              : Form("%.3f", std::accumulate(chi2_all.begin(), chi2_all.end(), 0.)

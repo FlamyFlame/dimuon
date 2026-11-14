@@ -100,6 +100,7 @@
 #include "dr_correction_sample_cfg.h"
 #include "dr_correction_ratio.h"
 #include "dr_correction_cell_groups.h"
+#include "dr_correction_coarse_dr.h"
 #include "../../../Utilities/MCTrigEffPlateauWindow.h"
 
 #include <cmath>
@@ -142,7 +143,8 @@ constexpr double kYcapLo  = 0.0;
 // fitted baseline C (fit_dr_corrections.cxx). The equation MUST show it: it is the parameter that
 // replaces the external normalization, and it is drawn per panel with the other parameters.
 inline std::pair<std::string, std::string> MethodFormulaTex(const std::string& method,
-                                                            bool nocorr = false)
+                                                            bool nocorr = false,
+                                                            double rmax = -1.)   // D13 R_max (provenance)
 {
     const std::string base = nocorr ? "C" : "1";
     if (method == "powerlaw_fixedRp" || method == "powerlaw_floatRp")
@@ -150,6 +152,13 @@ inline std::pair<std::string, std::string> MethodFormulaTex(const std::string& m
                 "u #equiv max(0, 1 - #DeltaR/R_{p})"};
     if (method == "expo")
         return {"f(#DeltaR) = " + base + " + A #upoint exp[-(#DeltaR/#lambda)^{p}]", ""};
+    // D13 Pb+Pb enhancement forms (fit_dr_corrections.cxx kEnhRmax): A = f(0) - C >= 0
+    if (method == "expo_enh")
+        return {"f(#DeltaR) = " + base + " + A #upoint exp[-ln(100) #upoint (#DeltaR/R_{e})^{p}]",
+                "A #equiv f(0) - " + base + " #geq 0" + (rmax > 0. ? Form(",   R_{e} #leq %.2f", rmax) : "")};
+    if (method == "polyu_enh" || method == "polyu_enh_rp05")
+        return {"f(#DeltaR) = " + base + " + u^{2}[A + a_{3}(u - 1) + a_{4}(u^{2} - 1)]",
+                "u #equiv max(0, 1 - #DeltaR/R_{p}),   A #equiv f(0) - " + base + " #geq 0"};
     if (method == "polyu_fixedRp")
         // Written in A = f(0) - baseline, exactly as fitted: the equation on the canvas must be
         // the one whose parameters are printed under it, and A is the parameter the Step-3
@@ -457,6 +466,13 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         const Ssiz_t i = t.Index("Rp=");
         if (i >= 0) rp_prov = TString(t(i + 3, 8)).Atof();
     }
+    // D13: R_max of the enhancement forms, from the provenance ("R_max=") -- never retyped here
+    double rmax_prov = -1.;
+    if (auto* pr = dynamic_cast<TNamed*>(series[0].ffit->Get("provenance"))) {
+        const TString t = pr->GetTitle();
+        const Ssiz_t i = t.Index("R_max=");
+        if (i >= 0) rmax_prov = TString(t(i + 6, 8)).Atof();
+    }
 
     auto plateau_of = [&](const Series& s, int iy, int iz) {
         return (iy == 0 && iz == 0) ? s.hpinc->GetBinContent(1) : s.hplat->GetBinContent(iy, iz);
@@ -483,10 +499,25 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         return nocorr || DrCorrPlateauUsable(plateau_of(s, iy, iz), plateau_err_of(s, iy, iz));
     };
 
+    // D13 enhancement forms are fitted to coarse far-dR points: draw THOSE (fine below the threshold)
+    const bool coarse_dr = (method == "expo_enh" || method == "polyu_enh" || method == "polyu_enh_rp05");
     // ---- the measured points of one cell (fit input + large-dR check region) ------------------
     auto cell_points = [&](const Series& s, int iy, int iz, double plateau) -> TGraphErrors* {
         auto* g = new TGraphErrors();
         int k = 0;
+        if (coarse_dr) {
+            // D13: exactly the points the enhancement forms were fitted to (fine below the per-step
+            // threshold, coarse above; dr_correction_coarse_dr.h), over the zoom range [0, 1]
+            TGraphErrors* gc = DrCoarseCellGraph(s.zn, s.zd, s.za, s.zb, s.zp, s.zq, G, Geta, iy, iz,
+                                                 step, 0., 1.,
+                                                 Form("pzc_%s_%d_%d", s.sign.c_str(), iy, iz));
+            for (int i = 0; i < gc->GetN(); ++i) {
+                g->SetPoint(k, gc->GetX()[i], gc->GetY()[i] / plateau);
+                g->SetPointError(k, 0., gc->GetErrorY(i) / plateau);
+                ++k;
+            }
+            delete gc;
+        } else {
         TH1D* rz = DrGroupCellRatio(s.zn, s.zd, s.za, s.zb, s.zp, s.zq, G, Geta, iy, iz,
                                     Form("pz_%s_%d_%d", s.sign.c_str(), iy, iz));
         for (int i = 1; i <= rz->GetNbinsX(); ++i) {
@@ -497,6 +528,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             ++k;
         }
         delete rz;
+        }
         TH1D* rf = DrGroupCellRatio(s.fn, s.fd, s.fa, s.fb, s.fp, s.fq, G, Geta, iy, iz,
                                     Form("pf_%s_%d_%d", s.sign.c_str(), iy, iz));
         for (int i = 1; i <= rf->GetNbinsX(); ++i) {
@@ -521,7 +553,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // forced the annotation block down into the data; the convention's answer to "no quadrant is
     // free" is to give the text its own space, so the shared part moves to the header strip and
     // each panel keeps only its own numbers.
-    const auto ftex = MethodFormulaTex(method, nocorr);
+    const auto ftex = MethodFormulaTex(method, nocorr, rmax_prov);
     std::vector<int> free_par;             // drawn per cell, per series
     std::vector<std::string> fixed_line;   // drawn once, shared
     bool has_tf1 = false;
@@ -765,7 +797,16 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             // the last measured point rather than fitting it.)
             const char* c_label = "C";
             if (F[is].f) {
+                // D13 expo_enh cell fitted as FLAT C (A fixed at 0 in THIS cell; R_e and p fixed placeholders that
+                // do not enter f): one line instead of "x +- 0" for the fixed values
+                const bool flat_c = (method == "expo_enh") && ParIsFixed(F[is].f, 0);
+                if (flat_c) {
+                    q.DrawLatex(xc, ty, "A = 0 (C only)");
+                    ty -= kColStep;
+                }
                 for (int ip : free_par) {
+                    // never print "x +- 0" for a parameter that is FIXED in this cell
+                    if (coarse_dr && ParIsFixed(F[is].f, ip)) continue;   // D13 methods only: existing annotation unchanged
                     // A parameter pinned ON its limit is a constraint, not a measurement, and its
                     // error spans the limit -- say so instead of printing "0.02 +- 0.058".
                     const char* pn = F[is].f->GetParName(ip);
