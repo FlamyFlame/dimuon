@@ -21,7 +21,7 @@ NOT propagated to Pb+Pb yields / crossx / R_AA — the user validates them first
 4. Pair reco efficiency plots (truth- and reco-binned, bin-migration criteria, closure strict / split / reweighted), same 3D
    binning as pp incl. the fine low-pT axis if the statistics allow.
 
-## Autonomy Contract (ACTIVE — re-read on every compaction)
+## Autonomy Contract (DONE 2026-11-14, session "hijing overlay efficiencies" — all Done items met; see Progress Log 2026-11-14 "final reviews")
 - Mandate: run autonomously to DONE; do NOT pause to confirm progress. Finishing a
   plan, a passing small test, or one pipeline stage is NOT a stopping point.
 - Done = (1) audit table of every test-only setting in the Pb+Pb-MC chain, each fixed or justified; FULL = production default,
@@ -137,8 +137,8 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   (min 7); MC thinnest class 5–10 %. Abnormal-point units (≥ 3 points |F/y−1| > 1 % and > 2.5σ): 0 for fermi_expu_wmin0p2_lmax15
   and fermi_invpt2_pow in all 4 data years and the MC, all centralities (≤ 1 unit with 2 points per sample).
 - Q (USER 2026-11-13) "centrality-integrated × centrality factor?" → NO: data and MC are fitted per centrality class, all
-  parameters free. Requested diagnostic (OPEN): does the mu4 centrality dependence ε(ctr)/ε(ref) depend on coarse q·η (Run 2
-  applied a factor depending on pT only)? Reference 10–20 % (data statistics; user).
+  parameters free. The diagnostic "does ε(ctr)/ε(10–20 %) depend on coarse q·η" was DROPPED (user 2026-11-14: only relevant to
+  the reversed centrality-integrated procedure; never run).
 - D12 (USER 2026-11-13; TO REVISIT when the full-size production is finished) = D9 restated: Pb+Pb pair reco eff on the COARSE
   pair-pT axis because the current statistics do not support the pp fine low-pT axis (R2); move to the pp binning if the
   finished sample supports it.
@@ -403,6 +403,22 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   drawn as open ▽ at the ratio-pad bottom and counted in the header; ΔR-figure panel titles %.4g; nice ratio-pad limits. All 222 PNGs
   regenerated (rc 0). Filler p ≤ 0 counter NOT added (needs a refill; with the D10 decision).
 
+### 2026-11-14 final reviews + one-click driver (session "hijing overlay efficiencies"; Autonomy Contract Done met)
+- Plot review (log `.claude/logs/review-plot-20261113-203958-pbpb-overlay-eff-plots.md`), rounds 2–5. Fixes:
+  - interp ΔR fits: one `rp_eff` (overlay FULL interp nocorr = 1.0, D10) in knots, fit report and provenance "Rp="; the plotter's
+    equation and read-back take R_p from the provenance (commit 2262a3c). All interp fits refit (numerically identical) + replotted,
+    6 ctr × Step 3/4 × nocorr/nocorr_9eta × OS/SS; read-back: 0 PERSISTENCE/flatness flags in 24 files; canvas C = report = read-back
+    (e.g. Step 3 0–5 % inclusive OS C = 0.9670).
+  - vs-centrality closure: "50-80%*" + corner footnote "* MC: b < 12 fm only (≈ 50-65%)" (D3).
+  - reco-eff split closure: off-scale arrows; comparison legend in its own band above the panels.
+- Pipeline review of `pipelines/run_pbpb_overlay_mc_efficiencies.sh`, 3 rounds → PASS (round 3). Per-step log grep (exceptions,
+  aborts, ROOT Error(), SKIPPED), product freshness vs a start marker, pinned sub-driver knobs + refused leaking env vars, flock +
+  provenance.txt, all selected-stage macros compiled up front and a FATAL check for any library rebuilt mid-run, validated ctr tag,
+  rw target via PbPbRwCombinedFile. Functional test FULL STAGES="closure recoeff" CTR_BINS=0: clean (logs
+  `pipelines/logs_pbpb_overlay_eff/20261114_005112_overlay24/`). Commits f2806c1 (driver), 392f6d6 (q·η spectrum switch).
+- Coordination: session "pbpb dR fit" (D13) held its edits of fit_dr_corrections / plot_dr_correction_fits until this session's
+  rerun finished (all-clear given 2026-11-14 ~00:40); it develops new methods in a worktree, new product names only.
+
 ## Results & Observations
 ### R1 — readiness audit (step 1; two independent audits, cross-checked; verbatim: `pbpb_overlay_full_efficiencies_audit.md`)
 Both audits agree on every BLOCKING item; A adds A2.2 (missing pn/np/nn) and the pipeline/data-reference items, B adds N6/N7.
@@ -535,6 +551,10 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   trigger weight.
 
 ## Latest Stage
+2026-11-14 ~01:20 (session "hijing overlay efficiencies"): DONE — Autonomy Contract met (Progress Log "final reviews"). Doc stays
+ACTIVE for: D13 (session "pbpb dR fit", running), user judgements D12 (reco-eff binning) and the D10 interp noise / f(1) point,
+template-fit 0–5 % stack normalization (user decision), and Remaining Work. Nothing propagated to yields / crossx / R_AA (user).
+
 2026-11-14 (session "pbpb efficiencies plot"): DONE — 3-vs-9 ΔR comparisons (Steps 3, 4) + pp-layout closure plot sets, all 6 centralities
 (Progress Log 2026-11-14). OPEN for the user: D10 interp noise / f(1) = last knot (review it.1 CRITICAL), p ≤ 0 counter in the filler.
 

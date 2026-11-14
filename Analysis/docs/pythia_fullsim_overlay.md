@@ -27,6 +27,8 @@ year — chaining several z / b points is a physics decision (b intervals carry 
 
 **Vertex-z weight (Pb+Pb 2024 FULL production, user decision 2026-10-29):** the production is UNIFORM over the 5 z points; when combining them, apply a per-event weight w_z = f_z / (N_z/N) per beam × slice × b group, f_z = 0.08 : 0.23 : 0.38 : 0.23 : 0.08 for z = −71.2 / −28.5 / −4.8 / 18.9 / 61.6 mm (Gaussian μ = −4.8, σ = 47.4 mm). Not implemented yet — `docs/placeholder.md` item 12.
 
+**Impact-parameter (b) weight (user 2026-11-12, `tracking/pbpb_overlay_full_efficiencies.md` D1/D4):** each b interval (0–5, 5–9, 9–12 fm) carries weight 1/3, normalized per (beam, slice, b): w = σ·ε_filt·r_iso·(1/3)/N(beam, slice, b)·w_z (stored as `ev_w_b`). An unfarmed (beam, slice, b) cell is ISOSPIN-COMPLETED (the present beams of that (slice, b) scaled by S_all/S_present, S = Σ r_iso σε), so every slice keeps its full σ in every b interval; a missing pn/np/nn beam is fatal in config-set mode.
+
 **FULL production (Pb+Pb 2024, since 2026-11-09): NTP config-set mode** — `NTupleProcessingCode/run_pythia_fullsim_overlay_full_sample.sh MODE SET [KIN]`
 (Condor: `submit_pythia_fullsim_overlay_full_sample_condor.sh`, frozen code snapshot, per-slice jobs → hadd). SET = `b0to12` (5 z × b 0–5/5–9/9–12) or
 `b12p` (5 z × "12+", generated with b = 0 fm — never combined with b0to12). Input is DYNAMIC: every dataset recorded in `merging-record.txt` of
@@ -36,9 +38,25 @@ year — chaining several z / b points is a physics decision (b intervals carry 
 output trees `event_tree` (one row per event) and `cfgset_counts` (events + w_z per kin/beam/config). MODE `mc_trig_single_muon_mupt4` = the
 single-muon MC-trigger tree with the reco good-muon pT threshold at **4.0 GeV** (`fullsim_reco_mu_pt_min`, suffix `_mupt4`; only legal there, every
 other mode 4.5) so the mu4 turn-on fit can start at 4 GeV (mu4_fine_q_eta_no_dr_scale.md D15). Outputs `muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts[_mc_trig]_cfgset_<SET>[_mupt4][_single_muon].root`.
-QA plots: `plotting_codes/overlay_full_sample_qa/`, tracking `hijing_overlay_pbpb24_full_sample_ntp_qa.md`. RDF hist filling / reco-eff / trig-eff chains are NOT yet ported to it.
+QA plots: `plotting_codes/overlay_full_sample_qa/`, tracking `hijing_overlay_pbpb24_full_sample_ntp_qa.md`.
 
-**Current limitation:** All paths point to test samples. Both test samples have 6 NTUP files (one per pT-hat slice, ~10k events each, pp beam only): pbpb23 (r17618) and, since
+**Efficiency chains on the FULL production (2026-11-12/14, tracking `pbpb_overlay_full_efficiencies.md`) — ONE-CLICK driver
+`pipelines/run_pbpb_overlay_mc_efficiencies.sh`** (`OVERLAY_KEY=overlay` FULL = default/production, `overlay_test` + `OVERLAY_YEAR=24|23`
+= legacy test samples; `STAGES="trig drfit closure recoeff"`; loops all PbPb centrality classes 0–5/5–10/10–20/20–30/30–50/50–80 %):
+- MC trig eff: Step 1 from 4 GeV, 0.1 q·η bins, form `fermi_expu_wmin0p2_lmax15` (= the pp default; ranked best on Pb+Pb data 23–26 and the
+  overlay MC), CENTRALITY-BINNED free fits (final decision D11), pp D28 forward low-pT exclusion (D8); Step 3/4 per centrality; ΔR fits with
+  the `interp` tier over the whole fit range [0, 1] (D10) in 3 |η^pair| cells (nominal) and 9 η^pair cells.
+- Pb+Pb union MC closure `RDFBasedHistFilling/FillPbPbMCTrigEffClosure.cxx`: p = ε_ΔR^single(ε1+ε2) − ε1ε2 ε_ΔR^cross; signal-region closure
+  0.998–1.002 in every centrality (pp quality); plots `plot_pbpb_mc_trig_eff_closure.cxx`.
+- Pair reco eff: coarse 3D (pT, η^pair, m) cells per centrality (the pp fine low-pT axis is opt-in, env `PAIR_RECO_EFF_OVERLAY_PTFINE=1`,
+  not supported by the current statistics — revisit with the finished production); strict / split / data-reweighted closures
+  (`reco_binned/fill_overlay_fullsim_reco_eff_split_closure.C`, rw target `fill_pbpb_data_pair_eta_smoothness.C`).
+- Product names: every FULL product carries `hijing_overlay_pbpb24_full_ctr<lo>_<hi>` (0–5 % included); TEST products keep their old names.
+- MC centrality: 2023 FCal edges (placeholder item 15); 50–80 % is filled only by the b 9–12 fm tail (~50–65 %) until the "12+" slices
+  are regenerated — read with caution.
+- NOT yet propagated to Pb+Pb yields / crossx / R_AA.
+
+**Test samples (legacy, `isTestSample = true` / key `overlay_test`):** both test samples have 6 NTUP files (one per pT-hat slice, ~10k events each, pp beam only): pbpb23 (r17618) and, since
 2026-10-15, pbpb24 (r17913; the temporary `allow_missing_slices = (year == 24)` of the single-slice period is deleted — a missing slice is fatal again). When full overlay samples become
 available, update `FullSimSampleType.h` paths and the Condor `.sub` file queue count.
 
