@@ -145,6 +145,9 @@ categories of reco muon pairs in the reco fiducial are:
 4. [ ] Data template-fit histograms in the TF5 binning (pp24, Pb+Pb 2024 0–5 %) → /review-analysis-code.
 6. [x] (TF10, §4c) NTP mode: single-muon trees from single-muon-only Pb+Pb events (Tight + Medium), produce, check
    statistics per centrality → /review-analysis-code.
+7. [x] (TF10, §4c) Build the mixed-event combinatoric template from the Step-6 trees (Pb+Pb 2024, Tight + Medium) +
+   explorative sanity plots (Δφ, pair pT, η^pair, m_μμ integrated / in the 8 coarse pair-pT bins / in the coarse η^pair
+   cells; 0–4 GeV and 1.08–2.9 GeV) → /review-analysis-code (ScrambGen + RDF); plots are diagnosis-type (sanity checks).
 5. [ ] Plots: category stack vs data + provenance stack, pp24 + Pb+Pb 2024 0–5 %, reco fiducial, linear y → /review-plot.
 
 ## Progress Log
@@ -222,6 +225,37 @@ categories of reco muon pairs in the reco fiducial are:
   year (2024) suffices** — even 80–85 % offers ~10^10 mixed pairs within |Δctr| < 5 % vs O(10^3) data pairs per class;
   other years not produced (run the same script if needed).
 
+- **Step 7 (TF10, 2026-11-13) DONE — mixed-event combinatoric template + sanity plots.**
+  Code: `ScrambGen/ScrambGen.h` `RunSingleMuOnly(yr, tight)` (sliding |c_i − c_j| ≤ 4, 20 partners/muon, pre-cut pair pT > 9 &
+  m < 4, `pair_pass_tight` as in the data NTP, explicit avg_centrality); RDF flag `mixed_event_single_mu_only`
+  (input `muon_pairs_pbpb_2024_single_mu4_single_mu_only_evts[_tight]_scrambled.root`, output suffix
+  `_template_fit_mixed_event_single_mu_only`), weight columns `weight_tf_mix_prod` (nominal here), `weight_for_dsigma_trig_only`
+  (`_wunion`), `weight_tf_unweighted` (`_wnone`); sanity histograms `h1d/h2d_tfsc_*` (data + mixed); runner
+  `RDFBasedHistFilling/run_template_fit_mixed_single_mu_only_pbpb24.sh <data|mixed> <tight|medium>`; plot macro
+  `plotting_codes/template_fit/plot_mixed_event_single_mu_only_sanity.C`.
+  ScrambGen: Tight 32 707 587 muons (95 951 at ev_centrality < 0 excluded) → 654 151 740 pairs generated, stored SS 15 162 616 /
+  OS 14 932 152; Medium 34 552 136 → 691 042 720, stored 16 357 251 / 16 139 717.
+  **Own-centrality ε lookup:** a muon from an 80–84 % event inside a mixed pair with avg_centrality < 80 uses the nearest map
+  below (50–80 %) — affects only the upper edge of the 50–80 % bin (first fill threw on the missing map). Alternative (not
+  adopted): drop c ≥ 80 muons in ScrambGen. Listed with the open weight decision.
+  Template fit-window entries (Tight, OS): 0–5 % 955 668, 5–10 % 889 050, 10–20 % 1 529 086, 20–30 % 1 130 653, 30–50 % 1 243 070,
+  50–80 % 471 808 (data OS 5203 / 4821 / 7983 / 5424 / 5347 / 1824). Weighted SS/OS 0.987–0.994 (both WPs).
+  Data template pass refilled (Tight + Medium; input `_no_res_cut` of 2026-10-15): all 96 old histograms bin-by-bin identical
+  (backup `pbpb_2024/backup/template_fit_20261015/`), 144 tfsc added.
+  /review-analysis-code: it.1 FAIL (1 WARNING: hand-typed window label in the plot macro → labels from the histogram axes;
+  INFO: named 0–4 GeV axis constants), it.2 APPROVED (log `.claude/logs/review-analysis-code-20261113-210815-mixed-single-mu-only-template.md`.
+  Plots (144 PNG): `plots/template_fitting/mixed_event_single_mu_only_20261113/pbpb24/{tight,medium}/<ctr>/`.
+  **Observations:** (i) the three weightings give nearly identical shapes in every view (weight choice is shape-insensitive
+  here); (ii) mixed OS ≈ mixed SS; (iii) data SS vs mixed SS 1/(ε1ε2), Tight, fit window, explicit χ² over bins with data SS
+  (unit-area): 0–5 % m 20.4/25, Δφ 15.3/13, η^pair 5.1/8, pair pT 30.3/8; 5–10 % 46.5/25, 28.0/12, 4.1/8, 47.6/9; 10–20 %
+  33.3/25, 33.6/12, 2.4/8, 81.6/11; 20–30 % 13.7/25, 18.3/12, 3.9/8, 97.1/10; 30–50 % 33.3/25, 41.9/11, 2.8/8, 118.0/8;
+  50–80 % 96.7/25, 16.5/10, 3.8/8, 53.3/6. Mass and η^pair shapes agree in central events; data SS pair pT is HARDER than the
+  template at all centralities, and the agreement degrades peripherally — consistent with data SS also holding correlated
+  bb̄ (B-mixing) pairs whose share relative to combinatorics grows toward peripheral (cf. `tf_k_factor_mixed_event.md` 5a
+  k_bb ≈ 0.5). Not a bug. (iv) Data OS is more collinear in Δφ and harder in pair pT (correlated signal). (v) Mixed pairs
+  above ~50 GeV pair pT in m < 4 are very rare → the combinatoric template is negligible there.
+  (`Chi2TestX "WW"` gave inconsistent Δφ values — bins empty in data SS but filled in the template — and is not used.)
+
 ## Results & Observations
 - **Truth-match coverage of the hadronic class (2026-11-02, see TF9).** All three Pythia hadronic sources (π/K decay
   in flight, punch-through, material interactions) land in hadronic or fake; none in real. Note `truth_match_id` is
@@ -232,6 +266,11 @@ categories of reco muon pairs in the reco fiducial are:
 Steps 2–5.
 
 ## Latest Stage
+**2026-11-13 — Step 7 (TF10) DONE** (/review-analysis-code APPROVED it.2). Mixed-event combinatoric template for Pb+Pb
+2024 (Tight + Medium) built and sanity-checked. **OPEN USER DECISIONS:** (a) mixed-pair weight — provisional 1/(ε1·ε2) vs
+1/ε_union vs unweighted (shapes nearly identical); (b) own-centrality ε for 80–84 % muons (nearest map vs drop). Next: use it
+in the Pb+Pb template fit (Step 5 plots).
+
 **2026-11-13 — Step 6 (TF10) DONE**: Pb+Pb 2024 single-muon-only-event trees (Medium + Tight) produced. Next (not
 started): mixed-event combinatoric template fill from these trees (|Δctr| < 5 %); then Steps 5 (plots).
 
