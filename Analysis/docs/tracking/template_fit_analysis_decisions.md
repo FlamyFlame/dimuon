@@ -124,6 +124,8 @@ categories of reco muon pairs in the reco fiducial are:
 - **TF12 — muons from 80–84 % events (FINAL, user 2026-11-13):** a mixed muon from an 80–84 % event that enters a pair
   with avg_centrality < 80 (|Δctr| ≤ 4 window, only the upper edge of the 50–80 % bin) takes the NEAREST mu4 ε map below
   (50–80 %) for its own-event weight (`own_ctr_suffix`, RDFBasedHistFillingPbPb.cxx). Not dropped.
+  General rule (user 2026-11-13): mixing partners are chosen by |Δctr| < 5 % only, so a partner may lie outside the
+  pair's analysis centrality bin (any bin edge, incl. beyond 80 %); this is intended.
 
 ### 5. Negative constraints
 - Do NOT use the `_nosel` sample or the 0–4 GeV range as the primary template-fit input (TF1, TF2).
