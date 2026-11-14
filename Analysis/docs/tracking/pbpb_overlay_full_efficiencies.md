@@ -131,6 +131,15 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 | 7 | Docs (pythia_fullsim_overlay.md, placeholder.md, INDEX), commit | — | — | TODO |
 
 ## Progress Log
+### 2026-11-13 Pb+Pb 2024 mu4 MC vs data plots, 0–5 % (user request)
+- NEW `plotting_codes/trig_effcy/pbpb_mu4/plot_pbpb_mu4_mc_vs_data.cxx` (arg ctr_bin; reuses the Split:: helpers of
+  mc_based/plot_mu4_singles_qeta_split.cxx; nothing refitted): per 0.1 q·η bin, data24 T&P points (black) + overlay MC points (kRed)
+  + data fit (kGray+2) + MC fit (kRed+2), both the default form AS APPLIED, centrality-binned (data `_ctr0_5` objects of the R3 study
+  file, MC = FitMCSinglesEffcy ctr0_5 product, free fits); ratio pad MC/data points (MC averaged in data bins) + MC fit / data fit
+  line. D8-excluded MC points not drawn. 12 PNGs → `plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_ctr0_5/step1_singles/mc_vs_data/
+  step1_eff_pt_{muplus,muminus}_q_eta_<group>.png`. /review-plot APPROVED it.1 (INFO only).
+- Reviewer observations (to quantify): barrel plateau MC > data (e.g. μ− −0.5<q·η<−0.4 ≈ 0.80 vs 0.57) — MC P(mu4 | reco μ) vs data
+  T&P P(mu4 | mu4 tag); a few applied fits bend above ~30 GeV driven by single sparse points (μ+ −2.0<q·η<−1.9 data, μ+ −1.9<q·η<−1.8 MC).
 ### 2026-11-12 step 2a (NTP uniform-b weight, code) + step 3 start
 - Coordination: pp session committed its T2 code (e88602d) and runs pp24 chains in the shared checkout for ~1–2 h; agreed: NO
   edits to trig-eff files (FillMCTrigEff*, FitMCSinglesEffcy, Mu4*.h, dr_correction_*, evaluators, plot_mc_trig_eff*) until it
