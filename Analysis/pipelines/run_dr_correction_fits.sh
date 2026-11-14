@@ -95,7 +95,7 @@ MC_PLOT_DIR="${ANALYSIS_DIR}/plotting_codes/trig_effcy/mc_based"
 # OVERLAY_YEAR (default 24; 23 = the _pbpb23 overlay sample) and passes it to every macro.
 # "overlay" = the HIJING-overlay FULL production (D39; OVERLAY_YEAR 24 only), "overlay_test" = legacy.
 # CENTRALITY (overlay only): CTR_BIN (default 0) = one PbPbBaseClass "default" bin per invocation; loop it outside
-# (pipelines/run_pbpb_overlay_mc_trigeff.sh). The FULL overlay tags EVERY bin (0-5 % = _ctr0_5, 2026-11-12); pp: 0 only.
+# (pipelines/run_pbpb_overlay_mc_efficiencies.sh). The FULL overlay tags EVERY bin (0-5 % = _ctr0_5, 2026-11-12); pp: 0 only.
 source "${SCRIPT_DIR}/fullsim_sample_layout.sh"
 CTR_BIN="${CTR_BIN:-0}"
 [[ "$CTR_BIN" =~ ^[0-9]+$ ]] || { echo "CTR_BIN must be a non-negative integer" >&2; exit 1; }

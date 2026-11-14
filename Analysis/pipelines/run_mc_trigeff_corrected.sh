@@ -52,7 +52,15 @@ echo "run_mc_trigeff_corrected.sh is RETIRED (see header). Set I_MEAN_IT=1 to ru
 # =============================================================================
 set -Euo pipefail
 
-SAMPLES="${SAMPLES:-pp_full overlay}"
+# The FULL overlay is NOT in the default list (pbpb_overlay_full_efficiencies.md audit N3): the study is not ported to its
+# 4 GeV Step 1 and to the 0.1 q*eta / centrality-binned products; it is refused below rather than thrown deep inside a fill.
+SAMPLES="${SAMPLES:-pp_full}"
+for s in $SAMPLES; do
+    if [[ "$s" == overlay ]]; then
+        echo "run_mc_trigeff_corrected.sh: the corrected-MC study is not defined for the FULL overlay yet (no 4.5 GeV Step-1 tree; see the header OPEN note). Use SAMPLES=overlay_test for the legacy test sample." >&2
+        exit 1
+    fi
+done
 WPS="${WPS:-tight medium}"
 STAGES="${STAGES:-fill plots}"          # fill | plots | closure
 

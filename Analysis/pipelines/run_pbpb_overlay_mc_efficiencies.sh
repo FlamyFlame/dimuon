@@ -1,0 +1,191 @@
+#!/bin/bash
+# =============================================================================
+# run_pbpb_overlay_mc_efficiencies.sh -- ONE-CLICK Pb+Pb-MC (HIJING overlay) efficiency chain, every centrality class
+# (docs/tracking/pbpb_overlay_full_efficiencies.md). Inputs = the ntuple-processing outputs of the sample (FULL: produced by
+# NTupleProcessingCode/submit_pythia_fullsim_overlay_full_sample_condor.sh + hadd_pythia_fullsim_overlay_full_sample.sh for the
+# modes mc_trig_single_muon_mupt4, mc_trig_pair, pair) and the RDF overlay hist filling (reco-eff closure legs).
+#
+# Sample (the ONE switch; FULL = production, TEST = legacy alternative):
+#   OVERLAY_KEY=overlay       HIJING-overlay FULL production, Pb+Pb 2024, config set b0to12   (DEFAULT)
+#   OVERLAY_KEY=overlay_test  LEGACY test sample of OVERLAY_YEAR (24 | 23); only 0-5 % is populated (b = 0-5 fm)
+# All product / plot names come from the C++ tables (dr_correction_sample_cfg.h, pair_reco_eff_sample_cfg.h): FULL products carry
+# hijing_overlay_pbpb24_full_ctr<lo>_<hi>, TEST ones hijing_overlay_pbpb<yy>[_ctr<lo>_<hi>] -> they never overwrite each other.
+# PROCEDURE per sample (decided in the C++, not here): FULL = 0.1 q*eta, fermi_expu_wmin0p2_lmax15, CENTRALITY-BINNED free fits, pp D28
+# forward exclusion, interp dR knots over the whole fit range (D8/D10/D11); TEST = the legacy procedure (coarse q*eta Fermi + log,
+# interp knots below R_p) -- Mu4FineQEta::UsedForMC / UsesDefaultForm and fit_dr_corrections.cxx `rp_eff` decide.
+#
+# Stages (STAGES, default all, in this order):
+#   trig     FillMCTrigEffHists Step 1+2 -> FitMCSinglesEffcy -> Step 3 -> Step 4, per centrality
+#   drfit    run_dr_correction_fits.sh (Step 3: expo, polyu_fixedRp, interp x SS, OS x plateau modes nocorr = 3 |eta^pair| [nominal]
+#            and nocorr_9eta) + Step-4 fits (interp both modes, expo nocorr; OS + SS) and their plots (Step 4: view dr0_2 only)
+#   closure  [FULL only] FillPbPbMCTrigEffClosure (union eps_single (eps1+eps2) - eps1 eps2 eps_cross, D10) per centrality and mode,
+#            plot_pbpb_mc_trig_eff_closure (comparison figures), plot_pbpb_mc_trig_eff_closure_views (pp-layout views) and
+#            plot_pbpb_dr_fit_compr_3_vs_9_paireta (applied dR, Steps 3/4) per centrality
+#   recoeff  pair reco eff, coarse 3D cells (D9/D12): migration fill, truth- and reco-binned products + plots, migration plots;
+#            [FULL only] strict + split (MC prior, data-like eta^pair reweighting, D6/D7) closures + plots.
+#            PREREQUISITE of the split closure: the Pb+Pb data rw target (reco_binned/fill_pbpb_data_pair_eta_smoothness.C, 4 years +
+#            combine) -- checked before the stage.
+# Not run here: the Step-1 sanity fill (do_sanity; a pp validation study) and the Medium WP (not ported).
+# Env: CTR_BINS (default all PbPbBaseClass "default" bins FULL, "0" TEST), OVERLAY_YEAR (24).
+# Safety: one run at a time (flock); git provenance in $L/provenance.txt; every step's log is grepped for exceptions, aborts, ROOT
+# Error() lines and "SKIPPED" (ROOT exits 0 when an RDF loop throws: memory reference_root_swallows_rdf_exceptions); every product
+# a key product rewritten IN THIS INVOCATION (hists, singles fits, Step-3 fits of the cascade, Step-4 interp OS fits, closure files) must
+# be NEWER than this run's start marker (with a subset of STAGES, earlier products are reused by design); other outputs rely on rc + the
+# log grep; the sub-driver's knobs are pinned and leaking env vars refused; any ACLiC library rebuilt after the compile phase is FATAL.
+# Usage:  ./run_pbpb_overlay_mc_efficiencies.sh
+#         STAGES="drfit closure" ./run_pbpb_overlay_mc_efficiencies.sh
+#         OVERLAY_KEY=overlay_test OVERLAY_YEAR=23 STAGES="trig drfit recoeff" ./run_pbpb_overlay_mc_efficiencies.sh
+# =============================================================================
+set -uo pipefail
+
+OVERLAY_KEY="${OVERLAY_KEY:-overlay}"
+OVERLAY_YEAR="${OVERLAY_YEAR:-24}"
+STAGES="${STAGES:-trig drfit closure recoeff}"
+case "$OVERLAY_KEY" in
+  overlay)      CTR_BINS="${CTR_BINS:-0 1 2 3 4 5}"; IS_TEST=false
+                [[ "$OVERLAY_YEAR" == 24 ]] || { echo "FATAL: the FULL overlay production exists for Pb+Pb 2024 only" >&2; exit 1; } ;;
+  overlay_test) CTR_BINS="${CTR_BINS:-0}"; IS_TEST=true ;;
+  *) echo "FATAL: OVERLAY_KEY must be overlay | overlay_test" >&2; exit 1 ;;
+esac
+for k in $CTR_BINS; do [[ "$k" =~ ^[0-5]$ ]] || { echo "FATAL: CTR_BINS entries must be 0..5 (PbPbBaseClass default bins), got '$k'" >&2; exit 1; }; done
+# variables that would silently change which products are built or reused (other variants / reuse switches)
+for v in MCTRIGEFF_PAIRPT_4BIN MCTRIGEFF_PAIRPT_FINE MCTRIGEFF_MU4_FIT_ONLY MCTRIGEFF_BINNING MCTRIGEFF_NO_GAPCUT MCTRIGEFF_SINGLES_PT80 MCTRIGEFF_SINGLES_QETA002 MCTRIGEFF_STEP1_ONLY PAIR_RECO_EFF_OVERLAY_PTFINE SKIP_MEASURE SKIP_FIT; do
+  [[ -n "${!v:-}" ]] && { echo "FATAL: $v is set in the environment -- this driver builds the nominal products only; unset it" >&2; exit 1; }
+done
+
+A="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+R="$A/RDFBasedHistFilling"; M="$A/plotting_codes/trig_effcy/mc_based"; RE="$A/plotting_codes/reco_effcy"
+ts(){ date "+%F %T"; }; log(){ echo "[$(ts)] $*"; }; fail(){ echo "[$(ts)] FATAL: $*" >&2; exit 1; }
+exec 9>"$A/pipelines/.pbpb_overlay_eff.lock"; flock -n 9 || fail "another run_pbpb_overlay_mc_efficiencies.sh is running (lock)"
+L="$A/pipelines/logs_pbpb_overlay_eff/$(date +%Y%m%d_%H%M%S)_${OVERLAY_KEY}${OVERLAY_YEAR}"; mkdir -p "$L"
+set +u; source /usatlas/u/yuhanguo/setup.sh >/dev/null 2>&1; set -u   # setup.sh is not nounset-clean
+command -v root >/dev/null 2>&1 || fail "root not on PATH after sourcing setup.sh"
+source "$A/pipelines/fullsim_sample_layout.sh"
+START="$L/.start"; touch "$START"
+{ echo "HEAD $(git -C "$A" rev-parse HEAD)"; echo "uncommitted changes in the chain's code:";
+  git -C "$A" status --porcelain -- RDFBasedHistFilling Utilities MuonObjectsParamsAndHelpers plotting_codes/trig_effcy/mc_based plotting_codes/reco_effcy pipelines \
+      ':!pipelines/logs_pbpb_overlay_eff' ':!pipelines/.pbpb_overlay_eff.lock'; } > "$L/provenance.txt"
+
+# run <dir> <tag> <root -q argument...>; fails on rc != 0 OR an exception / abort / ROOT Error() / compile error / SKIPPED in the log
+run(){ local d=$1 tag=$2; shift 2
+  ( cd "$d" && root -l -b -q "$@" ) > "$L/$tag.log" 2>&1; local rc=$?
+  local e; e=$(grep -c -E 'xception|[^_]error:|Error in <|terminate called|what\(\):|\*\*\* Break \*\*\*|SKIPPED' "$L/$tag.log")
+  [[ $rc == 0 && $e == 0 ]] || fail "$tag (rc=$rc, $e error lines) -- see $L/$tag.log"
+  log "  ok $tag"; }
+# fresh <file>: the product must exist and be newer than this run's start marker (a step that returned early leaves the old one)
+fresh(){ [[ -s "$1" && "$1" -nt "$START" ]] || fail "stale or missing product (not rewritten by this run): $1"; }
+has(){ [[ " $STAGES " == *" $1 "* ]]; }
+# each ACLiC macro compiled ALONE in its own session (two macros in one session poison each other's dictionary payload);
+# only the macros of the selected stages
+compile(){ run "$1" "compile_${2%%.*}" -e ".L $2+"; }
+has trig    && { compile "$R" FillMCTrigEffHists.cxx; compile "$R" FitMCSinglesEffcy.cxx; }
+has drfit   && { compile "$M" fit_dr_corrections.cxx; compile "$M" plot_dr_correction_fits.cxx; }
+has drfit   && compile "$M" plot_mc_trig_eff.cxx   # run_dr_correction_fits.sh Stage 1 (plateau file)
+if has closure && ! $IS_TEST; then
+  for m in FillPbPbMCTrigEffClosure.cxx; do compile "$R" $m; done
+  for m in plot_pbpb_mc_trig_eff_closure.cxx plot_pbpb_mc_trig_eff_closure_views.cxx plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx; do compile "$M" $m; done
+fi
+if has recoeff; then
+  compile "$RE/bin_migration" fill_overlay_fullsim_pair_bin_migration.C; compile "$RE/bin_migration" plot_overlay_fullsim_pair_bin_migration.cxx
+  compile "$RE" build_overlay_fullsim_pair_reco_eff.C; compile "$RE" plot_overlay_fullsim_pair_reco_eff.cxx
+  compile "$RE/reco_binned" build_overlay_fullsim_pair_reco_eff_reco_binned.C; compile "$RE/reco_binned" plot_overlay_fullsim_pair_reco_eff_reco_binned.cxx
+  $IS_TEST || { compile "$RE/reco_binned" fill_overlay_fullsim_reco_eff_split_closure.C; compile "$RE/reco_binned" plot_overlay_fullsim_reco_eff_split_closure.cxx; }
+fi
+COMPILED="$L/.compiled"; touch "$COMPILED"   # every ACLiC library of the selected stages is built before this marker
+log "sample $OVERLAY_KEY (year $OVERLAY_YEAR), centrality bins: $CTR_BINS, stages: $STAGES, logs $L"
+SD="$(fullsim_sample_dir "$OVERLAY_KEY")" || fail "unknown sample $OVERLAY_KEY"
+ctr_tag_raw(){ ( cd "$M" && root -l -b -q -e '#include "dr_correction_sample_cfg.h"' \
+             -e "std::cout << \"CTRTAG=\" << GetDrCorrSample(\"$OVERLAY_KEY\", true, $OVERLAY_YEAR, $1).ctr_file_suffix << std::endl;" 2>&1 \
+           | sed -n 's/^CTRTAG=//p' ) || true; }
+# validated: FULL -> always _ctr<lo>_<hi>; TEST -> "" for bin 0, _ctr<lo>_<hi> otherwise (GetDrCorrSample). Callers use T=$(ctr_tag k) and
+# then check_tag, because `fail` inside $(...) would only end the subshell.
+ctr_tag(){ ctr_tag_raw "$1"; }
+check_tag(){ local k=$1 t=$2
+  if $IS_TEST && [[ $k == 0 ]]; then [[ -z "$t" ]] || fail "unexpected TEST bin-0 tag '$t'"
+  else [[ "$t" =~ ^_ctr[0-9]+_[0-9]+$ ]] || fail "cannot resolve the centrality tag of bin $k (got '$t')"; fi; }
+LBL="$(fullsim_sample_label "$OVERLAY_KEY")" || fail "no label for $OVERLAY_KEY"
+
+if has trig; then log "== trig"
+  for k in $CTR_BINS; do
+    T=$(ctr_tag $k); check_tag $k "$T"
+    run "$R" "s12_$k"  "FillMCTrigEffHists.cxx+(\"$OVERLAY_KEY\", false, true, false, false, false, false, false, $OVERLAY_YEAR, $k)"
+    fresh "$(fullsim_hists_file "$SD" "$LBL$T" "")"
+    run "$R" "fit_$k"  "FitMCSinglesEffcy.cxx+(\"$OVERLAY_KEY\", true, false, false, $OVERLAY_YEAR, $k)"
+    fresh "$(fullsim_singles_fit_file "$SD" "$LBL$T" "" "")"
+    run "$R" "s3_$k"   "FillMCTrigEffHists.cxx+(\"$OVERLAY_KEY\", true, true, false, false, false, false, false, $OVERLAY_YEAR, $k)"
+    fresh "$(fullsim_hists_file "$SD" "$LBL$T" "" "_step3")"
+    run "$R" "s4_$k"   "FillMCTrigEffHists.cxx+(\"$OVERLAY_KEY\", false, true, true, false, false, false, false, $OVERLAY_YEAR, $k)"
+    fresh "$(fullsim_hists_file "$SD" "$LBL$T" "" "_step4")"
+  done
+fi
+
+if has drfit; then log "== drfit"
+  for k in $CTR_BINS; do
+    T=$(ctr_tag $k); check_tag $k "$T"
+    ( cd "$A/pipelines" && CTR_BIN=$k SAMPLES=$OVERLAY_KEY OVERLAY_YEAR=$OVERLAY_YEAR WPS=tight STEPS=3 \
+        METHODS="expo polyu_fixedRp interp" SIGNS="ss os" PLATEAU_MODES="nocorr nocorr_9eta" SKIP_MEASURE=0 \
+        ./run_dr_correction_fits.sh ) > "$L/drfits3_$k.log" 2>&1 || fail "Step-3 dR fits ctr_bin $k -- see $L/drfits3_$k.log"
+    grep -q "ARTEFACT FAILURES" "$L/drfits3_$k.log" && fail "Step-3 dR fit artefacts missing for ctr_bin $k -- see $L/drfits3_$k.log"
+    # every Step-3 OS fit the closure cascade reads must have been rewritten by this run (DrCorrFitFile naming)
+    for pm in nocorr nocorr_9eta; do for m in expo polyu_fixedRp interp; do
+      fresh "$(fullsim_fit_file "$SD" "$LBL$T" "" "" 3 "$m" "_os" "_$pm")"
+    done; done
+    log "  ok drfits3_$k"
+    for pm in nocorr nocorr_9eta; do
+      for sg in os ss; do
+        run "$M" "s4i_${pm}_${sg}_$k" "fit_dr_corrections.cxx+(\"$OVERLAY_KEY\", true, 4, \"interp\", \"$sg\", \"$pm\", $OVERLAY_YEAR, $k)"
+        [[ $pm == nocorr ]] && run "$M" "s4e_${sg}_$k" "fit_dr_corrections.cxx+(\"$OVERLAY_KEY\", true, 4, \"expo\", \"$sg\", \"$pm\", $OVERLAY_YEAR, $k)"
+      done
+      fresh "$(fullsim_fit_file "$SD" "$LBL$T" "" "" 4 interp "_os" "_$pm")"
+      # Step 4 has no dR-view sub-directory: draw it once, with dr0_2 (plot_dr_correction_fits.cxx header)
+      run "$M" "p4i_${pm}_$k" "plot_dr_correction_fits.cxx+(\"$OVERLAY_KEY\", true, 4, \"interp\", \"$pm\", \"dr0_2\", $OVERLAY_YEAR, false, $k)"
+      [[ $pm == nocorr ]] && run "$M" "p4e_$k" "plot_dr_correction_fits.cxx+(\"$OVERLAY_KEY\", true, 4, \"expo\", \"$pm\", \"dr0_2\", $OVERLAY_YEAR, false, $k)"
+    done
+  done
+fi
+
+if has closure; then
+  if $IS_TEST; then log "== closure: SKIPPED for the TEST sample (FillPbPbMCTrigEffClosure reads the FULL production)"
+  else log "== closure"
+    for k in $CTR_BINS; do
+      T=$(ctr_tag $k); check_tag $k "$T"
+      for pm in nocorr nocorr_9eta; do
+        run "$R" "closure_${pm}_$k" "FillPbPbMCTrigEffClosure.cxx+($k, true, \"$pm\")"
+        fresh "$(fullsim_closure_file "$SD" "$LBL$T" "" "_union_${pm}")"
+      done
+      run "$M" "closure_views_$k" "plot_pbpb_mc_trig_eff_closure_views.cxx+($k)"
+      for st in 3 4; do run "$M" "dr_compr_${st}_$k" "plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx+($k, $st)"; done
+    done
+    if [[ "$CTR_BINS" == "0 1 2 3 4 5" ]]; then
+      run "$M" plot_closure -e '.L plot_pbpb_mc_trig_eff_closure.cxx+' -e 'plot_pbpb_mc_trig_eff_closure()' -e 'plot_pbpb_mc_trig_eff_closure_eta_modes()'
+    else log "  NOTE: the across-centrality closure figures need all 6 bins -- skipped for CTR_BINS='$CTR_BINS'"; fi
+  fi
+fi
+
+if has recoeff; then log "== recoeff"
+  TF=$([[ $IS_TEST == true ]] && echo true || echo false)
+  if ! $IS_TEST; then
+    RW="$( cd "$RE/reco_binned" && root -l -b -q -e '#include "pbpb_pair_eta_smoothness_common.h"' \
+             -e 'std::cout << "RWFILE=" << PbPbRwCombinedFile(true, "") << std::endl;' 2>&1 | sed -n 's/^RWFILE=//p' || true )"
+    [[ -n "$RW" ]] || fail "cannot resolve the Pb+Pb data rw target (PbPbRwCombinedFile)"
+    [[ -s "$RW" ]] || fail "missing the Pb+Pb data rw target $RW (run reco_binned/fill_pbpb_data_pair_eta_smoothness.C for 23-26 + combine)"
+  fi
+  for k in $CTR_BINS; do
+    run "$RE/bin_migration" "mig_fill_$k" "fill_overlay_fullsim_pair_bin_migration.C+($OVERLAY_YEAR, $k, \"\", \"\", $TF)"
+    run "$RE" "truth_build_$k" "build_overlay_fullsim_pair_reco_eff.C+($OVERLAY_YEAR, $k, \"\", \"\", $TF)"
+    run "$RE" "truth_plot_$k" "plot_overlay_fullsim_pair_reco_eff.cxx+($OVERLAY_YEAR, $k, true, \"\", $TF)"
+    run "$RE/reco_binned" "rb_build_$k" "build_overlay_fullsim_pair_reco_eff_reco_binned.C+($OVERLAY_YEAR, $k, \"\", \"\", $TF)"
+    run "$RE/reco_binned" "rb_plot_$k" "plot_overlay_fullsim_pair_reco_eff_reco_binned.cxx+($OVERLAY_YEAR, $k, true, \"\", $TF)"
+    run "$RE/bin_migration" "mig_plot_$k" "plot_overlay_fullsim_pair_bin_migration.cxx+($OVERLAY_YEAR, $k, true, \"\", $TF)"
+    if ! $IS_TEST; then
+      for st in true false; do
+        run "$RE/reco_binned" "cl_fill_${st}_$k" "fill_overlay_fullsim_reco_eff_split_closure.C+($k, true, $st)"
+        run "$RE/reco_binned" "cl_plot_${st}_$k" "plot_overlay_fullsim_reco_eff_split_closure.cxx+($k, true, $st)"
+      done
+    fi
+  done
+fi
+# no ACLiC library may have been rebuilt after the compile phase (another session editing a header / macro mid-chain): FATAL
+newer=$(find "$R" "$M" "$RE" -maxdepth 2 \( -name '*_cxx.so' -o -name '*_C.so' \) -newer "$COMPILED" 2>/dev/null | head -5)
+[[ -z "$newer" ]] || { echo "ACLiC rebuilt mid-run: $newer" >> "$L/provenance.txt"; fail "ACLiC libraries rebuilt during the run (code changed mid-chain?): $newer"; }
+log "DONE ($OVERLAY_KEY, year $OVERLAY_YEAR) -- logs $L"
