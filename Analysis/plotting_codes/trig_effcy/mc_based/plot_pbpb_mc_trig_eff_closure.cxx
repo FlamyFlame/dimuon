@@ -80,6 +80,10 @@ std::pair<double, double> Inclusive(TFile& f, const std::string& ver, const std:
 }
 // MC centrality label: the 50-80 % class is filled only by the HIJING b 9-12 fm tail (~50-65 %; D3) -> say so on the plot
 std::string CtrLabel(int lo, int hi) { return hi == 80 ? Form("%d-%d%% (MC: b < 12 fm)", lo, hi) : Form("%d-%d%%", lo, hi); }
+// axis-bin version: one line, starred for 50-80 %; the caveat is the corner footnote kCtrFootnote
+std::string CtrAxisLabel(int lo, int hi) { return hi == 80 ? Form("%d-%d%%*", lo, hi) : Form("%d-%d%%", lo, hi); }
+// the footnote of the starred class, drawn in the frame corner (an axis bin label cannot hold it without colliding with the title)
+const char* kCtrFootnote = "* MC: b < 12 fm only (#approx 50-65%)";
 const char* kDefs = "#varepsilon_{#DeltaR}^{cross} = P(both legs mu4) / (#varepsilon_{1}#varepsilon_{2}),  #varepsilon_{#DeltaR}^{single} = P(leg mu4 | pair) / #varepsilon_{leg}";
 // points beyond [ylo, yhi]: an arrow at the frame edge in the series colour, so nothing is hidden silently
 void OffScale(const TH1D* r, double ylo, double yhi, Color_t col, std::vector<TObject*>& keep)
@@ -172,8 +176,8 @@ void plot_pbpb_mc_trig_eff_closure()
     TCanvas c("c_incl", "", 1000, 760);
     c.SetLeftMargin(0.13); c.SetBottomMargin(0.12); c.SetTopMargin(0.16);
     TH1D fr("fr", ";FCal centrality class;#Sigma_{fired} w/p / #Sigma_{all} w", nctr, 0, nctr);
-    for (int ib = 0; ib < nctr; ++ib) fr.GetXaxis()->SetBinLabel(ib + 1, CtrLabel(clo[ib], chi[ib]).c_str());
-    fr.GetYaxis()->SetRangeUser(0.95, 1.06); fr.GetXaxis()->SetLabelSize(0.04); fr.Draw("AXIS");
+    for (int ib = 0; ib < nctr; ++ib) fr.GetXaxis()->SetBinLabel(ib + 1, CtrAxisLabel(clo[ib], chi[ib]).c_str());
+    fr.GetYaxis()->SetRangeUser(0.95, 1.06); fr.GetXaxis()->SetLabelSize(0.045); fr.Draw("AXIS");
     TLine l(0, 1, nctr, 1); l.SetLineStyle(2); l.SetLineColor(kGray + 2); l.Draw();
     TLegend lg(0.13, 0.84, 0.99, 0.995); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextSize(0.027); lg.SetNColumns(1);
     std::vector<TGraphErrors*> gs;
@@ -194,6 +198,7 @@ void plot_pbpb_mc_trig_eff_closure()
     TLatex t; t.SetNDC(); t.SetTextSize(0.032);
     t.DrawLatex(0.15, 0.78, "Pythia8+HIJING, Pb+Pb 2024 conditions, Tight pairs, single mu4 (either leg)");
     t.SetTextSize(0.022); t.DrawLatex(0.15, 0.74, kDefs);
+    t.SetTextSize(0.026); t.DrawLatex(0.62, 0.16, kCtrFootnote);
     c.SaveAs((sdir + "union_closure_inclusive_vs_centrality.png").c_str());
     for (int k = 0; k < 4; ++k) {
         std::cout << (k / 2 == 0 ? "full   " : "cascade") << " " << vname[k % 2] << ":";
@@ -282,8 +287,8 @@ void plot_pbpb_mc_trig_eff_closure_eta_modes()
     TCanvas c("c_incl_m", "", 1000, 760);
     c.SetLeftMargin(0.13); c.SetBottomMargin(0.12); c.SetTopMargin(0.16);
     TH1D fr("frm", ";FCal centrality class;#Sigma_{fired} w/p / #Sigma_{all} w", nctr, 0, nctr);
-    for (int ib = 0; ib < nctr; ++ib) fr.GetXaxis()->SetBinLabel(ib + 1, CtrLabel(clo[ib], chi[ib]).c_str());
-    fr.GetYaxis()->SetRangeUser(0.95, 1.06); fr.GetXaxis()->SetLabelSize(0.04); fr.Draw("AXIS");
+    for (int ib = 0; ib < nctr; ++ib) fr.GetXaxis()->SetBinLabel(ib + 1, CtrAxisLabel(clo[ib], chi[ib]).c_str());
+    fr.GetYaxis()->SetRangeUser(0.95, 1.06); fr.GetXaxis()->SetLabelSize(0.045); fr.Draw("AXIS");
     TLine l(0, 1, nctr, 1); l.SetLineStyle(2); l.SetLineColor(kGray + 2); l.Draw();
     TLegend lg(0.13, 0.84, 0.99, 0.995); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextSize(0.028);
     const char* vname[2] = {"all opposite-sign pairs", "signal region"};
@@ -304,5 +309,6 @@ void plot_pbpb_mc_trig_eff_closure_eta_modes()
     TLatex t; t.SetNDC(); t.SetTextSize(0.030);
     t.DrawLatex(0.15, 0.78, "Pythia8+HIJING, Pb+Pb 2024 conditions, Tight pairs, p = #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross}");
     t.SetTextSize(0.022); t.DrawLatex(0.15, 0.74, kDefs);
+    t.SetTextSize(0.026); t.DrawLatex(0.62, 0.16, kCtrFootnote);
     c.SaveAs((sdir + "union_closure_3eta_vs_9eta_inclusive_vs_centrality.png").c_str());
 }

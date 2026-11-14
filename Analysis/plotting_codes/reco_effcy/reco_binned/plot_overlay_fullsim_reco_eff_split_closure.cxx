@@ -1,3 +1,4 @@
+#include <TArrow.h>
 // =================================================================================================
 // plot_overlay_fullsim_reco_eff_split_closure.cxx
 //
@@ -104,6 +105,25 @@ std::string Range(double lo, double hi, const char* var, const char* unit)
 {
     return Form("%.4g < %s < %.4g%s", lo, var, hi, unit);
 }
+// points outside the drawn ratio range [lo, hi]: an arrow at the frame edge in the series colour (plot review 2026-11-14 #4),
+// x = the point's position, so nothing leaves the pad silently. Points with value <= 0 (empty bins) are skipped.
+void OffScaleArrows(const std::vector<double>& xs, const std::vector<double>& ys, double lo, double hi, Color_t col,
+                    std::vector<TObject*>& keep)
+{
+    for (size_t i = 0; i < xs.size(); ++i) {
+        const double v = ys[i];
+        if (v <= 0. || (v >= lo && v <= hi)) continue;
+        const double tip = v > hi ? hi : lo, tail = v > hi ? hi - 0.08 * (hi - lo) : lo + 0.08 * (hi - lo);
+        auto* a = new TArrow(xs[i], tail, xs[i], tip, 0.012, "|>");
+        a->SetLineColor(col); a->SetFillColor(col); a->Draw(); keep.push_back(a);
+    }
+}
+void OffScaleArrows(const TH1D* h, Color_t col, std::vector<TObject*>& keep)
+{
+    std::vector<double> xs, ys;
+    for (int i = 1; i <= h->GetNbinsX(); ++i) { xs.push_back(h->GetXaxis()->GetBinCenter(i)); ys.push_back(h->GetBinContent(i)); }
+    OffScaleArrows(xs, ys, h->GetMinimum(), h->GetMaximum(), col, keep);
+}
 }  // namespace ovl_split_plot
 
 void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = true, bool strict_same_sample = false,
@@ -196,6 +216,7 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                 hr->GetYaxis()->SetTitleSize(0.11); hr->GetYaxis()->SetTitleOffset(0.62); hr->GetYaxis()->SetLabelSize(0.10);
                 hr->GetXaxis()->SetTitle(v.xt.c_str()); hr->GetXaxis()->SetTitleSize(0.12); hr->GetXaxis()->SetLabelSize(0.10);
                 hr->Draw("E1");
+                OffScaleArrows(hr, kRed + 1, keep);
                 auto* l1 = new TLine(v.x.front(), 1, v.x.back(), 1); l1->SetLineStyle(2); l1->Draw(); keep.push_back(l1);
             }
             cv.SaveAs((pdir + sub + "/closure_" + v.name + "_" + wp + "WP.png").c_str());
@@ -204,11 +225,16 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
         if (strict_same_sample) continue;
 
         // ---- comparison: both closure ratios + reweighted/nominal
-        TCanvas cv("cv2", "", 420 * ncol, 400 * nrow);
-        cv.Divide(ncol, nrow);
+        // legend in its own band above the panels (off the data, incl. the frame-edge off-scale arrows)
+        const double band = 70.;
+        TCanvas cv("cv2", "", 420 * ncol, 400 * nrow + band);
+        const double fb = band / (400. * nrow + band);
+        auto* pleg = new TPad("pleg", "", 0., 1. - fb, 1., 1.); auto* pmain = new TPad("pmain", "", 0., 0., 1., 1. - fb);
+        pleg->Draw(); pmain->Draw(); pmain->Divide(ncol, nrow);
         std::vector<TObject*> keep;
+        TH1D *leg_a = nullptr, *leg_b = nullptr, *leg_d = nullptr;
         for (int p = 0; p < np; ++p) {
-            cv.cd(p + 1); gPad->SetLogx(v.logx); gPad->SetGridy(); gPad->SetLeftMargin(0.16); gPad->SetBottomMargin(0.14);
+            pmain->cd(p + 1); gPad->SetLogx(v.logx); gPad->SetGridy(); gPad->SetLeftMargin(0.16); gPad->SetBottomMargin(0.14);
             const Series a = Extract(cn, tn, p * nx, nx), b = Extract(cr, tr, p * nx, nx), d = Extract(cr, tr, p * nx, nx, cn, tn);
             TH1D* ha = MakeHist(Form("ha_%s_%d", v.name.c_str(), p), v.x, a, false);
             TH1D* hb = MakeHist(Form("hb_%s_%d", v.name.c_str(), p), v.x, b, false);
@@ -222,20 +248,24 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
             ha->GetYaxis()->SetTitle("ratio"); ha->GetXaxis()->SetTitle(v.xt.c_str());
             ha->GetXaxis()->SetTitleSize(0.05); ha->GetYaxis()->SetTitleSize(0.05);
             ha->Draw("E1"); hb->Draw("E1 same"); hd->Draw("hist same");
+            hb->SetMinimum(ha->GetMinimum()); hb->SetMaximum(ha->GetMaximum());
+            OffScaleArrows(ha, kBlue + 1, keep); OffScaleArrows(hb, kRed + 1, keep);
             auto* l1 = new TLine(v.x.front(), 1, v.x.back(), 1); l1->SetLineStyle(2); l1->Draw(); keep.push_back(l1);
             TLatex lt; lt.SetNDC(); lt.SetTextSize(0.05);
             lt.DrawLatex(0.20, 0.85, Range(v.panel[p], v.panel[p + 1], v.pvar.c_str(), v.punit.c_str()).c_str());
-            if (p == 0) {
-                auto* lg = new TLegend(0.20, 0.15, 0.93, 0.40); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.040);
-                lg->SetHeader(sample_text.c_str());
-                lg->AddEntry(ha, "corrected / truth, MC truth spectrum", "pe");
-                lg->AddEntry(hb, "corrected / truth, #eta^{pair} shape reweighted to data", "pe");
-                lg->AddEntry(hd, "reweighted / not reweighted", "l");
-                lg->Draw(); keep.push_back(lg);
-            }
+            if (p == 0) { leg_a = ha; leg_b = hb; leg_d = hd; }
         }
+        pleg->cd();
+        auto* lg = new TLegend(0.01, 0.02, 0.99, 0.98); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetNColumns(2);
+        lg->SetTextSize(std::min(0.30, 0.30 * 3. / ncol));
+        lg->AddEntry((TObject*)nullptr, sample_text.c_str(), "");
+        lg->AddEntry(leg_a, "corrected / truth, MC truth spectrum", "pe");
+        lg->AddEntry(leg_d, "reweighted / not reweighted", "l");
+        lg->AddEntry(leg_b, "corrected / truth, #eta^{pair} shape reweighted to data", "pe");
+        lg->Draw(); keep.push_back(lg);
         cv.SaveAs((pdir + "comparison/closure_ratio_" + v.name + "_" + wp + "WP.png").c_str());
         for (auto* o : keep) delete o;
+        delete pleg; delete pmain;
     }
 
     if (strict_same_sample && !ptfine) return;   // the legacy procedure comparison is a split-sample study
@@ -320,6 +350,10 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                     gr->SetLineColor(procs[k].color); gr->SetMarkerColor(procs[k].color);
                     gr->SetMarkerStyle(procs[k].marker); gr->SetMarkerSize(0.6 * kRes); gr->SetLineWidth(kRes);
                     bot->cd(); gr->Draw("P same");
+                    {
+                        std::vector<double> xs(gr->GetX(), gr->GetX() + nx), ys(gr->GetY(), gr->GetY() + nx);
+                        OffScaleArrows(xs, ys, fr->GetMinimum(), fr->GetMaximum(), procs[k].color, keep);
+                    }
                     if (lg) lg->AddEntry(hc, procs[k].label.c_str(), "p");
                 }
                 top->cd();
