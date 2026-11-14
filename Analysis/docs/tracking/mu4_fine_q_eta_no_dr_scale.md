@@ -786,3 +786,11 @@ The older approach_comparison/ (cascade routing, full pT range) coexists; USER: 
 (removed) to closure/compr_3_vs_9_paireta_bin/ with the applied-routing comparison (pipeline Stage-4 path follows); ratio y ranges are now
 per panel per PNG in both macros (all-OS no longer shares the signal range; full-range macro: from points with ratio error < 0.05, clamp
 [0.8,1.2], off-range count on the canvas). /review-plot APPROVED it.2.
+2026-11-13 (user) the one region-A cell not on its intended form: 9-bin [52.2,74.2) x (2.0,2.2) -> raw measured bins (NOT interp).
+Expo fit converged fine (chi2/ndf 9.4/12; A -0.358, lambda 0.141, p 8 at limit, C 1.143 +- 0.012) and is fit_ok = 1 at the fit stage;
+the EVALUATOR rejects it by the runaway-baseline screen DrCorrBaselineConsistent (2026-09-10): C / measured plateau must be in [2/3, 1.5],
+plateau = weighted mean of eps_dR at dR in [2.0, 3.5] (MCTrigEffPlateauWindow.h) = 0.546 +- 0.118 -> 2.09. Interp flat level 1.295 (= the
+single-pair point at dR 0.475, 1.295 +- 1.295) -> 2.37, rejected too. Refit without the y = 0 point (dR 0.775, 0 +- 1): C 1.144, identical,
+still rejected. The screen, not the fit, fails; the measured large-dR plateau (high-mass pairs at 52-74 GeV) is ~5 sigma below C.
+Diagnosis plot: plots/.../mc_based/step3_dr_fit/compr_3_vs_9_paireta_bin/diagnosis/failed_fit_nocorr_9eta_pt6_eta9.png (macro
+plotting_codes/trig_effcy/mc_based/diag_dr_cell_failed_fit.cxx). Study grouping only (the crossx 3-bin cells all pass).
