@@ -19,6 +19,8 @@
 #include <string>
 #include <iostream>
 #include <stdexcept>
+#include <algorithm>
+#include <TSystem.h>
 
 class ScrambGen {
 public:
@@ -27,6 +29,17 @@ public:
    ScrambGen() {}
    ~ScrambGen() {}
    void Run(int run_year);       // 23 / 24 / 25 / 26
+
+   // ---- single-muon-only-event mixing (template_fit_analysis_decisions.md TF10 §4c, Step 7) ----
+   // Input = the single_muon_only_events NTP trees (one muon per event, WP-specific). Every muon with
+   // ev_centrality >= 0 gets `partners_per_muon` partners drawn uniformly from the OTHER muons with
+   // |c_j - c_i| <= ctr_window_max (integer percentile; 4 <=> |Delta ctr| < 5 %). One muon per event, so
+   // "different muon" == "different event". A pair is STORED only if pair pT > ParamsSet::signal_pair_pt_min
+   // and minv < precut_minv_max (looser than every histogram filled downstream; disk only).
+   void RunSingleMuOnly(int run_year, bool tight);
+   int    partners_per_muon = 20;
+   int    ctr_window_max    = 4;
+   double precut_minv_max   = 4.0; // GeV
 
 private:
    TRandom3 rng;
@@ -50,6 +63,13 @@ private:
             throw std::runtime_error("ScrambGen::NParts: no part count for Pb+Pb run year 20" +
                                      std::to_string(yr % 2000));
       }
+   }
+   static std::string SingleMuOnlyTag(bool tight){
+      return std::string("_single_mu4_mindR_0_02") + (tight ? "_tight" : "") + "_single_mu_only_evts";
+   }
+   static std::string OutputPathSingleMuOnly(int yr, bool tight){
+      return DataDir(yr) + "muon_pairs_pbpb_20" + std::to_string(yr) + "_single_mu4_single_mu_only_evts" +
+             (tight ? "_tight" : "") + "_scrambled.root";
    }
    static std::string OutputPath(int yr){
       return DataDir(yr) + "muon_pairs_pbpb_20" + std::to_string(yr) + "_single_mu4_scrambled.root";
@@ -144,6 +164,88 @@ private:
       delete pair;
    }
 };
+
+inline void ScrambGen::RunSingleMuOnly(int run_year, bool tight){
+   const int yr = run_year % 2000;
+   rng.SetSeed(rng_seed);
+   if (partners_per_muon < 1 || ctr_window_max < 0)
+      throw std::runtime_error("ScrambGen::RunSingleMuOnly: invalid partners_per_muon / ctr_window_max");
+
+   // ---- load all muons (ev_centrality >= 0), sorted by centrality ----
+   TChain ch("muon_tree");
+   for (int p = 1; p <= NParts(yr); ++p){
+      const std::string f = DataDir(yr) + "single_muon_trees_pbpb_20" + std::to_string(yr) + "_part" +
+                            std::to_string(p) + SingleMuOnlyTag(tight) + ".root";
+      if (gSystem->AccessPathName(f.c_str()))
+         throw std::runtime_error("ScrambGen::RunSingleMuOnly: missing input part " + f);
+      ch.Add(f.c_str());
+   }
+   MuonPbPb* m = nullptr;
+   ch.SetBranchAddress("MuonObj", &m);
+   const Long64_t nentries = ch.GetEntries();
+   if (nentries == 0) throw std::runtime_error("ScrambGen::RunSingleMuOnly: no input muons");
+   const int NC = 85;                                     // ev_centrality in [0, 84]; -1 = beyond 85 %
+   std::vector<std::vector<MuonPbPb>> by_c(NC);
+   long n_excl = 0;
+   for (Long64_t i = 0; i < nentries; ++i){
+      if (ch.GetEntry(i) <= 0 || !m) throw std::runtime_error("ScrambGen::RunSingleMuOnly: GetEntry failed");
+      const int c = m->ev_centrality;
+      if (c < 0) { ++n_excl; continue; }
+      if (c >= NC) throw std::runtime_error("ScrambGen::RunSingleMuOnly: ev_centrality out of range: " + std::to_string(c));
+      by_c[c].push_back(*m);
+   }
+   std::vector<MuonPbPb> mu;  mu.reserve(nentries - n_excl);
+   std::vector<long> off(NC + 1, 0);                      // muons with centrality c: [off[c], off[c+1])
+   for (int c = 0; c < NC; ++c){ off[c] = (long)mu.size(); for (auto& x : by_c[c]) mu.push_back(x); by_c[c].clear(); by_c[c].shrink_to_fit(); }
+   off[NC] = (long)mu.size();
+   std::cout << "[ScrambGen single-mu-only yr" << yr << (tight ? " Tight" : " Medium") << "] loaded " << mu.size()
+             << " muons (" << n_excl << " with ev_centrality < 0 excluded)" << std::endl;
+
+   // ---- output ----
+   const std::string out_path = OutputPathSingleMuOnly(yr, tight);
+   TFile* out = new TFile(out_path.c_str(), "recreate");
+   if (!out || out->IsZombie()) throw std::runtime_error("ScrambGen::RunSingleMuOnly: cannot open output " + out_path);
+   MuonPairPbPb* pair = new MuonPairPbPb();
+   TTree* t_ss = new TTree("muon_pair_tree_sign1", "mixed-event same-sign (SS) pairs, single-muon-only events");
+   TTree* t_op = new TTree("muon_pair_tree_sign2", "mixed-event opposite-sign (OS) pairs, single-muon-only events");
+   t_ss->Branch("MuonPairObj", &pair);
+   t_op->Branch("MuonPairObj", &pair);
+
+   long n_gen = 0, n_ss = 0, n_op = 0;
+   for (long i = 0; i < (long)mu.size(); ++i){
+      const int ci = mu[i].ev_centrality;
+      const long lo = off[std::max(0, ci - ctr_window_max)];
+      const long hi = off[std::min(NC, ci + ctr_window_max + 1)];
+      const long n_cand = hi - lo - 1;                    // all muons in the window except muon i itself
+      if (n_cand < 1) continue;
+      for (int k = 0; k < partners_per_muon; ++k){
+         long j = lo + (long)rng.Integer((UInt_t)n_cand);
+         if (j >= i) ++j;                                 // skip muon i (i is inside [lo, hi))
+         ++n_gen;
+         *pair = MuonPairPbPb();
+         pair->m1 = mu[i];
+         pair->m2 = mu[j];
+         pair->year   = yr;
+         pair->weight = 1.0;
+         pair->Update();
+         // explicit centrality label: a mixed pair has no pair-level FCal (see GeneratePairs)
+         pair->avg_centrality = (pair->m1.ev_centrality + pair->m2.ev_centrality) / 2;
+         // Tight tag exactly as the data NTP (DimuonDataAlgCoreT: m1.quality & m2.quality & 16)
+         pair->pair_pass_tight = (pair->m1.quality & pair->m2.quality & 16);
+         if (!(pair->pair_pt > ParamsSet::signal_pair_pt_min && pair->minv < precut_minv_max)) continue;
+         if (pair->same_sign){ t_ss->Fill(); ++n_ss; }
+         else                { t_op->Fill(); ++n_op; }
+      }
+   }
+   out->cd();
+   t_ss->Write();
+   t_op->Write();
+   out->Close();
+   delete pair;
+   std::cout << "[ScrambGen single-mu-only yr" << yr << (tight ? " Tight" : " Medium") << "] generated " << n_gen
+             << " pairs; stored (pair pT > " << ParamsSet::signal_pair_pt_min << ", m < " << precut_minv_max
+             << ") SS=" << n_ss << " OS=" << n_op << " -> " << out_path << std::endl;
+}
 
 inline void ScrambGen::Run(int run_year){
    rng.SetSeed(rng_seed);

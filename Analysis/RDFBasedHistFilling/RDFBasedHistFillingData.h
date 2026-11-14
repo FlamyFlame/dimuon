@@ -219,6 +219,14 @@ enum HistFillingCycle{
     // mixed-event combinatoric template T_mix to a distinct *_template_fit_mixed_event output. Same
     // 0-4 GeV OS+SS minv fill as the data D_OS/D_SS. Must stay public (cling-macro set; cf. incident).
     bool mixed_event_template = false;
+    // PUBLIC sub-flag of mixed_event_template (Pb+Pb only; template_fit_analysis_decisions.md TF10 §4c, Step 7):
+    // read the mixed pairs built by ScrambGen::RunSingleMuOnly from SINGLE-MUON-ONLY events
+    // (muon_pairs_pbpb_20YY_single_mu4_single_mu_only_evts[_tight]_scrambled.root, WP from isTight) and write a
+    // distinct *_template_fit_mixed_event_single_mu_only output. In this mode the template-fit histograms carry the
+    // PROVISIONAL weight 1/(eps1*eps2) (each muon's mu4 efficiency at its own pT, q*eta, own-event centrality;
+    // user decision open), with the 1/eps_union (data-pair weight) and unweighted variants booked alongside for the
+    // sanity histograms (suffixes _wunion, _wnone).
+    bool mixed_event_single_mu_only = false;
     // PUBLIC (cling-macro set; must stay public, cf. the incident above). OS-SS SUBTRACTION crossx pass
     // (Pb+Pb): books ONLY the TAA-weighted + counts families that the combined crossx plotter draws
     // (pT-eta, pT-m_mumu, pT-dR 2Ds, dR-eta-pT 3D; nominal pT_bins_150 and opt-in pT_bins_120), each as

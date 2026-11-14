@@ -52,7 +52,9 @@ void RDFBasedHistFillingPbPb::SetIOPathsHook(){
             // mixed_event_template -> scrambled muon_pairs (ScrambGen mixed-event combinatoric T_mix);
             // else -> _no_res_cut (data D_OS/D_SS with resonances present).
             const std::string tmpl_path = mixed_event_template
-                ? base + "_scrambled.root"
+                ? (mixed_event_single_mu_only
+                       ? base + "_single_mu_only_evts" + (isTight ? "_tight" : "") + "_scrambled.root"
+                       : base + "_scrambled.root")
                 : base + "_no_res_cut.root";
             if (gSystem->AccessPathName(tmpl_path.c_str())) {
                 throw std::runtime_error(
@@ -91,6 +93,8 @@ void RDFBasedHistFillingPbPb::SetIOPathsHook(){
 		input_files.push_back(in_path);
         output_file = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pbpb_20" + run_year_str + "/histograms_real_pairs_pbpb_20" + run_year_str + out_file_suffix + ".root";
 	} else if (run_year == 15 || run_year == 18){
+        if (mixed_event_single_mu_only)
+            throw std::runtime_error("RDFBasedHistFillingPbPb: mixed_event_single_mu_only is Run 3 only");
         std::string base = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pbpb_run2/muon_pairs_pbpb_20" + run_year_str + base_trig_suffix;
         std::string in_path;
         if (low_mass_template_calc) { // low-mass template-fit pass
@@ -1130,6 +1134,15 @@ void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
             + ParamsSet::FiducialGapCutExpr("m1.charge * m1.eta") + " && "
             + ParamsSet::FiducialGapCutExpr("m2.charge * m2.eta") + " && "
             + ParamsSet::PairFiducialEtaCutExpr("pair_eta");
+        // Centrality suffix of the single-muon efficiency map for a mixed-event muon at its OWN event centrality c:
+        // FindCtrSuffix(c), or, if c lies beyond the last map, the map of the nearest centrality below. "" for c < 0.
+        auto own_ctr_suffix = [](int c) -> std::string {
+            for (int cc = c; cc >= 0; --cc) {
+                const std::string sfx = RDFBasedHistFillingData::FindCtrSuffix(cc);
+                if (!sfx.empty()) return sfx;
+            }
+            return "";
+        };
         auto attach_dsigma_weight = [&](ROOT::RDF::RNode node) -> ROOT::RDF::RNode {
             return node
                 .Define("q_eta1", "(float)(m1.charge * m1.eta)")
@@ -1140,8 +1153,26 @@ void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
                 .Define("effcy_pair", "effcy1 > 0 && effcy2 > 0 ? (double)(effcy1 + effcy2 - effcy1 * effcy2) : -1.0")
                 .Define("w_trig", "effcy_pair > 0 ? 1.0 / effcy_pair : 0.0")
                 .Define("weight_for_dsigma_trig_only",
-                    [dsigma_lumi_factor](double weight, double w_trig){ return weight * dsigma_lumi_factor * w_trig; }, {"weight", "w_trig"});
+                    [dsigma_lumi_factor](double weight, double w_trig){ return weight * dsigma_lumi_factor * w_trig; }, {"weight", "w_trig"})
+                // mixed_event_single_mu_only (TF10 Step 7): PROVISIONAL weight 1/(eps1*eps2), each muon's mu4
+                // efficiency at its OWN event's centrality (it alone triggered its own event); unweighted variant.
+                // Lazily evaluated: unused (never computed) in the data modes.
+                // A mixed pair with avg_centrality < 80 % can hold one muon from an 80-84 % event (|c1-c2| <= 4), beyond
+                // the last efficiency map: that muon takes the NEAREST map below (the most peripheral one). Data pairs
+                // never reach this (their lookup is at avg_centrality, already inside a map).
+                .Define("ctr_suf1_own", own_ctr_suffix, {"m1.ev_centrality"})
+                .Define("ctr_suf2_own", own_ctr_suffix, {"m2.ev_centrality"})
+                .Define("effcy1_own", [](const std::string& cs, int q, float pt, float qe) { return RDFBasedHistFillingData::EvaluateSingleMuonEffcy(cs, q > 0, pt, qe); }, {"ctr_suf1_own", "m1.charge", "m1.pt", "q_eta1"})
+                .Define("effcy2_own", [](const std::string& cs, int q, float pt, float qe) { return RDFBasedHistFillingData::EvaluateSingleMuonEffcy(cs, q > 0, pt, qe); }, {"ctr_suf2_own", "m2.charge", "m2.pt", "q_eta2"})
+                .Define("w_mix_prod", "effcy1_own > 0 && effcy2_own > 0 ? 1.0 / ((double)effcy1_own * (double)effcy2_own) : 0.0")
+                .Define("weight_tf_mix_prod",
+                    [dsigma_lumi_factor](double weight, double w){ return weight * dsigma_lumi_factor * w; }, {"weight", "w_mix_prod"})
+                .Define("weight_tf_unweighted",
+                    [dsigma_lumi_factor](double weight){ return weight * dsigma_lumi_factor; }, {"weight"});
         };
+        // Weight column of the template-fit histograms: data pairs (and the legacy T_mix) = trigger-only
+        // 1/eps_union; single-muon-only mixed pairs = the provisional 1/(eps1*eps2).
+        const std::string w_tf = mixed_event_single_mu_only ? "weight_tf_mix_prod" : "weight_for_dsigma_trig_only";
         ROOT::RDF::RNode df_op_t = attach_dsigma_weight(map_at_checked(df_map, "df_op", "FillHistogramsCrossx PbPb: df_op (template)").Filter(signal_cuts_no_minv));
         ROOT::RDF::RNode df_ss_t = attach_dsigma_weight(map_at_checked(df_map, "df_ss", "FillHistogramsCrossx PbPb: df_ss (template)").Filter(signal_cuts_no_minv));
         // "_nosel" (hijing_overlay_pbpb24_test_6slices.md D3, user 2026-10-15): NO pair-pT cut, NO
@@ -1154,6 +1185,8 @@ void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
             + ParamsSet::FiducialGapCutExpr("m2.charge * m2.eta");
         ROOT::RDF::RNode df_op_nosel = attach_dsigma_weight(map_at_checked(df_map, "df_op", "FillHistogramsCrossx PbPb: df_op (template nosel)").Filter(fiducial_gap_cut_nosel));
         ROOT::RDF::RNode df_ss_nosel = attach_dsigma_weight(map_at_checked(df_map, "df_ss", "FillHistogramsCrossx PbPb: df_ss (template nosel)").Filter(fiducial_gap_cut_nosel));
+        constexpr int    nM04 = 50;   // the 0-4 GeV template-fit mass axis (0.08 GeV bins), shared by every 0-4 view below
+        constexpr double mM04 = 4.0;
         const int npt150 = (int)(pms.pT_bins_150.size() - 1);
         const double* ptb150 = pms.pT_bins_150.data();
         for (int ictr = 0; ictr < nCtrBins; ++ictr){
@@ -1175,40 +1208,80 @@ void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
                 for (const auto& [sgn, node] : {std::pair<std::string, ROOT::RDF::RNode>{"op", df_op_c}, {"ss", df_ss_c}}) {
                     ROOT::RDF::RNode nw = ROOT::RDF::RNode(node).Filter(win);
                     const std::string h1 = "h1d_crossx_minv_tf_" + sgn + "_dsigma_" + ctr;
-                    hist1d_rresultptr_map[h1] = nw.Histo1D(ROOT::RDF::TH1DModel(h1.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", nmtf, mtf.data()), "minv", "weight_for_dsigma_trig_only");
+                    hist1d_rresultptr_map[h1] = nw.Histo1D(ROOT::RDF::TH1DModel(h1.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", nmtf, mtf.data()), "minv", w_tf);
                     const std::string h2 = "h2d_crossx_minv_tf_vs_pair_pt_coarse_" + sgn + "_dsigma_" + ctr;
-                    hist2d_rresultptr_map[h2] = nw.Histo2D(ROOT::RDF::TH2DModel(h2.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", nptc_tf, ptc_tf, nmtf, mtf.data()), "pair_pt", "minv", "weight_for_dsigma_trig_only");
+                    hist2d_rresultptr_map[h2] = nw.Histo2D(ROOT::RDF::TH2DModel(h2.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", nptc_tf, ptc_tf, nmtf, mtf.data()), "pair_pt", "minv", w_tf);
                 }
             }
             const std::string h_op = "h1d_crossx_minv_0_4_op_dsigma_" + ctr;
-            hist1d_rresultptr_map[h_op] = df_op_c.Histo1D(ROOT::RDF::TH1DModel(h_op.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 50, 0.0, 4.0), "minv", "weight_for_dsigma_trig_only");
+            hist1d_rresultptr_map[h_op] = df_op_c.Histo1D(ROOT::RDF::TH1DModel(h_op.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", nM04, 0.0, mM04), "minv", w_tf);
             const std::string h_ss = "h1d_crossx_minv_0_4_ss_dsigma_" + ctr;
-            hist1d_rresultptr_map[h_ss] = df_ss_c.Histo1D(ROOT::RDF::TH1DModel(h_ss.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 50, 0.0, 4.0), "minv", "weight_for_dsigma_trig_only");
+            hist1d_rresultptr_map[h_ss] = df_ss_c.Histo1D(ROOT::RDF::TH1DModel(h_ss.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", nM04, 0.0, mM04), "minv", w_tf);
+            if (!mixed_event_single_mu_only) { // input pre-cut (pair pT > 9, m < 4): no-selection view meaningless
             const std::string hn_op = "h1d_crossx_minv_0_4_op_dsigma_nosel_" + ctr;
-            hist1d_rresultptr_map[hn_op] = df_op_nosel.Filter(ctr_filter).Histo1D(ROOT::RDF::TH1DModel(hn_op.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 50, 0.0, 4.0), "minv", "weight_for_dsigma_trig_only");
+            hist1d_rresultptr_map[hn_op] = df_op_nosel.Filter(ctr_filter).Histo1D(ROOT::RDF::TH1DModel(hn_op.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", nM04, 0.0, mM04), "minv", w_tf);
             const std::string hn_ss = "h1d_crossx_minv_0_4_ss_dsigma_nosel_" + ctr;
-            hist1d_rresultptr_map[hn_ss] = df_ss_nosel.Filter(ctr_filter).Histo1D(ROOT::RDF::TH1DModel(hn_ss.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 50, 0.0, 4.0), "minv", "weight_for_dsigma_trig_only");
+            hist1d_rresultptr_map[hn_ss] = df_ss_nosel.Filter(ctr_filter).Histo1D(ROOT::RDF::TH1DModel(hn_ss.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", nM04, 0.0, mM04), "minv", w_tf);
+            }
             const std::string h2pt_op = "h2d_crossx_minv_0_4_vs_pair_pt_log_150_op_dsigma_" + ctr;
-            hist2d_rresultptr_map[h2pt_op] = df_op_c.Histo2D(ROOT::RDF::TH2DModel(h2pt_op.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", npt150, ptb150, 50, 0.0, 4.0), "pair_pt", "minv", "weight_for_dsigma_trig_only");
+            hist2d_rresultptr_map[h2pt_op] = df_op_c.Histo2D(ROOT::RDF::TH2DModel(h2pt_op.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", npt150, ptb150, nM04, 0.0, mM04), "pair_pt", "minv", w_tf);
             const std::string h2pt_ss = "h2d_crossx_minv_0_4_vs_pair_pt_log_150_ss_dsigma_" + ctr;
-            hist2d_rresultptr_map[h2pt_ss] = df_ss_c.Histo2D(ROOT::RDF::TH2DModel(h2pt_ss.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", npt150, ptb150, 50, 0.0, 4.0), "pair_pt", "minv", "weight_for_dsigma_trig_only");
+            hist2d_rresultptr_map[h2pt_ss] = df_ss_c.Histo2D(ROOT::RDF::TH2DModel(h2pt_ss.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", npt150, ptb150, nM04, 0.0, mM04), "pair_pt", "minv", w_tf);
             const std::string h2eta_op = "h2d_crossx_minv_0_4_vs_pair_eta_op_dsigma_" + ctr;
-            hist2d_rresultptr_map[h2eta_op] = df_op_c.Histo2D(ROOT::RDF::TH2DModel(h2eta_op.c_str(), ";#eta^{pair};m_{#mu#mu} [GeV]", 24, -2.4, 2.4, 50, 0.0, 4.0), "pair_eta", "minv", "weight_for_dsigma_trig_only");
+            hist2d_rresultptr_map[h2eta_op] = df_op_c.Histo2D(ROOT::RDF::TH2DModel(h2eta_op.c_str(), ";#eta^{pair};m_{#mu#mu} [GeV]", 24, -2.4, 2.4, nM04, 0.0, mM04), "pair_eta", "minv", w_tf);
             const std::string h2eta_ss = "h2d_crossx_minv_0_4_vs_pair_eta_ss_dsigma_" + ctr;
-            hist2d_rresultptr_map[h2eta_ss] = df_ss_c.Histo2D(ROOT::RDF::TH2DModel(h2eta_ss.c_str(), ";#eta^{pair};m_{#mu#mu} [GeV]", 24, -2.4, 2.4, 50, 0.0, 4.0), "pair_eta", "minv", "weight_for_dsigma_trig_only");
+            hist2d_rresultptr_map[h2eta_ss] = df_ss_c.Histo2D(ROOT::RDF::TH2DModel(h2eta_ss.c_str(), ";#eta^{pair};m_{#mu#mu} [GeV]", 24, -2.4, 2.4, nM04, 0.0, mM04), "pair_eta", "minv", w_tf);
             // EXTENDED-MASS 0-20 GeV (40 bins, matching the extended_mass_control_region MC), per
             // centrality: 1D pair-pT-integrated + 2D vs the nominal coarse pair-pT bins, for the
             // THStack data-vs-overlay + control-region study (mixed_event mode -> extended T_mix).
             const int    nptc = ParamsSet::N_COARSE_PAIR_PT_BINS;
             const double* ptc = pms.pair_pt_coarse_bins.data();
+            // TEMPLATE-FIT SANITY set (TF10 Step 7, explorative): dphi, pair pT, eta^pair, minv integrated and
+            // minv vs the 8 coarse pair-pT bins / the coarse eta^pair cells, in the 0-4 GeV range and in the
+            // fit window, OS + SS. Canonical binnings only (pT_bins_150, pair_pt_coarse_bins,
+            // pair_eta_proj_ranges_coarse_incl_gap, TemplateFitMinvBins, the 50-bin 0-4 axis of the hists above).
+            {
+                static const CommonEffcyConfig ecfg{};
+                std::vector<double> eta_c;
+                for (size_t ie = 0; ie < ecfg.pair_eta_proj_ranges_coarse_incl_gap.size(); ++ie) {
+                    const auto& r = ecfg.pair_eta_proj_ranges_coarse_incl_gap[ie];
+                    if (ie == 0) eta_c.push_back(r.first);
+                    else if (std::fabs(r.first - ecfg.pair_eta_proj_ranges_coarse_incl_gap[ie-1].second) > 1e-6)
+                        throw std::runtime_error("tfsc: non-contiguous pair_eta_proj_ranges_coarse_incl_gap");
+                    eta_c.push_back(r.second);
+                }
+                const int neta_c = (int)eta_c.size() - 1;
+                std::vector<double> m04(nM04 + 1); for (int ib = 0; ib <= nM04; ++ib) m04[ib] = mM04 * ib / nM04; // = the 0-4 GeV axis above
+                const std::vector<double> mtf = ParamsSet::TemplateFitMinvBins();
+                std::vector<std::pair<std::string, std::string>> wvars = {{"", w_tf}};
+                if (mixed_event_single_mu_only) { wvars.push_back({"_wunion", "weight_for_dsigma_trig_only"}); wvars.push_back({"_wnone", "weight_tf_unweighted"}); }
+                const std::string win_tf = ParamsSet::SignalMinvCutExpr("minv");
+                for (const auto& [sgn, node] : {std::pair<std::string, ROOT::RDF::RNode>{"op", df_op_c}, {"ss", df_ss_c}}) {
+                    for (const auto& [rng, sel, medges] : {std::tuple<std::string, std::string, const std::vector<double>*>{"m0_4", "minv < " + std::to_string(mM04), &m04},
+                                                           {"mtf", win_tf, &mtf}}) {
+                        ROOT::RDF::RNode nr = ROOT::RDF::RNode(node).Filter(sel);
+                        const int nm = (int)medges->size() - 1;
+                        for (const auto& [wsuf, wcol] : wvars) {
+                            const std::string tag = rng + "_" + sgn + wsuf + "_" + ctr;
+                            hist1d_rresultptr_map["h1d_tfsc_dphi_" + tag]     = nr.Histo1D(ROOT::RDF::TH1DModel(("h1d_tfsc_dphi_" + tag).c_str(), ";#Delta#phi;", 64, -M_PI, M_PI), "dphi", wcol);
+                            hist1d_rresultptr_map["h1d_tfsc_pair_pt_" + tag]  = nr.Histo1D(ROOT::RDF::TH1DModel(("h1d_tfsc_pair_pt_" + tag).c_str(), ";p_{T}^{pair} [GeV];", npt150, ptb150), "pair_pt", wcol);
+                            hist1d_rresultptr_map["h1d_tfsc_pair_eta_" + tag] = nr.Histo1D(ROOT::RDF::TH1DModel(("h1d_tfsc_pair_eta_" + tag).c_str(), ";#eta^{pair};", neta_c, eta_c.data()), "pair_eta", wcol);
+                            hist1d_rresultptr_map["h1d_tfsc_minv_" + tag]     = nr.Histo1D(ROOT::RDF::TH1DModel(("h1d_tfsc_minv_" + tag).c_str(), ";m_{#mu#mu} [GeV];", nm, medges->data()), "minv", wcol);
+                            hist2d_rresultptr_map["h2d_tfsc_minv_vs_pair_pt_coarse_" + tag]  = nr.Histo2D(ROOT::RDF::TH2DModel(("h2d_tfsc_minv_vs_pair_pt_coarse_" + tag).c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", nptc, ptc, nm, medges->data()), "pair_pt", "minv", wcol);
+                            hist2d_rresultptr_map["h2d_tfsc_minv_vs_pair_eta_coarse_" + tag] = nr.Histo2D(ROOT::RDF::TH2DModel(("h2d_tfsc_minv_vs_pair_eta_coarse_" + tag).c_str(), ";#eta^{pair};m_{#mu#mu} [GeV]", neta_c, eta_c.data(), nm, medges->data()), "pair_eta", "minv", wcol);
+                        }
+                    }
+                }
+            }
+            if (mixed_event_single_mu_only) continue; // 0-20 GeV views below: input pre-cut at m < 4
             const std::string h20_op = "h1d_crossx_minv_0_20_op_dsigma_" + ctr;
-            hist1d_rresultptr_map[h20_op] = df_op_c.Histo1D(ROOT::RDF::TH1DModel(h20_op.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 40, 0.0, 20.0), "minv", "weight_for_dsigma_trig_only");
+            hist1d_rresultptr_map[h20_op] = df_op_c.Histo1D(ROOT::RDF::TH1DModel(h20_op.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 40, 0.0, 20.0), "minv", w_tf);
             const std::string h20_ss = "h1d_crossx_minv_0_20_ss_dsigma_" + ctr;
-            hist1d_rresultptr_map[h20_ss] = df_ss_c.Histo1D(ROOT::RDF::TH1DModel(h20_ss.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 40, 0.0, 20.0), "minv", "weight_for_dsigma_trig_only");
+            hist1d_rresultptr_map[h20_ss] = df_ss_c.Histo1D(ROOT::RDF::TH1DModel(h20_ss.c_str(), ";m_{#mu#mu} [GeV];d#sigma/dm_{#mu#mu} [nb GeV^{-1}]", 40, 0.0, 20.0), "minv", w_tf);
             const std::string h2c_op = "h2d_crossx_minv_0_20_vs_pair_pt_coarse_op_dsigma_" + ctr;
-            hist2d_rresultptr_map[h2c_op] = df_op_c.Histo2D(ROOT::RDF::TH2DModel(h2c_op.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", nptc, ptc, 40, 0.0, 20.0), "pair_pt", "minv", "weight_for_dsigma_trig_only");
+            hist2d_rresultptr_map[h2c_op] = df_op_c.Histo2D(ROOT::RDF::TH2DModel(h2c_op.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", nptc, ptc, 40, 0.0, 20.0), "pair_pt", "minv", w_tf);
             const std::string h2c_ss = "h2d_crossx_minv_0_20_vs_pair_pt_coarse_ss_dsigma_" + ctr;
-            hist2d_rresultptr_map[h2c_ss] = df_ss_c.Histo2D(ROOT::RDF::TH2DModel(h2c_ss.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", nptc, ptc, 40, 0.0, 20.0), "pair_pt", "minv", "weight_for_dsigma_trig_only");
+            hist2d_rresultptr_map[h2c_ss] = df_ss_c.Histo2D(ROOT::RDF::TH2DModel(h2c_ss.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV]", nptc, ptc, 40, 0.0, 20.0), "pair_pt", "minv", w_tf);
         }
         std::cout << "[PbPb] FillHistogramsCrossx (low-mass template mode, "
                   << (mixed_event_template ? "_scrambled/mixed-event" : "_no_res_cut") << ") completed" << std::endl;
