@@ -908,8 +908,11 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
         << cfg.sample_text << "\n"
         << "# formula: "
         << (M.formula.empty()
-                ? (nocorr ? "linear interpolation of the measured points, flat at the LAST "
-                            "measured knot value above Rp"
+                ? (nocorr ? ((DrCorrIsOverlay(sample) && !DrCorrIsOverlayTest(sample))
+                                 ? "linear interpolation of the measured points over the WHOLE fit range, flat at the LAST "
+                                   "measured knot value above dR = 1 (HIJING overlay FULL, D10)"
+                                 : "linear interpolation of the measured points, flat at the LAST "
+                                   "measured knot value above Rp")
                           : "linear interpolation of the measured points, 1 above Rp")
                 : M.formula) << "\n"
         << "# flat onset Rp = " << S.flat_onset << " ; fit range dR in [" << kFitLo << ","
@@ -1072,10 +1075,16 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 int kk = 0;
                 bool first_knot = true;
                 double last_knot = C0;    // nocorr fallback if no point sits below Rp
+                // KNOT RANGE. pp / TEST samples: knots below Rp, flat beyond (the interp tier is a fallback there). HIJING
+                // overlay FULL, nocorr: the interp tier is the NOMINAL Pb+Pb shape (pbpb_overlay_full_efficiencies.md D10:
+                // raw f up to dR = 1, flat f(1) above) -> knots over the WHOLE fit range [kFitLo, kFitHi]; holding one
+                // 0.05-wide bin from Rp = 0.3/0.5 on put a single noisy knot under every single-b pair at dR 0.3-0.8
+                // (plot review 2026-11-13, issue 1).
+                const double rp_knots = (nocorr && DrCorrIsOverlay(sample) && !DrCorrIsOverlayTest(sample)) ? kFitHi : S.flat_onset;
                 for (int i = 0; i < g->GetN(); ++i) {
                     double x, y;
                     g->GetPoint(i, x, y);
-                    if (x >= S.flat_onset) continue;
+                    if (x >= rp_knots) continue;
                     // Pin dR = 0 to the first measured value: TGraph::Eval extrapolates
                     // LINEARLY below the first knot, which would invent a dR -> 0 trend the
                     // data does not contain (the first bin centre is 0.025).
@@ -1089,7 +1098,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 // -- the baseline the data itself supplies just below Rp.
                 const double flat_val = nocorr ? last_knot : 1.0;
                 for (double x : {S.flat_onset, 1.0, 2.0, 5.0, kTF1RangeHi})
-                    if (x >= S.flat_onset) gk->SetPoint(kk++, x, flat_val);
+                    if (x >= rp_knots) gk->SetPoint(kk++, x, flat_val);
                 gk->SetName(CellName("gknots", step, iy, iz).c_str());
                 gk->SetTitle(Form("linear-interpolation knots; #DeltaR; %s (%s)",
                                   S.quantity.c_str(),
@@ -1100,7 +1109,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 // that the interpolated correction is physical -- positive over [0, Rp].
                 auto interp_physical = [&]() {
                     for (int t = 0; t <= 200; ++t)
-                        if (gk->Eval(kFitLo + (S.flat_onset - kFitLo) * t / 200.0) <= 0.)
+                        if (gk->Eval(kFitLo + (rp_knots - kFitLo) * t / 200.0) <= 0.)
                             return false;
                     return true;
                 };

@@ -123,7 +123,7 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
     std::cout << "[plot] input " << in << "\n[plot] plots -> " << pdir << "\n";
     const std::string nominal = ptfine ? "ptfine3D_m_interp" : "coarse3D_m";
     const std::string sample_text = S.text_truth_binned;   // "Pythia8+HIJING, Pb+Pb 2024 conditions, <lo>-<hi>%"
-    auto prior_text = [](int var) { return std::string(var ? "data-like #eta^{pair} prior in cell" : "MC prior"); };
+    auto prior_text = [](int var) { return std::string(var ? "#eta^{pair} reweighted to data in cell" : "MC truth spectrum"); };
     if (strict_same_sample) gSystem->mkdir((pdir + "strict_same_sample").c_str(), true);
     else
         for (const char* sd : {"split_nominal", "split_reweighted", "comparison", "procedures/split_nominal", "procedures/split_reweighted"})
@@ -184,8 +184,8 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                     auto* lg = new TLegend(0.19, 0.50, 0.93, 0.80); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.045);
                     lg->SetHeader(sample_text.c_str());
                     lg->AddEntry((TObject*)nullptr, prior_text(var).c_str(), "");
-                    lg->AddEntry(ht, strict_same_sample ? "truth (full sample)" : "truth (half B)", "l");
-                    lg->AddEntry(hc, strict_same_sample ? "reco #times 1/#varepsilon (same sample)" : "reco #times 1/#varepsilon_{A}", "pe");
+                    lg->AddEntry(ht, strict_same_sample ? "truth (full sample)" : "truth, half B of events", "l");
+                    lg->AddEntry(hc, strict_same_sample ? "reco #times 1/#varepsilon (same sample)" : "reco #times 1/#varepsilon_{A} (#varepsilon_{A}: half A)", "pe");
                     lg->Draw(); keep.push_back(lg);
                 }
                 bot->cd(); bot->SetLogx(v.logx); bot->SetGridy();
@@ -228,9 +228,9 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
             if (p == 0) {
                 auto* lg = new TLegend(0.20, 0.15, 0.93, 0.40); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.040);
                 lg->SetHeader(sample_text.c_str());
-                lg->AddEntry(ha, "corrected / truth, MC prior", "pe");
-                lg->AddEntry(hb, "corrected / truth, data-like #eta^{pair} prior", "pe");
-                lg->AddEntry(hd, "data-like prior / MC prior", "l");
+                lg->AddEntry(ha, "corrected / truth, MC truth spectrum", "pe");
+                lg->AddEntry(hb, "corrected / truth, #eta^{pair} shape reweighted to data", "pe");
+                lg->AddEntry(hd, "reweighted / not reweighted", "l");
                 lg->Draw(); keep.push_back(lg);
             }
         }
@@ -300,7 +300,7 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                     lg->SetHeader(sample_text.c_str());
                     lg->AddEntry((TObject*)nullptr, prior_text(var).c_str(), "");
                 }
-                if (lg) lg->AddEntry(ht, strict_same_sample ? "truth (full sample)" : "truth (half B)", "l");
+                if (lg) lg->AddEntry(ht, strict_same_sample ? "truth (full sample)" : "truth, half B of events", "l");
                 for (int k = 0; k < npr; ++k) {
                     TH2D* c = g("corr_" + procs[k].name + "_" + prior);
                     TH1D* hc = MakeHist(Form("phc_%s_%d_%d_%d", v.name.c_str(), var, p, k), v.x, Extract(c, nullptr, p * nx, nx), v.per_width);

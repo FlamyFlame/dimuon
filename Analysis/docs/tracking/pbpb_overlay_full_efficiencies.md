@@ -115,6 +115,36 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   positive correlation of the two legs' trigger outcomes at small ΔR (consistent with shared L1 RoI / HLT seeding), followed by a
   dip 0.91–0.97 at ΔR 0.25–0.45 (pp-like overlap inefficiency). The single-leg ratio has the SAME shape (0–5 %: 1.17 at ΔR < 0.05,
   0.96–0.98 at 0.25–0.45, ≈ 1 above 0.5): the other muon's presence raises this leg's match probability at small ΔR.
+- **D11 — FINAL DECISION (USER 2026-11-13): Pb+Pb single-muon mu4 efficiencies are fitted CENTRALITY-BINNED (all parameters free
+  per centrality class), for Pb+Pb DATA (per year) AND the overlay MC. The centrality-integrated alternatives (a 0–80 % shared
+  high-pT shape with per-class P, x0, w; or a centrality-integrated fit × centrality factor) are COMPLETELY REVERSED.**
+  History: a shared high-pT shape was briefly adopted for the MC after the plot review flagged high-pT drift (17–30 % of data
+  units, 12 % MC, 6 % pp24 change > 10 % between 10 and 60 GeV). Reversed because (i) MC statistics per (centrality, charge,
+  0.1 q·η) unit are comparable to Pb+Pb data at all pT and better above 13 GeV, (ii) no unit of the best or second form has
+  ≥ 3 abnormal points in any sample/centrality, (iii) the union closure with the centrality-binned fits is at pp quality (R6),
+  (iv) the 50–80 % statistics concern is EXPECTED (MC: b 9–12 fm tail until the "12+" regeneration; data: peripheral yield) and is
+  handled by reading that class with caution, not by changing the procedure. Clean-up (2026-11-13): the shared-shape code
+  (Mu4FineQEta::FitBestDefaultFixedShape / SharedShape keys, the FitMCSinglesEffcy overlay branch, the study form
+  `fermi_expu_wmin0p2_lmax15_sharedshape`) was never committed and is removed (diff kept as
+  `<scratchpad>/shared_shape_reverted_20261113.patch`); its driver disabled; it produced NO output files or plots; the production
+  MC fits were refitted centrality-binned and verified bit-identical (max |ΔF| = 0, 528 TF1) to the free fits that Step 3/4, the ΔR
+  fits and the closure (R6) were built on, so nothing downstream was affected.
+  NOTE for another session: `plotting_codes/trig_effcy/pbpb_mu4/plot_pbpb_mu4_mc_vs_data.cxx` (commit 940c830, not this
+  session's) still references Mu4FineQEta::SharedShapeKey() and no longer compiles; its guard can simply be dropped.
+  Evidence numbers (scratch stats_mu4.C; mu4 denominator N_eff per (ctr, charge, 0.1 q·η) unit, median all pT / > 13.24 GeV):
+  overlay MC 2813/258 (0–5 %), 1422/131, 1703/176, 1785/170, 4255/381, 1883/165 (50–80 %); data 2024 (smallest year) 2658/62 …
+  252/10, data 2025 (largest) 8130/176 … 746/31; weakest: data 50–80 % (> 13 GeV median 10–31, min 2–8), then data 2024 30–50 %
+  (min 7); MC thinnest class 5–10 %. Abnormal-point units (≥ 3 points |F/y−1| > 1 % and > 2.5σ): 0 for fermi_expu_wmin0p2_lmax15
+  and fermi_invpt2_pow in all 4 data years and the MC, all centralities (≤ 1 unit with 2 points per sample).
+- Q (USER 2026-11-13) "centrality-integrated × centrality factor?" → NO: data and MC are fitted per centrality class, all
+  parameters free. Requested diagnostic (OPEN): does the mu4 centrality dependence ε(ctr)/ε(ref) depend on coarse q·η (Run 2
+  applied a factor depending on pT only)? Reference 10–20 % (data statistics; user).
+- D12 (USER 2026-11-13; TO REVISIT when the full-size production is finished) = D9 restated: Pb+Pb pair reco eff on the COARSE
+  pair-pT axis because the current statistics do not support the pp fine low-pT axis (R2); move to the pp binning if the
+  finished sample supports it.
+- D10 fix (plot review it.1 #1, 2026-11-13): the interp tier had knots only below Rp (0.5 Step 3 / 0.3 Step 4) and held ONE
+  0.05-wide knot from there — contrary to D10's "raw f up to ΔR = 1". fit_dr_corrections.cxx (overlay FULL, nocorr only): knots
+  over the whole fit range [0, 1], flat at the last knot above 1. pp / TEST unchanged.
 - D5 (agent) production NTP with allow_missing_slices = FALSE: every (beam, slice) of set b0to12 has ≥ 1 farmed config
   (checked), so the production setting runs; a missing (beam, slice) — now for ANY beam (audit A2.2) — is fatal. Supersedes
   §3a's "true is required" (written before the farm check).
@@ -131,18 +161,6 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 | 7 | Docs (pythia_fullsim_overlay.md, placeholder.md, INDEX), commit | — | — | TODO |
 
 ## Progress Log
-### 2026-11-13 Pb+Pb 2024 mu4 MC vs data plots, 0–5 % (user request)
-- NEW `plotting_codes/trig_effcy/pbpb_mu4/plot_pbpb_mu4_mc_vs_data.cxx` (arg ctr_bin; reuses the Split:: helpers of
-  mc_based/plot_mu4_singles_qeta_split.cxx; nothing refitted): per 0.1 q·η bin, data24 T&P points (black) + overlay MC points (kRed)
-  + data fit (kGray+2) + MC fit (kRed+2), both the default form AS APPLIED, centrality-binned (data `_ctr0_5` objects of the R3 study
-  file, MC = FitMCSinglesEffcy ctr0_5 product, free fits); ratio pad MC/data points (MC averaged in data bins) + MC fit / data fit
-  line. D8-excluded MC points not drawn. 12 PNGs → `plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_ctr0_5/step1_singles/mc_vs_data/
-  step1_eff_pt_{muplus,muminus}_q_eta_<group>.png`. /review-plot APPROVED it.1 (INFO only).
-- Reviewer observations (to quantify): barrel plateau MC > data (e.g. μ− −0.5<q·η<−0.4 ≈ 0.80 vs 0.57) — MC P(mu4 | reco μ) vs data
-  T&P P(mu4 | mu4 tag); a few applied fits bend above ~30 GeV driven by single sparse points (μ+ −2.0<q·η<−1.9 data, μ+ −1.9<q·η<−1.8 MC).
-- Same macro run for ctr_bin 1–5 (user): 12 PNGs each in `pbpb24_full_ctr{5_10,10_20,20_30,30_50,50_80}/step1_singles/mc_vs_data/`, rc 0
-  (72 PNGs in all). Not re-reviewed: same code as the approved 0–5 % set. Visual (50–80 %, μ+ barrel): data sparse, data fits swing
-  strongly above ~15 GeV on single points (0.0<q·η<0.1 falls to ≈ 0.37 at 60 GeV; −0.4<q·η<−0.3 rises to 1.0); MC/data plateau ≈ 1.1–1.5.
 ### 2026-11-12 step 2a (NTP uniform-b weight, code) + step 3 start
 - Coordination: pp session committed its T2 code (e88602d) and runs pp24 chains in the shared checkout for ~1–2 h; agreed: NO
   edits to trig-eff files (FillMCTrigEff*, FitMCSinglesEffcy, Mu4*.h, dr_correction_*, evaluators, plot_mc_trig_eff*) until it
@@ -170,6 +188,30 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   (25: 1 each). data26 started ~18:12 after the refill; it recompiled because the pp session changed
   dr_correction_sample_cfg.h (commit a1fdd10, 16:14), used here only for GetDrCorrCtrBin (centrality edges) → fit code identical
   for all four years.
+### 2026-11-13 Pb+Pb 2024 mu4 MC vs data plots, 0–5 % (user request)
+- NEW `plotting_codes/trig_effcy/pbpb_mu4/plot_pbpb_mu4_mc_vs_data.cxx` (arg ctr_bin; reuses the Split:: helpers of
+  mc_based/plot_mu4_singles_qeta_split.cxx; nothing refitted): per 0.1 q·η bin, data24 T&P points (black) + overlay MC points (kRed)
+  + data fit (kGray+2) + MC fit (kRed+2), both the default form AS APPLIED, centrality-binned (data `_ctr0_5` objects of the R3 study
+  file, MC = FitMCSinglesEffcy ctr0_5 product, free fits); ratio pad MC/data points (MC averaged in data bins) + MC fit / data fit
+  line. D8-excluded MC points not drawn. 12 PNGs → `plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_ctr0_5/step1_singles/mc_vs_data/
+  step1_eff_pt_{muplus,muminus}_q_eta_<group>.png`. /review-plot APPROVED it.1 (INFO only).
+- Reviewer observations (to quantify): barrel plateau MC > data (e.g. μ− −0.5<q·η<−0.4 ≈ 0.80 vs 0.57) — MC P(mu4 | reco μ) vs data
+  T&P P(mu4 | mu4 tag); a few applied fits bend above ~30 GeV driven by single sparse points (μ+ −2.0<q·η<−1.9 data, μ+ −1.9<q·η<−1.8 MC).
+- Same macro run for ctr_bin 1–5 (user): 12 PNGs each in `pbpb24_full_ctr{5_10,10_20,20_30,30_50,50_80}/step1_singles/mc_vs_data/`, rc 0
+  (72 PNGs in all). Not re-reviewed: same code as the approved 0–5 % set. Visual (50–80 %, μ+ barrel): data sparse, data fits swing
+  strongly above ~15 GeV on single points (0.0<q·η<0.1 falls to ≈ 0.37 at 60 GeV; −0.4<q·η<−0.3 rises to 1.0); MC/data plateau ≈ 1.1–1.5.
+### 2026-11-13 old Pb+Pb efficiency plots moved to backup (user request)
+Old = from the TEST sample, or the old procedure (coarse q·η, post-ΔR-fit plateau correction, 4 GeV cut era). `mv`, nothing deleted:
+- `dimuon_data/plots/pbpb_trigger_efficiency/backup_old_procedure_20261113/`: `mc_based_test_sample/{pbpb24,pbpb24_ctr5_10}` (was
+  mc_based/pbpb24*), `mc_based_medium_test_sample/`, `mc_statistics_pt8bins{,_medium}_test_sample/`, `mu4_coarse_q_eta_data/` (was mu4/:
+  Pb+Pb data coarse q·η Fermi+log no_corr / pT_fitting), `mu4_mu4noL1/` (empty), `old_4GeV_cut/`.
+- `pythia_fullsim_hijing_overlay_test_sample{,_pbpb23}/plots/backup_test_sample_efficiencies_20261113/`: the reco-eff, single-muon
+  reco-eff, det-response and reco_eff_pair plot trees of the two test samples (validation / r-tag / debug plots left in place).
+- LEFT live: `pbpb_trigger_efficiency/{mu4_fine_q_eta, mc_based/pbpb24_full_ctr*, mc_based/closure_vs_centrality}`, the full-sample
+  `reco_eff_pair/`. ROOT PRODUCTS not moved: the Pb+Pb data coarse fit files (`pbpb_20<yy>/trg_effcy_pT_fitting_to_fermi_plus_log/`)
+  are still READ by the current Pb+Pb crossx (not yet propagated, per Objective); the test-sample products live in the test-sample
+  directories (legacy mode inputs). The overlay FULL QA plots (`plots/hijing_overlay_full_sample_qa/`, coarse-q·η QA diagnostics of
+  the NTP QA doc) also stay.
 ### 2026-11-12 step 5a (overlay MC trig chain per centrality on the R3 form)
 - Mu4FineQEta.h (812d4ff): UsedForMC / UsesDefaultForm include "overlay". Chain `<scratchpad>/run_ovl_trig_chain.sh` ctr 0..5:
   FillMCTrigEffHists Step 1+2 (refilled: Step 2 now with the D28 leg exclusion) → FitMCSinglesEffcy (0.1 q·η, fermi_expu_wmin0p2_lmax15,
@@ -327,6 +369,19 @@ stored weight (w_z folded once), Step 1 reads the 4 GeV tree, RDF overlay class 
 | cosm. | stale header comments (build_overlay_fullsim_pair_reco_eff.C:9, fill_overlay_fullsim_pair_bin_migration.C:9-12, hadd header weight text); `pair.year = 24` hard-coded (PythiaFullSimOverlayExtras.h:139) also for the pbpb23 TEST; RunYear 24 in the overlay RDF class | COSMETIC | TODO |
 | legacy | overlay_validation/, overlay_rtag_checks/, r17618-vs-r17662, plot_pythia_fullsim_overlay_kn_pt_crossx read TEST on purpose | OK | keep |
 
+### R6 — union closure after the D10 knot fix (2026-11-13; nominal "full", signal region, pT < 74.24 GeV, crossx bins)
+| ctr | 3 \|η\|: C / χ²/ndf / w-rms | 9 η: C / χ²/ndf / w-rms | all-OS 3 \|η\| C / w-rms |
+|---|---|---|---|
+| 0–5 | 1.0023 / 1.28 / 2.3 % | 1.0012 / 0.85 / 2.3 % | 1.0004 / 1.9 % |
+| 5–10 | 0.9975 / 1.66 / 2.9 % | 0.9975 / 1.13 / 2.6 % | 1.0016 / 2.1 % |
+| 10–20 | 1.0002 / 1.00 / 1.8 % | 1.0003 / (one ~0-error bin) / 2.0 % | 1.0039 / 1.5 % |
+| 20–30 | 0.9980 / 1.78 / 2.0 % | 0.9983 / 33.8 / 2.0 % | 1.0020 / 1.3 % |
+| 30–50 | 1.0020 / 2.34 / 1.2 % | 1.0019 / 0.77 / 1.0 % | 1.0064 / 1.8 % |
+| 50–80 | 1.0010 / 3.52 / 1.8 % | 1.0017 / 16.1 / 1.3 % | 1.0014 / 1.1 % |
+pp24 reference (ΔR cascade): signal 0.995 / 3.0 / 1.9 % (3 |η|), 0.995 / 1.8 / 1.5 % (9 η). → With the fix the Pb+Pb closure is at
+pp quality; 3 |η| vs 9 η now comparable in the signal region (9 η worse in all-OS: w-rms up to 12 %), so 3 |η| stays nominal.
+The first version (pp shape, no Step 4) stays at 1.018–1.025. R4/R5 numbers BEFORE the fix are superseded.
+
 ### R4 — Step-3 ΔR fits + Pb+Pb union MC closure (step 5; overlay FULL, Tight, OS, mode nocorr = 3 |η^pair| groups)
 - Products per centrality: `mc_trig_eff/dr_correction/dr_correction_{plateaus,fits_*_step3_{expo,polyu_fixedRp,interp}_{os,ss}_nocorr}_hijing_overlay_pbpb24_full_ctr<lo>_<hi>.root`,
   plots `plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_ctr<lo>_<hi>/step3_dr_fit/3_paireta_bin/` (108 PNG + readback per ctr).
@@ -418,6 +473,17 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   trigger weight.
 
 ## Latest Stage
+2026-11-13 (session "test fine pair pT bin hijing overlay") — USER request: judge D12 by eye. Plan (§3e, D9/D12; no applied
+result changes, coarse stays nominal):
+(1) checked: coarse reco-binned (reco- vs truth-binned overlay) plots exist for all 6 centralities (`.../ctr<lo>_<hi>/reco_binned/vs_*`);
+(2) build the `_ptfine` reco-binned products (env PAIR_RECO_EFF_OVERLAY_PTFINE=1; migration `_ptfine` files exist since 2026-11-12);
+(3) NEW plotter `reco_binned/plot_overlay_fullsim_pair_reco_eff_pt_binning_compr.cxx`: reco-binned ε, coarse vs fine pT axis
+    overlaid per subplot, same 3 PNGs / layout as vs_pair_pt, vs_pair_eta, vs_minv (coarse pT panels; fine sub-bins of each coarse
+    panel as extra series; ratio pad fine/coarse parent) → `.../reco_binned/pt_binning_comparison/`; checks: fine cells summed ==
+    coarse cells, cells == both products;
+(4) strict same-sample closure ptfine mode (procedures coarse3D_m / ptfine3D_m / ptfine3D_m_interp, = pp) per centrality →
+    `.../reco_binned/closure/pt_fine_interp/procedures/strict_same_sample/`. Diagnosis plots (binning decision aid).
+
 2026-11-12 ~18:45. DONE: audit (R1), NTP fixes (D1/D4/D5), pbpb26 T&P refill, data23/24/25 form study (data26 running).
 Code since: dr_correction_sample_cfg.h FULL-overlay `ctr_file_suffix` = the tag for EVERY bin (bin 0 → `_ctr0_5`; TEST/pp
 unchanged; pp session informed + agreed); run_mc_trigeff_round7.sh `label_of` follows (OVL_CTR_TAG).
