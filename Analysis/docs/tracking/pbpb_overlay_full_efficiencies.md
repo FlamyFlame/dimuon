@@ -358,6 +358,26 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   cells (errors comparable), central cells ±5–15 %; lowest fine bin 9–9.83 GeV sits 20–40 % below the coarse cell in most η cells
   (same within-cell slope as pp). User judges.
 
+### 2026-11-14 split-sample closure, coarse vs fine pair pT (user: "direct comparison for the proper closure as well")
+- `fill_overlay_fullsim_reco_eff_split_closure.C(k, true, false, true)` + plotter, k = 0..5: halves A/B ≈ 50/50 (0–5 %: 182460/182621),
+  priors nom + rw (rw guard w = 1 in 67–179 of 220 fine η bins); files `reco_eff/closure/..._ctr<lo>_<hi>_tightWP_ptfine.root`, plots
+  `.../reco_binned/closure/pt_fine_interp/procedures/{split_nominal,split_reweighted}/` (6 views × 2 priors × 6 ctr).
+- Metric (scratch split_metric.C; pt_in_eta view = pT_bins_150 × 9 η^pair; error = bootstrap RMS of corrected/truth; χ²/ndf vs 1 |
+  error-weighted mean |r−1|), pT < 25.85 GeV, split nom:
+  | ctr | coarse | fine cell-wise | fine + interp |
+  |---|---|---|---|
+  | 0–5 | 1.34 / 10.1 % | 0.69 / 9.0 % | 0.99 / 9.2 % |
+  | 5–10 | 0.79 / 11.5 % | 0.75 / 14.6 % | 0.70 / 12.8 % |
+  | 10–20 | 1.21 / 11.7 % | 0.60 / 11.0 % | 0.90 / 11.6 % |
+  | 20–30 | 1.16 / 12.6 % | 0.65 / 14.3 % | 0.72 / 11.6 % |
+  | 30–50 | 1.54 / 7.5 % | 1.00 / 7.4 % | 1.12 / 6.9 % |
+  | 50–80 | 1.09 / 11.0 % | 0.73 / 13.0 % | 0.83 / 11.3 % |
+  rw prior: same within 0.05 in χ²/ndf. 25.85–74.24 GeV: all three ≈ equal (axes identical there; interp differs slightly).
+  Strict (same metric, < 25.85 GeV): coarse χ²/ndf 1.3–3.4, |r−1| 4–7 %; fine cell-wise 0–0.4 (by construction); fine+interp 0.7–1.1, 0.7–1.6 %.
+- Reading: in the split test every procedure is consistent with 1 within the half-sample statistics (χ²/ndf ≲ 1.5); the coarse
+  within-cell bias (strict: 4–7 %) is below the split-test resolution (7–15 % per bin) — the coarse procedure shows χ²/ndf 1.1–1.5 vs
+  fine 0.6–1.0 in 5 of 6 classes, i.e. the fine axis does not cost visible closure and removes a bias that the strict test sees.
+
 ## Results & Observations
 ### R1 — readiness audit (step 1; two independent audits, cross-checked; verbatim: `pbpb_overlay_full_efficiencies_audit.md`)
 Both audits agree on every BLOCKING item; A adds A2.2 (missing pn/np/nn) and the pipeline/data-reference items, B adds N6/N7.
@@ -490,7 +510,16 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   trigger weight.
 
 ## Latest Stage
-2026-11-13: coarse-vs-fine pair-pT reco-eff comparison + strict ptfine closures DONE (Progress Log); awaiting the user's binning judgement (D12).
+2026-11-14 (session "pbpb efficiencies plot", user request): PLAN — (a) Step-3 ΔR fit 3 |η^pair| vs 9 η^pair comparison of the
+APPLIED ε_ΔR (nominal D10 = interp tier, raw f, flat f(1) above 1), analog of pp `step3_dr_fit/compr_3_vs_9_paireta_bin` without
+the diagnosis plots, per centrality; (b) closure plot sets per centrality in `closure/{3_paireta_bin,9_paireta_bin,
+compr_3_vs_9_paireta_bin}/` (pp layout of `pp_trigger_efficiency/mc_based/closure`): pT dependence in η^pair panels (full range and
+pT < 74.24 GeV), η^pair and mass views in pair-pT panels; nominal series "full"; needs the signal (pT × m) histograms in
+FillPbPbMCTrigEffClosure (pp mass axis ParamsSet::SignalMinvRecoEffcyBins) → refill 6 ctr × {nocorr, nocorr_9eta}, existing 2D
+histograms checked unchanged; (c) list pp plot types missing for Pb+Pb → suggestions to the user. Files: FillPbPbMCTrigEffClosure.cxx,
+NEW plot_pbpb_mc_trig_eff_closure_views.cxx, NEW plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx.
+
+2026-11-14: coarse-vs-fine pair-pT reco-eff comparison + strict AND split ptfine closures DONE (Progress Log); awaiting the user's binning judgement (D12).
 
 2026-11-12 ~18:45. DONE: audit (R1), NTP fixes (D1/D4/D5), pbpb26 T&P refill, data23/24/25 form study (data26 running).
 Code since: dr_correction_sample_cfg.h FULL-overlay `ctr_file_suffix` = the tag for EVERY bin (bin 0 → `_ctr0_5`; TEST/pp
