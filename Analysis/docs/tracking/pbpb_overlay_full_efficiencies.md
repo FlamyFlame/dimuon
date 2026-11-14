@@ -148,6 +148,15 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 - D5 (agent) production NTP with allow_missing_slices = FALSE: every (beam, slice) of set b0to12 has ≥ 1 farmed config
   (checked), so the production setting runs; a missing (beam, slice) — now for ANY beam (audit A2.2) — is fatal. Supersedes
   §3a's "true is required" (written before the farm check).
+- D13 (USER 2026-11-14, session "pbpb dR fit"; STUDY, nominal D10 interp unchanged until the user picks) Pb+Pb ΔR fits of Steps 3
+  AND 4 (overlay FULL, nocorr): user observation = a small-ΔR ENHANCEMENT confined to ΔR < 0.3 (Step 3 possibly slightly above in
+  isolated bins), decreasing with pair pT (Step 3: first three pair-pT bins, ≲ 25 GeV; Step 4: maybe up to 52–74 GeV, noisy); the
+  pp inefficiency-only expo (A ≤ 0) cannot describe it. Requested: (i) COARSE ΔR points above 0.3 (Step 4) / 0.4 (Step 3), ≥ 2×
+  the 0.05 width, to stop far-ΔR fluctuations biasing the fit; (ii) two candidate shapes with the constraint FLIPPED (enhancement,
+  A ≥ 0) that reach the plateau by ΔR = 0.3 (HARD restriction; widened for an individual cell ONLY if that cell's enhancement
+  is expected to extend beyond 0.3): an exponential and a polynomial, compare; (iii) suggestions for further improvement.
+  Mechanism question (Q of 2026-11-13) is NOT pursued by a re-skim (user: too costly); the union s(ε1+ε2) − Rε1ε2 will be tested
+  by the user's closure once both fits are satisfactory.
 
 ## Implementation Plan
 | # | Step | § | Review | Status |
@@ -403,6 +412,30 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   drawn as open ▽ at the ratio-pad bottom and counted in the header; ΔR-figure panel titles %.4g; nice ratio-pad limits. All 222 PNGs
   regenerated (rc 0). Filler p ≤ 0 counter NOT added (needs a refill; with the D10 decision).
 
+### 2026-11-14 D13 step 1 — enhancement-form ΔR fits, Steps 3 + 4 (session "pbpb dR fit"; git worktree branch `pbpb_dr_fit_enh`)
+- Code (worktree `/usatlas/u/yuhanguo/workarea/dimuon_codes_wt_drfit`, NOT yet merged): NEW `plotting_codes/trig_effcy/mc_based/
+  dr_correction_coarse_dr.h` (single source of the coarse far-ΔR edges: Step 3 fine 0.05 below 0.4 then {0.4,0.6,0.8,1.0}; Step 4
+  fine below 0.3 then {0.3,0.5,0.7,1.0}; num/denom/errA/errB/covP/covQ summed before the ratio, conditional errors, bin-centre x);
+  `fit_dr_corrections.cxx` methods `expo_enh` / `polyu_enh` / `polyu_enh_rp05` (overlay FULL + nocorr modes only, throw elsewhere;
+  A = f(0) − C ≥ 0; expo_enh R_e ∈ [0.05, 0.3], p ∈ [1, 8]; polyu R_p fixed 0.3 / 0.5; multi-start seeds, lowest-χ² valid → final
+  fit; `physical` screen over [0, 1]; per-cell R_max override table `kEnhRmaxOverride`, EMPTY); `plot_dr_correction_fits.cxx`
+  equations + draws the coarse points that were fitted. Existing methods / products untouched.
+- Runs: 144 fits (6 ctr × Steps 3/4 × 3 methods × OS/SS × nocorr/nocorr_9eta), nfail 0; products
+  `dr_correction_fits_hijing_overlay_pbpb24_full_ctr<c>_step<s>_<method>_<sign>_<mode>.root`; plots
+  `plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_ctr<c>/step<s>_dr_fit/{3,9}_paireta_bin/<method>/`.
+- Comparison (scratch cmp_enh.C; OS; each stored function scored, no refit, on the FINE 0.05 points and on the coarse points; all
+  8 pair-pT bins) — MEDIAN per-cell χ²/ndf, fine | coarse; n(p < 0.01)/n on coarse:
+  Step 3, 3 |η|: pp-shape expo fine 2.4–4.1, coarse 3.6–6.0, 11–17/19–22 bad; expo_enh fine 1.3–2.2, coarse 1.1–1.8, 2–6/21;
+  polyu_enh fine 1.2–1.9, coarse 1.1–1.6, 2–5/21; polyu_enh_rp05 coarse 1.0–1.7, 2–4/21.
+  Step 3, 9 η: expo coarse 3.3–5.3, 37–45/56–65 bad; expo_enh coarse 1.3–1.7, 14–20/56–65; polyu_enh 1.2–1.6, 7–19/56–65; rp05 1.1–1.4, 7–19.
+  Step 4, 3 |η| (old expo is UNrestricted there): expo coarse 1.3–1.8; expo_enh 0.8–1.4; polyu_enh 0.8–1.5; rp05 0.9–1.4.
+  Step 4, 9 η: polyu_enh coarse 1.0–1.2, 6–12/56–65 bad; expo_enh 1.2–1.5, 9–15.
+  fit_ok = 0: expo_enh 0–2 cells (3 |η|) / 3–9 (9 η) per ctr — all with A railed at 0 where R_e, p are UNDETERMINED (degenerate →
+  MINUIT invalid); polyu_enh 0 (3 |η|) / 0–2 (9 η).
+- Fine-bin χ² MEANS are dominated by a few far-ΔR 0.05 bins with ratio ≈ 0.01–0.05 and tiny errors (e.g. 0.012 ± 0.007 at 0.825;
+  50–80 %, pt5 η2) = high-weight pairs that did not fire (pT-hat-slice weights): the conditional error underestimates such bins →
+  exactly the far-ΔR fluctuation the coarse points remove (the coarse mean χ² is 1.5–4 instead of 3–118).
+
 ### 2026-11-14 final reviews + one-click driver (session "hijing overlay efficiencies"; Autonomy Contract Done met)
 - Plot review (log `.claude/logs/review-plot-20261113-203958-pbpb-overlay-eff-plots.md`), rounds 2–5. Fixes:
   - interp ΔR fits: one `rp_eff` (overlay FULL interp nocorr = 1.0, D10) in knots, fit report and provenance "Rp="; the plotter's
@@ -419,7 +452,35 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
 - Coordination: session "pbpb dR fit" (D13) held its edits of fit_dr_corrections / plot_dr_correction_fits until this session's
   rerun finished (all-clear given 2026-11-14 ~00:40); it develops new methods in a worktree, new product names only.
 
+### 2026-11-14 D13 step 2 — code review (4 it., APPROVED), final products, merged (feda829) (session "pbpb dR fit")
+- /review-analysis-code (log `.claude/logs/review-analysis-code-20261114-005820-pbpb-dr-enh-fits.md`): it.1 expo_enh A = 0 degeneracy
+  (R_e, p undetermined → invalid fit, C error ×100 too small) → A = 0 cells refitted as FLAT C (A = 0, R_e, p fixed; also after the
+  final fit, lower-limit test only); baseline-C issue → root cause CONFIRMED: in ctr5_10 S3 9η cell pt4_eta2 the far-ΔR 0.05 bins have
+  Kish N_eff = D²/σ_D² = 1.0–4.3 (the 0.825 bin with ratio 0.013 is ONE pair) → the conditional error is meaningless there; REPORTED
+  per fit ("SUSPECT baseline: |C−1| > 0.2 and > 3σ"), NOT screened — the remedy (point-level N_eff rule) is a USER decision.
+  it.2/3: flat-C annotation "A = 0 (C only)", fixed parameters not printed as "± 0" (D13 methods only), Form-buffer hygiene. it.4 PASS.
+- Final products (rerun after the fixes; 144 fits + 72 plot sets, nfail 0): expo_enh FAILED 0/48 reports (283 flat-C cells over all
+  expo_enh files); polyu_enh/rp05 FAILED 5 cells (sparse 9-η, 4 same-sign). Merged via worktree branch `pbpb_dr_fit_enh` (3c3ff1f,
+  merge feda829); merged build reproduces the fit (Σ χ²/ndf ctr0_5 S3 polyu_enh OS identical, 39.3491409702). Worktree removed.
+
 ## Results & Observations
+### R7 — D13 Pb+Pb enhancement-form ΔR fits, Steps 3 + 4 (2026-11-14; OS; scratch cmp_enh.C: each stored function scored on the
+SAME coarse points; median per-cell χ²/ndf range over the 6 ctr; n(p < 0.01) per ctr)
+| step / mode | pp-shape expo (S3 A ≤ 0; S4 unrestricted) | expo_enh | polyu_enh (R_p 0.3) | polyu_enh_rp05 |
+|---|---|---|---|---|
+| S3, 3 \|η\| | 3.6–6.0; 11–17 of 19–22 bad | 1.06–1.65; 2–6 | 1.10–1.58; 2–5 | 1.02–1.66; 2–4 |
+| S3, 9 η | 3.3–5.3; 36–45 of 56–65 | 1.28–1.62; 10–20 | 1.19–1.55; 7–19 | 1.07–1.43; 7–19 |
+| S4, 3 \|η\| | 1.3–1.8; 2–6 | 0.84–1.33; 2–4 | 0.82–1.50; 2–3 | 0.88–1.38; 1–4 |
+| S4, 9 η | (not produced) | 1.16–1.37; 8–15 | 0.99–1.20; 6–12 | 0.91–1.32; 5–10 |
+- Both enhancement forms fix the Step-3 misdescription (median χ²/ndf 4–6 → 1.1–1.6). expo_enh ≈ polyu_enh in χ²; polyu_enh is better
+  behaved (no degenerate parameters at A = 0; expo_enh rails R_e at 0.3 / p at 8 = step-like edge in many cells). rp05 (follows the
+  0.25–0.45 dip) improves Step 3 most at low pair pT in 0–10 % (0–5 % S3 9η 1.31 → 1.07) but does NOT satisfy "plateau by 0.3".
+- 9 η^pair is FITTABLE with the improvements (polyu_enh medians 1.0–1.5, failure fraction 12–32 % S3 vs 10–25 % in 3 |η|); whether 9 η
+  helps the CLOSURE is the user's test (R5: per-cell statistics made 9 η worse before).
+- A (polyu_enh, OS, 3 |η|) > 2σ mainly in the first 2–3 pair-pT bins (≲ 25 GeV), Steps 3 AND 4; sporadic significant A at 36–74 GeV in
+  0–10 % — consistent with the user's observation. No cell needed R_max > 0.3 (override table empty): the measured Step-3 enhancement ends
+  by ≈ 0.25 (0–5 %, 9–12.8 GeV, 1 < |η| < 2: 1.95, 1.77, 1.48, 1.35, 1.25, 0.98 in 0.05 steps).
+- Far-ΔR points with Kish N_eff ~ 1 still pull C in some cells (SUSPECT list per fit); coarse merging cannot cure a bin that is one pair.
 ### R1 — readiness audit (step 1; two independent audits, cross-checked; verbatim: `pbpb_overlay_full_efficiencies_audit.md`)
 Both audits agree on every BLOCKING item; A adds A2.2 (missing pn/np/nn) and the pipeline/data-reference items, B adds N6/N7.
 Verified OK by both: the D39 `overlay` (FULL) / `overlay_test` (legacy) switch, distinct FULL vs TEST I/O (directory, `_full`
@@ -549,11 +610,27 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   distributions. The rw closure here is a simple diagnostic to visualize that non-closure (D7), not a precision procedure.
 - REVISIT (user 2026-11-12, D6): reco-eff "rw" split closure with the FINALIZED Pb+Pb trigger efficiencies as the data
   trigger weight.
+- BACKUP DIAGNOSIS (user 2026-11-14; NON-OPTIMAL, run only if needed): Step-4 single-leg ratio split into L1 (`lg_pass_l1`) and
+  HLT|L1 parts (Step 2 already books numl1/numhlt). LIMITATION: `muon_match_L1MU3V` is a geometric match to ANY L1 RoI within
+  ΔR < 0.2 (SkimCode TrigRates.cxx:1543–1556), so for ΔR < 0.2 both muons match the same RoI and the split cannot tell one shared
+  RoI from two — blind exactly in the enhanced region. The discriminating test (one vs two distinct RoIs / HLT muons per pair)
+  needs RoI and HLT-muon η/φ in the skim → re-skim, NOT planned (user: too time-consuming unless absolutely necessary).
+  Mechanism hypothesis (unverified): shared-RoI "common fate" — a muon without its own RoI is still HLT-reconstructed inside the
+  partner's RoI, and HLT_mu4 per-muon matching (ΔR < 0.02, non-exclusive) needs no second trigger object, unlike pp 2mu4; Step 3
+  ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
 2026-11-14 ~01:20 (session "hijing overlay efficiencies"): DONE — Autonomy Contract met (Progress Log "final reviews"). Doc stays
 ACTIVE for: D13 (session "pbpb dR fit", running), user judgements D12 (reco-eff binning) and the D10 interp noise / f(1) point,
 template-fit 0–5 % stack normalization (user decision), and Remaining Work. Nothing propagated to yields / crossx / R_AA (user).
+
+2026-11-14 (session "pbpb dR fit", D13) DONE — enhancement-form ΔR fits (expo_enh, polyu_enh, polyu_enh_rp05) on coarse far-ΔR points,
+Steps 3 + 4, 6 ctr, 3 |η| + 9 η, both signs; code review APPROVED (it. 4), plot review PASS (it. 1); merged feda829; results R7.
+OPEN for the USER: (1) which shape becomes nominal (recommendation: polyu_enh; rp05 if the 0.25–0.45 dip should be followed — it breaks
+"plateau by 0.3"; optional: enforce f ≥ C on [0, R_p] for polyu_enh, plot review INFO 1); (2) point-level statistical rule for
+far-ΔR points carried by 1–2 high-weight pairs (Kish N_eff ~ 1; e.g. drop/merge points with N_eff < N_min) — changes fit inputs;
+(3) 3 |η| vs 9 η via the user's union closure; the closure/consumers (FillPbPbMCTrigEffClosure, DrCorrectionEvaluator) do not yet read
+the new methods.
 
 2026-11-14 (session "pbpb efficiencies plot"): DONE — 3-vs-9 ΔR comparisons (Steps 3, 4) + pp-layout closure plot sets, all 6 centralities
 (Progress Log 2026-11-14). OPEN for the user: D10 interp noise / f(1) = last knot (review it.1 CRITICAL), p ≤ 0 counter in the filler.
