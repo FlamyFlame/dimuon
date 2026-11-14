@@ -378,6 +378,31 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   within-cell bias (strict: 4–7 %) is below the split-test resolution (7–15 % per bin) — the coarse procedure shows χ²/ndf 1.1–1.5 vs
   fine 0.6–1.0 in 5 of 6 classes, i.e. the fine axis does not cost visible closure and removes a bias that the strict test sees.
 
+### 2026-11-14 3-vs-9 η^pair ΔR comparison + pp-layout closure plot sets (user request, session "pbpb efficiencies plot")
+- FillPbPbMCTrigEffClosure.cxx: + signal mass view h_closure_signal_minv_{den,fired,num_k,A_k,B_k} on (pT_bins_150 × ParamsSet::SignalMinvRecoEffcyBins(),
+  the pp mass axis), same nodes/weights. Refilled 6 ctr × {nocorr, nocorr_9eta}: 12/12 rc 0; the 28 pre-existing histograms per file
+  BIT-IDENTICAL to the backup (max rel diff 0; backup `<overlay>/mc_trig_eff/closure/backup_pre_minv_20261114/`), 14 new each.
+- NEW plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx (ctr_bin, step): applied ε_ΔR (interp tier through DrCorrectionEvaluator = what the
+  closure "full" series applies) 3 |η^pair| vs 9 η^pair, measured points of both, ratio 3/9; every pair-pT cell (no hybrid split in
+  Pb+Pb). Steps 3 AND 4 (Step 4 is applied in Pb+Pb, D10). 96 PNGs → `pbpb24_full_ctr<lo>_<hi>/step{3,4}_dr_fit/compr_3_vs_9_paireta_bin/`.
+  9-η Step 3, 0–5 %: 31 cells interpolated, 35 on the measured-bin fallback, 6 no correction (evaluator census).
+- NEW plot_pbpb_mc_trig_eff_closure_views.cxx (ctr_bin): series "full" (nominal D10); per ctr `closure/{3_paireta_bin,9_paireta_bin,
+  compr_3_vs_9_paireta_bin}/` × {closure_pair_pt_<all_opposite_sign|single_b_signal_cuts>[ _below_74GeV].png (9 η^pair panels),
+  eta_mass_views/closure_pair_eta_<sel>.png, eta_mass_views/closure_minv_single_b_signal_cuts.png (panels: 9–150 + 8 coarse pT)}
+  + compr_3_vs_9_paireta_bin/closure_values.txt: 126 PNGs, rc 0. 74.24 = pair_pt_coarse_bins edge (the pp hybrid split), guarded.
+  Check: 0–5 % all-OS inclusive 1.0004 (3 |η|) / 1.0017 (9 η) = R6. The older `closure/union_closure_*.png` (nominal vs first version) kept.
+- OBSERVATION (for the user, not changed): the interp tier's flat value above ΔR = 1 is the LAST knot (0.95–1.0 bin) and is often many
+  σ off the 0.5–1 plateau, e.g. 30–50 % Step 4 pT cell 7 |η|<1: f(1) = 0.29 vs plateau 1.00 ± 0.04; 30–50 % Step 3 pT cell 1 |η|<1:
+  0.76 vs 1.005 ± 0.018; 0–5 % Step 3 pT cell 2 1<|η|<2: 0.69 vs 0.94 ± 0.05; several high-pT forward cells f(1) = 0. All-OS pairs
+  above ΔR = 1 (≈ 45 % at 0–5 %) take that value (scratch f1.C).
+- /review-plot it.1 (opus reviewer): plots faithful, numbers verified (C 1.0004/1.0017, raw ε 0.924, refill bit-identical); verdict FAIL on
+  PHYSICS (D10 procedure, not the plots): the interp ε_ΔR copies spikes far beyond their error bars, and f(1) = last knot biases cells, e.g.
+  30–50 % 9–12.79 GeV all-OS 3 |η| |η|<1 bins C = 1.028–1.029 ("nodr" 0.994–1.003); 9 η 2.0–2.2: 1.46 (30–50 %), 1.39 (0–5 %); suspects
+  underestimated errors of weighted 0.05-wide bins. → USER DECISION (D10 owner). WARNING: p ≤ 0 occurs in "full" (5–10 %, 9 η,
+  105.5–125.8 GeV, −1.5<η<−1.0: num_full < 0) — the filler counts p > 1 only. Fixed in the plots: bins with MC pairs but corrected ≤ 0 are
+  drawn as open ▽ at the ratio-pad bottom and counted in the header; ΔR-figure panel titles %.4g; nice ratio-pad limits. All 222 PNGs
+  regenerated (rc 0). Filler p ≤ 0 counter NOT added (needs a refill; with the D10 decision).
+
 ## Results & Observations
 ### R1 — readiness audit (step 1; two independent audits, cross-checked; verbatim: `pbpb_overlay_full_efficiencies_audit.md`)
 Both audits agree on every BLOCKING item; A adds A2.2 (missing pn/np/nn) and the pipeline/data-reference items, B adds N6/N7.
@@ -510,14 +535,8 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   trigger weight.
 
 ## Latest Stage
-2026-11-14 (session "pbpb efficiencies plot", user request): PLAN — (a) Step-3 ΔR fit 3 |η^pair| vs 9 η^pair comparison of the
-APPLIED ε_ΔR (nominal D10 = interp tier, raw f, flat f(1) above 1), analog of pp `step3_dr_fit/compr_3_vs_9_paireta_bin` without
-the diagnosis plots, per centrality; (b) closure plot sets per centrality in `closure/{3_paireta_bin,9_paireta_bin,
-compr_3_vs_9_paireta_bin}/` (pp layout of `pp_trigger_efficiency/mc_based/closure`): pT dependence in η^pair panels (full range and
-pT < 74.24 GeV), η^pair and mass views in pair-pT panels; nominal series "full"; needs the signal (pT × m) histograms in
-FillPbPbMCTrigEffClosure (pp mass axis ParamsSet::SignalMinvRecoEffcyBins) → refill 6 ctr × {nocorr, nocorr_9eta}, existing 2D
-histograms checked unchanged; (c) list pp plot types missing for Pb+Pb → suggestions to the user. Files: FillPbPbMCTrigEffClosure.cxx,
-NEW plot_pbpb_mc_trig_eff_closure_views.cxx, NEW plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx.
+2026-11-14 (session "pbpb efficiencies plot"): DONE — 3-vs-9 ΔR comparisons (Steps 3, 4) + pp-layout closure plot sets, all 6 centralities
+(Progress Log 2026-11-14). OPEN for the user: D10 interp noise / f(1) = last knot (review it.1 CRITICAL), p ≤ 0 counter in the filler.
 
 2026-11-14: coarse-vs-fine pair-pT reco-eff comparison + strict AND split ptfine closures DONE (Progress Log); awaiting the user's binning judgement (D12).
 

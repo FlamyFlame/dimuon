@@ -11,7 +11,8 @@
 // eps_dR^cross = the Step-3 dR fit cascade of THIS centrality bin (expo -> polyu -> interp -> raw; eps_dR = f, flat f(1)
 // above dR = 1: dr_correction_apply.h). The test:
 //       C = Sum_{pairs with m1.passmu4 || m2.passmu4} w / p   /   Sum_{all pairs} w   = 1 ?
-// in (pair pT, eta^pair) on the CROSSX axes (ParamsSet::pT_bins_150 x the 9 pair_eta_proj_ranges_coarse_incl_gap panels),
+// in (pair pT, eta^pair) on the CROSSX axes (ParamsSet::pT_bins_150 x the 9 pair_eta_proj_ranges_coarse_incl_gap panels)
+// [+ (pair pT, m_mumu) for the signal version, ParamsSet::SignalMinvRecoEffcyBins()],
 // for two versions: "all_os" (the Step-3 pair selection) and "signal" (+ the data-like single-b reco signal cuts).
 // Series: "cascade" = eps_dR^cross from the pp cascade (expo with the pp A <= 0 restriction), eps_dR^single == 1 (the first
 // requested version, kept); "nodr" = eps1 + eps2 - eps1 eps2; "interp" = cross term from the interp tier, no Step 4;
@@ -185,6 +186,25 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
             h[pre + "A_" + k]   = num.at(v).Histo2D(model(pre + "A_" + k), "b_pair_pt", "b_pair_eta", "wA_" + k);
             h[pre + "B_" + k]   = num.at(v).Histo2D(model(pre + "B_" + k), "b_pair_pt", "b_pair_eta", "wB_" + k);
             pgt1[v + "_" + k] = num.at(v).Sum<double>("pgt1_" + k);
+        }
+    }
+    // MASS VIEW (user 2026-11-14, pp analog FillMCTrigEffClosure.cxx "MASS VIEW"): the same closure on (pT_bins_150 x m_mumu),
+    // SIGNAL version only (the all-OS version has no mass window); mass axis = ParamsSet::SignalMinvRecoEffcyBins() (the pp one).
+    // Same nodes and weights as the (pT, eta^pair) books above.
+    {
+        const std::vector<double> m_edges = ParamsSet::SignalMinvRecoEffcyBins();
+        const int nm = (int)m_edges.size() - 1;
+        auto model_m = [&](const std::string& n) {
+            return ROOT::RDF::TH2DModel(n.c_str(), ";p_{T}^{pair} [GeV];m_{#mu#mu} [GeV];#Sigma w", npt, pt_edges.data(), nm, m_edges.data());
+        };
+        const std::string pre = "h_closure_signal_minv_";
+        h[pre + "den"] = den.at("signal").Histo2D(model_m(pre + "den"), "b_pair_pt", "b_minv", "weight");
+        h[pre + "fired"] = num.at("signal").Histo2D(model_m(pre + "fired"), "b_pair_pt", "b_minv", "weight");
+        for (const auto& kv : pexpr) {
+            const std::string k = kv.first;
+            h[pre + "num_" + k] = num.at("signal").Histo2D(model_m(pre + "num_" + k), "b_pair_pt", "b_minv", "w_" + k);
+            h[pre + "A_" + k]   = num.at("signal").Histo2D(model_m(pre + "A_" + k), "b_pair_pt", "b_minv", "wA_" + k);
+            h[pre + "B_" + k]   = num.at("signal").Histo2D(model_m(pre + "B_" + k), "b_pair_pt", "b_minv", "wB_" + k);
         }
     }
     auto n_den = den.at("all_os").Count();
