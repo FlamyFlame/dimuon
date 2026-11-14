@@ -188,7 +188,7 @@ void ShareRatioRanges(std::vector<Figure*> group, bool per_panel)
             lo = 1.0; hi = 1.0;
             for (const Figure* F : group) { lo = std::min(lo, F->rlo[ip]); hi = std::max(hi, F->rhi[ip]); }
         }
-        if (hi - lo < 0.10) { const double m = 0.5 * (lo + hi); lo = m - 0.05; hi = m + 0.05; }
+        if (hi - lo < 0.04) { const double m = 0.5 * (lo + hi); lo = m - 0.02; hi = m + 0.02; }
         const double pad = 0.08 * (hi - lo);
         for (Figure* F : group) { F->rlo[ip] = lo - pad; F->rhi[ip] = hi + pad; }
     }
@@ -401,9 +401,8 @@ void plot_mc_trig_eff_closure_compr_3_vs_9_paireta(bool use_tight_wp = true)
                              sig, "#eta^{pair}", "d#sigma/d#eta^{pair} [nb]", false, false);
     Figure m_sig = Prepare(f, "h_closure_signal_minv_", false, pt_panels, kOutDir + "eta_mass_views/closure_minv_single_b_signal_cuts.png",
                            sig, "m_{#mu#mu} [GeV]", "d#sigma/dm_{#mu#mu} [nb/GeV]", false, false);
-    ShareRatioRanges({&ptz_os, &ptz_sig}, false);
-    ShareRatioRanges({&eta_os, &eta_sig}, true);
-    ShareRatioRanges({&m_sig}, true);
+    // ONE ratio range per panel of each PNG (user 2026-11-13: the all-OS ratios are much tighter than the signal ones)
+    for (Figure* F : {&ptz_os, &ptz_sig, &eta_os, &eta_sig, &m_sig}) ShareRatioRanges({F}, true);
     for (Figure* F : {&ptz_os, &ptz_sig, &eta_os, &eta_sig, &m_sig}) Draw(*F, psplit);
 
     // the numbers the figures are about: closure over region A, inclusive and per eta^pair bin

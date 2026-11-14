@@ -782,3 +782,7 @@ cascade at top level outside the crossx grouping; macro WP switch + registry); /
 pulls (trigger-binomial errors only) chi2/n 259/108 (3-bin) vs 131/108 (9-bin); 3-bin |eta^pair| < 0.5 signal 0.9845 +- 0.0021; the 9-bin
 edge (2.0,2.2) is worse (0.983 +- 0.008); finer cells absorb fluctuations of the same sample (not an independent preference).
 The older approach_comparison/ (cascade routing, full pT range) coexists; USER: keep / move / delete.
+2026-11-13 (user): the older cascade-based 3-vs-9 closure plots (plot_mc_trig_eff_closure_compare.cxx) moved from closure/approach_comparison/
+(removed) to closure/compr_3_vs_9_paireta_bin/ with the applied-routing comparison (pipeline Stage-4 path follows); ratio y ranges are now
+per panel per PNG in both macros (all-OS no longer shares the signal range; full-range macro: from points with ratio error < 0.05, clamp
+[0.8,1.2], off-range count on the canvas). /review-plot APPROVED it.2.

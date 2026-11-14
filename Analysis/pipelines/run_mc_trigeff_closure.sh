@@ -51,7 +51,7 @@
 #            and eta_mass_views/ directly under <mode dir>; the dR-fit-only cascade -> <mode dir>/dR_fit_only/.
 #            Other modes (nocorr_9eta): the cascade stays at the top level (since 2026-11-13 the Tight canonical-cell
 #            9-eta file also carries the hybrid, for plot_mc_trig_eff_closure_compr_3_vs_9_paireta.cxx only).
-#   Stage 4  plot_mc_trig_eff_closure_compare -> <plot base>/closure/approach_comparison/*.png
+#   Stage 4  plot_mc_trig_eff_closure_compare -> <plot base>/closure/compr_3_vs_9_paireta_bin/*.png (was approach_comparison/)
 #            the 2 approaches overlaid with the no-trigger series (3 lines), PLUS the single-panel
 #            pair-eta-summed chi^2/ndof non-closure chi^2/ndof(pT) = [sum_eta (C-1)^2/sigma_C^2] /
 #            n_dof built from the same ratios (user, 2026-09-03 -- each term is normalized by its
@@ -377,8 +377,8 @@ else
             closure_compare_nonclosure_chi2_single_b_signal_cuts.png)
   for wp in ${WPS}; do
     WPF="$(wp_flag "$wp")"; WPS_SUF="$(wp_suffix "$wp")"
-    CDIR="${PLOT_BASE}/mc_based$(plot_tag "8" "$wp")/closure/approach_comparison"
-    [[ "$wp" == tight ]] && CDIR="${PLOT_BASE}/mc_based/closure/approach_comparison"
+    CDIR="${PLOT_BASE}/mc_based$(plot_tag "8" "$wp")/closure/compr_3_vs_9_paireta_bin"
+    [[ "$wp" == tight ]] && CDIR="${PLOT_BASE}/mc_based/closure/compr_3_vs_9_paireta_bin"
     log "Stage 4 [${wp}]: the 2-approach overlay"
     for f in "${CMP_PNGS[@]}"; do rm -f "${CDIR}/${f}"; done
     ( cd "${PLOT_DIR}" && root -l -b -q \

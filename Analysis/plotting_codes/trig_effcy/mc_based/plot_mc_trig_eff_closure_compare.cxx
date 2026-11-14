@@ -164,7 +164,8 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
     const int ncol = static_cast<int>(std::ceil(std::sqrt((double)neta)));
     const int nrow = static_cast<int>(std::ceil((double)neta / ncol));
 
-    const std::string outdir = cfg.out_base + "closure/approach_comparison/";
+    // with the other 3-vs-9 grouping comparisons (user 2026-11-13; was closure/approach_comparison/)
+    const std::string outdir = cfg.out_base + "closure/compr_3_vs_9_paireta_bin/";
     gSystem->mkdir(outdir.c_str(), kTRUE);
 
     // ---------------- open the two approach files ------------------------------------------
@@ -192,7 +193,6 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
         std::vector<std::vector<TH1D*>> spec_cor, ratio;  // [pair-eta bin][approach]
     };
     std::vector<VersionData> vdata(kVersions.size());
-    std::vector<double> ratio_pts;
 
     for (size_t iv = 0; iv < kVersions.size(); ++iv) {
         const VersionCfg& V = kVersions[iv];
@@ -265,8 +265,6 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
                 SetConditionalRatioErrors(r, den, A, B);
                 delete A; delete B;
                 D.ratio[iz - 1][a] = r;
-                for (int b = 1; b <= r->GetNbinsX(); ++b)
-                    if (r->GetBinContent(b) > 0.) ratio_pts.push_back(r->GetBinContent(b));
                 num->Scale(1.0, "width");
                 D.spec_cor[iz - 1][a] = num;
                 for_range.push_back(num);
@@ -278,19 +276,23 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
         ApplyCommonLogYRange(for_range);
     }
 
-    // ---------------- the shared ratio range -------------------------------------------------
-    double rmin = 1.0, rmax = 1.0;
-    if (!ratio_pts.empty()) {
-        rmin = *std::min_element(ratio_pts.begin(), ratio_pts.end());
-        rmax = *std::max_element(ratio_pts.begin(), ratio_pts.end());
-    }
-    rmin = std::min(rmin, 1.0); rmax = std::max(rmax, 1.0);
-    if (rmax - rmin < 0.10) { const double m = 0.5 * (rmin + rmax); rmin = m - 0.05; rmax = m + 0.05; }
-    const double rpad = 0.08 * (rmax - rmin);
-    rmin -= rpad; rmax += rpad;
-    // Clamped to [0.8, 1.2] (plot review 2026-11-12): the statistics-limited top pair-pT bins otherwise set a ~[0, 3] range
-    // in which the percent-level difference between the groupings is invisible. Points outside are counted on the canvas.
-    rmin = std::max(rmin, 0.8); rmax = std::min(rmax, 1.2);
+    // ---------------- ratio range: ONE PER PANEL OF EACH PNG (user 2026-11-13) ----------------
+    // from the panel's own well-measured central values (both approaches) and 1, padded; clamped to [0.8, 1.2] so the statistics-
+    // limited top pair-pT bins cannot hide the percent-level difference between the groupings (off-range points counted)
+    auto panel_range = [&](const VersionData& D, int iz0) {
+        double lo = 1.0, hi = 1.0;
+        for (size_t a = 0; a < kApproaches.size(); ++a) {
+            const TH1D* r = D.ratio[iz0][a];
+            // well-measured points only (ratio error < 5 %): the statistics-limited top pair-pT bins of this full-range
+            // view would otherwise set every pad's range (plot review 2026-11-13); the others are counted if off-range
+            for (int b = 1; b <= r->GetNbinsX(); ++b)
+                if (r->GetBinContent(b) > 0. && r->GetBinError(b) < 0.05) { lo = std::min(lo, r->GetBinContent(b)); hi = std::max(hi, r->GetBinContent(b)); }
+        }
+        lo = std::min(lo, 0.99); hi = std::max(hi, 1.01);   // the unity line never on the frame edge
+        if (hi - lo < 0.04) { const double m = 0.5 * (lo + hi); lo = m - 0.02; hi = m + 0.02; }
+        const double pad = 0.10 * (hi - lo);
+        return std::make_pair(std::max(lo - pad, 0.8), std::min(hi + pad, 1.2));
+    };
 
     // ---------------- draw --------------------------------------------------------------------
     for (size_t iv = 0; iv < kVersions.size(); ++iv) {
@@ -298,14 +300,16 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
         VersionData&      D = vdata[iv];
 
         int n_offscale = 0;
-        for (int iz = 0; iz < neta; ++iz)
+        for (int iz = 0; iz < neta; ++iz) {
+            const auto rr = panel_range(D, iz);
             for (size_t a = 0; a < kApproaches.size(); ++a) {
                 TH1D* r = D.ratio[iz][a];
                 for (int b = 1; b <= r->GetNbinsX(); ++b) {
                     const double y = r->GetBinContent(b);
-                    if (y > 0. && (y < rmin || y > rmax)) ++n_offscale;
+                    if (y > 0. && (y < rr.first || y > rr.second)) ++n_offscale;
                 }
             }
+        }
 
         // Five series need three legend rows, so the reserved header strip is taller than the
         // single-approach figure's.
@@ -358,7 +362,7 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
                 r->SetTitle("");
                 r->SetMarkerColor(kApproaches[a].colour); r->SetLineColor(kApproaches[a].colour);
                 r->SetMarkerStyle(kApproaches[a].marker); r->SetMarkerSize(1.0);
-                r->GetYaxis()->SetRangeUser(rmin, rmax);
+                r->GetYaxis()->SetRangeUser(panel_range(D, iz - 1).first, panel_range(D, iz - 1).second);
                 r->GetYaxis()->SetTitle("corrected / no trigger");
                 r->GetYaxis()->SetNdivisions(505);
                 r->GetYaxis()->SetTitleSize(0.100); r->GetYaxis()->SetLabelSize(0.095);
@@ -564,7 +568,7 @@ void plot_mc_trig_eff_closure_compare(const std::string& sample = "pp_full",
         for (int bx = 1; bx <= nptx; ++bx) std::cout << " " << ncell[bx];
         std::cout << " (of " << neta << ")" << std::endl;
     }
-    std::cout << "  shared ratio-pad range [" << rmin << ", " << rmax << "]" << std::endl;
+    std::cout << "  ratio-pad ranges: one per panel of each PNG" << std::endl;
 
     for (TFile* f : fin) f->Close();
     std::cout << "done." << std::endl;
