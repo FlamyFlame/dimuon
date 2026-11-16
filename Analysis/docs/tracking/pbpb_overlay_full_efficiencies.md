@@ -185,6 +185,11 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   5–10 pt5, 5–10 pt6 (C 0.28–0.30), 20–30 pt6 (fit_ok 0); S4 20–30 pt6, 50–80 pt6 (fit_ok 0); rp05 S3 0–5 pt6, 5–10 pt6, 50–80 pt6
   (C ≤ 0.37), 20–30 pt6 (fit_ok 0); S4 same 2 as expo_enh. 9 η: 29 (S3) / 8–9 (S4) of 324 per method.
 
+- D16 (USER 2026-11-16, after R9) remedy for the forward-cell non-closure (fit points carried by few high-weight pairs): (1) FIRST a minimum
+  Kish N_eff rule for the ΔR points of the Pb+Pb FULL enhancement fits, refit + redo the closure; (2) ONLY IF large non-closure remains, a
+  goodness-of-fit acceptance — cut chosen carefully, list the affected cells to avoid bias, and FLAG any (pair-pT, η^pair) cell that is
+  treated differently across centralities (dR correction applied in some classes, ε_ΔR = 1 in others) for human attention.
+
 ## Implementation Plan
 | # | Step | § | Review | Status |
 |---|---|---|---|---|
@@ -512,6 +517,23 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
 - RUNNING: `STAGES="drfit closure" run_pbpb_overlay_mc_efficiencies.sh` (FULL, 6 ctr).
 
 ## Results & Observations
+### R10 — D16 N_eff rule + GoF acceptance (2026-11-16; closure log 20261116_115959_overlay24; census text files in
+`plots/pbpb_trigger_efficiency/mc_based/closure_vs_centrality/d16_census/` = scratch gof.C / cross.C)
+- Step 1, N_eff ≥ 10 merging (22 % of points < 10, mostly far ΔR): inclusive closure ~unchanged; large single-cell non-closure REMAINED. The
+  20–30 % 18–26 GeV forward outlier point (0.848 ± 0.016 at ΔR 0.175) has N_eff ≈ 52 → not a low-statistics point; the fits fail on a
+  genuine dip at ΔR 0.15–0.25. Side effect: sparse forward cells 36–74 GeV |η| 2.0–2.2 now have too few points → fit_ok = 0 in ALL centralities.
+- Step 2, GoF p < 1e-3 (kDrCorrFitMinPValue): rejects 24 of 432 cell-fits (6 ctr × 18 cells × 2 steps × 2 forms, < 74 GeV); total rejected 92.
+  Cured: 20–30 % 18–26 fwd (1.07–1.17 → within 5 %), 10–20 % 36–52 GeV 1–2 (1.10–1.14 → within 5 %).
+  Inclusive (all-OS | signal), S3/S4 expo/expo, expo/rp05, rp05/rp05: 0.9984–1.0065 / 0.9965–1.0007 / 0.9971–1.0013 | 0.9973–1.0046 /
+  1.0011–1.0133 / 0.9989–1.0067 → expo/expo and rp05/rp05 both within ~0.7 %; mixed expo/rp05 still +1.2–1.3 % (signal, 20–50 %).
+- REMAINING |C−1| > 5 % cells (all-OS): mostly |η| 2.0–2.2 (statistics: nodr itself 0.94 at 0–5 % 52–74 GeV), and cells where ONE step is
+  rejected while the other is applied: 0–5 % 36.7–52.2 |η|<1 (S3 GoF-rejected, S4 applied) 0.93–0.94 vs nodr 0.999; 20–30 % 25.8–36.7 fwd
+  and 52–74 GeV 1–2 (S3 fit_ok 0, S4 applied) 0.93–0.95. Physics: the Step-3 (cross) and Step-4 (single) enhancements largely CANCEL in the
+  union (nodr closes within ~1 % in most cells), so applying one without the other biases the cell. → proposal for the USER: reject a cell
+  JOINTLY (both steps → 1) when either step's fit is rejected.
+- CROSS-CENTRALITY (human attention, D16): 27 (step, form, cell) combinations are treated DIFFERENTLY across centrality (fit in some classes,
+  ε_ΔR = 1 in others), e.g. S3 18.2–25.8 GeV |η| 2.0–2.2 expo_enh AAAGGA, S4 36.7–52.2 GeV |η| 1–2 expo_enh GAGGAG, S3 52–74 GeV |η| 1–2
+  ffAfAf (A = applied, f = fit_ok 0, G = GoF, per 0–5|5–10|10–20|20–30|30–50|50–80); full list in d16_census/dr_fit_acceptance_vs_centrality.txt.
 ### R9 — D15 closure FORM COMPARISON (2026-11-16; fitted ε_ΔR only, 3 |η^pair| cells, rejected cell → 1; 9 < pT^pair < 74.24 GeV)
 Inclusive C (conditional err.) — S3/S4 = expo_enh/expo_enh | expo_enh/rp05 | rp05/rp05 (nodr all-OS 0.993–0.997):
 | ctr | all-OS | signal |
@@ -708,6 +730,9 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-11-16 ~13:00 (D16) steps 1+2 DONE (R10). WAITING FOR THE USER: (a) joint per-cell rejection (both steps → 1 if either fit rejected)?
+(b) the 27 cross-centrality inconsistencies; (c) form choice. Then /review-analysis-code (D16 code) + /review-plot on the final set.
+
 2026-11-16 ~02:45 (session "hijing dR fitting forms compr", D15): code + reruns DONE (drfit 6 ctr: logs pipelines/logs_pbpb_overlay_eff/
 20261116_013537_overlay24; closure: 20261116_021809_overlay24); results R9. /review-analysis-code ESCALATED at it.2 (log
 .claude/logs/review-analysis-code-20261116-013636-pbpb-dr-fit-only-d15.md): forward-cell fits pulled by low-N_eff points → closure 1.1–1.28 in

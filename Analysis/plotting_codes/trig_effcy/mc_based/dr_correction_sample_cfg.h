@@ -20,6 +20,9 @@
 #ifndef DR_CORRECTION_SAMPLE_CFG_H
 #define DR_CORRECTION_SAMPLE_CFG_H
 
+#include <TMath.h>
+#include <TGraphErrors.h>
+#include <TF1.h>
 #include <algorithm>
 #include <stdexcept>
 #include <string>
@@ -165,6 +168,30 @@ inline bool DrCorrBaselineScreenOff(const std::string& key) { return DrCorrIsOve
 // D15: the Pb+Pb overlay FULL applies FITTED eps_dR only -- no interpolation, no raw-bin fallback; a rejected cell gets
 // eps_dR = 1 (user). Same sample set as above, kept as its own question.
 inline bool DrCorrFitOnly(const std::string& key) { return DrCorrIsOverlay(key) && !DrCorrIsOverlayTest(key); }
+// D16 (user 2026-11-16) GOODNESS-OF-FIT ACCEPTANCE for the fit-only samples: a cell fit whose chi2 on its OWN fitted points
+// (the stored g_stepN_pt*_eta*, after the D16 N_eff merging) has p-value < kDrCorrFitMinPValue is rejected (-> eps_dR = 1, as
+// any rejected cell). 1e-3 (~3.3 sigma): the errors are binomial-conditional and the median cell chi2/ndf is 1.1-1.6, so the cut
+// removes only shapes that clearly do not describe their points; it was checked against the per-cell closure (R10).
+inline constexpr double kDrCorrFitMinPValue = 1e-3;
+// chi2 p-value of TF1 f on graph g (EX0; ndf = points - free parameters); -1 if not computable (ndf <= 0 or no points)
+inline double DrCorrFitPValue(const TF1* f, const TGraphErrors* g)
+{
+    if (!f || !g || g->GetN() == 0) return -1.;
+    double c2 = 0.;
+    for (int i = 0; i < g->GetN(); ++i) {
+        if (!(g->GetEY()[i] > 0.)) continue;
+        const double r = (g->GetY()[i] - f->Eval(g->GetX()[i])) / g->GetEY()[i];
+        c2 += r * r;
+    }
+    const int ndf = g->GetN() - f->GetNumberFreeParameters();
+    return ndf > 0 ? TMath::Prob(c2, ndf) : -1.;
+}
+inline bool DrCorrGoFAccepted(const std::string& key, const TF1* f, const TGraphErrors* g)
+{
+    if (!DrCorrFitOnly(key)) return true;
+    const double p = DrCorrFitPValue(f, g);
+    return p < 0. || p >= kDrCorrFitMinPValue;   // ndf <= 0: no GoF information -> not rejected on it
+}
 inline std::string DrCorrSiblingTree(const DrCorrSample& s, const std::string& name);
 
 // `ctr_bin` (2026-10-15): index into the "default" Pb+Pb centrality binning of PbPbBaseClass.h

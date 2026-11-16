@@ -706,6 +706,8 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
                 const double C  = F[is].f ? F[is].f->GetParameter(F[is].f->GetNpar() - 1) : F[is].g->Eval(1.0);   // = DrCorrectionEvaluator::kDrMax
                 const double eC = F[is].f ? F[is].f->GetParError(F[is].f->GetNpar() - 1) : 0.;
                 accepted[is] = DrCorrPlateauUsable(C, eC)
+                               && (!F[is].f || DrCorrGoFAccepted(cfg.key, F[is].f,
+                                       dynamic_cast<TGraphErrors*>(series[is].ffit->Get(Form("g_step%d_pt%d_eta%d", step, iy, iz)))))
                                && (DrCorrBaselineScreenOff(cfg.key) || DrCorrBaselineConsistent(C, plateau_of(series[is], iy, iz), plateau_err_of(series[is], iy, iz),
                                                            DrCorrBaselineImpreciseSkip(cfg.key)));
             }

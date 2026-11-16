@@ -154,6 +154,7 @@ struct DrCorrectionEvaluator {
     int n_cells_fitted = 0, n_cells_raw = 0, n_cells_dead = 0;
     int n_cells_bad_C  = 0;   // fit_ok = 1 but the fitted baseline C failed the screen
     int n_cells_screen_skipped = 0;   // ACCEPTED with the C/plateau screen skipped (pp, imprecise plateau, D49)
+    int n_cells_gof_rejected = 0;     // D16: fit p-value < kDrCorrFitMinPValue (fit-only samples)
     int n_cells_fit_only_unity = 0;   // D15 (Pb+Pb overlay FULL): no accepted fit -> eps_dR = 1 (no raw / interp fallback)
     // Extrema of the DELIVERED correction over the accepted cells (reported, not screened).
     double max_corr = -1e300, min_corr = 1e300;
@@ -329,7 +330,16 @@ struct DrCorrectionEvaluator {
                         // DrCorrPlateauUsable bounds C only from below; a runaway C passes it and
                         // silently inflates 1/eps_dR. See DrCorrBaselineConsistent for the case
                         // that forced this (C = 3.98 against a measured plateau of 0.82).
-                        if (DrCorrPlateauUsable(C, eC) && (screen_off || DrCorrBaselineConsistent(C, measured_plateau(iy, iz), measured_plateau_err(iy, iz), imprecise_skip))) {
+                        // D16: fit-only samples also need goodness of fit on the cell's own fitted points
+                        const bool gof_ok = DrCorrGoFAccepted(cfg.key, f,
+                            dynamic_cast<TGraphErrors*>(ff->Get(Form("g_step%d_pt%d_eta%d", step, iy, iz))));
+                        if (!gof_ok) {
+                            ++n_cells_gof_rejected;
+                            std::cout << "  ** D16 cell (pair pT bin " << iy << ", pair eta bin " << iz << "): fit p-value "
+                                      << DrCorrFitPValue(f, dynamic_cast<TGraphErrors*>(ff->Get(Form("g_step%d_pt%d_eta%d", step, iy, iz))))
+                                      << " < " << kDrCorrFitMinPValue << " -> rejected" << std::endl;
+                        }
+                        if (gof_ok && DrCorrPlateauUsable(C, eC) && (screen_off || DrCorrBaselineConsistent(C, measured_plateau(iy, iz), measured_plateau_err(iy, iz), imprecise_skip))) {
                             c.fit = f; c.C = C; ++n_fitted;
                             note_screen_skip(iy, iz, C, "fitted");
                             // The screen bounds the DENOMINATOR C, not the delivered correction
@@ -347,6 +357,7 @@ struct DrCorrectionEvaluator {
                             }
                             continue;
                         }
+                        if (gof_ok || !DrCorrPlateauUsable(C, eC)) {   // (a GoF-only rejection was printed above)
                         ++n_cells_bad_C;
                         const double mp = measured_plateau(iy, iz);
                         const bool   runaway = !screen_off && !DrCorrBaselineConsistent(C, mp, measured_plateau_err(iy, iz), imprecise_skip);
@@ -359,13 +370,14 @@ struct DrCorrectionEvaluator {
                                       << ", allowed " << 1.0 / kDrCorrBaselineMaxRatio << " - "
                                       << kDrCorrBaselineMaxRatio << ")";
                         std::cout << (fit_only ? " -> rejected (D15: eps_dR = 1)" : " -> rejected, falling back to the next tier") << std::endl;
+                        }
                     }
                 }
                 if (fit_only) {   // D15: no fallback tier -- eps_dR = 1 in this cell (Cell default: no fit, no raw)
                     ++n_dead; ++n_cells_fit_only_unity;
                     std::cout << "  ** D15 cell (pair pT bin " << iy << ", pair eta bin " << iz << "): no accepted fit ("
                               << (h_fit_ok->GetBinContent(iy, iz) < 0.5 ? "fit_ok = 0"
-                                  : ff->Get(Form("f_step%d_pt%d_eta%d", step, iy, iz)) ? "baseline C unusable" : "fit_ok = 1 but NO TF1 stored")
+                                  : ff->Get(Form("f_step%d_pt%d_eta%d", step, iy, iz)) ? "baseline C unusable or GoF p < 1e-3" : "fit_ok = 1 but NO TF1 stored")
                               << ") -> eps_dR = 1" << std::endl;
                     continue;
                 }
@@ -414,7 +426,7 @@ struct DrCorrectionEvaluator {
                   << " with no correction at all (eps_dR = 1); of the rejected, "
                   << n_cells_bad_C << " had fit_ok = 1 but an unusable baseline C; "
                   << n_cells_screen_skipped << " accepted with the C / plateau screen bypassed (imprecise plateau, D49)"
-                  << (fit_only ? "; D15 fit-only (Pb+Pb): " + std::to_string(n_cells_fit_only_unity) + " cell(s) without an accepted fit -> eps_dR = 1, C / plateau screen OFF" : std::string())
+                  << (fit_only ? "; D15 fit-only (Pb+Pb): " + std::to_string(n_cells_fit_only_unity) + " cell(s) without an accepted fit -> eps_dR = 1 (" + std::to_string(n_cells_gof_rejected) + " by the D16 GoF cut), C / plateau screen OFF" : std::string())
                   << std::endl;
         if (n_fitted > 0)
             std::cout << "     delivered eps_dR over the ACCEPTED cells spans ["
