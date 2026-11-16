@@ -207,6 +207,20 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 ## Progress Log
 
+### 2026-11-15 status check; two brokerage-stuck skims → input staged at BNL
+- Baseline (user "208") = 206 merges of 11-08 + 2 of 11-09: 56 obsolete 12+, 152 valid → 147 available_ok (2.961 M ev),
+  5 not (148k ev). New since: 46 merges, 0.893 M ev (43 available_ok, 0.805 M) = +28.7 % on the valid baseline
+  (b0–5 +17 %, b5–9 +11 %, b9–12 +60 %, mostly 72887). Total 190 available_ok (3.77 M ev).
+- Stuck `pending` with "no candidates. brokerage failed" (autofix acts only on `exhausted`): skim v3 53653290 (merge
+  53158430, 20/35 files; input complete only at DESY-HH_DATADISK) and v1 53550994 (merge 53158248, 14/16, since 11-08;
+  complete only at INFN-T1). Both KILLED (partial, never farmed). Input rules (30 d, BNL-OSG2_LOCALGROUPDISK):
+  **4b12cabaf2d24e109a0e2d12948c8f0c** (53158430), **d7fc09a688af45e1951bfd94385fce30** (53158248); both in `holds.tsv`.
+  Old watcher (pid 2247801, iter 88/96) stopped; new harness-owned `AUTO_SUBMIT=1 overlay_full_watch.sh 30 96` exits
+  ACTION when a hold rule is OK → `submit --resubmit <merge> --ver-tag <next>`, remove hold line.
+- 21:16 EST: both input rules OK (35/35, 16/16) → re-skims **53663641** (53158430, Nov2026.v4) and **53663644**
+  (53158248, Nov2026.v2); hold lines removed; watcher restarted (harness-owned, AUTO_SUBMIT=1).
+- Gap to fix later: autofix should also catch long-`pending` skims with a brokerage errordialog.
+
 ### 2026-11-13 partial re-skim → never link partial skims; input staging to BNL
 - v2 re-skim 53622847 of merge 53160711 (72850 pn pTH14_24, b0–5) ended `finished` with 10/35 files: 25 failed at
   UKI-LT2-RHUL_VP on STAGE-IN (pilot 1151 transfer timeout, 1324 service not available). The input's only complete
@@ -437,7 +451,7 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 
 ## Latest Stage
 
-2026-11-11 (after the user's ip12+ ruling): all "12+" skims killed / LGD rules deleted / farm links + records removed
-(R5); requests OBSOLETE in `requests.tsv`. 141 valid datasets `available_ok`, ~33 skims in flight, 1 newly READY
-(72887 b9–12 merge 53184202). Next: restart `AUTO_SUBMIT=1 overlay_full_watch.sh`; verify the 53 rules are gone
-after the 1 h rucio expiry; wait for the regenerated ip12+ requests (Runbook 0).
+2026-11-15 21:20 EST: 190 available_ok (3.77 M ev). Re-skims in flight for the 5 remaining baseline merges: 53625135,
+53621244, 53620235 (v2) and 53663641 (v4), 53663644 (v2), the last two on inputs staged at BNL (rules 4b12cabaf2d2…,
+d7fc09a688af…, 30 d). Watcher running (AUTO_SUBMIT=1, 30 min). Next: all reach available_ok; regenerated ip12+ requests
+(Runbook 0); optional autofix extension for brokerage-stuck `pending` skims (asked user).
