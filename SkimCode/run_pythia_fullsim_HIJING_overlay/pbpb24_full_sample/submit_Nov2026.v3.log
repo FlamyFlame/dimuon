@@ -43,3 +43,45 @@ INFO : upload sandbox
 INFO : submit user.yuhang.NTUP.OvlPbPb24.pn_hQCD_DiMu_pTH14_24.vtxz-4_8mm_b0_5fm.tid53160711.Nov2026.v3./
 INFO : succeeded. new jediTaskID=53644348
 
+=== 2026-11-14 18:37:49 merge 53158430
+WARNING : Very small --nFilesPerJob tends to generate so many short jobs which could send your task to exhausted state after scouts are done, since short jobs are problematic for the grid. Please consider not to use the option.
+INFO : using CMTCONFIG=x86_64-el9-gcc14-opt
+INFO : extracting run configuration
+WARNING : argument of --trf doesn't contain any %OUT
+INFO : archiving source files with cpack
+INFO : the build directory is /gpfs/mnt/atlasgpfs01/usatlas/workarea/yuhanguo/dimuon_codes/SkimCode/build_25
+INFO : archiving source files
+INFO : archiving InstallArea
+INFO : checking sandbox
+INFO : upload sandbox
+INFO : submit user.yuhang.NTUP.OvlPbPb24.pp_hQCD_DiMu_pTH125_300.vtxz-28_5mm_b0_5fm.tid53158430.Nov2026.v3./
+INFO : succeeded. new jediTaskID=53653290
+
+=== 2026-11-16 00:27:39 merge 53160749
+WARNING : Very small --nFilesPerJob tends to generate so many short jobs which could send your task to exhausted state after scouts are done, since short jobs are problematic for the grid. Please consider not to use the option.
+INFO : using CMTCONFIG=x86_64-el9-gcc14-opt
+INFO : extracting run configuration
+WARNING : argument of --trf doesn't contain any %OUT
+INFO : archiving source files with cpack
+INFO : the build directory is /gpfs/mnt/atlasgpfs01/usatlas/workarea/yuhanguo/dimuon_codes/SkimCode/build_25
+INFO : archiving source files
+INFO : archiving InstallArea
+INFO : checking sandbox
+INFO : upload sandbox
+INFO : submit user.yuhang.NTUP.OvlPbPb24.pp_hQCD_DiMu_pTH125_300.vtxz-4_8mm_b0_5fm.tid53160749.Nov2026.v3./
+INFO : succeeded. new jediTaskID=53664678
+
+=== 2026-11-16 04:46:01 merge 53149719
+WARNING : Very small --nFilesPerJob tends to generate so many short jobs which could send your task to exhausted state after scouts are done, since short jobs are problematic for the grid. Please consider not to use the option.
+INFO : using CMTCONFIG=x86_64-el9-gcc14-opt
+INFO : extracting run configuration
+WARNING : argument of --trf doesn't contain any %OUT
+INFO : archiving source files with cpack
+INFO : the build directory is /gpfs/mnt/atlasgpfs01/usatlas/workarea/yuhanguo/dimuon_codes/SkimCode/build_25
+INFO : archiving source files
+INFO : archiving InstallArea
+INFO : checking sandbox
+INFO : upload sandbox
+INFO : submit user.yuhang.NTUP.OvlPbPb24.pp_hQCD_DiMu_pTH24_40.vtxz-71_2mm_b9_12fm.tid53149719.Nov2026.v3./
+INFO : succeeded. new jediTaskID=53667228
+

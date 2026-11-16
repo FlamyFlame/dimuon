@@ -509,6 +509,7 @@ RETRY_LOG = os.path.join(BK_DIR, 'skim_retries.tsv')    # skim_tid, merge_tid, d
 HOLDS = os.path.join(BK_DIR, 'holds.tsv')    # merge_tid, input rule id (BNL LGD), reason, date: autofix skips the
                                               # merge until the input rule is OK, then re-skims it + drops the line
 STUCK_HOURS = 12        # a skim pending this long with a brokerage errordialog is stuck (JEDI re-brokers in minutes)
+BNL_WAIT_HOURS = 72    # brokerage-stuck with the input already at BNL: capped queue, wait this long before NEEDS-HUMAN
 INPUT_RULE_LIFETIME = 2592000                 # 30 d: staged input AODs clean themselves up
 BROKERAGE_MSGS = ('brokerage failed', 'no candidates')
 
@@ -536,6 +537,12 @@ def brokerage_stuck(t, now=None):
     return (now - c).total_seconds() > STUCK_HOURS * 3600
 
 
+def t_age_hours(tid):
+    t = (get_json(f"{PANDA}/task/{tid}/?json").get('task') or {})
+    c = datetime.datetime.strptime(t['creationdate'][:19].replace('T', ' '), '%Y-%m-%d %H:%M:%S')
+    return (datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - c).total_seconds() / 3600
+
+
 def bnl_complete(did):
     rc, out = sh(['rucio', 'list-dataset-replicas', did])
     for line in out.splitlines():
@@ -556,7 +563,15 @@ def stage_input(r, skim_tid, dry_run):
     (its partial output is never farmed: lgd links only complete skims). Returns an error string or None."""
     did = f"{r['aod_dataset'].split('.')[0]}:{r['aod_dataset']}"
     if bnl_complete(did):
-        return f"{r['merge_tid']} (skim {skim_tid} brokerage-stuck although the input is already complete at BNL)"
+        # input already at BNL: the usual cause is a capped queue ("temporary problems" in the JEDI log), e.g. the
+        # b0-5 jobs need ~2.7 GB -> SCORE_HIMEM, whose user-analysis share at BNL is often over its cap (53663644,
+        # 2026-11-16: 12/16 files done at BNL, rest waiting) -> wait; escalate only if still stuck after BNL_WAIT_HOURS
+        if t_age_hours(skim_tid) < BNL_WAIT_HOURS:
+            print(f"WAIT merge {r['merge_tid']}: skim {skim_tid} brokerage-waiting with the input at BNL "
+                  f"(capped queue; escalates after {BNL_WAIT_HOURS} h)")
+            return None
+        return (f"{r['merge_tid']} (skim {skim_tid} brokerage-stuck > {BNL_WAIT_HOURS} h although the input is "
+                f"complete at BNL; read its JEDI log)")
     print(f"STAGE merge {r['merge_tid']}: skim {skim_tid} brokerage-stuck -> rule {did} -> {LGD_RSE}, kill skim")
     if dry_run:
         return None

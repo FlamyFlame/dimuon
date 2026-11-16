@@ -174,7 +174,7 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
    `finished` → retryTask; **brokerage-stuck** skim (errordialog "brokerage failed"/"no candidates" and `exhausted`, or
    `pending`/`ready` > 12 h after creation) → input AOD rule to BNL LGD (30 d) + `holds.tsv` + kill skim; held merge
    with rule OK and terminal latest skim → re-skim next VER_TAG + drop the hold; hold rule not OK/REPLICATING →
-   NEEDS-HUMAN) and exits with ONE line: `DONE` / `ACTION: …` (failed skim, mismatch,
+   NEEDS-HUMAN; stuck although the input is already at BNL = capped HIMEM queue → WAIT ≤ 72 h, then NEEDS-HUMAN) and exits with ONE line: `DONE` / `ACTION: …` (failed skim, mismatch,
    warning, overlap above the R1 baseline 16, newly READY datasets to submit) / `TIMEOUT`. Log
    `pbpb24_full_sample/watch.log`.
 6. Append a Progress Log entry; bump INDEX.md; commit the bookkeeping files.
@@ -235,6 +235,14 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
   released; 53622404 back to `pending` → staged (rule **7d761f0cfd9b4072b2977ed553812392**, skim killed, hold). Watcher
   then stopped on a spurious NEEDS-HUMAN for 53184504: autofix used the skim_state read BEFORE release_holds
   resubmitted → fixed (re-read after release); dry-run clean; watcher restarted.
+- 2026-11-16 10:47 EST (iter 19, 197 available_ok): watcher stopped on NEEDS-HUMAN "53158248 brokerage-stuck although the
+  input is already complete at BNL" (re-skim 53663644, 12/16 files). JEDI log: BNL IS a candidate; the remaining jobs
+  are SCORE_HIMEM (scouts measured ~2.6–2.8 GB RSS on these b0–5 events → JEDI minRAM 2700 MB) and BNL/SCORE_HIMEM is
+  "capped with gshare+resource_type" (nQueue 5674 > 2×2235 running) = temporary problem, JEDI waits; 6 HIMEM jobs of
+  this task did finish at BNL that day. Same for 53664678 (53160749 v3, 20/35). Also explains v1 53550994 (14/16 for a
+  week at INFN-T1). → `stage_input`: input already complete at BNL → `WAIT` (no stop) until the skim is
+  `BNL_WAIT_HOURS` = 72 h old, then NEEDS-HUMAN. Done meanwhile: 53158430 (v4 53663641) and 53184504 (v2 53664405)
+  `done`; 53160749 hold released → re-skim **53664678** (v3). Watcher restarted.
 
 ### 2026-11-13 partial re-skim → never link partial skims; input staging to BNL
 - v2 re-skim 53622847 of merge 53160711 (72850 pn pTH14_24, b0–5) ended `finished` with 10/35 files: 25 failed at
@@ -466,6 +474,6 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 
 ## Latest Stage
 
-2026-11-15 23:50 EST: 193 available_ok. Re-skims in flight: 53621244, 53620235, 53663641, 53663644, 53664405 (+ done ones
-awaiting lgd). Hold: 53160749 (rule 7d761f0c…, auto re-skim when OK). Watcher running (harness-owned, AUTO_SUBMIT=1, 30 min).
-Next: all reach available_ok; regenerated ip12+ requests (Runbook 0).
+2026-11-16 11:05 EST: 197 available_ok. Last baseline/new stragglers: 53663644 (53158248, 12/16) and 53664678 (53160749,
+20/35), both on BNL-staged inputs, waiting for BNL SCORE_HIMEM capacity (WAIT; escalate after 72 h). No holds. Watcher
+running (harness-owned, AUTO_SUBMIT=1, 30 min). Next: all reach available_ok; regenerated ip12+ requests (Runbook 0).
