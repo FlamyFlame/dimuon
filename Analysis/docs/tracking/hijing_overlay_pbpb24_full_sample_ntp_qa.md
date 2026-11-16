@@ -237,3 +237,39 @@ QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconf
 
 ### 2026-11-11 — "12+" (b = 0 fm) shown ONLY in impact_parameter/ plots
 `plot_overlay_full_qa_kinematics.C`: `bShown` = {0,1,2} for every plot (vertex, pair_pt, truth_mass, other/event_counts grid, vertex_summary.csv); `bShownIP` (= + "12+") only for `impact_parameter/` (centrality_per_b, fcal_et_per_b_event_tree, truth_pair_pt_per_b). Rerun done. The 12+ NTUPs are being removed from LGD, so the impact_parameter plots (made while the 12+ ntuple still existed) are backed up at `plots/hijing_overlay_full_sample_qa/impact_parameter_backup_wrong_ip12+/` — they cannot be reproduced after removal; a rerun without set B will drop 12+ from them. `cfgset_counts.csv` still lists 12+ (bookkeeping table, not a plot).
+
+### 2026-11-16 — PLAN: event-level FCal ΣE_T and N_trk^HI-Tight, Pb+Pb 2024 data vs overlay MC (user request)
+User: are the MC event-geometry variables (FCal ΣE_T, N_trk^{HI Tight}) shaped like data, i.e. is an MC reweighting needed?
+2 PNGs (linear y, log y), 2 panels (FCal left, N_trk right), Pb+Pb 2024 data vs overlay MC with the CURRENT production weight.
+User decisions (2026-11-16): EVENT-level (one entry per event, not per pair); STANDALONE from the raw NTUPs (no NTP rerun);
+event-level HLT_mu4_L1MU3V in both (data skim is triggered; no per-muon match); >= 2 raw reco muons (muon collection size, no WP,
+no truth match) — data per the user (MC filters on 2 truth muons), applied to MC too for an identical reco-level selection; data after
+the 5 event-selection cuts + bad run/LB exclusion, mirrored EXACTLY from PbPbExtras::PassEventSel (same logic as
+plotting_codes/event_selection/fill_pbpb_evsel_run_lb_diag.cxx). N_trk^{HI Tight} = trk_numqual[3] (pT > 400 MeV); FCal = (FCal_Et_P+FCal_Et_N)
+MeV -> TeV. MC weight = the NTP event_tree weight, constant per (slice, beam, z, b) group (checked: 155 groups, spread 0), attached by
+config; MC input = exactly the NTP's datasets (groups present in event_tree; per-group raw entries must equal cfgset_counts). No MC
+event selection (ZDC not simulated). Shapes normalized by the weighted event count in 0–50 % (fully populated by b < 12 fm), centrality
+edges of the 2023/2024 FCal calibration drawn. Diagnosis plots (exempt from /review-plot). Output plots/hijing_overlay_full_sample_qa/event_geometry/.
+
+### 2026-11-16 — RESULTS: event-level FCal ΣE_T / N_trk^HI-Tight, Pb+Pb 2024 data vs overlay MC (diagnosis)
+- Code: `plotting_codes/overlay_full_sample_qa/build_event_geometry_mc_inputs.py` (MC input list = exactly the NTP's datasets: 155 groups, record
+  entries == NTP n_events in every group, 1008 raw files; 46 record groups farmed after the NTP skipped), `fill_event_geometry.cxx` (standalone
+  raw-NTUP filler, selection as in the plan; data event selection = line-by-line PbPbExtras::PassEventSel), `plot_event_geometry.cxx`.
+  Fill: 22 local jobs, all rc 0; hists `plots/hijing_overlay_full_sample_qa/event_geometry/hists/{data_pbpb24,mc_overlay_full}.root`.
+- Counts: data 92 650 031 read → HLT_mu4 84 844 777 → ≥ 2 muons 50 484 259 → event selection 50 120 561 (99.3 %). MC: Σw read = 84.67 =
+  the NTP event_tree Σw (all 2 953 000 events); HLT_mu4 85 %, ≥ 2 reco muons 84 % of Σw; 2 579 931 events filled.
+- Plots: `event_geometry/fcal_ntrk_data_vs_overlay_{liny,logy}.png` (normalized to the 0–50 % event count of each sample; ratio data/MC).
+- Fractions of 0–80 % events per crossx class (data | MC | data/MC): 0–5 % 0.263 | 0.251 | 1.05; 5–10 % 0.215 | 0.121 | 1.78; 10–20 % 0.271 |
+  0.138 | 1.96; 20–30 % 0.140 | 0.144 | 0.97; 30–50 % 0.094 | 0.246 | 0.38; 50–80 % 0.018 | 0.100 | 0.17.
+- FINDINGS: (1) the MC b mix (1/3 per b interval, flat-in-interval) is far from the data's (hard-process ∝ T_AB(b)) centrality distribution:
+  data/MC ratio 0.1–2.3 across FCal, with b-interval structure (MC peaks at the b 9–12 fm region ≈ 0.4–0.6 TeV and b 0–5 fm ≈ 4–4.3 TeV).
+  (2) HIJING FCal ΣE_T is TOO HIGH in central events: data end at ≈ 4.8 TeV, MC extends to ≥ 5.6 TeV; 8.1 % of MC 0–80 % events have
+  FCal > 4.8 TeV (data 0.85 %); mean FCal in the 0–5 % class 4.54 (MC) vs 4.29 TeV (data). N_trk^{HI Tight} tail also longer in MC (to ≈ 3450 vs
+  ≈ 3000). → with the data FCal edges, MC central events are classified MORE central than data events of the same occupancy; (2) is a
+  calibration/shape mismatch, (1) is a weighting choice. Neither is reweighted (nothing changed; user to decide).
+- (3) FCal ↔ occupancy relation differs: ⟨N_trk^{HI Tight}⟩ at fixed FCal, data/MC = 0.95 (0.1 TeV), 1.07 (0.5), 1.08 (1.0), 1.14 (2.0), 1.17 (2.5),
+  1.16 (3.0–3.5), 1.14 (4.0–4.8) (profile of h_ntrk_vs_fcal). I.e. an MC event in a given FCal class has ≈ 14 % FEWER HI-Tight tracks than a data event
+  of the same class (consistent with the TEST-sample ratio 0.91 in hijing_overlay_pbpb24_test_sample_skim.md). FCal-defined MC classes are therefore
+  NOT occupancy-matched to the data classes — the direction of the efficiency bias depends on whether the relevant (ID / MS) occupancy is
+  better tracked by FCal or by N_trk. Open for the user: occupancy-matched MC centrality (e.g. FCal percentile matching or a FCal scale) and/or
+  a data-driven b (centrality) reweighting of the MC.
