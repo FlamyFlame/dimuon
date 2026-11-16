@@ -49,8 +49,10 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   (≈ 50–65 %): produced, flagged (USER 2026-11-12).
 - Single-muon: ε(pT, q·η; charge, centrality) per 0.1 q·η bin (axis of `Mu4FineQEta`, pp definition), pT axis = the pp
   data/MC axis, one fitted function per unit (pp D45: fit only, no interpolation).
-- Pair (Pb+Pb trigger = single mu4, at least one leg): ε^pair = ε1 + ε2 − ε1 ε2 ε_ΔR^cross(ΔR; pair-pT cell, η^pair cell[, centrality]),
-  ε_ΔR^single ≡ 1 (Step 4 ignored, user). ε_ΔR^cross = f(ΔR) below ΔR = 1, f(1) above (pp D1/D10 convention, no 1/C).
+- Pair (Pb+Pb trigger = single mu4, at least one leg): ε^pair = ε_ΔR^single(ΔR) (ε1 + ε2) − ε1 ε2 ε_ΔR^cross(ΔR; pair-pT cell, η^pair cell,
+  centrality) (D10, USER 2026-11-13: Step 4 INCLUDED; the original request had ε_ΔR^single ≡ 1). Both ε_ΔR = f(ΔR) below ΔR = 1, f(1) above
+  (pp D1/D10 convention, no 1/C). D15 (USER 2026-11-16): f = a FIT (enhancement forms expo_enh / polyu_enh_rp05, A ≥ 0) — no interpolation,
+  no raw-bin fallback, no C/measured-plateau screen; a cell without an accepted fit (fit_ok = 0 or C < 0.5 / σ_C ≥ C) has ε_ΔR = 1.
 - Pair reco: ε^reco_j = N[R_j]/N[T_j] per reco 3D cell (pT, η^pair, m) per centrality class (pp D7 definition).
 ### 3. Steps
 (a) NTP: uniform-b normalization + isospin completion (D4); rerun modes pair / single_muon / mc_trig (pair) /
@@ -64,7 +66,7 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 ### 4. Negative constraints
 - No propagation to Pb+Pb yields / crossx / R_AA. pp code paths and pp outputs untouched.
 - Never read set B ("12+"). Never re-invent a binning (pair pT, η^pair, q·η, centrality from their single sources).
-- No Step-4 correction (ε_ΔR^single ≡ 1). No interpolation of ε anywhere.
+- Step 4 IS applied (D10). No interpolation of ε anywhere — neither the single-muon ε nor ε_ΔR (D15: fitted ε_ΔR only).
 - No HIJING muons in MC efficiencies (truth-seeded Pythia only).
 
 ## Context
@@ -166,6 +168,22 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   far-ΔR points, nocorr (3 |η|) + nocorr_9eta. Goodness of fit irrelevant (qualitative). Code: env MCTRIGEFF_PP_CROSSTERM=1 (pp_full
   only; products "_crossterm"; plots `plots/pbpb_trigger_efficiency/pp_cross_term_dR_fit_cross_check/`); worktree branch
   `pp_crossterm_check`. Never invoked by a driver.
+
+- D15 (USER 2026-11-16, session "hijing dR fitting forms compr"; after the user's own review of the 0–5 % Step 3 + 4 fits)
+  Pb+Pb overlay FULL ΔR (Steps 3 AND 4): (i) polyu_enh REMOVED (unconstrained; code + plot dirs); expo and polyu_fixedRp REMOVED
+  for Pb+Pb (low-ΔR-inefficiency forms for 2mu4, not for the cross term / single mu4; pp unchanged); (ii) the C/measured-plateau
+  ratio screen (DrCorrBaselineConsistent) REMOVED for Pb+Pb (the compr_3_vs_9 interp/raw look was NOT caused by it: that macro was
+  hard-wired to method "interp"; census below); (iii) NO interpolation / raw-bin fallback in Pb+Pb: only fitted ε_ΔR; a cell still
+  rejected (fit_ok = 0, or C < 0.5 / σ_C ≥ C = DrCorrPlateauUsable) gets ε_ΔR = 1 (USER), counted + flagged; (iv) closure comparison
+  of 3 form combinations S3/S4 = expo_enh/expo_enh, expo_enh/polyu_enh_rp05, rp05/rp05 on 3 |η^pair| ONLY (USER), views pT < 74.24 GeV,
+  η^pair, mass, centrality; high-pT (> 74 GeV) behaviour = FUTURE separate task (user: e.g. 0–5 % S3 3|η| 105–150 GeV fit shows an
+  enhancement while 74–105 shows none); (v) no *_ratio.png in the Pb+Pb ΔR-fit plots; (vi) Pb+Pb plot dirs renamed step1_single_mu4,
+  step2_dr_binned_single_mu4, step3_cross_term_dr_correction, step4_single_mu4_dr_correction, step3_cross_term_dr_fit,
+  step4_single_mu4_dr_fit. The D10 "full" interp nominal and the first-version cascade series are thereby retired for Pb+Pb.
+  Census (scratch rej.C, OS, pT < 74.24 GeV, 6 ctr): interp S3 3|η| 108 cells: 76 ok / 18 fit_ok=0 / 3 C<0.5 / 11 C-plateau only.
+  Still rejected WITHOUT the C/plateau screen, 3 |η| (pt5 = 36.7–52.2, pt6 = 52.2–74.2 GeV, eta3 = 2.0–2.2): expo_enh S3 0–5 pt6,
+  5–10 pt5, 5–10 pt6 (C 0.28–0.30), 20–30 pt6 (fit_ok 0); S4 20–30 pt6, 50–80 pt6 (fit_ok 0); rp05 S3 0–5 pt6, 5–10 pt6, 50–80 pt6
+  (C ≤ 0.37), 20–30 pt6 (fit_ok 0); S4 same 2 as expo_enh. 9 η: 29 (S3) / 8–9 (S4) of 324 per method.
 
 ## Implementation Plan
 | # | Step | § | Review | Status |
@@ -472,7 +490,50 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   expo_enh files); polyu_enh/rp05 FAILED 5 cells (sparse 9-η, 4 same-sign). Merged via worktree branch `pbpb_dr_fit_enh` (3c3ff1f,
   merge feda829); merged build reproduces the fit (Σ χ²/ndf ctr0_5 S3 polyu_enh OS identical, 39.3491409702). Worktree removed.
 
+### 2026-11-16 D15 step 1 — code + file moves (session "hijing dR fitting forms compr")
+- fit_dr_corrections.cxx: polyu_enh removed (IsEnhMethod = expo_enh | polyu_enh_rp05); overlay FULL throws on any other method
+  (expo, polyu_fixedRp, interp); interp_full_range (D10) removed. dr_correction_sample_cfg.h: DrCorrBaselineScreenOff(key) +
+  DrCorrFitOnly(key) (= overlay FULL), DrCorrStepDir / DrCorrFitDir (single source of the step plot-dir names; Pb+Pb-conditions keys
+  get the D15 names, pp unchanged; shell twin `step_fit_dir` in run_dr_correction_fits.sh). dr_correction_apply.h
+  (DrCorrectionEvaluator): fit-only → no C/plateau screen, interp throws, rejected cell → ε_ΔR = 1 (counted n_cells_fit_only_unity,
+  printed per cell). plot_dr_correction_fits.cxx: no SS/OS ratio canvases for Pb+Pb (`draw_sign_ratio`), the evaluator's C screen now
+  also marks enh-form cells "fit rejected" (before: drawn as accepted although C < 0.5). FillPbPbMCTrigEffClosure.cxx: series nodr +
+  s3expoenh_s4expoenh / s3expoenh_s4rp05 / s3rp05_s4rp05 (TNamed form_combos + combo_<key>), nocorr only, p ≤ 0 counter, product
+  `_union_formcmp_nocorr`. plot_pbpb_mc_trig_eff_closure_views.cxx → `closure/form_comparison/` (pT < 74.24 GeV, η^pair and m views in
+  9–74.24 + 6 coarse cells). plot_pbpb_mc_trig_eff_closure.cxx rewritten: inclusive (9–74.24 GeV) closure vs centrality, 3 combos,
+  all-OS | signal. plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx: method argument (expo_enh | rp05), `<method>/` subdir. Driver: FULL drfit
+  = enh forms Steps 3 + 4 both modes; TEST legacy unchanged.
+- Files (moved, nothing deleted; the user's deletion command was declined by the permission prompt): retired plot dirs/PNGs (expo,
+  polyu_fixedRp, interp, polyu_enh method dirs; ratio/ + *_ratio.png; interp compr PNGs; closure/; closure_vs_centrality/) →
+  `plots/pbpb_trigger_efficiency/backup_retired_20261116/`; products → `<overlay FULL>/mc_trig_eff/dr_correction/backup_removed_forms_20261116/`
+  (4 methods × steps × signs × modes × 6 ctr) and `.../closure/backup_retired_D10_20261116/` (12 `_union_nocorr*` files). Live dirs renamed.
+- Compiled clean (ACLiC): fit_dr_corrections, plot_dr_correction_fits, plot_pbpb_dr_fit_compr_3_vs_9_paireta, plot_mc_trig_eff,
+  plot_pbpb_mu4_mc_vs_data, FillPbPbMCTrigEffClosure, FillMCTrigEffClosure (pp), plot_dr_fit_compr_3_vs_9_paireta (pp).
+- RUNNING: `STAGES="drfit closure" run_pbpb_overlay_mc_efficiencies.sh` (FULL, 6 ctr).
+
 ## Results & Observations
+### R9 — D15 closure FORM COMPARISON (2026-11-16; fitted ε_ΔR only, 3 |η^pair| cells, rejected cell → 1; 9 < pT^pair < 74.24 GeV)
+Inclusive C (conditional err.) — S3/S4 = expo_enh/expo_enh | expo_enh/rp05 | rp05/rp05 (nodr all-OS 0.993–0.997):
+| ctr | all-OS | signal |
+|---|---|---|
+| 0–5 | 1.0045 / 0.9991 / 1.0014 (±0.0020) | 0.9981 / 1.0104 / 1.0018 (±0.0036) |
+| 5–10 | 1.0030 / 0.9993 / 0.9994 (±0.0023) | 0.9960 / 1.0000 / 0.9991 (±0.0042) |
+| 10–20 | 1.0030 / 0.9967 / 0.9972 (±0.0017) | 1.0013 / 1.0072 / 1.0028 (±0.0031) |
+| 20–30 | 1.0122 / 1.0036 / 1.0035 (±0.0014) | 1.0058 / 1.0154 / 1.0016 (±0.0027) |
+| 30–50 | 1.0019 / 0.9973 / 0.9979 (±0.0009) | 1.0015 / 1.0132 / 1.0063 (±0.0015) |
+| 50–80 | 1.0074 / 1.0014 / 1.0053 (±0.0013–0.0033) | 1.0059 / 1.0130 / 1.0049 (±0.0022–0.0039) |
+- Signal region: expo/expo and rp05/rp05 within ≲ 0.6 %; the MIXED expo_enh/rp05 is systematically high (+1.0–1.5 % in 4/6 classes).
+- FORWARD-CELL FAILURE (code review it.2, CRITICAL, escalated to the USER): in |η^pair| 2.0–2.2 single cells the fitted corrections close WORSE
+  than no correction: 20–30 % 18.2–25.8 GeV all-OS 1.22–1.25 (expo/expo), 1.09–1.13 (rp05/rp05) vs nodr 0.99–1.01; 30–50 % 52–74 GeV 1.20–1.23
+  (all forms); 10–20 % 9–10.7 GeV expo/rp05 0.78. Root cause (fit plots): the fits are pulled by ONE fine ΔR point carried by few high-weight
+  pairs with an underestimated conditional error — 20–30 % S4 OS expo_enh: 0.85 at ΔR ≈ 0.17 → C = 0.917 applied for all ΔR > 0.2 while the far
+  points sit at 1.05–1.1 (χ²/ndf 12.2); S3 same cell: A railed at 0, C = 1.11. Not code; = the open D13 item (point-level N_eff rule) + no GoF
+  acceptance. The removed C/plateau screen would NOT have caught it (C/plateau = 0.85, limit 1/1.5).
+- rp05 Step 4 dips to ε_single = 0.39 (50–80 %, pT bin 5, |η| 2.0–2.2) → p ≤ 0 for 43 / 37 all-OS (17 / 9 signal) fired pairs in the two
+  rp05-S4 series (TParameters n_ple0_*); p > 1 in 0.8–37 k fired pairs per series (expo/expo fewest).
+- Figures: `pbpb24_full_ctr<lo>_<hi>/closure/form_comparison/{closure_pair_pt_*_below_74GeV.png, eta_mass_views/*.png, closure_values.txt}`,
+  `closure_vs_centrality/form_comparison_closure_vs_centrality_below_74GeV.png`; applied fits `step{3_cross_term,4_single_mu4}_dr_fit/compr_3_vs_9_paireta_bin/<method>/`.
+  Plot review (/review-plot) NOT yet run — pending the user's decision on the forward-cell fits (outputs may change).
 ### R8 — D14 pp cross-term cross-check (2026-11-15; pp24 fullsim FULL, Tight, Step 3, inverse weights = pp MC mu4 fits)
 Raw ε_ΔR = num/denom (OS, η^pair summed), normalized to the same ratio at ΔR ∈ [0.6, 1.0) (C ≈ 1.00 in all), 0.05 ΔR steps from 0
 (scratch cmp_cross.C) — SAME pairs, SAME weights, only the trigger requirement differs between rows 1 and 2:
@@ -647,6 +708,12 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-11-16 ~02:45 (session "hijing dR fitting forms compr", D15): code + reruns DONE (drfit 6 ctr: logs pipelines/logs_pbpb_overlay_eff/
+20261116_013537_overlay24; closure: 20261116_021809_overlay24); results R9. /review-analysis-code ESCALATED at it.2 (log
+.claude/logs/review-analysis-code-20261116-013636-pbpb-dr-fit-only-d15.md): forward-cell fits pulled by low-N_eff points → closure 1.1–1.28 in
+single cells. WAITING FOR THE USER: (1) a remedy for few-pair points (point-level N_eff rule / GoF screen / per-cell form) or accept;
+(2) rp05 S4 p ≤ 0 handling; (3) the form choice. Then /review-plot on the D15 plot set. Not committed beyond the checkpoint commit.
+
 2026-11-15 23:40 (session "pp cross term check", D14) DONE — pp cross term shows the SAME small-ΔR enhancement (R8). Code on branch
 `pp_crossterm_check` (NOT merged: master has uncommitted sibling edits in the same files; opt-in only, nothing needs it).
 

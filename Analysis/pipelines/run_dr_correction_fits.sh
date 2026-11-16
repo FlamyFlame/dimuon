@@ -110,6 +110,7 @@ STEPS="${STEPS:-3 4}"
 # fitted exponent n rails to its lower limit 0.2 in many cells and n < 1 gives an INFINITE slope
 # at Rp (a visible cusp), so they are not smooth. They remain constructible for reproducing old
 # outputs, but nothing produces them by default.
+METHODS_USER="${METHODS:-}"   # empty = per-sample default below (D15: the overlay FULL has its own forms)
 METHODS="${METHODS:-expo polyu_fixedRp interp}"
 # Sign series: "ss" / "os" (the sign-integrated series was removed 2026-10-15).
 SIGNS="${SIGNS:-ss os}"
@@ -289,6 +290,14 @@ sample_plot_base() {
   esac
 }
 
+# SHELL TWIN of dr_correction_sample_cfg.h DrCorrFitDir (user 2026-11-16, pbpb_overlay_full_efficiencies.md D15): the
+# Pb+Pb-conditions samples (single-mu4 trigger) name the physics of each step; pp keeps step<N>_dr_fit.
+step_fit_dir() {   # $1 = sample key, $2 = step
+  if [[ "$1" == pp || "$1" == pp_full ]]; then echo "step$2_dr_fit"
+  elif [[ "$2" == 3 ]]; then echo "step3_cross_term_dr_fit"
+  else echo "step4_single_mu4_dr_fit"; fi
+}
+
 # ---- go ---------------------------------------------------------------------------------------
 
 log "sourcing ROOT environment"
@@ -344,6 +353,11 @@ for sample in ${SAMPLES}; do
       if [[ "${step}" == "4" ]] && (( ! HAS_STEP4 )); then
         log "  Step 4 [${sample}]: SKIPPED -- pp (2mu4) has no Step 4 (D48)"; continue
       fi
+      # the overlay FULL Step 4 = enhancement forms in the no-plateau modes, run by run_pbpb_overlay_mc_efficiencies.sh (D15);
+      # this script's Step 4 is the plateau-corrected mode, which those forms do not support
+      if [[ "${step}" == "4" && "${sample}" == overlay ]]; then
+        log "  Step 4 [overlay FULL]: not run here -- use run_pbpb_overlay_mc_efficiencies.sh (D15)"; continue
+      fi
 
       # STEP 4 RUNS THE PLATEAU-CORRECTED MODE ONLY; step 3 never runs it (removed 2026-10-15).
       STEP_PMODES="${PLATEAU_MODES}"
@@ -354,8 +368,11 @@ for sample in ${SAMPLES}; do
         PMSUF="$(pmode_fsuf "${pmode}")"
         PMTEXT="$(pmode_text "${pmode}")"
 
-      for method in ${METHODS}; do
-        MDIR="${PLOTBASE}step${step}_dr_fit/${PMDIR}${PTBIN_DIR}${method}/${WPD}"
+      # D15 (2026-11-16): the Pb+Pb overlay FULL fits the enhancement forms ONLY (fit_dr_corrections.cxx throws otherwise)
+      SMETHODS="${METHODS}"
+      [[ "${sample}" == overlay && -z "${METHODS_USER}" ]] && SMETHODS="expo_enh polyu_enh_rp05"
+      for method in ${SMETHODS}; do
+        MDIR="${PLOTBASE}$(step_fit_dir "${sample}" "${step}")/${PMDIR}${PTBIN_DIR}${method}/${WPD}"
 
         # ---- Stage 2: guard + fit, once per SIGN SERIES ----------------------------------------
         FITTED_SIGNS=""      # signs whose fit file came out complete -> drive Stage 3
@@ -465,7 +482,8 @@ for sample in ${SAMPLES}; do
               ARTEFACT_FAILURES+=("only ${NPNG}/${EXP_PNG} main PNGs in ${MDIR}${VIEWDIR}")
               log "  !! only ${NPNG} main PNGs (expected ${EXP_PNG}: ${NPT} pair-pT bins + inclusive)"
             fi
-            if [[ "${NPNG_RATIO}" -lt "${EXP_PNG_RATIO}" ]]; then
+            # Pb+Pb-conditions samples draw NO same-sign/opposite-sign ratio canvases (D15; C++ `draw_sign_ratio`)
+            if (( ! HAS_STEP4 )) && [[ "${NPNG_RATIO}" -lt "${EXP_PNG_RATIO}" ]]; then
               ARTEFACT_FAILURES+=("only ${NPNG_RATIO}/${EXP_PNG_RATIO} same-sign/opposite-sign ratio PNGs in ${RATIO_DIR}")
               log "  !! only ${NPNG_RATIO} ratio PNGs (expected ${EXP_PNG_RATIO}: ${NPT} pair-pT bins + inclusive)"
             fi

@@ -6,17 +6,17 @@
 // (docs/tracking/pbpb_overlay_full_efficiencies.md D10; user 2026-11-14):
 //   "nocorr"       3 sign-folded |eta^pair| bins (nominal Pb+Pb grouping, R5/R6)            kGreen+2
 //   "nocorr_9eta"  9 signed eta^pair bins (CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap) kRed
-// APPLIED (D10, nominal series "full" of FillPbPbMCTrigEffClosure.cxx) = the `interp` tier of the step, raw f (no plateau
-// division), flat f(1) above dR = 1, read through DrCorrectionEvaluator (the evaluator the closure uses; a cell whose
-// interpolation is rejected falls back to the measured bins). Unlike pp there is no hybrid split: every pair-pT cell is drawn.
-//   step 3: eps_dR^cross  = P(both legs mu4 | dR) / (eps1 eps2)          -> <out_base>/step3_dr_fit/compr_3_vs_9_paireta_bin/
-//   step 4: eps_dR^single = P(leg mu4 | pair, dR) / eps_leg              -> <out_base>/step4_dr_fit/compr_3_vs_9_paireta_bin/
+// APPLIED (D15, user 2026-11-16) = the FITTED eps_dR of the step for one form (expo_enh | polyu_enh_rp05), raw f (no plateau
+// division), flat f(1) above dR = 1, read through DrCorrectionEvaluator (the evaluator the closure uses; a cell without an
+// accepted fit gets eps_dR = 1 -- no interpolation, no raw-bin fallback). Every pair-pT cell is drawn (no hybrid split).
+//   step 3: eps_dR^cross  = P(both legs mu4 | dR) / (eps1 eps2) -> <out_base>/step3_cross_term_dr_fit/compr_3_vs_9_paireta_bin/<method>/
+//   step 4: eps_dR^single = P(leg mu4 | pair, dR) / eps_leg     -> <out_base>/step4_single_mu4_dr_fit/compr_3_vs_9_paireta_bin/<method>/
 // Per pair-pT cell one PNG x 9 eta^pair panels: top = measured points of the 9-bin cell (red) and of the |eta^pair| group the
 // panel lies in (green open; the same points in every panel of one group) + the two applied curves; bottom = 3-bin / 9-bin.
 // Nothing is refitted.
 //
 // Usage (from Analysis/plotting_codes/trig_effcy/mc_based/):
-//   root -l -b -q 'plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx+(0, 3)'     // ctr_bin 0..5 (PbPbBaseClass classes), step 3|4
+//   root -l -b -q 'plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx+(0, 3, "expo_enh")'   // ctr_bin 0..5, step 3|4, method
 // =============================================================================
 #include <algorithm>
 #include <cmath>
@@ -53,24 +53,26 @@ TFile* OpenR(const std::string& p)
     if (!f || f->IsZombie()) throw std::runtime_error("plot_pbpb_dr_fit_compr_3_vs_9_paireta: cannot open " + p);
     return f;
 }
-// the tier the evaluator delivers in a cell (interp knots; else the measured-bin fallback; else none)
+// what the evaluator delivers in a cell (D15: the fit, or eps_dR = 1 when the cell has no accepted fit)
 std::string TierName(const DrCorrectionEvaluator& e, int iy, int iz, bool has_points)
 {
     const auto& c = e.cells[iy - 1][iz - 1];
-    if (c.knots) return "interpolation";
     if (c.fit)   return "fit";
-    if (c.raw)   return "measured bins";
-    return has_points ? "no correction" : "no correction, no MC";
+    if (c.knots || c.raw) throw std::logic_error("plot_pbpb_dr_fit_compr_3_vs_9_paireta: interp/raw tier in a D15 fit-only evaluator");
+    return has_points ? "fit rejected, 1" : "no MC, 1";
 }
 }  // namespace PbPbDrCompr
 
-void plot_pbpb_dr_fit_compr_3_vs_9_paireta(int ctr_bin = 0, int step = 3, bool use_tight_wp = true)
+void plot_pbpb_dr_fit_compr_3_vs_9_paireta(int ctr_bin = 0, int step = 3, const std::string& method = "expo_enh",
+                                           bool use_tight_wp = true)
 {
     using namespace PbPbDrCompr;
     if (step != 3 && step != 4) throw std::invalid_argument("step must be 3 or 4");
+    if (method != "expo_enh" && method != "polyu_enh_rp05")
+        throw std::invalid_argument("method must be expo_enh | polyu_enh_rp05 (D15)");
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0); gStyle->SetOptTitle(0);
-    const std::string sign = "os", method = "interp";
+    const std::string sign = "os";
     const DrCorrSample cfg = GetDrCorrSample("overlay", use_tight_wp, 24, ctr_bin);
 
     DrCorrectionEvaluator c3, c9;
@@ -100,7 +102,7 @@ void plot_pbpb_dr_fit_compr_3_vs_9_paireta(int ctr_bin = 0, int step = 3, bool u
             std::fabs(g9->GetYaxis()->GetBinUpEdge(iz) - eta9[iz - 1].second) > 1e-4)
             throw std::runtime_error("9-bin eta edges differ from pair_eta_proj_ranges_coarse_incl_gap");
 
-    const std::string outdir = cfg.out_base + Form("step%d_dr_fit/compr_3_vs_9_paireta_bin/", step);
+    const std::string outdir = cfg.out_base + DrCorrFitDir(cfg.key, step) + "/compr_3_vs_9_paireta_bin/" + method + "/";
     if (outdir.rfind(kDataArea, 0) != 0) throw std::runtime_error("output not under the data area: " + outdir);
     gSystem->mkdir(outdir.c_str(), kTRUE);
 
@@ -123,8 +125,10 @@ void plot_pbpb_dr_fit_compr_3_vs_9_paireta(int ctr_bin = 0, int step = 3, bool u
                                       + std::string(Form("%.4g < p_{T}^{pair} < %.4g GeV", ptlo, pthi))).c_str());
             h.SetTextSize(0.0105);
             h.DrawLatex(0.01, 0.962, (eps_def + Form(",   applied as f(#DeltaR) for #DeltaR < %g, f(%g) above", kXhi, kXhi)).c_str());
-            h.DrawLatex(0.01, 0.944, "f = linear interpolation of the measured points (free #DeltaR shape, no plateau division); "
-                                     "where the interpolation is rejected: the measured bins");
+            h.DrawLatex(0.01, 0.944, (std::string("fitted ") + (method == "expo_enh"
+                                         ? "f = C + A exp[-ln(100) (#DeltaR/R_{e})^{p}]"
+                                         : "f = C + u^{2}[A + a_{3}(u-1) + a_{4}(u^{2}-1)], u = max(0, 1-#DeltaR/0.5)")
+                                      + ";  cell without an accepted fit: f = 1").c_str());
         }
         auto* grid = new TPad("grid", "", 0., 0., 1., 1. - head);
         grid->Draw();

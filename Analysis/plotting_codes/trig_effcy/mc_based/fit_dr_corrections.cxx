@@ -184,11 +184,12 @@ constexpr double kFlatOnsetStep4 = 0.3;
 //   expo_enh       : f = C + A exp[-ln(100) (dR/R_e)^p],  A in [0,5], p in [1,8], R_e in [0.05, R_max]
 //                    R_e = the dR where the excess has fallen to 1 % of A -> "back on the plateau
 //                    by R_max" is the BOX limit R_e <= R_max (smooth, no kink).
-//   polyu_enh      : the polyu quartic C + u^2[A + a3(u-1) + a4(u^2-1)], u = max(0, 1 - dR/R_p),
-//                    A = f(0) - C in [0,50], R_p FIXED = R_max: exactly C (value AND slope) beyond.
-//   polyu_enh_rp05 : EXPLORATORY (D13 iii): the same quartic with R_p = 0.5, so the curve can also
-//                    follow the dip at dR 0.25-0.45 seen after the enhancement; it does NOT enforce
-//                    "plateau by 0.3".
+//   polyu_enh_rp05 : the polyu quartic C + u^2[A + a3(u-1) + a4(u^2-1)], u = max(0, 1 - dR/R_p),
+//                    A = f(0) - C in [0,50], R_p FIXED = 0.5, so the curve can also follow the dip at
+//                    dR 0.25-0.45 seen after the enhancement; it does NOT enforce "plateau by 0.3".
+// (polyu_enh = the same quartic with R_p = R_max = 0.3 was REMOVED 2026-11-16, D15: unconstrained shapes.)
+// D15 (user 2026-11-16): for the overlay FULL these two are the ONLY allowed methods -- expo / polyu_fixedRp
+// (pp 2mu4 low-dR-inefficiency forms) and interp (no interpolation of eps_dR in Pb+Pb) throw there.
 // R_max = 0.3 (HARD, user), widened for an individual cell ONLY through kEnhRmaxOverride below
 // (empty: no cell has required it).
 constexpr double kEnhRmax = 0.3;
@@ -199,7 +200,7 @@ struct EnhRmaxOverride { int step; std::string mode; int iy, iz, ctr_bin; double
 const std::vector<EnhRmaxOverride> kEnhRmaxOverride = {};
 inline bool IsEnhMethod(const std::string& m)
 {
-    return m == "expo_enh" || m == "polyu_enh" || m == "polyu_enh_rp05";
+    return m == "expo_enh" || m == "polyu_enh_rp05";
 }
 inline double EnhRmax(int step, const std::string& mode, int iy, int iz, int ctr_bin)
 {
@@ -333,7 +334,7 @@ MethodCfg MakeMethodCfg(const std::string& m, bool nocorr = false)
     }
     throw std::runtime_error("fit_dr_corrections: unknown method '" + m +
                              "' (powerlaw_fixedRp | powerlaw_floatRp | expo | polyu_fixedRp | "
-                             "interp | expo_enh | polyu_enh | polyu_enh_rp05)");
+                             "interp | expo_enh | polyu_enh_rp05)");
 }
 
 template <typename T>
@@ -427,18 +428,19 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
         ? "NO plateau correction (raw eps, free baseline C)" : "plateau-normalized")
         + (etamerge ? ", pair-eta MERGED into three sign-independent |eta| bins" : "");
     const MethodCfg    M   = MakeMethodCfg(method, nocorr);
-    // Effective flat onset of THIS fit: the interp tier of the HIJING overlay FULL in a nocorr mode interpolates the measured
-    // knots over the whole fit range (pbpb_overlay_full_efficiencies.md D10) -> its R_p is kFitHi; everything else keeps S.flat_onset.
-    // Written into the report and the provenance ("Rp="), which the plotter reads for the equation and the read-back test.
-    const bool   interp_full_range = (method == "interp") && nocorr && DrCorrIsOverlay(sample) && !DrCorrIsOverlayTest(sample);
+    // Effective flat onset of THIS fit, written into the report and the provenance ("Rp="), which the plotter reads for the
+    // equation and the read-back test.
     const bool   enh = IsEnhMethod(method);
-    if (enh && !(DrCorrIsOverlay(sample) && !DrCorrIsOverlayTest(sample)))
+    const bool   overlay_full = DrCorrIsOverlay(sample) && !DrCorrIsOverlayTest(sample);
+    if (enh && !overlay_full)
         throw std::runtime_error("fit_dr_corrections: method '" + method + "' is the Pb+Pb overlay "
                                  "FULL enhancement form (D13); sample '" + sample + "' is not it");
+    // D15 (user 2026-11-16): Pb+Pb overlay FULL = the enhancement forms ONLY (no expo / polyu_fixedRp / interp)
+    if (overlay_full && !enh)
+        throw std::runtime_error("fit_dr_corrections: method '" + method + "' is not allowed for the Pb+Pb overlay FULL "
+                                 "(D15: expo_enh | polyu_enh_rp05 only)");
     // enhancement forms: R_max (0.3; a per-cell override is reported per cell) or 0.5 (polyu_enh_rp05)
-    const double rp_eff = interp_full_range ? kFitHi
-                        : enh ? (method == "polyu_enh_rp05" ? kEnhRp05 : kEnhRmax)
-                        : S.flat_onset;
+    const double rp_eff = enh ? (method == "polyu_enh_rp05" ? kEnhRp05 : kEnhRmax) : S.flat_onset;
     const std::string  wp_suf  = DrCorrWpSuffix(use_tight_wp);
     const std::string  wp_text = use_tight_wp ? "Tight muons" : "Medium muons";
     const std::string  sign_text = DrCorrSignText(sign);          // throws on an unknown token
@@ -451,7 +453,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
 
     // The ONE place the plateau mode enters the output PATH: everything this job writes below
     // (the guard report and the per-method report directory) hangs off `sdir`.
-    const std::string sdir = cfg.out_base + "step" + std::to_string(step) + "_dr_fit/" + mode_dir;
+    const std::string sdir = cfg.out_base + DrCorrFitDir(cfg.key, step) + "/" + mode_dir;
 
     // The pair-pT-binning token must be in BOTH input names: without it a 4-bin run reads the
     // NOMINAL 8-bin histograms while its plateau map is 4x9 (the cell-count guard below catches
@@ -1375,7 +1377,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                     for (double re : {0.4 * rmax, 0.67 * rmax, 0.9 * rmax})
                         for (double pp : {1.5, 3.0, 6.0}) seeds.push_back({A_seed, re, pp, C0});
                 } else {
-                    const double rp = (method == "polyu_enh_rp05") ? kEnhRp05 : rmax;
+                    const double rp = kEnhRp05;   // polyu_enh_rp05 (the only polynomial enhancement form, D15)
                     f->SetParNames("A", "a_{3}", "a_{4}", "R_{p}", "C");
                     f->SetParLimits(0, 0.0, 50.0);
                     f->SetParLimits(1, -100.0, 100.0);
@@ -1569,8 +1571,6 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     const std::string enh_desc = !enh ? std::string()
         : method == "expo_enh"
             ? std::string(Form("p in [1,8], R_e in [0.05,R_max], R_max=%.2f (excess < 1%% of A beyond R_e)", kEnhRmax))
-        : method == "polyu_enh"
-            ? std::string(Form("R_p FIXED = R_max, R_max=%.2f (exactly C beyond)", kEnhRmax))
             : std::string(Form("R_p FIXED = %.2f (EXPLORATORY: dip allowed), R_max=n/a", kEnhRp05));
     const std::string shape_prov = enh
         ? std::string("; SHAPE (D13 Pb+Pb enhancement, Steps 3+4): A = f(0)-C >= 0 (closure: a value ON A = 0 is"

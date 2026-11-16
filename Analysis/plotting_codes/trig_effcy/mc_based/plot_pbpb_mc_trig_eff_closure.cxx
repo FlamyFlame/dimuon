@@ -1,18 +1,16 @@
 // =================================================================================================
-// plot_pbpb_mc_trig_eff_closure.cxx -- Pb+Pb (HIJING overlay FULL) union-trigger MC closure, per centrality class
-// (docs/tracking/pbpb_overlay_full_efficiencies.md R4 / D10). Reads FillPbPbMCTrigEffClosure.cxx outputs only.
+// plot_pbpb_mc_trig_eff_closure.cxx -- Pb+Pb (HIJING overlay FULL) union-trigger MC closure versus CENTRALITY, comparison of the
+// fitted dR-correction FORMS (user 2026-11-16, docs/tracking/pbpb_overlay_full_efficiencies.md D15). Reads
+// FillPbPbMCTrigEffClosure.cxx outputs `_union_formcmp_nocorr` (dR cells = 3 |eta^pair| bins) of the 6 centrality classes only.
 //
-// Closure C = Sum_{pairs firing single mu4 (either leg)} w / p  /  Sum_{all pairs} w, versus pair pT (ParamsSet::pT_bins_150, the
-// crossx axis) in the 9 eta^pair panels (CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap, the histogram's own y axis),
-// conditional (binomial-correct) errors (dr_correction_ratio.h SetConditionalRatioErrors). Two series, compared directly (user
-// 2026-11-13):
-//   "full"    p = eps_dR^single (eps1 + eps2) - eps1 eps2 eps_dR^cross, both dR terms the interp tier (free dR shape) -- NOMINAL
-//   "cascade" p = eps1 + eps2 - eps1 eps2 eps_dR^cross, pp-shape cascade (expo restricted to an inefficiency), eps_dR^single = 1
-// Outputs (PNG): <plots>/pbpb_trigger_efficiency/mc_based/pbpb24_full_ctr<lo>_<hi>/closure/union_closure_<all_os|signal>.png
-//                <plots>/pbpb_trigger_efficiency/mc_based/closure_vs_centrality/union_closure_inclusive_vs_centrality.png
+// Closure C = Sum_{pairs firing single mu4 (either leg)} w / p  /  Sum_{all pairs} w, integrated over 9 < pT^pair < 74.24 GeV (the
+// ParamsSet::pair_pt_coarse_bins edge; the fitting-form choice excludes high pT, user) and all eta^pair, per centrality class,
+// conditional (binomial-correct) error. Series = the file's form combinations (keys from `form_combos`):
+//   p = eps_dR^single(dR) (eps1 + eps2) - eps1 eps2 eps_dR^cross(dR), both FITTED (Step-3 form / Step-4 form).
+// Left pad: all opposite-sign pairs; right pad: the single-b signal region.
+// Output (PNG): <plots>/pbpb_trigger_efficiency/mc_based/closure_vs_centrality/form_comparison_closure_vs_centrality_below_74GeV.png
 // Usage: root -l -b -q 'plot_pbpb_mc_trig_eff_closure.cxx+'
 // =================================================================================================
-#include <TArrow.h>
 #include <TCanvas.h>
 #include <TFile.h>
 #include <TGraphErrors.h>
@@ -21,6 +19,7 @@
 #include <TLatex.h>
 #include <TLegend.h>
 #include <TLine.h>
+#include <TNamed.h>
 #include <TPad.h>
 #include <TROOT.h>
 #include <TStyle.h>
@@ -33,70 +32,36 @@
 #include <vector>
 
 #include "dr_correction_sample_cfg.h"
-#include "dr_correction_ratio.h"
+#include "../../../MuonObjectsParamsAndHelpers/ParamsSet.h"
 
 namespace PbPbClosurePlot {
-struct Series { std::string key, leg; Color_t col; int mk; };
-const std::vector<Series>& SeriesList()
-{
-    static const std::vector<Series> v = {
-        {"full", "p = #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross}, measured #DeltaR shape", kBlack, 20},
-        {"cascade", "p = #varepsilon_{1}+#varepsilon_{2} #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross}, monotone #DeltaR shape", kRed + 1, 24},
-    };
-    return v;
-}
 TH2D* Get2(TFile& f, const std::string& n)
 {
     auto* h = dynamic_cast<TH2D*>(f.Get(n.c_str()));
     if (!h) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: missing " + n + " in " + f.GetName());
     return h;
 }
-// closure ratio of one series over pair pT in eta bin iy (0 = all eta bins), conditional errors
-TH1D* Ratio(TFile& f, const std::string& ver, const std::string& k, int iy, const std::string& tag)
+// closure of series k over pair-pT bins [1, bz] x all eta^pair, conditional error sqrt(A - R B)/D
+std::pair<double, double> Closure(TFile& f, const std::string& ver, const std::string& k, int bz)
 {
     const std::string pre = "h_closure_" + ver + "_";
-    TH2D *hn = Get2(f, pre + "num_" + k), *hd = Get2(f, pre + "den"), *ha = Get2(f, pre + "A_" + k), *hb = Get2(f, pre + "B_" + k);
-    const int lo = iy == 0 ? 1 : iy, hi = iy == 0 ? hn->GetNbinsY() : iy;
-    TH1D* n = hn->ProjectionX((tag + "_n").c_str(), lo, hi, "e");
-    TH1D* d = hd->ProjectionX((tag + "_d").c_str(), lo, hi, "e");
-    TH1D* a = ha->ProjectionX((tag + "_a").c_str(), lo, hi, "e");
-    TH1D* b = hb->ProjectionX((tag + "_b").c_str(), lo, hi, "e");
-    auto* r = (TH1D*)n->Clone(tag.c_str());
-    r->SetDirectory(nullptr);
-    r->Divide(d);
-    SetConditionalRatioErrors(r, d, a, b);
-    for (int i = 1; i <= r->GetNbinsX(); ++i) if (d->GetBinContent(i) <= 0) { r->SetBinContent(i, 0); r->SetBinError(i, 0); }
-    delete n; delete d; delete a; delete b;
-    return r;
-}
-// inclusive (all pT, all eta) closure and its conditional error
-std::pair<double, double> Inclusive(TFile& f, const std::string& ver, const std::string& k)
-{
-    const std::string pre = "h_closure_" + ver + "_";
-    const double N = Get2(f, pre + "num_" + k)->Integral(), D = Get2(f, pre + "den")->Integral();
-    const double A = Get2(f, pre + "A_" + k)->Integral(), B = Get2(f, pre + "B_" + k)->Integral();
+    TH2D* d = Get2(f, pre + "den");
+    const int ny = d->GetNbinsY();
+    const double D = d->Integral(1, bz, 1, ny);
+    const double N = Get2(f, pre + "num_" + k)->Integral(1, bz, 1, ny);
+    const double A = Get2(f, pre + "A_" + k)->Integral(1, bz, 1, ny), B = Get2(f, pre + "B_" + k)->Integral(1, bz, 1, ny);
     const double R = N / D;
     return {R, std::sqrt(std::max(0.0, A - R * B)) / D};
 }
-// MC centrality label: the 50-80 % class is filled only by the HIJING b 9-12 fm tail (~50-65 %; D3) -> say so on the plot
-std::string CtrLabel(int lo, int hi) { return hi == 80 ? Form("%d-%d%% (MC: b < 12 fm)", lo, hi) : Form("%d-%d%%", lo, hi); }
-// axis-bin version: one line, starred for 50-80 %; the caveat is the corner footnote kCtrFootnote
-std::string CtrAxisLabel(int lo, int hi) { return hi == 80 ? Form("%d-%d%%*", lo, hi) : Form("%d-%d%%", lo, hi); }
-// the footnote of the starred class, drawn in the frame corner (an axis bin label cannot hold it without colliding with the title)
-const char* kCtrFootnote = "* MC: b < 12 fm only (#approx 50-65%)";
-const char* kDefs = "#varepsilon_{#DeltaR}^{cross} = P(both legs mu4) / (#varepsilon_{1}#varepsilon_{2}),  #varepsilon_{#DeltaR}^{single} = P(leg mu4 | pair) / #varepsilon_{leg}";
-// points beyond [ylo, yhi]: an arrow at the frame edge in the series colour, so nothing is hidden silently
-void OffScale(const TH1D* r, double ylo, double yhi, Color_t col, std::vector<TObject*>& keep)
+std::string FormText(const std::string& m)
 {
-    for (int i = 1; i <= r->GetNbinsX(); ++i) {
-        const double v = r->GetBinContent(i);
-        if (v == 0. && r->GetBinError(i) == 0.) continue;
-        if (v <= yhi && v >= ylo) continue;
-        const double x = r->GetXaxis()->GetBinCenter(i), y0 = v > yhi ? yhi - 0.06 * (yhi - ylo) : ylo + 0.06 * (yhi - ylo);
-        auto* a = new TArrow(x, y0, x, v > yhi ? yhi : ylo, 0.012, "|>");
-        a->SetLineColor(col); a->SetFillColor(col); a->Draw(); keep.push_back(a);
-    }
+    if (m == "expo_enh")       return "exp.";
+    if (m == "polyu_enh_rp05") return "poly.";
+    throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: unknown dR fit form '" + m + "'");
 }
+// axis-bin version: one line, starred for 50-80 %; the caveat is the corner footnote kCtrFootnote (D3)
+std::string CtrAxisLabel(int lo, int hi) { return hi == 80 ? Form("%d-%d%%*", lo, hi) : Form("%d-%d%%", lo, hi); }
+const char* kCtrFootnote = "* MC: b < 12 fm only (#approx 50-65%)";
 }  // namespace PbPbClosurePlot
 
 void plot_pbpb_mc_trig_eff_closure()
@@ -105,210 +70,107 @@ void plot_pbpb_mc_trig_eff_closure()
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0); gStyle->SetOptTitle(0);
     const std::string plot_root = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based/";
+    static const ParamsSet pms{};
+    const auto& cpt = pms.pair_pt_coarse_bins;
+    const double pt_zoom = cpt.at(cpt.size() - 3);
+    if (std::fabs(pt_zoom - 74.0) > 1.0) throw std::runtime_error(Form("pair_pt_coarse_bins changed: zoom edge %g is not ~74 GeV", pt_zoom));
+
     const int nctr = 6;
-    std::vector<std::vector<std::pair<double, double>>> incl(4, std::vector<std::pair<double, double>>(nctr));   // [series x version][ctr]
+    std::vector<std::string> keys, legs;
+    std::vector<std::vector<std::vector<std::pair<double, double>>>> C;   // [version][series][ctr]
     std::vector<int> clo, chi;
     for (int ib = 0; ib < nctr; ++ib) {
         const DrCorrSample cfg = GetDrCorrSample("overlay", true, 24, ib);
         clo.push_back(cfg.ctr_lo); chi.push_back(cfg.ctr_hi);
-        const std::string in = DrCorrClosureFile(cfg, true, "_union_nocorr");
+        const std::string in = DrCorrClosureFile(cfg, true, "_union_formcmp_nocorr");
         TFile f(in.c_str(), "READ");
         if (f.IsZombie()) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: cannot open " + in);
-        const std::string out_dir = cfg.out_base + "closure/";
-        if (out_dir.find("/usatlasdata/") == std::string::npos) throw std::runtime_error("output not in the data area: " + out_dir);
-        gSystem->mkdir(out_dir.c_str(), kTRUE);
-        int iv = 0;
-        for (const std::string ver : {"all_os", "signal"}) {
-            TH2D* hd = Get2(f, "h_closure_" + ver + "_den");
-            const int neta = hd->GetNbinsY();   // 9 panels; grid ncols >= nrows ~ sqrt(N)
-            const int ncol = (int)std::ceil(std::sqrt((double)neta)), nrow = (neta + ncol - 1) / ncol;
-            TCanvas c(Form("c_%d_%s", ib, ver.c_str()), "", 600 * ncol, 480 * nrow + 120);
-            TPad top("top", "", 0, 1.0 - 120.0 / (480 * nrow + 120), 1, 1); top.Draw();
-            TPad grid("grid", "", 0, 0, 1, 1.0 - 120.0 / (480 * nrow + 120)); grid.Draw();
-            grid.Divide(ncol, nrow, 0.001, 0.001);
-            std::vector<TObject*> keep;
-            std::vector<TH1D*> legh;   // the first panel's series (legend), separate from arrows/lines in `keep`
-            for (int iy = 1; iy <= neta; ++iy) {
-                grid.cd(iy);
-                gPad->SetLogx(); gPad->SetLeftMargin(0.15); gPad->SetBottomMargin(0.14); gPad->SetTopMargin(0.08); gPad->SetRightMargin(0.03);
-                double ylo = 0.75, yhi = 1.25;
-                bool first = true;
-                for (const auto& S : SeriesList()) {
-                    TH1D* r = Ratio(f, ver, S.key, iy, Form("r_%d_%s_%s_%d", ib, ver.c_str(), S.key.c_str(), iy));
-                    keep.push_back(r);
-                    if (iy == 1) legh.push_back(r);
-                    r->SetMarkerStyle(S.mk); r->SetMarkerColor(S.col); r->SetLineColor(S.col); r->SetMarkerSize(1.0);
-                    if (first) {
-                        r->GetYaxis()->SetRangeUser(ylo, yhi);   // off-scale points: arrows at the frame edge (OffScale)
-                        r->GetXaxis()->SetTitle("p_{T}^{pair} [GeV]");
-                        r->GetYaxis()->SetTitle("#Sigma_{fired} w/p / #Sigma_{all} w");
-                        r->GetXaxis()->SetTitleSize(0.055); r->GetYaxis()->SetTitleSize(0.055);
-                        r->GetXaxis()->SetLabelSize(0.048); r->GetYaxis()->SetLabelSize(0.048);
-                        r->GetXaxis()->SetMoreLogLabels();
-                        r->Draw("E1");
-                        first = false;
-                    } else r->Draw("E1 SAME");
-                    OffScale(r, 0.75, 1.25, S.col, keep);
-                }
-                auto* l1 = new TLine(hd->GetXaxis()->GetXmin(), 1.0, hd->GetXaxis()->GetXmax(), 1.0);
-                l1->SetLineStyle(2); l1->SetLineColor(kGray + 2); l1->Draw(); keep.push_back(l1);
-                TLatex t; t.SetNDC(); t.SetTextSize(0.055);
-                t.DrawLatex(0.20, 0.85, Form("%.1f < #eta^{pair} < %.1f", hd->GetYaxis()->GetBinLowEdge(iy), hd->GetYaxis()->GetBinUpEdge(iy)));
-            }
-            top.cd();
-            TLatex h; h.SetNDC(); h.SetTextSize(0.24);
-            h.SetTextSize(0.21);
-            h.DrawLatex(0.01, 0.72, Form("Pythia8+HIJING, Pb+Pb 2024 conditions, %s, opposite-sign Tight pairs%s, single mu4 (either leg)",
-                                         CtrLabel(cfg.ctr_lo, cfg.ctr_hi).c_str(), ver == "signal" ? ", signal region" : ""));
-            h.SetTextSize(0.17); h.DrawLatex(0.01, 0.42, kDefs);
-            TLegend lg(0.01, 0.0, 0.99, 0.32); lg.SetNColumns(2); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextSize(0.17);
-            for (size_t k = 0; k < SeriesList().size(); ++k) lg.AddEntry(legh[k], SeriesList()[k].leg.c_str(), "lp");
-            lg.Draw();
-            c.SaveAs((out_dir + "union_closure_" + ver + ".png").c_str());
-            for (size_t k = 0; k < SeriesList().size(); ++k) incl[2 * k + iv][ib] = Inclusive(f, ver, SeriesList()[k].key);
-            for (auto* o : keep) delete o;
-            ++iv;
+        auto* fk = dynamic_cast<TNamed*>(f.Get("form_combos"));
+        if (!fk) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: no form_combos in " + in);
+        std::vector<std::string> v;
+        {
+            std::string all = fk->GetTitle(), k;
+            for (size_t a = 0; a <= all.size(); ++a)
+                if (a == all.size() || all[a] == ',') { if (!k.empty()) v.push_back(k); k.clear(); } else k += all[a];
         }
-    }
-    // inclusive closure vs centrality
-    const std::string sdir = plot_root + "closure_vs_centrality/";
-    gSystem->mkdir(sdir.c_str(), kTRUE);
-    TCanvas c("c_incl", "", 1000, 760);
-    c.SetLeftMargin(0.13); c.SetBottomMargin(0.12); c.SetTopMargin(0.16);
-    TH1D fr("fr", ";FCal centrality class;#Sigma_{fired} w/p / #Sigma_{all} w", nctr, 0, nctr);
-    for (int ib = 0; ib < nctr; ++ib) fr.GetXaxis()->SetBinLabel(ib + 1, CtrAxisLabel(clo[ib], chi[ib]).c_str());
-    fr.GetYaxis()->SetRangeUser(0.95, 1.06); fr.GetXaxis()->SetLabelSize(0.045); fr.Draw("AXIS");
-    TLine l(0, 1, nctr, 1); l.SetLineStyle(2); l.SetLineColor(kGray + 2); l.Draw();
-    TLegend lg(0.13, 0.84, 0.99, 0.995); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextSize(0.027); lg.SetNColumns(1);
-    std::vector<TGraphErrors*> gs;
-    const char* vname[2] = {"all opposite-sign pairs", "signal region"};
-    for (size_t k = 0; k < SeriesList().size(); ++k)
-        for (int iv = 0; iv < 2; ++iv) {
-            auto* g = new TGraphErrors();
-            for (int ib = 0; ib < nctr; ++ib) {
-                const double x = ib + 0.35 + 0.1 * (2 * k + iv);
-                g->SetPoint(ib, x, incl[2 * k + iv][ib].first); g->SetPointError(ib, 0, incl[2 * k + iv][ib].second);
+        if (ib == 0) {
+            keys = v;
+            for (const auto& k : keys) {
+                auto* fc = dynamic_cast<TNamed*>(f.Get(("combo_" + k).c_str()));
+                if (!fc) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: no combo_" + k);
+                const std::string t = fc->GetTitle();
+                const size_t bar = t.find('|');
+                legs.push_back("#varepsilon_{#DeltaR}^{cross} " + FormText(t.substr(0, bar)) + ", #varepsilon_{#DeltaR}^{single} " + FormText(t.substr(bar + 1)));
             }
-            g->SetMarkerStyle(iv == 0 ? SeriesList()[k].mk : (SeriesList()[k].mk == 20 ? 21 : 25));
-            g->SetMarkerColor(SeriesList()[k].col); g->SetLineColor(SeriesList()[k].col); g->SetMarkerSize(1.3);
-            g->Draw("P SAME"); gs.push_back(g);
-            lg.AddEntry(g, Form("%s; %s", SeriesList()[k].leg.c_str(), vname[iv]), "p");
-        }
-    lg.Draw();
-    TLatex t; t.SetNDC(); t.SetTextSize(0.032);
-    t.DrawLatex(0.15, 0.78, "Pythia8+HIJING, Pb+Pb 2024 conditions, Tight pairs, single mu4 (either leg)");
-    t.SetTextSize(0.022); t.DrawLatex(0.15, 0.74, kDefs);
-    t.SetTextSize(0.026); t.DrawLatex(0.62, 0.16, kCtrFootnote);
-    c.SaveAs((sdir + "union_closure_inclusive_vs_centrality.png").c_str());
-    for (int k = 0; k < 4; ++k) {
-        std::cout << (k / 2 == 0 ? "full   " : "cascade") << " " << vname[k % 2] << ":";
-        for (int ib = 0; ib < nctr; ++ib) std::cout << Form(" %d-%d%% %.4f+-%.4f", clo[ib], chi[ib], incl[k][ib].first, incl[k][ib].second);
-        std::cout << std::endl;
+            C.assign(2, std::vector<std::vector<std::pair<double, double>>>(keys.size(), std::vector<std::pair<double, double>>(nctr)));
+        } else if (v != keys) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: form combinations differ between centrality files");
+        const TAxis* ax = Get2(f, "h_closure_all_os_den")->GetXaxis();
+        int bz = -1;
+        for (int b = 1; b <= ax->GetNbins(); ++b) if (std::fabs(ax->GetBinUpEdge(b) - pt_zoom) < 1e-6 * pt_zoom) bz = b;
+        if (bz < 1) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: 74 GeV edge is not a closure-axis edge");
+        for (int iv = 0; iv < 2; ++iv)
+            for (size_t k = 0; k < keys.size(); ++k) C[iv][k][ib] = Closure(f, iv == 0 ? "all_os" : "signal", keys[k], bz);
     }
-}
 
-// -------------------------------------------------------------------------------------------------
-// 3 |eta^pair| vs 9 eta^pair dR-fit cells (user 2026-11-13): the NOMINAL "full" series with each cell grouping, per centrality
-// (all OS + signal region) + the inclusive closure vs centrality. Inputs: ..._union_nocorr.root and ..._union_nocorr_9eta.root.
-// Outputs: <plots>/.../pbpb24_full_ctr<lo>_<hi>/closure/union_closure_3eta_vs_9eta_<ver>.png,
-//          <plots>/.../closure_vs_centrality/union_closure_3eta_vs_9eta_inclusive_vs_centrality.png
-void plot_pbpb_mc_trig_eff_closure_eta_modes()
-{
-    using namespace PbPbClosurePlot;
-    gROOT->SetBatch(kTRUE);
-    gStyle->SetOptStat(0); gStyle->SetOptTitle(0);
-    const std::string plot_root = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based/";
-    struct M { std::string mode, leg; Color_t col; int mk; };
-    const std::vector<M> modes = {{"nocorr", "3 |#eta^{pair}| #DeltaR-fit cells", kBlack, 20}, {"nocorr_9eta", "9 #eta^{pair} #DeltaR-fit cells", kAzure + 2, 25}};
-    const int nctr = 6;
-    std::vector<std::vector<std::pair<double, double>>> incl(4, std::vector<std::pair<double, double>>(nctr));
-    std::vector<int> clo, chi;
-    for (int ib = 0; ib < nctr; ++ib) {
-        const DrCorrSample cfg = GetDrCorrSample("overlay", true, 24, ib);
-        clo.push_back(cfg.ctr_lo); chi.push_back(cfg.ctr_hi);
-        std::vector<std::unique_ptr<TFile>> fs;
-        for (const auto& m : modes) {
-            const std::string in = DrCorrClosureFile(cfg, true, "_union_" + m.mode);
-            fs.emplace_back(TFile::Open(in.c_str(), "READ"));
-            if (!fs.back() || fs.back()->IsZombie()) throw std::runtime_error("cannot open " + in);
-        }
-        const std::string out_dir = cfg.out_base + "closure/";
-        gSystem->mkdir(out_dir.c_str(), kTRUE);
-        int iv = 0;
-        for (const std::string ver : {"all_os", "signal"}) {
-            TH2D* hd = Get2(*fs[0], "h_closure_" + ver + "_den");
-            const int neta = hd->GetNbinsY();
-            const int ncol = (int)std::ceil(std::sqrt((double)neta)), nrow = (neta + ncol - 1) / ncol;
-            TCanvas c(Form("cm_%d_%s", ib, ver.c_str()), "", 600 * ncol, 480 * nrow + 120);
-            TPad top("top", "", 0, 1.0 - 120.0 / (480 * nrow + 120), 1, 1); top.Draw();
-            TPad grid("grid", "", 0, 0, 1, 1.0 - 120.0 / (480 * nrow + 120)); grid.Draw();
-            grid.Divide(ncol, nrow, 0.001, 0.001);
-            std::vector<TObject*> keep;
-            std::vector<TH1D*> legh;   // the first panel's series (legend), separate from arrows/lines in `keep`
-            for (int iy = 1; iy <= neta; ++iy) {
-                grid.cd(iy);
-                gPad->SetLogx(); gPad->SetLeftMargin(0.15); gPad->SetBottomMargin(0.14); gPad->SetTopMargin(0.08); gPad->SetRightMargin(0.03);
-                for (size_t im = 0; im < modes.size(); ++im) {
-                    TH1D* r = Ratio(*fs[im], ver, "full", iy, Form("rm_%d_%s_%zu_%d", ib, ver.c_str(), im, iy));
-                    keep.push_back(r);
-                    if (iy == 1) legh.push_back(r);
-                    r->SetMarkerStyle(modes[im].mk); r->SetMarkerColor(modes[im].col); r->SetLineColor(modes[im].col);
-                    if (im == 0) {
-                        r->GetYaxis()->SetRangeUser(0.75, 1.25);   // off-scale points: arrows at the frame edge (OffScale)
-                        r->GetXaxis()->SetTitle("p_{T}^{pair} [GeV]"); r->GetYaxis()->SetTitle("#Sigma_{fired} w/p / #Sigma_{all} w");
-                        r->GetXaxis()->SetTitleSize(0.055); r->GetYaxis()->SetTitleSize(0.055);
-                        r->GetXaxis()->SetLabelSize(0.048); r->GetYaxis()->SetLabelSize(0.048); r->GetXaxis()->SetMoreLogLabels();
-                        r->Draw("E1");
-                    } else r->Draw("E1 SAME");
-                    OffScale(r, 0.75, 1.25, modes[im].col, keep);
-                }
-                auto* l1 = new TLine(hd->GetXaxis()->GetXmin(), 1.0, hd->GetXaxis()->GetXmax(), 1.0);
-                l1->SetLineStyle(2); l1->SetLineColor(kGray + 2); l1->Draw(); keep.push_back(l1);
-                TLatex t; t.SetNDC(); t.SetTextSize(0.055);
-                t.DrawLatex(0.20, 0.85, Form("%.1f < #eta^{pair} < %.1f", hd->GetYaxis()->GetBinLowEdge(iy), hd->GetYaxis()->GetBinUpEdge(iy)));
-            }
-            top.cd();
-            TLatex h; h.SetNDC(); h.SetTextSize(0.24);
-            h.SetTextSize(0.21);
-            h.DrawLatex(0.01, 0.72, Form("Pythia8+HIJING, Pb+Pb 2024 conditions, %s, opposite-sign Tight pairs%s, p = #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross}",
-                                         CtrLabel(cfg.ctr_lo, cfg.ctr_hi).c_str(), ver == "signal" ? ", signal region" : ""));
-            h.SetTextSize(0.17); h.DrawLatex(0.01, 0.42, kDefs);
-            TLegend lg(0.01, 0.0, 0.99, 0.32); lg.SetNColumns(2); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextSize(0.17);
-            for (size_t im = 0; im < modes.size(); ++im) lg.AddEntry(legh[im], modes[im].leg.c_str(), "lp");
-            lg.Draw();
-            c.SaveAs((out_dir + "union_closure_3eta_vs_9eta_" + ver + ".png").c_str());
-            for (size_t im = 0; im < modes.size(); ++im) incl[2 * im + iv][ib] = Inclusive(*fs[im], ver, "full");
-            for (auto* o : keep) delete o;
-            ++iv;
-        }
-    }
     const std::string sdir = plot_root + "closure_vs_centrality/";
     gSystem->mkdir(sdir.c_str(), kTRUE);
-    TCanvas c("c_incl_m", "", 1000, 760);
-    c.SetLeftMargin(0.13); c.SetBottomMargin(0.12); c.SetTopMargin(0.16);
-    TH1D fr("frm", ";FCal centrality class;#Sigma_{fired} w/p / #Sigma_{all} w", nctr, 0, nctr);
-    for (int ib = 0; ib < nctr; ++ib) fr.GetXaxis()->SetBinLabel(ib + 1, CtrAxisLabel(clo[ib], chi[ib]).c_str());
-    fr.GetYaxis()->SetRangeUser(0.95, 1.06); fr.GetXaxis()->SetLabelSize(0.045); fr.Draw("AXIS");
-    TLine l(0, 1, nctr, 1); l.SetLineStyle(2); l.SetLineColor(kGray + 2); l.Draw();
-    TLegend lg(0.13, 0.84, 0.99, 0.995); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextSize(0.028);
-    const char* vname[2] = {"all opposite-sign pairs", "signal region"};
-    std::vector<TGraphErrors*> gs;
-    for (size_t im = 0; im < modes.size(); ++im)
-        for (int iv = 0; iv < 2; ++iv) {
+    TCanvas c("c_incl", "", 1800, 820);
+    TPad top("top", "", 0, 0.80, 1, 1); top.Draw();
+    TPad left("left", "", 0, 0, 0.5, 0.80); left.Draw();
+    TPad right("right", "", 0.5, 0, 1, 0.80); right.Draw();
+    const Color_t col[3] = {kBlue + 1, kOrange + 7, kMagenta + 1};
+    const int mk[3] = {20, 22, 33};
+    if (keys.size() > 3) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: at most 3 form combinations");
+    std::vector<TObject*> keep;
+    std::vector<TGraphErrors*> legg;
+    const char* vname[2] = {"all opposite-sign pairs", "single-b signal region"};
+    for (int iv = 0; iv < 2; ++iv) {
+        TPad& p = iv == 0 ? left : right;
+        p.cd(); p.SetLeftMargin(0.14); p.SetBottomMargin(0.12); p.SetRightMargin(0.03); p.SetTopMargin(0.08);
+        double lo = 1.0, hi = 1.0;
+        for (size_t k = 0; k < keys.size(); ++k)
+            for (int ib = 0; ib < nctr; ++ib) { lo = std::min(lo, C[iv][k][ib].first - C[iv][k][ib].second); hi = std::max(hi, C[iv][k][ib].first + C[iv][k][ib].second); }
+        const double pad = 0.15 * (hi - lo) + 0.005;
+        auto* fr = new TH1D(Form("fr%d", iv), ";FCal centrality class;#Sigma_{fired} w_{MC}/p / #Sigma_{all} w_{MC}", nctr, 0, nctr);
+        fr->SetDirectory(nullptr); keep.push_back(fr);
+        for (int ib = 0; ib < nctr; ++ib) fr->GetXaxis()->SetBinLabel(ib + 1, CtrAxisLabel(clo[ib], chi[ib]).c_str());
+        fr->GetYaxis()->SetRangeUser(lo - pad, hi + pad);
+        fr->GetXaxis()->SetLabelSize(0.050); fr->GetYaxis()->SetLabelSize(0.040); fr->GetYaxis()->SetTitleSize(0.045);
+        fr->GetXaxis()->SetTitleSize(0.045); fr->GetYaxis()->SetTitleOffset(1.45);
+        fr->Draw("AXIS");
+        auto* l = new TLine(0, 1, nctr, 1); l->SetLineStyle(2); l->SetLineColor(kGray + 2); l->Draw(); keep.push_back(l);
+        for (size_t k = 0; k < keys.size(); ++k) {
             auto* g = new TGraphErrors();
             for (int ib = 0; ib < nctr; ++ib) {
-                g->SetPoint(ib, ib + 0.35 + 0.1 * (2 * im + iv), incl[2 * im + iv][ib].first);
-                g->SetPointError(ib, 0, incl[2 * im + iv][ib].second);
+                g->SetPoint(ib, ib + 0.35 + 0.15 * k, C[iv][k][ib].first);
+                g->SetPointError(ib, 0, C[iv][k][ib].second);
             }
-            g->SetMarkerStyle(iv == 0 ? modes[im].mk : (modes[im].mk == 20 ? 21 : 26));
-            g->SetMarkerColor(modes[im].col); g->SetLineColor(modes[im].col); g->SetMarkerSize(1.3);
-            g->Draw("P SAME"); gs.push_back(g);
-            lg.AddEntry(g, Form("%s; %s", modes[im].leg.c_str(), vname[iv]), "p");
+            g->SetMarkerStyle(mk[k]); g->SetMarkerColor(col[k]); g->SetLineColor(col[k]); g->SetMarkerSize(1.5);
+            g->Draw("P SAME"); keep.push_back(g);
+            if (iv == 0) legg.push_back(g);
         }
+        TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.045);
+        t.DrawLatex(0.17, 0.86, Form("%s, %.4g < p_{T}^{pair} < %.4g GeV", vname[iv], cpt.front(), pt_zoom));
+        t.SetTextSize(0.035); t.DrawLatex(0.60, 0.15, kCtrFootnote);
+    }
+    top.cd();
+    TLatex h; h.SetNDC(); h.SetTextFont(42);
+    h.SetTextSize(0.11);
+    h.DrawLatex(0.01, 0.80, "Pythia8 + HIJING overlay, Pb+Pb 2024 conditions, Tight muons, single mu4 (either leg)");
+    h.SetTextSize(0.085);
+    h.DrawLatex(0.01, 0.56, "p = #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross},  "
+                            "#varepsilon_{#DeltaR} fitted per (p_{T}^{pair}, 3 |#eta^{pair}|) cell, 1 in a cell without an accepted fit");
+    h.DrawLatex(0.01, 0.36, "exp.: f = C + A exp[#minusln(100) (#DeltaR/R_{e})^{p}], R_{e} #leq 0.3;   poly.: f = C + u^{2}[A + a_{3}(u#minus1) + a_{4}(u^{2}#minus1)], u = max(0, 1 #minus #DeltaR/0.5);   A #geq 0");
+    TLegend lg(0.01, 0.0, 0.99, 0.28); lg.SetNColumns((int)keys.size()); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextFont(42); lg.SetTextSize(0.085);
+    for (size_t k = 0; k < keys.size(); ++k) lg.AddEntry(legg[k], legs[k].c_str(), "pe");
     lg.Draw();
-    TLatex t; t.SetNDC(); t.SetTextSize(0.030);
-    t.DrawLatex(0.15, 0.78, "Pythia8+HIJING, Pb+Pb 2024 conditions, Tight pairs, p = #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross}");
-    t.SetTextSize(0.022); t.DrawLatex(0.15, 0.74, kDefs);
-    t.SetTextSize(0.026); t.DrawLatex(0.62, 0.16, kCtrFootnote);
-    c.SaveAs((sdir + "union_closure_3eta_vs_9eta_inclusive_vs_centrality.png").c_str());
+    const std::string png = sdir + "form_comparison_closure_vs_centrality_below_74GeV.png";
+    c.SaveAs(png.c_str());
+    for (int iv = 0; iv < 2; ++iv)
+        for (size_t k = 0; k < keys.size(); ++k) {
+            std::cout << vname[iv] << " | " << keys[k] << ":";
+            for (int ib = 0; ib < nctr; ++ib) std::cout << Form(" %d-%d%% %.4f+-%.4f", clo[ib], chi[ib], C[iv][k][ib].first, C[iv][k][ib].second);
+            std::cout << std::endl;
+        }
+    for (auto* o : keep) delete o;
 }

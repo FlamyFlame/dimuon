@@ -44,10 +44,17 @@ QA plots: `plotting_codes/overlay_full_sample_qa/`, tracking `hijing_overlay_pbp
 `pipelines/run_pbpb_overlay_mc_efficiencies.sh`** (`OVERLAY_KEY=overlay` FULL = default/production, `overlay_test` + `OVERLAY_YEAR=24|23`
 = legacy test samples; `STAGES="trig drfit closure recoeff"`; loops all PbPb centrality classes 0–5/5–10/10–20/20–30/30–50/50–80 %):
 - MC trig eff: Step 1 from 4 GeV, 0.1 q·η bins, form `fermi_expu_wmin0p2_lmax15` (= the pp default; ranked best on Pb+Pb data 23–26 and the
-  overlay MC), CENTRALITY-BINNED free fits (final decision D11), pp D28 forward low-pT exclusion (D8); Step 3/4 per centrality; ΔR fits with
-  the `interp` tier over the whole fit range [0, 1] (D10) in 3 |η^pair| cells (nominal) and 9 η^pair cells.
-- Pb+Pb union MC closure `RDFBasedHistFilling/FillPbPbMCTrigEffClosure.cxx`: p = ε_ΔR^single(ε1+ε2) − ε1ε2 ε_ΔR^cross; signal-region closure
-  0.998–1.002 in every centrality (pp quality); plots `plot_pbpb_mc_trig_eff_closure.cxx`.
+  overlay MC), CENTRALITY-BINNED free fits (final decision D11), pp D28 forward low-pT exclusion (D8); Step 3 (cross term) / Step 4
+  (single-mu4 leg) per centrality; ΔR corrections = FITTED small-ΔR enhancement forms ONLY (D15, 2026-11-16): `expo_enh`,
+  `polyu_enh_rp05` (A ≥ 0, coarse far-ΔR points), in 3 |η^pair| cells and 9 η^pair cells; NO interpolation, NO raw-bin fallback, NO
+  C/measured-plateau screen; a cell without an accepted fit gets ε_ΔR = 1. (`interp`, `expo`, `polyu_fixedRp`, `polyu_enh` retired for
+  the FULL overlay; the TEST samples keep the legacy methods.) Plot dirs per centrality: `step1_single_mu4`, `step2_dr_binned_single_mu4`,
+  `step3_cross_term_dr_correction`, `step4_single_mu4_dr_correction`, `step3_cross_term_dr_fit`, `step4_single_mu4_dr_fit`
+  (single source `DrCorrStepDir` in `dr_correction_sample_cfg.h`; pp keeps `step<N>_dr_fit` etc.).
+- Pb+Pb union MC closure `RDFBasedHistFilling/FillPbPbMCTrigEffClosure.cxx`: p = ε_ΔR^single(ε1+ε2) − ε1ε2 ε_ΔR^cross, series = the
+  Step-3/Step-4 form combinations expo_enh/expo_enh, expo_enh/polyu_enh_rp05, rp05/rp05 on the 3 |η^pair| cells (D15, product
+  `_union_formcmp_nocorr`); plots `plot_pbpb_mc_trig_eff_closure_views.cxx` (`closure/form_comparison/`, pT < 74.24 GeV, η^pair, m) and
+  `plot_pbpb_mc_trig_eff_closure.cxx` (vs centrality). Nominal form: pending the user's choice.
 - Pair reco eff: coarse 3D (pT, η^pair, m) cells per centrality (the pp fine low-pT axis is opt-in, env `PAIR_RECO_EFF_OVERLAY_PTFINE=1`,
   not supported by the current statistics — revisit with the finished production); strict / split / data-reweighted closures
   (`reco_binned/fill_overlay_fullsim_reco_eff_split_closure.C`, rw target `fill_pbpb_data_pair_eta_smoothness.C`).

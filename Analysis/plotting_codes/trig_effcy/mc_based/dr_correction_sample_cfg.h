@@ -134,8 +134,37 @@ inline std::string DrCorrOutTag(bool use_tight_wp) {
 // triggers on 2mu4, whose pair-level eps_dR (Step 3) already carries it, so pp Step 4 was a validation only and was
 // REMOVED (user 2026-11-15, mu4_fine_q_eta_no_dr_scale.md D48): filler, fitter and plotter refuse / skip it for pp.
 inline bool DrCorrHasStep4(const std::string& key) { return !(key == "pp" || key == "pp_full"); }
+// STEP PLOT-DIRECTORY NAMES -- the ONE place they are spelled (shell twin: pipelines/run_dr_correction_fits.sh `step_fit_dir`).
+// Pb+Pb-conditions samples (single-mu4 trigger; user 2026-11-16, pbpb_overlay_full_efficiencies.md D15) name the physics of
+// each step: Step 3 = the CROSS TERM P(both legs mu4)/(eps1 eps2), Step 4 = the SINGLE-mu4 leg ratio. pp (2mu4: Step 3 = the
+// pair eps_dR, no Step 4) keeps its historical names. `which` = step1 | step2 | step3 | step4 | step3_fit | step4_fit;
+// returned WITHOUT a trailing slash (step1 is a stem: callers append "/mc_vs_data/" or "_data_mc/").
+inline std::string DrCorrStepDir(const std::string& key, const std::string& which)
+{
+    const bool pbpb = DrCorrHasStep4(key);
+    if (which == "step1")     return pbpb ? "step1_single_mu4"               : "step1_singles";
+    if (which == "step2")     return pbpb ? "step2_dr_binned_single_mu4"     : "step2_dr_binned_singles";
+    if (which == "step3")     return pbpb ? "step3_cross_term_dr_correction" : "step3_dr_correction";
+    if (which == "step4")     return pbpb ? "step4_single_mu4_dr_correction" : "step4_dr_correction_singles";
+    if (which == "step3_fit") return pbpb ? "step3_cross_term_dr_fit"        : "step3_dr_fit";
+    if (which == "step4_fit") return pbpb ? "step4_single_mu4_dr_fit"        : "step4_dr_fit";
+    throw std::invalid_argument("DrCorrStepDir: unknown step directory '" + which + "'");
+}
+inline std::string DrCorrFitDir(const std::string& key, int step)
+{
+    if (step != 3 && step != 4) throw std::invalid_argument("DrCorrFitDir: step must be 3 or 4");
+    return DrCorrStepDir(key, step == 3 ? "step3_fit" : "step4_fit");
+}
 inline bool DrCorrIsOverlay(const std::string& key) { return key == "overlay" || key == "overlay_test"; }
 inline bool DrCorrIsOverlayTest(const std::string& key) { return key == "overlay_test"; }
+// D15 (user 2026-11-16, pbpb_overlay_full_efficiencies.md): the Pb+Pb overlay FULL has NO C / measured-plateau
+// consistency screen (DrCorrBaselineConsistent) -- built for the pp 2mu4 inefficiency fits, it rejects sound fits of
+// the Pb+Pb cross term / single-mu4 enhancement whose far-dR "plateau" is carried by a few high-weight pairs. The
+// collapsed-baseline screen DrCorrPlateauUsable and fit_ok still apply. Callers: `DrCorrBaselineScreenOff(key) || ...`.
+inline bool DrCorrBaselineScreenOff(const std::string& key) { return DrCorrIsOverlay(key) && !DrCorrIsOverlayTest(key); }
+// D15: the Pb+Pb overlay FULL applies FITTED eps_dR only -- no interpolation, no raw-bin fallback; a rejected cell gets
+// eps_dR = 1 (user). Same sample set as above, kept as its own question.
+inline bool DrCorrFitOnly(const std::string& key) { return DrCorrIsOverlay(key) && !DrCorrIsOverlayTest(key); }
 inline std::string DrCorrSiblingTree(const DrCorrSample& s, const std::string& name);
 
 // `ctr_bin` (2026-10-15): index into the "default" Pb+Pb centrality binning of PbPbBaseClass.h

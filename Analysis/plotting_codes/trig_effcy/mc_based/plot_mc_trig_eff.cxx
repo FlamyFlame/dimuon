@@ -832,11 +832,11 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
     const std::string wp_dir = "";
     // 0.1 q*eta (stamped) singles: MC vs data is the secondary Step-1 view (doc D17); the primary
     // MC + fit / MC view is made by plot_mu4_singles_qeta_split.cxx in step1_singles/.
-    const std::string dir1 = id.singles_base + (Mu4FineQEta::IsStamped(ffit) ? "step1_singles/mc_vs_data/" : "step1_singles_data_mc/") + wp_dir;
+    const std::string dir1 = id.singles_base + DrCorrStepDir(id.key, "step1") + (Mu4FineQEta::IsStamped(ffit) ? "/mc_vs_data/" : "_data_mc/") + wp_dir;
     // Step-2 is produced 3x (round-5 #3): the L1, HLT|L1 and full-chain efficiencies each go
     // into their OWN subdirectory of step2_dr_binned_singles/ (built inside the stage loop).
-    const std::string dir2_base = cfg.out_base + "step2_dr_binned_singles/";
-    const std::string dir3 = cfg.out_base + "step3_dr_correction/" + wp_dir;
+    const std::string dir2_base = cfg.out_base + DrCorrStepDir(id.key, "step2") + "/";
+    const std::string dir3 = cfg.out_base + DrCorrStepDir(id.key, "step3") + "/" + wp_dir;
     for (const auto& d : {dir1, dir3}) gSystem->mkdir(d.c_str(), kTRUE);
 
     // The two series are DIFFERENT estimators of the same efficiency, so each legend entry
@@ -2460,7 +2460,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
                                              + form4 + "' (" + step4_path + ") -- refill Step 4");
             }
             std::cout << "\n===== Step 4 (" << sample << ", " << wp_text << ") =====\n";
-            const std::string dir4 = cfg.out_base + "step4_dr_correction_singles/" + wp_dir;
+            const std::string dir4 = cfg.out_base + DrCorrStepDir(id.key, "step4") + "/" + wp_dir;
             gSystem->mkdir(dir4.c_str(), kTRUE);
             const std::string eps_single_text = "#varepsilon_{#DeltaR}^{single}";
             // Used ONLY in the .txt tables below (a working document, where the downstream role

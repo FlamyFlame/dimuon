@@ -12,7 +12,7 @@
 //   MC    DrCorrSinglesFitFile(overlay FULL, Tight, ctr_bin) = FitMCSinglesEffcy production (free per-centrality fits, D11 reversed)
 //   data  pbpb_2024/trig_eff_fit_form_study_0p1_q_eta/single_mu_effcy_pT_fit_<default form>.root (R3: the data product),
 //         objects tagged with the centrality (g_/f_pt2nd_vs_q_eta2nd_ctr<lo>_<hi>_sign{1,2}_2mu4_sepr_py_<qeta>_divided)
-// Output: plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_ctr<lo>_<hi>/step1_singles/mc_vs_data/
+// Output: plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_ctr<lo>_<hi>/step1_single_mu4/mc_vs_data/
 //         step1_eff_pt_{muplus,muminus}_q_eta_<group>.png
 // Usage: root -l -b -q 'plot_pbpb_mu4_mc_vs_data.cxx+(0)'      // ctr_bin 0 = 0-5 %
 // =================================================================================================
@@ -136,7 +136,7 @@ void plot_pbpb_mu4_mc_vs_data(int ctr_bin = 0)
     const auto& qr = Mu4FineQEta::RangesOf(fm);
     if (&qr != &Mu4FineQEta::RangesOf(fd)) throw std::runtime_error("plot_pbpb_mu4_mc_vs_data: q*eta binning differs");
     const std::string ctrTex = Form("%d-%d%%", id.ctr_lo, id.ctr_hi);
-    const std::string dir = id.singles_base + "step1_singles/mc_vs_data/";
+    const std::string dir = id.singles_base + DrCorrStepDir(id.key, "step1") + "/mc_vs_data/";
     for (size_t ic = 0; ic < 2; ++ic) {
         std::vector<Unit> all;
         for (const auto& r : qr) {

@@ -11,16 +11,19 @@
 # All product / plot names come from the C++ tables (dr_correction_sample_cfg.h, pair_reco_eff_sample_cfg.h): FULL products carry
 # hijing_overlay_pbpb24_full_ctr<lo>_<hi>, TEST ones hijing_overlay_pbpb<yy>[_ctr<lo>_<hi>] -> they never overwrite each other.
 # PROCEDURE per sample (decided in the C++, not here): FULL = 0.1 q*eta, fermi_expu_wmin0p2_lmax15, CENTRALITY-BINNED free fits, pp D28
-# forward exclusion, interp dR knots over the whole fit range (D8/D10/D11); TEST = the legacy procedure (coarse q*eta Fermi + log,
-# interp knots below R_p) -- Mu4FineQEta::UsedForMC / UsesDefaultForm and fit_dr_corrections.cxx `rp_eff` decide.
+# forward exclusion (D8/D11), dR corrections = the FITTED enhancement forms expo_enh / polyu_enh_rp05 of Steps 3 AND 4, no interpolation,
+# no raw-bin fallback, no C/plateau screen (D15, 2026-11-16); TEST = the legacy procedure (coarse q*eta Fermi + log, expo / polyu_fixedRp /
+# interp, knots below R_p) -- Mu4FineQEta::UsedForMC / UsesDefaultForm and fit_dr_corrections.cxx decide.
 #
 # Stages (STAGES, default all, in this order):
 #   trig     FillMCTrigEffHists Step 1+2 -> FitMCSinglesEffcy -> Step 3 -> Step 4, per centrality
-#   drfit    run_dr_correction_fits.sh (Step 3: expo, polyu_fixedRp, interp x SS, OS x plateau modes nocorr = 3 |eta^pair| [nominal]
-#            and nocorr_9eta) + Step-4 fits (interp both modes, expo nocorr; OS + SS) and their plots (Step 4: view dr0_2 only)
-#   closure  [FULL only] FillPbPbMCTrigEffClosure (union eps_single (eps1+eps2) - eps1 eps2 eps_cross, D10) per centrality and mode,
-#            plot_pbpb_mc_trig_eff_closure (comparison figures), plot_pbpb_mc_trig_eff_closure_views (pp-layout views) and
-#            plot_pbpb_dr_fit_compr_3_vs_9_paireta (applied dR, Steps 3/4) per centrality
+#   drfit    run_dr_correction_fits.sh Step 3 (FULL: expo_enh, polyu_enh_rp05; TEST: expo, polyu_fixedRp, interp) x SS, OS x plateau
+#            modes nocorr = 3 |eta^pair| [nominal] and nocorr_9eta, + Step-4 fits (FULL: the same two forms, both modes; TEST: interp both
+#            modes, expo nocorr; OS + SS) and their plots (Step 4: view dr0_2 only)
+#   closure  [FULL only] FillPbPbMCTrigEffClosure (union eps_single (eps1+eps2) - eps1 eps2 eps_cross, the 3 Step-3/Step-4 form
+#            combinations, 3 |eta^pair| cells, D15) per centrality, plot_pbpb_mc_trig_eff_closure (vs centrality),
+#            plot_pbpb_mc_trig_eff_closure_views (pp-layout views, pT < 74 GeV) and plot_pbpb_dr_fit_compr_3_vs_9_paireta (applied
+#            fitted dR, Steps 3/4, both forms) per centrality
 #   recoeff  pair reco eff, coarse 3D cells (D9/D12): migration fill, truth- and reco-binned products + plots, migration plots;
 #            [FULL only] strict + split (MC prior, data-like eta^pair reweighting, D6/D7) closures + plots.
 #            PREREQUISITE of the split closure: the Pb+Pb data rw target (reco_binned/fill_pbpb_data_pair_eta_smoothness.C, 4 years +
@@ -120,26 +123,29 @@ if has trig; then log "== trig"
 fi
 
 if has drfit; then log "== drfit"
+  # D15 (FULL): the enhancement forms only; TEST keeps the legacy methods
+  if $IS_TEST; then S3M="expo polyu_fixedRp interp"; else S3M="expo_enh polyu_enh_rp05"; fi
   for k in $CTR_BINS; do
     T=$(ctr_tag $k); check_tag $k "$T"
     ( cd "$A/pipelines" && CTR_BIN=$k SAMPLES=$OVERLAY_KEY OVERLAY_YEAR=$OVERLAY_YEAR WPS=tight STEPS=3 \
-        METHODS="expo polyu_fixedRp interp" SIGNS="ss os" PLATEAU_MODES="nocorr nocorr_9eta" SKIP_MEASURE=0 \
+        METHODS="$S3M" SIGNS="ss os" PLATEAU_MODES="nocorr nocorr_9eta" SKIP_MEASURE=0 \
         ./run_dr_correction_fits.sh ) > "$L/drfits3_$k.log" 2>&1 || fail "Step-3 dR fits ctr_bin $k -- see $L/drfits3_$k.log"
     grep -q "ARTEFACT FAILURES" "$L/drfits3_$k.log" && fail "Step-3 dR fit artefacts missing for ctr_bin $k -- see $L/drfits3_$k.log"
-    # every Step-3 OS fit the closure cascade reads must have been rewritten by this run (DrCorrFitFile naming)
-    for pm in nocorr nocorr_9eta; do for m in expo polyu_fixedRp interp; do
+    # every Step-3 OS fit the closure reads must have been rewritten by this run (DrCorrFitFile naming)
+    for pm in nocorr nocorr_9eta; do for m in $S3M; do
       fresh "$(fullsim_fit_file "$SD" "$LBL$T" "" "" 3 "$m" "_os" "_$pm")"
     done; done
     log "  ok drfits3_$k"
     for pm in nocorr nocorr_9eta; do
-      for sg in os ss; do
-        run "$M" "s4i_${pm}_${sg}_$k" "fit_dr_corrections.cxx+(\"$OVERLAY_KEY\", true, 4, \"interp\", \"$sg\", \"$pm\", $OVERLAY_YEAR, $k)"
-        [[ $pm == nocorr ]] && run "$M" "s4e_${sg}_$k" "fit_dr_corrections.cxx+(\"$OVERLAY_KEY\", true, 4, \"expo\", \"$sg\", \"$pm\", $OVERLAY_YEAR, $k)"
+      if $IS_TEST; then S4M="interp"; [[ $pm == nocorr ]] && S4M="interp expo"; else S4M="expo_enh polyu_enh_rp05"; fi
+      for m in $S4M; do
+        for sg in os ss; do
+          run "$M" "s4_${m}_${pm}_${sg}_$k" "fit_dr_corrections.cxx+(\"$OVERLAY_KEY\", true, 4, \"$m\", \"$sg\", \"$pm\", $OVERLAY_YEAR, $k)"
+        done
+        fresh "$(fullsim_fit_file "$SD" "$LBL$T" "" "" 4 "$m" "_os" "_$pm")"
+        # Step 4 has no dR-view sub-directory: draw it once, with dr0_2 (plot_dr_correction_fits.cxx header)
+        run "$M" "p4_${m}_${pm}_$k" "plot_dr_correction_fits.cxx+(\"$OVERLAY_KEY\", true, 4, \"$m\", \"$pm\", \"dr0_2\", $OVERLAY_YEAR, false, $k)"
       done
-      fresh "$(fullsim_fit_file "$SD" "$LBL$T" "" "" 4 interp "_os" "_$pm")"
-      # Step 4 has no dR-view sub-directory: draw it once, with dr0_2 (plot_dr_correction_fits.cxx header)
-      run "$M" "p4i_${pm}_$k" "plot_dr_correction_fits.cxx+(\"$OVERLAY_KEY\", true, 4, \"interp\", \"$pm\", \"dr0_2\", $OVERLAY_YEAR, false, $k)"
-      [[ $pm == nocorr ]] && run "$M" "p4e_$k" "plot_dr_correction_fits.cxx+(\"$OVERLAY_KEY\", true, 4, \"expo\", \"$pm\", \"dr0_2\", $OVERLAY_YEAR, false, $k)"
     done
   done
 fi
@@ -149,15 +155,16 @@ if has closure; then
   else log "== closure"
     for k in $CTR_BINS; do
       T=$(ctr_tag $k); check_tag $k "$T"
-      for pm in nocorr nocorr_9eta; do
-        run "$R" "closure_${pm}_$k" "FillPbPbMCTrigEffClosure.cxx+($k, true, \"$pm\")"
-        fresh "$(fullsim_closure_file "$SD" "$LBL$T" "" "_union_${pm}")"
-      done
+      # D15: form comparison on the 3 |eta^pair| dR cells only (user 2026-11-16)
+      run "$R" "closure_formcmp_$k" "FillPbPbMCTrigEffClosure.cxx+($k, true, \"nocorr\")"
+      fresh "$(fullsim_closure_file "$SD" "$LBL$T" "" "_union_formcmp_nocorr")"
       run "$M" "closure_views_$k" "plot_pbpb_mc_trig_eff_closure_views.cxx+($k)"
-      for st in 3 4; do run "$M" "dr_compr_${st}_$k" "plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx+($k, $st)"; done
+      for st in 3 4; do for m in expo_enh polyu_enh_rp05; do
+        run "$M" "dr_compr_${st}_${m}_$k" "plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx+($k, $st, \"$m\")"
+      done; done
     done
     if [[ "$CTR_BINS" == "0 1 2 3 4 5" ]]; then
-      run "$M" plot_closure -e '.L plot_pbpb_mc_trig_eff_closure.cxx+' -e 'plot_pbpb_mc_trig_eff_closure()' -e 'plot_pbpb_mc_trig_eff_closure_eta_modes()'
+      run "$M" plot_closure -e '.L plot_pbpb_mc_trig_eff_closure.cxx+' -e 'plot_pbpb_mc_trig_eff_closure()'
     else log "  NOTE: the across-centrality closure figures need all 6 bins -- skipped for CTR_BINS='$CTR_BINS'"; fi
   fi
 fi

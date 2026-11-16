@@ -1,22 +1,19 @@
 // =============================================================================
 // plot_pbpb_mc_trig_eff_closure_views.cxx
 //
-// Pb+Pb (HIJING overlay FULL) union-trigger MC closure in the pp layout of pp_trigger_efficiency/mc_based/closure/
-// (user 2026-11-14; docs/tracking/pbpb_overlay_full_efficiencies.md D10 / R5 / R6), one centrality class per call.
-// Inputs: FillPbPbMCTrigEffClosure.cxx outputs `_union_nocorr` (eps_dR cells in 3 sign-folded |eta^pair| bins) and
-// `_union_nocorr_9eta` (9 signed eta^pair bins), series "full" = the NOMINAL Pb+Pb weight (D10):
-//     w = 1/p,  p = eps_dR^single(dR) (eps1 + eps2) - eps1 eps2 eps_dR^cross(dR; pair pT, eta^pair),  interp tier, flat f(1) above 1.
-// Both files share the selection -> ONE no-trigger reference (checked bin by bin).
-// Three plot sets per centrality, <out_base>/closure/:
-//   3_paireta_bin/            the 3 |eta^pair| grouping alone
-//   9_paireta_bin/            the 9 eta^pair grouping alone
-//   compr_3_vs_9_paireta_bin/ both overlaid
-// each with
-//   closure_pair_pt_{all_opposite_sign,single_b_signal_cuts}.png              pT dependence, 9 eta^pair panels, 9-150 GeV
-//   closure_pair_pt_{all_opposite_sign,single_b_signal_cuts}_below_74GeV.png  the same, pT^pair < 74.24 GeV (user)
+// Pb+Pb (HIJING overlay FULL) union-trigger MC closure, FORM COMPARISON of the fitted dR corrections (user 2026-11-16,
+// docs/tracking/pbpb_overlay_full_efficiencies.md D15), in the pp layout of pp_trigger_efficiency/mc_based/closure/, one
+// centrality class per call. Input: FillPbPbMCTrigEffClosure.cxx output `_union_formcmp_nocorr` (dR cells = 3 sign-folded
+// |eta^pair| bins); its series (keys from the file's `form_combos`) are the Step-3 / Step-4 form combinations
+//     w = 1/p,  p = eps_dR^single(dR) (eps1 + eps2) - eps1 eps2 eps_dR^cross(dR; pair pT, eta^pair),  FITTED, flat f(1) above 1,
+//     a cell without an accepted fit: eps_dR = 1.
+// Plot set <out_base>/closure/form_comparison/, all three combinations overlaid, pT^pair < 74.24 GeV ONLY (the fitting-form
+// choice; high pT is a separate future task, user):
+//   closure_pair_pt_{all_opposite_sign,single_b_signal_cuts}_below_74GeV.png  pT dependence, 9 eta^pair panels
 //   eta_mass_views/closure_pair_eta_{all_opposite_sign,single_b_signal_cuts}.png   eta^pair dependence in pair-pT panels
 //   eta_mass_views/closure_minv_single_b_signal_cuts.png                              mass dependence in pair-pT panels (signal only)
-// Pair-pT panels of the eta / mass views: the whole axis + the 8 ParamsSet::pair_pt_coarse_bins cells (no hybrid split in Pb+Pb).
+//   closure_values.txt
+// Pair-pT panels of the eta / mass views: 9-74.24 GeV integrated + the ParamsSet::pair_pt_coarse_bins cells below 74.24 GeV.
 // Upper pad: no-trigger and corrected spectra (width-scaled); lower pad: corrected / no trigger with the conditional
 // (binomial-correct) error of dr_correction_ratio.h. Same drawing rules as plot_mc_trig_eff_closure_compr_3_vs_9_paireta.cxx.
 //
@@ -41,6 +38,7 @@
 #include <TLatex.h>
 #include <TLegend.h>
 #include <TLine.h>
+#include <TNamed.h>
 #include <TPad.h>
 #include <TROOT.h>
 #include <TStyle.h>
@@ -56,15 +54,20 @@
 namespace PbPbClosureViews {
 
 const std::string kDataArea = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/";
-const std::string kSeries = "full";   // the nominal Pb+Pb weight (D10)
-
 struct Proc {
     std::string name;
     Color_t cor_col;
     Style_t cor_mk;
+    std::string series;   // FillPbPbMCTrigEffClosure series key
 };
-const Proc kProc3 = {"#varepsilon_{#DeltaR} in 3 |#eta^{pair}| bins (sign folded)", kGreen + 2, 23};
-const Proc kProc9 = {"#varepsilon_{#DeltaR} in 9 #eta^{pair} bins", kRed + 1, 20};
+// form token of FillPbPbMCTrigEffClosure's combo_<key> -> legend text (the equations are in the figure definitions)
+inline std::string FormText(const std::string& m)
+{
+    if (m == "expo_enh")       return "exp.";
+    if (m == "polyu_enh_rp05") return "poly.";
+    throw std::runtime_error("pbpb closure views: unknown dR fit form '" + m + "'");
+}
+const std::vector<std::pair<Color_t, Style_t>> kStyles = {{kBlue + 1, 20}, {kOrange + 7, 22}, {kMagenta + 1, 33}};
 const Color_t kDenCol = kBlack;
 const Style_t kDenMk = 21;
 
@@ -85,7 +88,7 @@ void CheckSameAxis(const TAxis* a, const TAxis* b, const std::string& what)
 struct Panel { int b1, b2; std::string label; };
 struct Cell { TH1D *den = nullptr, *cor = nullptr, *rat = nullptr; };
 
-Cell MakeCell(TFile* f, const std::string& pre, bool along_x, const Panel& P, const std::string& tag)
+Cell MakeCell(TFile* f, const std::string& series, const std::string& pre, bool along_x, const Panel& P, const std::string& tag)
 {
     auto proj = [&](const std::string& n, const char* t) {
         TH2D* h = Get2(f, pre + n);
@@ -96,9 +99,9 @@ Cell MakeCell(TFile* f, const std::string& pre, bool along_x, const Panel& P, co
     };
     Cell c;
     c.den = proj("den", "_den");
-    c.cor = proj("num_" + kSeries, "_cor");
-    TH1D* A = proj("A_" + kSeries, "_A");
-    TH1D* B = proj("B_" + kSeries, "_B");
+    c.cor = proj("num_" + series, "_cor");
+    TH1D* A = proj("A_" + series, "_A");
+    TH1D* B = proj("B_" + series, "_B");
     c.rat = (TH1D*)c.cor->Clone((tag + "_rat").c_str());
     c.rat->SetDirectory(nullptr);
     c.rat->Divide(c.den);
@@ -146,7 +149,7 @@ Figure Prepare(const std::vector<TFile*>& f, const std::vector<Proc>& procs, con
     F.cells.resize(f.size());
     for (size_t k = 0; k < f.size(); ++k)
         for (size_t ip = 0; ip < panels.size(); ++ip) {
-            Cell c = MakeCell(f[k], pre, along_x, panels[ip], Form("%s_k%zu_p%zu", gSystem->BaseName(png.c_str()), k, ip));
+            Cell c = MakeCell(f[k], procs[k].series, pre, along_x, panels[ip], Form("%s_k%zu_p%zu", gSystem->BaseName(png.c_str()), k, ip));
             for (int b = 1; b <= c.rat->GetNbinsX(); ++b)
                 if (c.rat->GetBinContent(b) > 0. && (xmax <= 0. || c.rat->GetXaxis()->GetBinUpEdge(b) <= xmax * (1 + 1e-9))) {
                     const double e = along_x ? 0. : c.rat->GetBinError(b);   // pT views: central values; eta/mass: whole bars
@@ -174,7 +177,10 @@ void Draw(Figure& F, const std::string& sample_text, const std::vector<std::stri
     const std::string tag = gSystem->BaseName(F.png.c_str());
     TCanvas c(("c_" + tag).c_str(), "", 1800, 1800);
     std::vector<TObject*> keep;
-    const double off_of[2] = {nk == 1 ? 0.12 : -0.12, +0.12};   // the no-trigger reference sits at the bin centre
+    // horizontal offsets (fraction of the bin width): the no-trigger reference first, then the nk corrected series
+    if (nk < 1 || nk > 3) throw std::runtime_error("pbpb closure views: 1-3 series per figure");
+    const double den_off = -0.24;
+    const double off_of[3] = {-0.08, +0.08, +0.24};
     int n_nonpos = 0;
 
     if (F.logy) {
@@ -231,7 +237,7 @@ void Draw(Figure& F, const std::string& sample_text, const std::vector<std::stri
         fr->Draw("AXIS");
         keep.push_back(fr);
         {
-            auto* g = Offset(F.cells[0][ip].den, nk == 1 ? -0.12 : 0., F.logx, kDenCol, kDenMk, F.xmax);
+            auto* g = Offset(F.cells[0][ip].den, den_off, F.logx, kDenCol, kDenMk, F.xmax);
             g->Draw("P SAME"); keep.push_back(g);
         }
         for (int k = 0; k < nk; ++k) {
@@ -290,7 +296,7 @@ void Draw(Figure& F, const std::string& sample_text, const std::vector<std::stri
     }
     for (int k = 0; k < nk; ++k) {
         auto* gc = Offset(F.cells[k][0].cor, 0., false, F.procs[k].cor_col, F.procs[k].cor_mk); keep.push_back(gc);
-        leg->AddEntry(gc, ("mu4 (either leg), corrected, " + F.procs[k].name).c_str(), "pe");
+        leg->AddEntry(gc, ("mu4 (either leg), corrected: " + F.procs[k].name).c_str(), "pe");
     }
     leg->Draw(); keep.push_back(leg);
     hd.SetTextSize(0.0122);
@@ -315,19 +321,28 @@ void plot_pbpb_mc_trig_eff_closure_views(int ctr_bin = 0, bool use_tight_wp = tr
     const std::string base = cfg.out_base + "closure/";
     if (base.rfind(kDataArea, 0) != 0) throw std::runtime_error("pbpb closure views: output outside the data area: " + base);
 
-    const std::string p3 = DrCorrClosureFile(cfg, use_tight_wp, "_union_nocorr"), p9 = DrCorrClosureFile(cfg, use_tight_wp, "_union_nocorr_9eta");
-    std::unique_ptr<TFile> f3(TFile::Open(p3.c_str(), "READ")), f9(TFile::Open(p9.c_str(), "READ"));
-    if (!f3 || f3->IsZombie()) throw std::runtime_error("cannot open " + p3);
-    if (!f9 || f9->IsZombie()) throw std::runtime_error("cannot open " + p9);
-    // ONE no-trigger reference: identical selection -> identical denominators, bin by bin
-    for (const char* n : {"h_closure_all_os_den", "h_closure_signal_den", "h_closure_signal_minv_den"}) {
-        TH2D* a = Get2(f3.get(), n); TH2D* b = Get2(f9.get(), n);
-        CheckSameAxis(a->GetXaxis(), b->GetXaxis(), std::string(n) + " x");
-        CheckSameAxis(a->GetYaxis(), b->GetYaxis(), std::string(n) + " y");
-        for (int i = 0; i <= a->GetNbinsX() + 1; ++i)
-            for (int j = 0; j <= a->GetNbinsY() + 1; ++j)
-                if (std::fabs(a->GetBinContent(i, j) - b->GetBinContent(i, j)) > 1e-9 * std::fabs(a->GetBinContent(i, j)))
-                    throw std::runtime_error(std::string("pbpb closure views: ") + n + " differs between the two files");
+    const std::string pf = DrCorrClosureFile(cfg, use_tight_wp, "_union_formcmp_nocorr");
+    std::unique_ptr<TFile> f3(TFile::Open(pf.c_str(), "READ"));
+    if (!f3 || f3->IsZombie()) throw std::runtime_error("cannot open " + pf);
+    std::vector<Proc> procs;
+    {
+        auto* fk = dynamic_cast<TNamed*>(f3->Get("form_combos"));
+        if (!fk) throw std::runtime_error("pbpb closure views: no form_combos in " + pf + " -- refill (D15)");
+        std::string keys = fk->GetTitle(), k;
+        std::vector<std::string> v;
+        for (size_t a = 0; a <= keys.size(); ++a)
+            if (a == keys.size() || keys[a] == ',') { if (!k.empty()) v.push_back(k); k.clear(); } else k += keys[a];
+        if (v.empty() || v.size() > kStyles.size()) throw std::runtime_error("pbpb closure views: form_combos count");
+        for (size_t i = 0; i < v.size(); ++i) {
+            auto* fc = dynamic_cast<TNamed*>(f3->Get(("combo_" + v[i]).c_str()));
+            if (!fc) throw std::runtime_error("pbpb closure views: no combo_" + v[i]);
+            const std::string t = fc->GetTitle();
+            const size_t bar = t.find('|');
+            if (bar == std::string::npos) throw std::runtime_error("pbpb closure views: bad combo_" + v[i]);
+            procs.push_back({"#varepsilon_{#DeltaR}^{cross} " + FormText(t.substr(0, bar)) + ", #varepsilon_{#DeltaR}^{single} "
+                                 + FormText(t.substr(bar + 1)),
+                             kStyles[i].first, kStyles[i].second, v[i]});
+        }
     }
 
     // panels: 9 eta^pair (pT views), whole axis + coarse pair-pT cells (eta / mass views)
@@ -350,13 +365,13 @@ void plot_pbpb_mc_trig_eff_closure_views(int ctr_bin = 0, bool use_tight_wp = tr
             if (std::fabs(ax->GetBinLowEdge(b) - e) < 1e-6 * e) return upper ? b - 1 : b;
         throw std::runtime_error(Form("coarse pair-pT edge %g is not a closure-axis edge", e));
     };
-    std::vector<Panel> pt_panels = {{edge_bin(cpt.front(), false), edge_bin(cpt.back(), true),
-                                     Form("%.4g < p_{T}^{pair} < %.4g GeV", cpt.front(), cpt.back())}};
-    for (size_t k = 0; k + 1 < cpt.size(); ++k)
-        pt_panels.push_back({edge_bin(cpt[k], false), edge_bin(cpt[k + 1], true), Form("%.4g < p_{T}^{pair} < %.4g GeV", cpt[k], cpt[k + 1])});
     // "below 74 GeV" (user): the coarse pair-pT edge at 74.24 GeV (= the pp hybrid split, plot_mc_trig_eff_closure_compr_3_vs_9_paireta.cxx)
     const double pt_zoom = cpt.at(cpt.size() - 3);
     if (std::fabs(pt_zoom - 74.0) > 1.0) throw std::runtime_error(Form("pair_pt_coarse_bins changed: zoom edge %g is not ~74 GeV", pt_zoom));
+    std::vector<Panel> pt_panels = {{edge_bin(cpt.front(), false), edge_bin(pt_zoom, true),
+                                     Form("%.4g < p_{T}^{pair} < %.4g GeV", cpt.front(), pt_zoom)}};
+    for (size_t k = 0; k + 1 < cpt.size() && cpt[k + 1] <= pt_zoom * (1 + 1e-9); ++k)
+        pt_panels.push_back({edge_bin(cpt[k], false), edge_bin(cpt[k + 1], true), Form("%.4g < p_{T}^{pair} < %.4g GeV", cpt[k], cpt[k + 1])});
     const auto me = ParamsSet::SignalMinvRecoEffcyBins();
     TH2D* hm = Get2(f3.get(), "h_closure_signal_minv_den");
     if (hm->GetNbinsY() != (int)me.size() - 1) throw std::runtime_error("mass axis != SignalMinvRecoEffcyBins");
@@ -368,56 +383,56 @@ void plot_pbpb_mc_trig_eff_closure_views(int ctr_bin = 0, bool use_tight_wp = tr
         "w = 1/p,   p = #varepsilon_{#DeltaR}^{single}(#DeltaR) (#varepsilon_{1} + #varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2} #varepsilon_{#DeltaR}^{cross}(#DeltaR),   "
         "#varepsilon = overlay MC single-muon mu4 efficiency of this centrality class (0.1 q#eta bins, fit)",
         "#varepsilon_{#DeltaR}^{cross} = P(both legs mu4 | #DeltaR) / (#varepsilon_{1}#varepsilon_{2}),   #varepsilon_{#DeltaR}^{single} = P(leg mu4 | pair, #DeltaR) / #varepsilon_{leg},   "
-        "per (p_{T}^{pair}, #eta^{pair}) cell",
-        "#varepsilon_{#DeltaR} = f(#DeltaR) for #DeltaR < 1, f(1) above;  f = linear interpolation of the measured points (free #DeltaR shape), "
-        "where rejected the measured bins"};
+        "fitted per (p_{T}^{pair}, 3 |#eta^{pair}|) cell, f(#DeltaR) for #DeltaR < 1, f(1) above, 1 in a cell without an accepted fit",
+        "exp.: f = C + A exp[#minusln(100) (#DeltaR/R_{e})^{p}], R_{e} #leq 0.3;   poly.: f = C + u^{2}[A + a_{3}(u#minus1) + a_{4}(u^{2}#minus1)], u = max(0, 1 #minus #DeltaR/0.5);   A #geq 0"};
     const std::string ctr_text = Form("Pythia8 + HIJING overlay, Pb+Pb 2024 conditions, %d-%d%%", cfg.ctr_lo, cfg.ctr_hi);
     const std::string all_os = "all opposite-sign muon pairs", sig = "opposite-sign pairs in the single-b signal region";
     const std::string zoom_tag = "_below_74GeV";
     const std::string ylab_pt = "d#sigma/dp_{T}^{pair} [nb/GeV]", ylab_eta = "d#sigma/d#eta^{pair} [nb]", ylab_m = "d#sigma/dm_{#mu#mu} [nb/GeV]";
 
-    struct Set { std::string dir; std::vector<TFile*> f; std::vector<Proc> procs; };
-    const std::vector<Set> sets = {{"3_paireta_bin/", {f3.get()}, {kProc3}},
-                                   {"9_paireta_bin/", {f9.get()}, {kProc9}},
-                                   {"compr_3_vs_9_paireta_bin/", {f3.get(), f9.get()}, {kProc3, kProc9}}};
-    for (const Set& S : sets) {
-        const std::string od = base + S.dir;
-        gSystem->mkdir((od + "eta_mass_views/").c_str(), kTRUE);
-        std::vector<Figure> figs;
-        figs.push_back(Prepare(S.f, S.procs, "h_closure_all_os_", true, eta_panels, od + "closure_pair_pt_all_opposite_sign.png",
-                               all_os, "p_{T}^{pair} [GeV]", ylab_pt, true, true));
-        figs.push_back(Prepare(S.f, S.procs, "h_closure_signal_", true, eta_panels, od + "closure_pair_pt_single_b_signal_cuts.png",
-                               sig, "p_{T}^{pair} [GeV]", ylab_pt, true, true));
-        figs.push_back(Prepare(S.f, S.procs, "h_closure_all_os_", true, eta_panels, od + "closure_pair_pt_all_opposite_sign" + zoom_tag + ".png",
-                               all_os + Form(", p_{T}^{pair} < %.4g GeV", pt_zoom), "p_{T}^{pair} [GeV]", ylab_pt, true, true, pt_zoom));
-        figs.push_back(Prepare(S.f, S.procs, "h_closure_signal_", true, eta_panels, od + "closure_pair_pt_single_b_signal_cuts" + zoom_tag + ".png",
-                               sig + Form(", p_{T}^{pair} < %.4g GeV", pt_zoom), "p_{T}^{pair} [GeV]", ylab_pt, true, true, pt_zoom));
-        figs.push_back(Prepare(S.f, S.procs, "h_closure_all_os_", false, pt_panels, od + "eta_mass_views/closure_pair_eta_all_opposite_sign.png",
-                               all_os, "#eta^{pair}", ylab_eta, false, false));
-        figs.push_back(Prepare(S.f, S.procs, "h_closure_signal_", false, pt_panels, od + "eta_mass_views/closure_pair_eta_single_b_signal_cuts.png",
-                               sig, "#eta^{pair}", ylab_eta, false, false));
-        figs.push_back(Prepare(S.f, S.procs, "h_closure_signal_minv_", false, pt_panels, od + "eta_mass_views/closure_minv_single_b_signal_cuts.png",
-                               sig, "m_{#mu#mu} [GeV]", ylab_m, false, false));
-        for (Figure& F : figs) Draw(F, ctr_text, defs);
-    }
+    const std::string od = base + "form_comparison/";
+    gSystem->mkdir((od + "eta_mass_views/").c_str(), kTRUE);
+    const std::vector<TFile*> F3(procs.size(), f3.get());
+    std::vector<Figure> figs;
+    figs.push_back(Prepare(F3, procs, "h_closure_all_os_", true, eta_panels, od + "closure_pair_pt_all_opposite_sign" + zoom_tag + ".png",
+                           all_os + Form(", p_{T}^{pair} < %.4g GeV", pt_zoom), "p_{T}^{pair} [GeV]", ylab_pt, true, true, pt_zoom));
+    figs.push_back(Prepare(F3, procs, "h_closure_signal_", true, eta_panels, od + "closure_pair_pt_single_b_signal_cuts" + zoom_tag + ".png",
+                           sig + Form(", p_{T}^{pair} < %.4g GeV", pt_zoom), "p_{T}^{pair} [GeV]", ylab_pt, true, true, pt_zoom));
+    figs.push_back(Prepare(F3, procs, "h_closure_all_os_", false, pt_panels, od + "eta_mass_views/closure_pair_eta_all_opposite_sign.png",
+                           all_os, "#eta^{pair}", ylab_eta, false, false));
+    figs.push_back(Prepare(F3, procs, "h_closure_signal_", false, pt_panels, od + "eta_mass_views/closure_pair_eta_single_b_signal_cuts.png",
+                           sig, "#eta^{pair}", ylab_eta, false, false));
+    figs.push_back(Prepare(F3, procs, "h_closure_signal_minv_", false, pt_panels, od + "eta_mass_views/closure_minv_single_b_signal_cuts.png",
+                           sig, "m_{#mu#mu} [GeV]", ylab_m, false, false));
+    for (Figure& F : figs) Draw(F, ctr_text, defs);
 
-    // the numbers: closure (full / below the zoom edge), inclusive and per eta^pair bin, both groupings
-    const std::string txt = base + "compr_3_vs_9_paireta_bin/closure_values.txt";
+    // the numbers: closure below the zoom edge, inclusive and per eta^pair bin, per series, conditional error sqrt(A - R B)/D
+    const std::string txt = od + "closure_values.txt";
     std::ofstream out(txt);
     const int bz = edge_bin(pt_zoom, true);
-    for (const char* s : {"all_os", "signal"})
-        for (int b2 : {ax->GetNbins(), bz}) {
-            TH2D* d = Get2(f3.get(), Form("h_closure_%s_den", s));
-            TH2D* n3 = Get2(f3.get(), Form("h_closure_%s_num_%s", s, kSeries.c_str()));
-            TH2D* n9 = Get2(f9.get(), Form("h_closure_%s_num_%s", s, kSeries.c_str()));
-            const int ny = d->GetNbinsY();
-            out << Form("closure %s, %d-%d %%, %.4g-%.4g GeV  [3 |eta^pair| bins | 9 eta^pair bins], series %s\n", s, cfg.ctr_lo, cfg.ctr_hi,
-                        cpt.front(), ax->GetBinUpEdge(b2), kSeries.c_str());
-            out << Form("  inclusive        %.4f | %.4f\n", n3->Integral(1, b2, 1, ny) / d->Integral(1, b2, 1, ny), n9->Integral(1, b2, 1, ny) / d->Integral(1, b2, 1, ny));
-            for (int iz = 1; iz <= ny; ++iz)
-                out << Form("  [%5.1f,%5.1f)   %.4f | %.4f\n", d->GetYaxis()->GetBinLowEdge(iz), d->GetYaxis()->GetBinUpEdge(iz),
-                            n3->Integral(1, b2, iz, iz) / d->Integral(1, b2, iz, iz), n9->Integral(1, b2, iz, iz) / d->Integral(1, b2, iz, iz));
+    auto cval = [&](const char* s, const std::string& k, int z1, int z2) -> std::string {
+        const double D = Get2(f3.get(), Form("h_closure_%s_den", s))->Integral(1, bz, z1, z2);
+        if (!(D > 0.)) return "      n/a      ";
+        const double N = Get2(f3.get(), Form("h_closure_%s_num_%s", s, k.c_str()))->Integral(1, bz, z1, z2);
+        const double A = Get2(f3.get(), Form("h_closure_%s_A_%s", s, k.c_str()))->Integral(1, bz, z1, z2);
+        const double B = Get2(f3.get(), Form("h_closure_%s_B_%s", s, k.c_str()))->Integral(1, bz, z1, z2);
+        const double R = N / D;
+        return Form(" %.4f +- %.4f", R, std::sqrt(std::max(0.0, A - R * B)) / D);
+    };
+    for (const char* s : {"all_os", "signal"}) {
+        TH2D* d = Get2(f3.get(), Form("h_closure_%s_den", s));
+        const int ny = d->GetNbinsY();
+        out << Form("closure %s, %d-%d %%, %.4g-%.4g GeV, series:", s, cfg.ctr_lo, cfg.ctr_hi, cpt.front(), ax->GetBinUpEdge(bz));
+        for (const auto& P : procs) out << " " << P.series;
+        out << "\n  inclusive      ";
+        for (const auto& P : procs) out << cval(s, P.series, 1, ny);
+        out << "\n";
+        for (int iz = 1; iz <= ny; ++iz) {
+            out << Form("  [%5.1f,%5.1f) ", d->GetYaxis()->GetBinLowEdge(iz), d->GetYaxis()->GetBinUpEdge(iz));
+            for (const auto& P : procs) out << cval(s, P.series, iz, iz);
+            out << "\n";
         }
+    }
     out.close();
-    std::cout << "plot_pbpb_mc_trig_eff_closure_views: " << cfg.ctr_lo << "-" << cfg.ctr_hi << " % -> " << base << " (+ " << txt << ")" << std::endl;
+    std::cout << "plot_pbpb_mc_trig_eff_closure_views: " << cfg.ctr_lo << "-" << cfg.ctr_hi << " % -> " << od << " (+ " << txt << ")" << std::endl;
 }

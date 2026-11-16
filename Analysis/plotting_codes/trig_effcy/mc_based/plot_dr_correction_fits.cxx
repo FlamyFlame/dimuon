@@ -156,7 +156,7 @@ inline std::pair<std::string, std::string> MethodFormulaTex(const std::string& m
     if (method == "expo_enh")
         return {"f(#DeltaR) = " + base + " + A #upoint exp[-ln(100) #upoint (#DeltaR/R_{e})^{p}]",
                 "A #equiv f(0) - " + base + " #geq 0" + (rmax > 0. ? Form(",   R_{e} #leq %.2f", rmax) : "")};
-    if (method == "polyu_enh" || method == "polyu_enh_rp05")
+    if (method == "polyu_enh_rp05")
         return {"f(#DeltaR) = " + base + " + u^{2}[A + a_{3}(u - 1) + a_{4}(u^{2} - 1)]",
                 "u #equiv max(0, 1 - #DeltaR/R_{p}),   A #equiv f(0) - " + base + " #geq 0"};
     if (method == "polyu_fixedRp")
@@ -336,7 +336,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // out_base carries the variant tag (mc_based / _medium / _pt4bin / _pt4bin_medium); the plateau-
     // mode directory keeps the modes from interleaving under identical file names. Text reports
     // stay in <method>/ (rdir), next to the PNGs.
-    const std::string rdir = cfg.out_base + tag + "_dr_fit/" + mode_dir + method + "/" + wp_dir;
+    const std::string rdir = cfg.out_base + DrCorrFitDir(cfg.key, step) + "/" + mode_dir + method + "/" + wp_dir;
     // VIEW LEVEL. The fit-domain view is the MAIN figure and stays at the top of <method>/;
     // the reference view goes one level down. Step 4 was deliberately left on its old flat layout
     // (user restructured step 3 only), so its dR0_2/ level is suppressed.
@@ -349,6 +349,8 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // an ungated ratio/ left step 4 with the new subdirectory AND its 9 top-level ratio PNGs from
     // the previous run -- two copies, identical today, silently diverging from the next run on.
     const std::string rodir = barrel_first8 ? odir : (step == 3) ? odir + "ratio/" : odir;
+    // Pb+Pb (single-mu4 samples): NO same-sign / opposite-sign ratio canvases (user 2026-11-16, D15: not helpful).
+    const bool draw_sign_ratio = !DrCorrHasStep4(cfg.key);
     // The directory is created only once the series have actually loaded -- a mode that is
     // skipped for lack of per-sign inputs must not leave an empty directory behind.
 
@@ -423,7 +425,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     }
 
     gSystem->mkdir(odir.c_str(), kTRUE);
-    gSystem->mkdir(rodir.c_str(), kTRUE);
+    if (draw_sign_ratio) gSystem->mkdir(rodir.c_str(), kTRUE);
 
     const int npt  = series[0].hplat->GetNbinsX();
     const int neta = series[0].hplat->GetNbinsY();
@@ -500,7 +502,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     };
 
     // D13 enhancement forms are fitted to coarse far-dR points: draw THOSE (fine below the threshold)
-    const bool coarse_dr = (method == "expo_enh" || method == "polyu_enh" || method == "polyu_enh_rp05");
+    const bool coarse_dr = (method == "expo_enh" || method == "polyu_enh_rp05");
     // ---- the measured points of one cell (fit input + large-dR check region) ------------------
     auto cell_points = [&](const Series& s, int iy, int iz, double plateau) -> TGraphErrors* {
         auto* g = new TGraphErrors();
@@ -699,12 +701,13 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             // figure called a fit "accepted" that the analysis rejected (9-eta^pair [52.2,74.2) x (2.0,2.2), 2026-11-13).
             // Cells only, no-plateau-correction modes, the crossx forms whose free baseline C is the LAST parameter.
             if (accepted[is] && F[is].valid() && nocorr && !(iy == 0 && iz == 0)
-                && (method == "expo" || method == "polyu_fixedRp" || method == "interp")) {
+                && (method == "expo" || method == "polyu_fixedRp" || method == "interp"
+                    || method == "expo_enh" || method == "polyu_enh_rp05")) {   // D15: the Pb+Pb forms get the evaluator's screen too
                 const double C  = F[is].f ? F[is].f->GetParameter(F[is].f->GetNpar() - 1) : F[is].g->Eval(1.0);   // = DrCorrectionEvaluator::kDrMax
                 const double eC = F[is].f ? F[is].f->GetParError(F[is].f->GetNpar() - 1) : 0.;
                 accepted[is] = DrCorrPlateauUsable(C, eC)
-                               && DrCorrBaselineConsistent(C, plateau_of(series[is], iy, iz), plateau_err_of(series[is], iy, iz),
-                                                           DrCorrBaselineImpreciseSkip(cfg.key));
+                               && (DrCorrBaselineScreenOff(cfg.key) || DrCorrBaselineConsistent(C, plateau_of(series[is], iy, iz), plateau_err_of(series[is], iy, iz),
+                                                           DrCorrBaselineImpreciseSkip(cfg.key)));
             }
             if (!F[is].valid() || !accepted[is]) continue;
             auto* gf = new TGraph();
@@ -1135,7 +1138,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // The ratio is formed from the MEASURED, plateau-normalized points of the two signs. Same-sign
     // and opposite-sign pairs are DISJOINT samples, so the two errors are independent and add in
     // quadrature.
-    {
+    if (draw_sign_ratio) {
         auto cell_ratio = [&](int iy, int iz) -> TGraphErrors* {
             auto* gr = new TGraphErrors();
             if (!cell_drawable(series[0], iy, iz) || !cell_drawable(series[1], iy, iz))
