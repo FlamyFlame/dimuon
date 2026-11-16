@@ -623,6 +623,8 @@ def autofix(args):
     rows = read_bk()
     skim = read_skim_state()
     held, other = release_holds(read_holds(), rows, skim, args.dry_run)
+    skim = read_skim_state()    # re-read: release_holds may have resubmitted (else the stale aborted skim of a merge
+                                # just re-skimmed is reported NEEDS-HUMAN below; happened 2026-11-15 23:42, 53184504)
     rows = [r for r in rows if r['merge_tid'] not in held]
     todo = []
     # brokerage-stuck skims still pending/ready (no failed jobs; the status never turns bad on its own)

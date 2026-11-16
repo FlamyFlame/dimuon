@@ -231,6 +231,10 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
   NEEDS-HUMAN. Real dry-run flagged 53622404 (merge 53160749, 0/35 files 3 d, input only at TRIUMF) and 53659223
   (merge 53184504, 16/18, only at IN2P3-CPPM). Watcher pass 22:58 EST: **53184504 staged** (rule
   ce56c404d2434cbc896bc1338dc0172c, skim killed, hold); 53622404 had moved to `scouting` at 22:22 → correctly left.
+- 23:42 EST pass 2: hold path worked end-to-end — rule ce56c404… OK → re-skim **53664405** (53184504, Nov2026.v2), hold
+  released; 53622404 back to `pending` → staged (rule **7d761f0cfd9b4072b2977ed553812392**, skim killed, hold). Watcher
+  then stopped on a spurious NEEDS-HUMAN for 53184504: autofix used the skim_state read BEFORE release_holds
+  resubmitted → fixed (re-read after release); dry-run clean; watcher restarted.
 
 ### 2026-11-13 partial re-skim → never link partial skims; input staging to BNL
 - v2 re-skim 53622847 of merge 53160711 (72850 pn pTH14_24, b0–5) ended `finished` with 10/35 files: 25 failed at
@@ -462,6 +466,6 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 
 ## Latest Stage
 
-2026-11-15 23:10 EST: 191 available_ok (3.80 M ev). Re-skims in flight: 53625135, 53621244, 53620235, 53663641,
-53663644, 53622404 (scouting, watch it). Hold: 53184504 (rule ce56c404…, auto re-skim when OK). Watcher running
-(harness-owned, AUTO_SUBMIT=1, 30 min, new autofix). Next: all reach available_ok; regenerated ip12+ requests (Runbook 0).
+2026-11-15 23:50 EST: 193 available_ok. Re-skims in flight: 53621244, 53620235, 53663641, 53663644, 53664405 (+ done ones
+awaiting lgd). Hold: 53160749 (rule 7d761f0c…, auto re-skim when OK). Watcher running (harness-owned, AUTO_SUBMIT=1, 30 min).
+Next: all reach available_ok; regenerated ip12+ requests (Runbook 0).
