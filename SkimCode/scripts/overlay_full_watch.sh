@@ -36,7 +36,8 @@ for ((i = 1; i <= MAX_ITER; i++)); do
 	rm -f "$ITER_OUT"
 	python3 ../scripts/overlay_full_bookkeeping.py refresh --no-rucio > /dev/null 2>&1   # pick up new farms
 	# holds: merges waiting for their input to be replicated to BNL LGD -> stop when a rule is OK
-	if [[ -f ${BK}/holds.tsv ]]; then
+	# (AUTO_SUBMIT=1: autofix re-skims held merges itself once their rule is OK -> no exit here)
+	if [[ "${AUTO_SUBMIT:-0}" != 1 && -f ${BK}/holds.tsv ]]; then
 		while IFS=$'\t' read -r hm hr _; do
 			[[ -z "$hm" || "$hm" == \#* ]] && continue
 			if rucio rule-info "$hr" 2>/dev/null | grep -qE '^ *State: *OK'; then

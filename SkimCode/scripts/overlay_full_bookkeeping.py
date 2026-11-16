@@ -18,7 +18,7 @@ Bookkeeping unit = merge task (jeditaskid).  READY <=> merge status in {done, fi
 (user decision 2026-11-08).  Never: exhausted (dataset still open), broken/failed, pending/
 registered/running, aborted.
 """
-import argparse, collections, glob, json, os, re, subprocess, sys, time, urllib.request
+import argparse, collections, datetime, glob, json, os, re, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BK_DIR = os.path.join(HERE, '..', 'run_pythia_fullsim_HIJING_overlay', 'pbpb24_full_sample')
@@ -506,14 +506,111 @@ SITE_ERRORS = {1104: 'User work directory too large', 1150: 'Looping job killed 
 MAX_FAILED_ATTEMPTS = 3
 MAX_RETRIES = 2
 RETRY_LOG = os.path.join(BK_DIR, 'skim_retries.tsv')    # skim_tid, merge_tid, date, excluded sites
-HOLDS = os.path.join(BK_DIR, 'holds.tsv')    # merge_tid, input rule id (BNL LGD), reason, date: autofix skips;
-                                              # the watcher exits ACTION when the input rule is OK -> re-skim by hand
+HOLDS = os.path.join(BK_DIR, 'holds.tsv')    # merge_tid, input rule id (BNL LGD), reason, date: autofix skips the
+                                              # merge until the input rule is OK, then re-skims it + drops the line
+STUCK_HOURS = 12        # a skim pending this long with a brokerage errordialog is stuck (JEDI re-brokers in minutes)
+INPUT_RULE_LIFETIME = 2592000                 # 30 d: staged input AODs clean themselves up
+BROKERAGE_MSGS = ('brokerage failed', 'no candidates')
 
 
 def read_holds():
     if not os.path.exists(HOLDS):
         return {}
     return {l.split('\t')[0]: l.rstrip('\n').split('\t') for l in open(HOLDS) if l.strip() and not l.startswith('#')}
+
+
+def brokerage_stuck(t, now=None):
+    """Skim task (BigPanDA task json) that no site will take: errordialog says brokerage failed and it is either
+    `exhausted` or still `pending`/`ready` STUCK_HOURS after creation (BigPanDA times are UTC). Seen: 53550909
+    exhausted (input only at IN2P3-CC, 2026-11-11); 53550994 pending 7 days (only at INFN-T1) and 53653290
+    (only at DESY-HH), 2026-11-15."""
+    dia = (t.get('errordialog') or '').lower()
+    if not any(m in dia for m in BROKERAGE_MSGS):
+        return False
+    if t.get('status') == 'exhausted':
+        return True
+    if t.get('status') not in ('pending', 'ready'):
+        return False
+    c = datetime.datetime.strptime(t['creationdate'][:19].replace('T', ' '), '%Y-%m-%d %H:%M:%S')
+    now = now or datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return (now - c).total_seconds() > STUCK_HOURS * 3600
+
+
+def bnl_complete(did):
+    rc, out = sh(['rucio', 'list-dataset-replicas', did])
+    for line in out.splitlines():
+        f = [x.strip() for x in line.strip('|').split('|')]
+        if len(f) == 3 and f[0].startswith('BNL-OSG2') and f[1] == f[2] != '0':
+            return True
+    return False
+
+
+def rule_state(rid):
+    rc, out = sh(['rucio', 'rule-info', rid])
+    m = re.search(r'^\s*State:\s*(\S+)', out, re.M)
+    return m.group(1) if m else f'UNKNOWN(rc={rc})'
+
+
+def stage_input(r, skim_tid, dry_run):
+    """Brokerage-stuck skim: replicate the input AOD to BNL LGD (30 d rule), hold the merge, kill the skim
+    (its partial output is never farmed: lgd links only complete skims). Returns an error string or None."""
+    did = f"{r['aod_dataset'].split('.')[0]}:{r['aod_dataset']}"
+    if bnl_complete(did):
+        return f"{r['merge_tid']} (skim {skim_tid} brokerage-stuck although the input is already complete at BNL)"
+    print(f"STAGE merge {r['merge_tid']}: skim {skim_tid} brokerage-stuck -> rule {did} -> {LGD_RSE}, kill skim")
+    if dry_run:
+        return None
+    rc, out = sh(['rucio', 'add-rule', '--lifetime', str(INPUT_RULE_LIFETIME), did, '1', LGD_RSE])
+    rid = out.strip().splitlines()[-1].strip() if out.strip() else ''
+    if rc != 0 or not re.fullmatch(r'[0-9a-f]{32}', rid):
+        return f"{r['merge_tid']} (input rule for stuck skim {skim_tid} failed: {out.strip()[-200:]})"
+    with open(HOLDS, 'a') as f:
+        f.write(f"{r['merge_tid']}\t{rid}\tbrokerage-stuck skim {skim_tid}; input staged to BNL; skim killed"
+                f"\t{time.strftime('%F %T')}\n")
+    from pandaclient import Client
+    st, out = Client.killTask(int(skim_tid))
+    print(f"  input rule {rid}; killTask {skim_tid}: {st} {out}")
+    return None
+
+
+def release_holds(holds, rows, skim, dry_run):
+    """Held merges whose input rule is OK: re-skim (next VER_TAG) once the latest skim is terminal, then drop the
+    hold line. Rule not OK/REPLICATING (STUCK, gone, unreadable) -> NEEDS-HUMAN. Returns (still_held merge tids, problems)."""
+    by_m = {r['merge_tid']: r for r in rows}
+    keep, other, release = set(), [], []
+    for m, h in holds.items():
+        st = rule_state(h[1])
+        r = by_m.get(m)
+        last = skim[m][-1] if m in skim else None
+        if st not in ('OK', 'REPLICATING') or r is None or last is None:     # STUCK/SUSPENDED/gone/unreadable
+            other.append(f"{m} (hold: input rule {h[1]} {st}{'' if r else ', merge not in bookkeeping'})")
+            keep.add(m); continue
+        if st != 'OK':
+            print(f'HOLD merge {m}: input rule {h[1]} {st}'); keep.add(m); continue
+        if r['skim_tid'] == last['skim_tid'] and r['skim_status'] in ('done', 'finished') \
+                and last['submit_date'] >= h[3][:10]:
+            release.append(m); continue                # re-skimmed by hand after staging; lgd takes over
+        if r['skim_tid'] != last['skim_tid'] or r['skim_status'] not in ('failed', 'broken', 'exhausted', 'aborted'):
+            print(f"HOLD merge {m}: input staged, waiting for skim {last['skim_tid']} to be terminal "
+                  f"({r['skim_status']})"); keep.add(m); continue
+        v = last['ver_tag']
+        vt = f"{v.rsplit('.v', 1)[0]}.v{int(v.rsplit('.v', 1)[1]) + 1}"
+        print(f'AUTOFIX merge {m}: input staged at BNL (rule {h[1]} OK) -> re-skim {vt}')
+        if dry_run:
+            keep.add(m); continue
+        n0 = len(skim[m])
+        submit(argparse.Namespace(resubmit=[m], ver_tag=vt, nfiles_per_job=2, extra=[], merge=None, limit=None,
+                                  dry_run=False))
+        if len(read_skim_state().get(m, [])) > n0:
+            release.append(m)
+        else:
+            other.append(f"{m} (re-skim after staging failed)"); keep.add(m)
+    if release and not dry_run:
+        lines = open(HOLDS).readlines()
+        with open(HOLDS, 'w') as f:
+            f.writelines(l for l in lines if l.startswith('#') or l.split('\t')[0] not in release)
+        print(f"hold released: {release}")
+    return keep, other
 
 
 def autofix(args):
@@ -525,11 +622,20 @@ def autofix(args):
     -> +--memory=4000, 1 file/job)."""
     rows = read_bk()
     skim = read_skim_state()
-    holds = read_holds()
-    rows = [r for r in rows if r['merge_tid'] not in holds]
-    for h in holds.values():
-        print(f'HOLD merge {h[0]}: input rule {h[1]} ({h[2]})')
-    todo, other = [], []
+    held, other = release_holds(read_holds(), rows, skim, args.dry_run)
+    rows = [r for r in rows if r['merge_tid'] not in held]
+    todo = []
+    # brokerage-stuck skims still pending/ready (no failed jobs; the status never turns bad on its own)
+    for r in rows:
+        if r['skim_status'] not in ('pending', 'ready') or 'CHANGED' in r['stage'] or r['stage'] == 'obsolete':
+            continue
+        if skim[r['merge_tid']][-1]['skim_tid'] != r['skim_tid']:
+            continue
+        t = (get_json(f"{PANDA}/task/{r['skim_tid']}/?json").get('task') or {})
+        if brokerage_stuck(t):
+            e = stage_input(r, r['skim_tid'], args.dry_run)
+            if e:
+                other.append(e)
     for r in rows:
         if r['skim_status'] not in ('failed', 'broken', 'exhausted', 'aborted'):
             continue
@@ -549,11 +655,11 @@ def autofix(args):
                     # input only at IN2P3-CC, 53550909, 2026-11-11). A user cannot retry an exhausted task
                     # (needs production role) -> FULL re-skim under the next VER_TAG; the partial output is never
                     # farmed (lgd links only done/finished skims)
+                    # 2026-11-15: a plain re-skim can hit the same wall (input complete at one refusing site) ->
+                    # stage the input at BNL first; release_holds re-skims once the rule is OK
                     t = (get_json(f"{PANDA}/task/{e['skim_tid']}/?json").get('task') or {})
-                    dia = t.get('errordialog') or ''
-                    if t.get('status') == 'exhausted' and ('brokerage' in dia or 'no candidates' in dia):
-                        nfail += 1
-                        latest_ok, latest_codes = True, {('brokerage', 0)}
+                    if brokerage_stuck(t):
+                        latest_ok, latest_codes = None, {('brokerage', 0)}
                 continue
             codes = {(j.get('piloterrorcode'), j.get('exeerrorcode')) for j in jobs}
             siteside = all(c in SITE_ERRORS and x == 0 for c, x in codes)
@@ -564,6 +670,11 @@ def autofix(args):
             if k == len(lines) - 1:
                 latest_ok = siteside
                 latest_codes = codes
+        if latest_ok is None:                          # brokerage-stuck exhausted skim -> stage input
+            e = stage_input(r, lines[-1]['skim_tid'], args.dry_run)
+            if e:
+                other.append(e)
+            continue
         if latest_ok and nfail < MAX_FAILED_ATTEMPTS:
             if 1104 in codes_all:
                 sites.add('AGLT2')

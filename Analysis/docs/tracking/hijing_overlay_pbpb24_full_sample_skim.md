@@ -167,10 +167,14 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
    last skim is failed/broken/exhausted/aborted; new skim_state line), never silently skip.
    ORPHAN warning → a PanDA skim task missing from skim_state: reconcile by hand before submitting.
    If an input dataset is only complete at a failing site: `rucio add-rule --lifetime 2592000 <AOD DID> 1
-   BNL-OSG2_LOCALGROUPDISK`, add a `holds.tsv` line (merge, rule id, reason), re-skim when the watcher reports the
-   rule OK, then delete the hold line.
+   BNL-OSG2_LOCALGROUPDISK`, add a `holds.tsv` line (merge, rule id, reason, date), re-skim when the rule is OK,
+   then delete the hold line. **Automated since 2026-11-15** for brokerage-stuck skims (`autofix`, below).
 5. Unattended: `[AUTO_SUBMIT=1] bash ../scripts/overlay_full_watch.sh [POLL_MIN] [MAX_ITER]` (harness background or
-   tmux) loops refresh + lgd and exits with ONE line: `DONE` / `ACTION: …` (failed skim, mismatch,
+   tmux) loops refresh + lgd (+ `autofix` each pass with AUTO_SUBMIT=1: site-side failures → resubmit; partial
+   `finished` → retryTask; **brokerage-stuck** skim (errordialog "brokerage failed"/"no candidates" and `exhausted`, or
+   `pending`/`ready` > 12 h after creation) → input AOD rule to BNL LGD (30 d) + `holds.tsv` + kill skim; held merge
+   with rule OK and terminal latest skim → re-skim next VER_TAG + drop the hold; hold rule not OK/REPLICATING →
+   NEEDS-HUMAN) and exits with ONE line: `DONE` / `ACTION: …` (failed skim, mismatch,
    warning, overlap above the R1 baseline 16, newly READY datasets to submit) / `TIMEOUT`. Log
    `pbpb24_full_sample/watch.log`.
 6. Append a Progress Log entry; bump INDEX.md; commit the bookkeeping files.
@@ -219,7 +223,14 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
   ACTION when a hold rule is OK → `submit --resubmit <merge> --ver-tag <next>`, remove hold line.
 - 21:16 EST: both input rules OK (35/35, 16/16) → re-skims **53663641** (53158430, Nov2026.v4) and **53663644**
   (53158248, Nov2026.v2); hold lines removed; watcher restarted (harness-owned, AUTO_SUBMIT=1).
-- Gap to fix later: autofix should also catch long-`pending` skims with a brokerage errordialog.
+- `autofix` extended (user-approved): brokerage-stuck skims auto-staged (`brokerage_stuck`, `stage_input`,
+  `release_holds` in `overlay_full_bookkeeping.py`); the `exhausted`-after-brokerage case now stages too instead of
+  an immediate full re-skim (which can hit the same wall); watcher with AUTO_SUBMIT=1 no longer exits on a hold rule
+  OK. Tests: 7/7 constructed task states classified right; BNL-replica check true on the two staged inputs;
+  release_holds dry-run: OK+aborted → re-skim, OK+running → wait, done-after-hold → release, unreadable rule →
+  NEEDS-HUMAN. Real dry-run flagged 53622404 (merge 53160749, 0/35 files 3 d, input only at TRIUMF) and 53659223
+  (merge 53184504, 16/18, only at IN2P3-CPPM). Watcher pass 22:58 EST: **53184504 staged** (rule
+  ce56c404d2434cbc896bc1338dc0172c, skim killed, hold); 53622404 had moved to `scouting` at 22:22 → correctly left.
 
 ### 2026-11-13 partial re-skim → never link partial skims; input staging to BNL
 - v2 re-skim 53622847 of merge 53160711 (72850 pn pTH14_24, b0–5) ended `finished` with 10/35 files: 25 failed at
@@ -451,7 +462,6 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 
 ## Latest Stage
 
-2026-11-15 21:20 EST: 190 available_ok (3.77 M ev). Re-skims in flight for the 5 remaining baseline merges: 53625135,
-53621244, 53620235 (v2) and 53663641 (v4), 53663644 (v2), the last two on inputs staged at BNL (rules 4b12cabaf2d2…,
-d7fc09a688af…, 30 d). Watcher running (AUTO_SUBMIT=1, 30 min). Next: all reach available_ok; regenerated ip12+ requests
-(Runbook 0); optional autofix extension for brokerage-stuck `pending` skims (asked user).
+2026-11-15 23:10 EST: 191 available_ok (3.80 M ev). Re-skims in flight: 53625135, 53621244, 53620235, 53663641,
+53663644, 53622404 (scouting, watch it). Hold: 53184504 (rule ce56c404…, auto re-skim when OK). Watcher running
+(harness-owned, AUTO_SUBMIT=1, 30 min, new autofix). Next: all reach available_ok; regenerated ip12+ requests (Runbook 0).
