@@ -125,7 +125,7 @@ void plot_pbpb_mu4_mc_vs_data(int ctr_bin = 0)
     TFile* fm = Split::Open(DrCorrSinglesFitFile(id, true));
     MCTrigEffBinning::CheckStamp(fm, "plot_pbpb_mu4_mc_vs_data (MC)");
     if (!Mu4FineQEta::IsStamped(fm)) throw std::runtime_error("plot_pbpb_mu4_mc_vs_data: MC fit file not Mu4FineQEta-stamped");
-    if (fm->Get(Mu4FineQEta::SharedShapeKey())) throw std::runtime_error("plot_pbpb_mu4_mc_vs_data: MC fits carry the D11 shared shape (reversed)");
+    // (the D11 shared-shape guard was dropped 2026-11-15: that variant and Mu4FineQEta::SharedShapeKey were removed, d26c9b5)
     const std::string dpath = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pbpb_2024/trig_eff_fit_form_study_0p1_q_eta/single_mu_effcy_pT_fit_"
                             + std::string(Mu4FineQEta::DefaultFormName()) + ".root";
     TFile* fd = Split::Open(dpath);

@@ -505,15 +505,17 @@ fits ..._fermi_<form>.root (data: that dir; MC: mc_trig_eff/singles_fits/); plot
   output applied_demo_3_paireta_bin/.
 - D51 labels regenerated: pp Tight Step 1-3 (chain stage 2), pp Medium Step-1 panels (MCTRIGEFF_STEP1_ONLY), pp Medium data turn-on PNGs
   (refit, fit_results_medium_wp.txt byte-identical), plot_mu4_singles_qeta_split (60), plot_pp24_mu4_applied_eff (96), impact metrics (16).
-  NOT regenerated: plot_mu4_qeta_edge_vs_pt_diagnosis + tag_gap_study (diagnosis, user exemption); plot_pbpb_mu4_mc_vs_data.cxx does not
-  compile (pre-existing: Mu4FineQEta::SharedShapeKey removed by d26c9b5) -> its PNGs keep the old label.
+  Pb+Pb (subagent, scratch doc merged): overlay Step-1 MC-vs-data (MCTRIGEFF_STEP1_ONLY, ctr bins 0-5, 18 PNGs, no ROOT write);
+  fit_pbpb_mu4_forms data23/24/25/26 + overlay x {fermi_invpt2_pow, fermi_expu_wmin0p2_lmax15} (720 PNGs; every summary txt byte-identical
+  to its backup -> fits unchanged); plot_pbpb_mu4_mc_vs_data ctr 0-5 (72 PNGs) after dropping its stale D11 shared-shape guard
+  (Mu4FineQEta::SharedShapeKey no longer exists; the variant was removed, d26c9b5) -- the macro did not compile before.
+  NOT regenerated: plot_mu4_qeta_edge_vs_pt_diagnosis + tag_gap_study (diagnosis, user exemption).
 
 ## Remaining Work
 - OPEN (2026-11-12, R16): Step-3 fit ACCEPTANCE has no goodness-of-fit/outlier criterion (bad accepted 9-bin fit 52-74 GeV x 1.0-1.5) --
   USER: acceptance policy. (9-bin vs 3-bin RESOLVED 2026-11-15: 9-bin applied for pp, D50.)
 - TO-DO (D50): crossx/R_AA rerun with the 9-bin grouping (code ready, NOT rerun). Pb+Pb 3 vs 9 grouping (user: to-do). Medium crossx needs the
   Medium Step-3 fits refilled on the 9 GeV axis in BOTH groupings (Sep-8 files are 8 GeV -> the Medium hybrid throws; pre-existing).
-- TO-DO: plot_pbpb_mu4_mc_vs_data.cxx compile fix (SharedShapeKey, pre-existing) then regenerate its PNGs for the D51 label.
 - OPEN (R16): signal closure 4-9 % low at |eta^pair| > 2, 9-37 GeV, both groupings -- USER: investigation or systematic.
 - OPEN (D42): application kinks (hold below x1, min(F,1) cap in 2 MC + 3 truth fits, hold above 60) unchanged. D44 syst form not retested
   with w >= 0.2 and violates D42 as fitted. Crossx NOT rerun with the D43 form. Medium chain (Step 3 / dR / closure) not rerun.
@@ -861,4 +863,4 @@ plotting_codes/trig_effcy/mc_based/diag_dr_cell_failed_fit.cxx). Study grouping 
 it.1 CRITICAL applied-demo grouping, WARNINGs closure-driver layout + silent D49 bypass -> fixed). pp Step-4 products (20) + plots moved to
 mc_trig_eff/backup/step4_obsolete_20261115/ and plots/pp_trigger_efficiency/step4_obsolete_20261115/. Live chain FIRST_STAGE=2
 run_mc_trigeff_mu4_stitch.sh (both groupings + stage-8 comparisons) 23:0x-23:25, all artefacts validated. Results R17. Crossx NOT rerun.
-Pb+Pb label regeneration delegated (subagent; merged below when done).
+Pb+Pb label regeneration done (810 PNGs, R17).
