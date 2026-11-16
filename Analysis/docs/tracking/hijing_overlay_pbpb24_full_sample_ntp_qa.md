@@ -185,10 +185,18 @@ Plots: `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sa
   ε(cent)/ε(10–20 %) per Run 2 qη bin, simple average over the 9 qη bins, in the Fig. 7 pT intervals 4–5/5–6/6–8/8–20 GeV,
   vs the Run 2 factor (normalized to 10–20 %, = unchanged). Reference 10–20 % instead of 0–100 % because our 0–100 % is the
   production's b mix, not a Pb+Pb centrality distribution (user's point).
-- Result (Run 3 MC / Run 2 data factor): 6–8 and 8–20 GeV agree within ≈ 1–3 % in every class (0–10 %: 0.921 / 0.934 vs 0.950;
-  peripheral 1.04–1.05 / 1.02 vs 1.04–1.045). Below 6 GeV the MC centrality dependence is STRONGER than Run 2's single factor:
-  4–5 GeV 0.881 (0–10) … 1.232 (60–80) vs 0.950 … 1.045; 5–6 GeV 0.908 … 1.087. (The Run 2 factor is one curve for all pT; their
-  Fig. 7 per-pT points were not extracted.)
+- **CORRECTION 2026-11-15 (user):** the "Run 2" curve above was the single applied factor, identical in all 4 pT bins — NOT what
+  Fig. 7 shows, and the "Run 2 has no centrality-binned output" statement was wrong for Fig. 7. The actual Fig. 7 canvas macros
+  are in `EfficiencyCorrs/EffFiles/PbPb_Mu4Effcy_Run2_CentrDep/can_eff_centdep_Mu4_RefAll{40_50,50_60,60_80,80_200}_MuonSelectionCut1.C`
+  (comparison use ONLY; NOT placeholders; the centrality-integrated × factor is not used). Pad 2 = Run 2 Tight ε vs centrality
+  (q·η-integrated, 7 classes 0–10/10–20/20–30/30–40/**40–60**/60–80/80–100 %), pad 3 = ε/ε(0–100 %) (+ dashed applied factor ±3 %,
+  ignored). Macro now parses pad 2 as text, normalizes to 10–20 % (cross-check vs pad 3 in code, throws on mismatch); Run 2 error
+  from the two classes' errors (ref point 0); CSV is long-format (`source` = run2/run3; ref-point err = 0 for both).
+- Corrected result (Run 3 MC vs Run 2 data, ε(cent)/ε(10–20 %)): Run 2 depends on pT (0–10 %: 0.930/0.958/0.960/0.975 for
+  4–5/5–6/6–8/8–20 GeV; 60–80 %: 1.097/1.061/1.009/0.997), Run 3 MC (0.880/0.908/0.921/0.932; 1.203/1.090/1.056/1.014). Run 3 has
+  the STRONGER centrality dependence at every pT, by ≈ 0.04–0.05 in 0–10 %, and 4–5 GeV peripheral (40–80 %) is ≈ 0.10 above Run 2
+  (Run 2 errors 2–4 % there); 8–20 GeV: Run 2 flat within errors, Run 3 within ≈ 1–2 % of Run 2 above 20 %. Run 3 averages over 9 q·η
+  bins, Run 2 is q·η-integrated (not identical weighting).
 - d0 / z0 sinθ (user 2026-11-11): the existing comparison IS centrality-binned (0–10/10–20/20–30/30–50/50–80 %), MC = Pythia
   truth-seeded, both legs truth-matched + Tight in the reco signal region, set A (b 0–5/5–9/9–12 summed, "12+" excluded), AMI ×
   isospin / N × w_z weight before shape normalization; data = same signal region and classes. Data d0 peak height (normalized)
