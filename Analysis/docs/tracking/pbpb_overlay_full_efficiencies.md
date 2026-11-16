@@ -158,6 +158,15 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   Mechanism question (Q of 2026-11-13) is NOT pursued by a re-skim (user: too costly); the union s(ε1+ε2) − Rε1ε2 will be tested
   by the user's closure once both fits are satisfactory.
 
+- D14 (USER 2026-11-15, session "pp cross term check"; ONE-TIME CROSS-CHECK, not part of any pp or Pb+Pb chain) Hypothesis: the
+  Step-3 small-ΔR ENHANCEMENT of the Pb+Pb cross term (P(both legs HLT_mu4-matched)/(ε1ε2)) vs the pp 2mu4 INEFFICIENCY comes from
+  the trigger requirement (2mu4 = two L1 RoIs + two HLT muons; per-leg mu4 = two HLT muons, one RoI may be shared), not from Pb+Pb /
+  HIJING. Test: the SAME cross-term numerator on the pp24 fullsim FULL sample (Step 3, OS+SS, Tight, inverse weights = the pp MC
+  mu4 fits as in nominal pp Step 3), fitted with the Pb+Pb D13 forms (expo_enh, polyu_enh, polyu_enh_rp05) on the D13 coarse
+  far-ΔR points, nocorr (3 |η|) + nocorr_9eta. Goodness of fit irrelevant (qualitative). Code: env MCTRIGEFF_PP_CROSSTERM=1 (pp_full
+  only; products "_crossterm"; plots `plots/pbpb_trigger_efficiency/pp_cross_term_dR_fit_cross_check/`); worktree branch
+  `pp_crossterm_check`. Never invoked by a driver.
+
 ## Implementation Plan
 | # | Step | § | Review | Status |
 |---|---|---|---|---|
@@ -464,6 +473,24 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   merge feda829); merged build reproduces the fit (Σ χ²/ndf ctr0_5 S3 polyu_enh OS identical, 39.3491409702). Worktree removed.
 
 ## Results & Observations
+### R8 — D14 pp cross-term cross-check (2026-11-15; pp24 fullsim FULL, Tight, Step 3, inverse weights = pp MC mu4 fits)
+Raw ε_ΔR = num/denom (OS, η^pair summed), normalized to the same ratio at ΔR ∈ [0.6, 1.0) (C ≈ 1.00 in all), 0.05 ΔR steps from 0
+(scratch cmp_cross.C) — SAME pairs, SAME weights, only the trigger requirement differs between rows 1 and 2:
+| pair pT [GeV] | pp 2mu4 | pp cross term | overlay cross 0–5 % | overlay cross 30–50 % |
+|---|---|---|---|---|
+| 9.0–12.8 | 0.91 0.89 0.89 0.88 0.89 0.91 | 1.36 1.26 1.20 1.10 1.00 0.95 | 1.73 1.58 1.44 1.25 1.10 1.00 | 1.39 1.23 1.15 1.12 0.94 0.91 |
+| 12.8–18.2 | 0.83 0.81 0.83 0.85 0.89 0.94 | 1.19 1.16 1.13 1.03 0.96 0.95 | 1.43 1.30 1.17 1.13 0.89 0.94 | 1.17 1.16 1.12 1.06 0.95 0.95 |
+| 18.2–25.8 | 0.73 0.73 0.78 0.85 0.91 0.95 | 1.14 1.13 1.11 1.02 0.97 0.97 | 1.34 1.27 1.27 1.11 0.98 0.94 | 1.12 1.14 1.12 1.03 0.96 0.96 |
+| 36.7–52.2 | 0.47 0.57 0.75 0.85 0.90 0.91 | 1.09 1.09 1.08 1.02 0.96 0.92 | 1.41 1.27 1.23 1.04 1.20 1.36 | 1.01 1.04 1.02 0.90 0.93 0.95 |
+| 52.2–74.2 | 0.38 0.51 0.70 0.84 1.01 0.97 | 1.07 1.08 1.08 1.01 1.04 0.98 | 1.21 1.00 1.02 1.24 1.20 1.38 | 1.06 1.08 1.12 1.08 0.93 1.07 |
+- pp cross term: ENHANCEMENT (> 1) below ΔR ≈ 0.2, plateau by ≈ 0.25 then a small 0.95 dip — same shape as the overlay cross term;
+  pp 2mu4 on the identical pairs: inefficiency, deepening with pair pT. → the sign flip is caused by the trigger requirement
+  (2mu4 needs two RoIs + two HLT muons; per-leg mu4 matching does not), NOT by Pb+Pb / HIJING. The overlay 30–50 % ≈ pp; 0–5 % is
+  larger at low pair pT (1.73 vs 1.36) → an additional occupancy-dependent part on top.
+- Fits (polyu_enh, OS, 3 |η|, f(0) = C + A): 1.26 / 1.42 / 1.31 (9–12.8 GeV, |η| groups), 1.16 / 1.11 / 0.97 (12.8–18.2), ~1.1 at
+  higher pT in the central group; expo_enh similar. A ≫ 0 at low pair pT. χ²/ndf up to 34 (pp statistics; goodness irrelevant, user).
+  Plots (156 PNG): `plots/pbpb_trigger_efficiency/pp_cross_term_dR_fit_cross_check/mc_based/step3_dr_fit/{3,9}_paireta_bin/<method>/`
+  (+ plot_mc_trig_eff's Step-1/3 figures there as byproduct); products `pythia_fullsim_full_sample/mc_trig_eff/{hists,dr_correction}/*_crossterm.root`.
 ### R7 — D13 Pb+Pb enhancement-form ΔR fits, Steps 3 + 4 (2026-11-14; OS; scratch cmp_enh.C: each stored function scored on the
 SAME coarse points; median per-cell χ²/ndf range over the 6 ctr; n(p < 0.01) per ctr)
 | step / mode | pp-shape expo (S3 A ≤ 0; S4 unrestricted) | expo_enh | polyu_enh (R_p 0.3) | polyu_enh_rp05 |
@@ -620,6 +647,9 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-11-15 23:40 (session "pp cross term check", D14) DONE — pp cross term shows the SAME small-ΔR enhancement (R8). Code on branch
+`pp_crossterm_check` (NOT merged: master has uncommitted sibling edits in the same files; opt-in only, nothing needs it).
+
 2026-11-14 ~01:20 (session "hijing overlay efficiencies"): DONE — Autonomy Contract met (Progress Log "final reviews"). Doc stays
 ACTIVE for: D13 (session "pbpb dR fit", running), user judgements D12 (reco-eff binning) and the D10 interp noise / f(1) point,
 template-fit 0–5 % stack normalization (user decision), and Remaining Work. Nothing propagated to yields / crossx / R_AA (user).
