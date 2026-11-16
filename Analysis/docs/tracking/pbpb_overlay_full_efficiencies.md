@@ -516,6 +516,21 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   plot_pbpb_mu4_mc_vs_data, FillPbPbMCTrigEffClosure, FillMCTrigEffClosure (pp), plot_dr_fit_compr_3_vs_9_paireta (pp).
 - RUNNING: `STAGES="drfit closure" run_pbpb_overlay_mc_efficiencies.sh` (FULL, 6 ctr).
 
+### 2026-11-16 centrality-shape comparison plots (session "centrality shape comparison"; nothing refitted)
+- Macros: `plotting_codes/trig_effcy/pbpb_mu4/plot_pbpb_mu4_centrality_shapes.cxx("mc"|"data23".."data26")`,
+  `plotting_codes/trig_effcy/mc_based/plot_pbpb_dr_fit_centrality_shapes.cxx(step 3|4, "expo_enh"|"polyu_enh_rp05")`.
+- Outputs `plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_centrality_dependence/`: step1_single_mu4/<sample>/ (12 PNGs × 5 samples),
+  step3_cross_term_dr_fit/<form>/ and step4_single_mu4_dr_fit/<form>/ (8 PNGs each, all 3 |η^pair| cells). Per subplot: the 6 classes' fits AS
+  APPLIED (Step 1 AppliedFit; ΔR DrCorrectionEvaluator::Eval, ε_ΔR = 1 dotted without accepted fit, rejected stored fits dashed), measured points of
+  0–5 / 10–20 / 50–80 %, ratio pad to 10–20 %; R_max / R_p from the fit provenance. Census per (step, form): rejected stored fits 5 / 4 / 8 / 7 (S3 expo,
+  S3 rp05, S4 expo, S4 rp05) = R10; (class, cell) without accepted fit 58 / 57 / 52 / 51 of 144 (incl. empty high-pT cells).
+- /review-plot APPROVED at it.4 (log `.claude/logs/review-plot-20261116-174622-pbpb-eff-centrality-shapes.md`; it.1–3 fixes: dashed rendering,
+  unfitted classes + ratio with rejected reference, form constants, significance points, text/error-bar headroom).
+- Observation: Step 1 — the centrality dependence is NOT a pure normalization: ratio to 10–20 % ≈ 0.6–0.9 (0–5 %) and 1.1–1.4 (30–80 %) at
+  4–5 GeV, converging to ≈ 0.9–1.1 on the plateau (> 7–8 GeV), in data and MC alike (the turn-on moves with centrality, not only the plateau);
+  high-pT differences are mostly within the points' errors. ΔR — the small-ΔR enhancement amplitude varies with centrality (largest 0–5 %), plateau
+  levels differ by a few % between classes.
+
 ## Results & Observations
 ### R10 — D16 N_eff rule + GoF acceptance (2026-11-16; closure log 20261116_115959_overlay24; census text files in
 `plots/pbpb_trigger_efficiency/mc_based/closure_vs_centrality/d16_census/` = scratch gof.C / cross.C)
@@ -730,6 +745,18 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-11-16 (session "centrality shape comparison") DONE (Progress Log same date; /review-plot APPROVED it.4). Was: PLAN — user: show EXPLICITLY that the centrality dependence is not only a
+normalization (motivates D11 centrality-binned fits vs "centrality-integrated × factor"). Fitted functions AS APPLIED, the 6 centrality
+classes overlaid in every subplot + ratio pad ε(ctr)/ε(10–20 %) (flat ratio = pure normalization). Nothing refitted.
+(a) Step 1 single mu4 (default form fermi_expu_wmin0p2_lmax15, AppliedFit): samples overlay MC (FitMCSinglesEffcy per ctr) and Pb+Pb data
+    23/24/25/26 (form-study files, `_ctr<lo>_<hi>` objects); one PNG per (sample, charge, q·η group = Mu4FineQEta::SplitGroups), subplot per
+    0.1 q·η bin. Macro plotting_codes/trig_effcy/pbpb_mu4/plot_pbpb_mu4_centrality_shapes.cxx.
+(b) Steps 3 + 4 ΔR fits (overlay FULL, OS, nocorr = 3 |η^pair| cells, both D15 forms expo_enh / polyu_enh_rp05, D16 products): one PNG per
+    (step, form, pair-pT bin), subplot per |η^pair| cell; accepted fits solid, rejected (DrCorrectionEvaluator: fit_ok 0 / GoF / C) dashed
+    = ε_ΔR = 1 applied. Macro plotting_codes/trig_effcy/mc_based/plot_pbpb_dr_fit_centrality_shapes.cxx.
+Output plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_centrality_dependence/{step1_single_mu4/<sample>/, step3_cross_term_dr_fit/<form>/,
+step4_single_mu4_dr_fit/<form>/}. Efficiency-result plots → /review-plot.
+
 2026-11-16 ~13:00 (D16) steps 1+2 DONE (R10). WAITING FOR THE USER: (a) joint per-cell rejection (both steps → 1 if either fit rejected)?
 (b) the 27 cross-centrality inconsistencies; (c) form choice. Then /review-analysis-code (D16 code) + /review-plot on the final set.
 
