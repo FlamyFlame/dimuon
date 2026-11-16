@@ -445,3 +445,8 @@ The hybrid closure booked on ALL opposite-sign pairs (not only the signal region
 Committed by explicit path (see Progress Log). Open for the user: Remaining Work (seam systematic
 vs recipe, coarse vs fine presentation above 52 GeV, the [52.2,62.3) outlier, R_AA rerun, D1/D2
 reverts when the requested MC arrives, the template-fit window hand-over).
+
+2026-11-15 (cross-ref, mu4_fine_q_eta_no_dr_scale.md D49/D50): region A now applies the 9 SIGNED eta^pair eps_dR cells
+(DrCorrCrossxMode() = "nocorr_9eta"; the 3-|eta^pair| fold "nocorr" = DrCorrCrossxAltMode(), comparison); the D8/D47 polynomial cells act
+through each signed cell's fold group; pp-only runaway-baseline screen skip when the plateau rel. error > 15 % (D49). Region B unchanged.
+Code only -- crossx/R_AA NOT rerun.

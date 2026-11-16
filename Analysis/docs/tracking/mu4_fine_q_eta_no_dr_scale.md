@@ -228,6 +228,25 @@ edge get different ε. That drives the plateaus, the closure failures and the η
   (-0.5,0.5), (0.5,1) for (b)). Same sign unchanged (expo -> interp). Expo primary elsewhere, interp the only fallback. Changes the
   delivered crossx correction (crossx NOT rerun; closure crossx_hybrid series refilled). The 3-vs-9 dR comparison plots show the APPLIED
   values (crossx evaluator routing, region A = pair pT < 74.24 GeV only).
+- D48 (USER 2026-11-15) pp Step 4 (eps_single(dR) = P(leg passes mu4 | another offline muon at dR)) REMOVED for pp: the pp
+  trigger is 2mu4 (pair level, Step 3); the single-leg correction is only needed for Pb+Pb (HLT_mu4). pp code refuses Step 4
+  (filler + fitter throw for pp keys, plotter/drivers skip it); overlay / overlay_test / noovl keep it. Old pp Step-4 plots +
+  products moved to *_step4_obsolete_20261115/.
+- D49 (USER 2026-11-15) runaway-baseline screen DrCorrBaselineConsistent (C / measured plateau in [2/3, 1.5]) is SKIPPED when the
+  measured large-dR plateau is itself poorly measured: relative error sigma_plat / plat > kDrCorrPlateauMaxRelErrForScreen = 0.15.
+  Physics: the screen tests C against the plateau; a 20 % plateau cannot discriminate a runaway C, and the fitted C is then the
+  better-measured baseline. SCOPE pp ONLY (USER 2026-11-15, DrCorrBaselineImpreciseSkip(key)): in the HIJING overlay the rule
+  would re-admit ~10-20 cells per centrality bin (ctr 0-5 scanned), some clearly runaway (C 5.75 vs plateau 0.66, C 0.17 vs 0.85).
+  Threshold 15 % (USER 2026-11-15): the scan of all OS Step-3 cells (3 and 9 eta^pair groupings) has
+  every pair-pT < 74.24 GeV cell at <= 9.5 % EXCEPT 9-bin [52.2,74.2) x (2.0,2.2) at 21.6 %; any value in (0.095, 0.216) gives the
+  same routing below 74 GeV. Effect: that cell goes from the raw-bin placeholder to its expo fit (C 1.143 +- 0.012). Above 74 GeV
+  (region B, not applied) it also re-admits nothing (the two cells with rel. err 0.51 / 0.71 have fit_ok = 0 for expo).
+- D50 (USER 2026-11-15) the pp data application (crossx, region A < 74.24 GeV) uses the 9 SIGNED eta^pair Step-3 grouping
+  (`nocorr_9eta`) instead of the 3-|eta^pair| fold (better MC closure, R16 + 2026-11-13 region-A comparison). Region B (single-value
+  pair eff x SF1 SF2) unchanged; D47 polynomial cells keep their fold-group rule. pp only; crossx NOT rerun. Pb+Pb 3 vs 9: TO-DO.
+- D51 (USER 2026-11-15) "tag-and-probe" / "tag and probe" removed from every plot label (pp + Pb+Pb, data and MC-vs-data): the
+  procedure is not a resonance tag-and-probe. Label = "P(2mu4 | mu4, #DeltaR > 0.8)" (pp AND Pb+Pb: both measure the probe via the
+  2mu4 / mu4 _sepr pair, dR > 0.8 = passSeparated). Old diagnosis-only plots not regenerated.
 - D6 (agent) graph x = denominator-weighted mean pT of the group, not the bin centre (wide bins on a falling spectrum).
 
 ## Implementation Plan
@@ -463,9 +482,38 @@ fits ..._fermi_<form>.root (data: that dir; MC: mc_trig_eff/singles_fits/); plot
   applied_eff, fit_over_data regenerated. Producer fixes: plot_dr_correction_fits per-PNG y range + larger parameter text; closure
   headline size; approach-comparison ratio pads [0.8, 1.2], compact definitions; truth chain stage 8 reads the live (fit-only) reco chain.
 
+### R17 -- D48-D51 (2026-11-15): pp Step 4 removed, imprecise-plateau screen skip (pp), 9-eta^pair crossx, label
+- Screen scan, all OS Step-3 cells, pair pT < 74.24 GeV (scratch scan of fit files 2026-11-12): the ONLY cell with every tier rejected
+  = 9-bin [52.2,74.2) x (2.0,2.2) (plateau 0.546 +- 0.118, rel. 21.6 %; expo C 1.143, polyu C 1.143, interp 1.295 -> C/plateau 2.09-2.37).
+  Every other region-A cell: rel. plateau error <= 9.5 % (max 9-bin [52.2,74.2) x (-2.2,-2.0) 0.845 +- 0.081; 3-bin [52.2,74.2) x
+  [2.0,2.2) 0.853 +- 0.081). Other OS rejections below 74 GeV are NOT on the applied tier: 9-bin [36.7,52.2) x (2.0,2.2) interp
+  (C 0.535 / plateau 1.014; expo primary accepted), 9-bin [52.2,74.2) x (-2.2,-2.0) interp fit_ok = 0 (expo accepted). 3-bin: none.
+  => answer to the user (item 2c): no other OS cell below 74 GeV has its applied fit rejected, in either grouping.
+- D49 effect, pp: only that cell changes (+ a region-B polyu cell, still rejected by DrCorrPlateauUsable, C = 0.284). Pb+Pb overlay
+  (ctr 0-5 scanned): the same rule would re-admit ~10-20 cells per centrality bin incl. runaway C (5.75 vs plateau 0.66) -> pp only.
+- Routing after D49 (OS): 9-bin cascade 68 expo / 0 polyu / 2 interp / 2 raw (both raw = 105-150 GeV |eta^pair| > 2 cells with no MC;
+  was 67 / 3 raw); 9-bin crossx region A 40 expo / 14 polyu / 0 interp / 0 raw (was 39 / 14 / 1 raw). 3-bin crossx 12 / 6 / 0 / 0 (unchanged).
+- Closure (Tight, coarse, 0.1 q*eta, fit only; FillMCTrigEffClosure 2026-11-15): inclusive cascade 9-bin all-OS 0.9995 / signal 0.9952,
+  3-bin 1.0002 / 0.9949. Region A (applied, 9-74.24 GeV) [3-bin | 9-bin]: all-OS 0.9999 | 0.9993; signal 0.9966 | 0.9967; signal per
+  eta^pair -2.2..-2.0 0.966|0.978, -2..-1.5 1.002|1.001, -1.5..-1 0.988|0.995, -1..-0.5 1.004|0.996, |eta|<0.5 0.985|0.996, 0.5..1
+  1.009|0.998, 1..1.5 0.998|0.999, 1.5..2 1.002|0.999, 2..2.2 0.995|0.983 -- the D49 cell (52-74 GeV only) leaves the eta^pair-integrated
+  numbers unchanged vs 2026-11-13 at the quoted precision.
+- Still accepted but poor in shape (R16, unchanged): 9-bin [52.2,74.2) x (1.0,1.5) expo (f(0) ~ 0.65 flat to dR 0.3, plateau 1.16).
+- Plot layout: closure/9_paireta_bin/ now has the crossx hybrid at the top level and the cascade in dR_fit_only/ (like 3_paireta_bin/).
+  plot_dr_correction_fits.cxx applies the evaluator's baseline screens to its "accepted" flag (the 9-bin figures called the D49 cell's
+  fit accepted while the evaluator rejected it); plot_dr_correction_applied_demo.cxx pinned to the 3-group fold (its panel layout),
+  output applied_demo_3_paireta_bin/.
+- D51 labels regenerated: pp Tight Step 1-3 (chain stage 2), pp Medium Step-1 panels (MCTRIGEFF_STEP1_ONLY), pp Medium data turn-on PNGs
+  (refit, fit_results_medium_wp.txt byte-identical), plot_mu4_singles_qeta_split (60), plot_pp24_mu4_applied_eff (96), impact metrics (16).
+  NOT regenerated: plot_mu4_qeta_edge_vs_pt_diagnosis + tag_gap_study (diagnosis, user exemption); plot_pbpb_mu4_mc_vs_data.cxx does not
+  compile (pre-existing: Mu4FineQEta::SharedShapeKey removed by d26c9b5) -> its PNGs keep the old label.
+
 ## Remaining Work
-- OPEN (2026-11-12, R16): Step-3 fit ACCEPTANCE has no goodness-of-fit/outlier criterion (bad accepted 9-bin fit 52-74 GeV x 1.0-1.5; raw /
-  empty 9-bin cells) -- USER: acceptance policy, and whether the 9-bin grouping (better closure at 13-37 GeV) should replace the 3-bin fold.
+- OPEN (2026-11-12, R16): Step-3 fit ACCEPTANCE has no goodness-of-fit/outlier criterion (bad accepted 9-bin fit 52-74 GeV x 1.0-1.5) --
+  USER: acceptance policy. (9-bin vs 3-bin RESOLVED 2026-11-15: 9-bin applied for pp, D50.)
+- TO-DO (D50): crossx/R_AA rerun with the 9-bin grouping (code ready, NOT rerun). Pb+Pb 3 vs 9 grouping (user: to-do). Medium crossx needs the
+  Medium Step-3 fits refilled on the 9 GeV axis in BOTH groupings (Sep-8 files are 8 GeV -> the Medium hybrid throws; pre-existing).
+- TO-DO: plot_pbpb_mu4_mc_vs_data.cxx compile fix (SharedShapeKey, pre-existing) then regenerate its PNGs for the D51 label.
 - OPEN (R16): signal closure 4-9 % low at |eta^pair| > 2, 9-37 GeV, both groupings -- USER: investigation or systematic.
 - OPEN (D42): application kinks (hold below x1, min(F,1) cap in 2 MC + 3 truth fits, hold above 60) unchanged. D44 syst form not retested
   with w >= 0.2 and violates D42 as fitted. Crossx NOT rerun with the D43 form. Medium chain (Step 3 / dR / closure) not rerun.
@@ -794,3 +842,23 @@ single-pair point at dR 0.475, 1.295 +- 1.295) -> 2.37, rejected too. Refit with
 still rejected. The screen, not the fit, fails; the measured large-dR plateau (high-mass pairs at 52-74 GeV) is ~5 sigma below C.
 Diagnosis plot: plots/.../mc_based/step3_dr_fit/compr_3_vs_9_paireta_bin/diagnosis/failed_fit_nocorr_9eta_pt6_eta9.png (macro
 plotting_codes/trig_effcy/mc_based/diag_dr_cell_failed_fit.cxx). Study grouping only (the crossx 3-bin cells all pass).
+
+2026-11-15 (session "pp step4 removal + 9-bin crossx", user items 1-4) PLAN:
+1. D48: FillMCTrigEffHists + fit_dr_corrections throw on Step 4 for pp keys; plot_mc_trig_eff skips Step 4 for pp; drivers
+   (run_mc_trigeff_mu4_stitch.sh, run_dr_correction_fits.sh, run_mc_trigeff_round7.sh, run_mc_trigeff_corrected.sh) drop pp Step 4;
+   move pp Step-4 plots/products to *_step4_obsolete_20261115/.
+2. D49: dr_correction_sample_cfg.h DrCorrBaselineConsistent(C, plat, plat_err) skip rule, all callers (dr_correction_apply.h fit +
+   interp tiers, diag macro). Rerun: 9-bin dR fit plots, 3-vs-9 dR comparison, 9-bin closure (FillMCTrigEffClosure nocorr_9eta)
+   + closure plots + 3-vs-9 closure comparison. 3-bin products unchanged (no cell's routing changes) -- verify by census.
+   List other rejected OS cells < 74 GeV (scan: none in 3-bin; 9-bin only interp-tier rejections where expo is primary + accepted).
+   No plot review (user).
+3. D50: DrCorrCrossxMode() -> "nocorr_9eta" for pp, keep 3-bin reachable as the comparison; fix consumers that assumed crossx ==
+   3-bin; live driver runs both groupings. Crossx compiles, NOT rerun. /review-analysis-code.
+4. D51: label strings (plot_mc_trig_eff, plot_mc_trig_eff_corrected, plot_mu4_singles_qeta_split, plot_pp24_mu4_applied_eff,
+   SingleMuEffcyPtTurnOnFitter, pbpb_mu4/{fit_pbpb_mu4_forms,plot_pbpb_mu4_mc_vs_data}, alt_fit_study impact metrics, diagnosis edge
+   macro text) -> regenerate the result plots carrying them.
+2026-11-15 DONE (D48-D51): code + reviews (/review-analysis-code APPROVED it.2, .claude/logs/review-analysis-code-20261115-230754-pp-step4-9eta-crossx.md:
+it.1 CRITICAL applied-demo grouping, WARNINGs closure-driver layout + silent D49 bypass -> fixed). pp Step-4 products (20) + plots moved to
+mc_trig_eff/backup/step4_obsolete_20261115/ and plots/pp_trigger_efficiency/step4_obsolete_20261115/. Live chain FIRST_STAGE=2
+run_mc_trigeff_mu4_stitch.sh (both groupings + stage-8 comparisons) 23:0x-23:25, all artefacts validated. Results R17. Crossx NOT rerun.
+Pb+Pb label regeneration delegated (subagent; merged below when done).

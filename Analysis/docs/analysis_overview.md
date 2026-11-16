@@ -152,8 +152,9 @@ w⁻¹ = ε_trig^pair · ε_reco^pair(pair p_T, pair η, ΔR)
     §2; `Utilities/PairTrigEffCrossxEvaluator.h`), over the canonical coarse pair-pT axis
     `ParamsSet::pair_pt_coarse_bins`:
     - bins 1–6 ([9, 74.24) GeV): ε_trig^pair = ε₁^nc · ε₂^nc · ε_ΔR(ΔR; cell), ε_ΔR the MC
-      2mu4 close-by correlation correction from the pp24 fullsim (opposite sign, 3-group
-      |η^pair| fold, free-baseline fit; expo, polynomial in three named forward cells,
+      2mu4 close-by correlation correction from the pp24 fullsim (opposite sign, 9 signed η^pair
+      cells since 2026-11-15 (D50; the 3-group |η^pair| fold before, now the comparison; code only,
+      crossx not yet rerun), free-baseline fit; expo, polynomial in the named cells (D47),
       interpolation fallback; ε_ΔR = f, no division by its baseline, held at f(1) for ΔR ≥ 1;
       single-muon ε in q·η bins of width 0.1, code 2026-11-06, crossx not yet rerun:
       `docs/tracking/mu4_fine_q_eta_no_dr_scale.md`);
