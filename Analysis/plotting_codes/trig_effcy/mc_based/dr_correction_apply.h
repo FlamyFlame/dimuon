@@ -65,9 +65,8 @@
 // the only half that is defined without an error.
 //
 // WHICH VARIANT pp24 CROSSX APPLIES (user, 2026-09-17; named in dr_correction_sample_cfg.h so no
-// consumer retypes it): plateau mode `nocorr` = DrCorrCrossxMode() (called `nocorr_etamerge` until
-// 2026-10-15; the
-// no-plateau-correction fit on the 3-group |eta^pair| fold), series `os` =
+// consumer retypes it): plateau mode DrCorrCrossxMode() = `nocorr_9eta` since 2026-11-15 (D50; the no-plateau-correction
+// fit on the 9 signed eta^pair cells; until then `nocorr`, the 3-group |eta^pair| fold, now DrCorrCrossxAltMode()), series `os` =
 // DrCorrCrossxSign(), primary `expo` = DrCorrCrossxMethod() with `polyu_fixedRp` primary in three
 // named forward cells and `interp` as the ONLY fallback -- and ONLY in coarse pair-pT bins 1..N-2;
 // the last two bins are served by the single-value pair efficiency instead
@@ -154,6 +153,7 @@ struct DrCorrectionEvaluator {
     // how much of the map is a placeholder rather than a fit.
     int n_cells_fitted = 0, n_cells_raw = 0, n_cells_dead = 0;
     int n_cells_bad_C  = 0;   // fit_ok = 1 but the fitted baseline C failed the screen
+    int n_cells_screen_skipped = 0;   // ACCEPTED with the C/plateau screen skipped (pp, imprecise plateau, D49)
     // Extrema of the DELIVERED correction over the accepted cells (reported, not screened).
     double max_corr = -1e300, min_corr = 1e300;
     int max_corr_iy = 0, max_corr_iz = 0, min_corr_iy = 0, min_corr_iz = 0;
@@ -227,6 +227,22 @@ struct DrCorrectionEvaluator {
         auto measured_plateau = [&](int ix, int iz_) -> double {
             return h_plateau ? h_plateau->GetBinContent(ix, iz_) : 0.;
         };
+        const bool imprecise_skip = DrCorrBaselineImpreciseSkip(cfg.key);   // D49: pp only
+        // D49 bypass made VISIBLE: every cell accepted without the C / plateau consistency test is counted and printed
+        // (the screen exists for runaway C; a skipped one must never pass silently).
+        auto note_screen_skip = [&](int ix, int iz_, double C, const char* what) {
+            const double mp = h_plateau ? h_plateau->GetBinContent(ix, iz_) : 0.;
+            const double me = h_plateau ? h_plateau->GetBinError(ix, iz_) : 0.;
+            if (!(mp > 0.) || DrCorrBaselineScreenApplies(mp, me, imprecise_skip)) return;
+            ++n_cells_screen_skipped;
+            std::cout << "  ** cell (pair pT bin " << ix << ", pair eta bin " << iz_ << "): " << what << " baseline C = " << C
+                      << " ACCEPTED WITHOUT the C / plateau screen -- measured plateau " << mp << " +- " << me
+                      << " (rel. err " << me / mp << " > " << kDrCorrPlateauMaxRelErrForScreen << "), C / plateau = "
+                      << C / mp << " (D49)" << std::endl;
+        };
+        auto measured_plateau_err = [&](int ix, int iz_) -> double {
+            return h_plateau ? h_plateau->GetBinError(ix, iz_) : 0.;
+        };
 
         // The RAW measured curves come from the SAME histogram file the fit stage read, projected
         // with the SAME per-cell projection + conditional errors (dr_correction_ratio.h). Opened
@@ -262,8 +278,9 @@ struct DrCorrectionEvaluator {
                         // error-free half of DrCorrPlateauUsable: "is C a sane normalization?".
                         // Passing 0 makes its `err >= plateau` clause vacuous, which is the honest
                         // reading -- not a silently weaker test smuggled in as the same one.
-                        if (DrCorrPlateauUsable(C, 0.) && DrCorrBaselineConsistent(C, measured_plateau(iy, iz))) {
+                        if (DrCorrPlateauUsable(C, 0.) && DrCorrBaselineConsistent(C, measured_plateau(iy, iz), measured_plateau_err(iy, iz), imprecise_skip)) {
                             c.knots = gk; c.C = C; ++n_cells_fitted;
+                            note_screen_skip(iy, iz, C, "interpolation");
                             for (int k = 0; k <= 200; ++k) {
                                 const double x = kDrMax * k / 200.0;
                                 const double v = gk->Eval(x);
@@ -304,8 +321,9 @@ struct DrCorrectionEvaluator {
                         // DrCorrPlateauUsable bounds C only from below; a runaway C passes it and
                         // silently inflates 1/eps_dR. See DrCorrBaselineConsistent for the case
                         // that forced this (C = 3.98 against a measured plateau of 0.82).
-                        if (DrCorrPlateauUsable(C, eC) && DrCorrBaselineConsistent(C, measured_plateau(iy, iz))) {
+                        if (DrCorrPlateauUsable(C, eC) && DrCorrBaselineConsistent(C, measured_plateau(iy, iz), measured_plateau_err(iy, iz), imprecise_skip)) {
                             c.fit = f; c.C = C; ++n_fitted;
+                            note_screen_skip(iy, iz, C, "fitted");
                             // The screen bounds the DENOMINATOR C, not the delivered correction
                             // f/C. Those are different questions, and a C that only just clears
                             // the screen (e.g. 0.553 +- 0.339, a 61 % relative error) can still
@@ -323,7 +341,7 @@ struct DrCorrectionEvaluator {
                         }
                         ++n_cells_bad_C;
                         const double mp = measured_plateau(iy, iz);
-                        const bool   runaway = !DrCorrBaselineConsistent(C, mp);
+                        const bool   runaway = !DrCorrBaselineConsistent(C, mp, measured_plateau_err(iy, iz), imprecise_skip);
                         std::cout << "  ** cell (pair pT bin " << iy << ", pair eta bin " << iz
                                   << ") has fit_ok = 1 but an UNUSABLE fitted baseline C = "
                                   << C << " +- " << eC;
@@ -378,7 +396,8 @@ struct DrCorrectionEvaluator {
                   << (method == "interp" ? " interpolated, " : " fitted, ")
                   << n_fallback << " on the RAW-BIN PLACEHOLDER, " << n_dead
                   << " with no correction at all (eps_dR = 1); of the rejected, "
-                  << n_cells_bad_C << " had fit_ok = 1 but an unusable baseline C" << std::endl;
+                  << n_cells_bad_C << " had fit_ok = 1 but an unusable baseline C; "
+                  << n_cells_screen_skipped << " accepted with the C / plateau screen SKIPPED (imprecise plateau, D49)" << std::endl;
         if (n_fitted > 0)
             std::cout << "     delivered eps_dR over the ACCEPTED cells spans ["
                       << min_corr << " (pair pT bin " << min_corr_iy << ", pair eta bin "

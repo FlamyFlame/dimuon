@@ -140,10 +140,12 @@ chain(){   # $1=sample  $2=wp  $3=closure(true|false)
         ( cd "$RDF_DIR" && root -l -b -q \
             "FillMCTrigEffHists.cxx+(\"$s\", true, $cpp, false, false, true, $clo, false, $OVERLAY_YEAR)" )
         val_file "$(fullsim_hists_file "$out" "$lbl" "$suf" "${tag}_step3")"
+        if [[ "$s" != pp && "$s" != pp_full ]]; then   # Step 4 = Pb+Pb-conditions samples only (D48, 2026-11-15)
         echo "=== $s / $wp / closure=$clo : corrected step4 ==="
         ( cd "$RDF_DIR" && root -l -b -q \
             "FillMCTrigEffHists.cxx+(\"$s\", false, $cpp, true, false, true, $clo, false, $OVERLAY_YEAR)" )
         val_file "$(fullsim_hists_file "$out" "$lbl" "$suf" "${tag}_step4")"
+        fi
         echo "=== $s / $wp / closure=$clo : CHAIN OK ==="
     } >"$lg" 2>&1
 }
@@ -185,6 +187,7 @@ if has_stage plots; then
                  "step3_corrected_mc/${wpdir}step3_corr_vs_orig_pulls.txt" \
                  "step4_corrected_mc/${wpdir}step4_corr_vs_orig_zoom_pairpt1.png" \
                  "step4_corrected_mc/${wpdir}step4_corr_vs_orig_pulls.txt" ; do
+            [[ ( "$s" == pp || "$s" == pp_full ) && "$f" == step4_* ]] && continue   # D48: no pp Step 4
             val_file "$pb/$f"
         done
     done

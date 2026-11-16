@@ -93,7 +93,7 @@ struct SingleMuEffEvaluator {
         src  = source;
         low_pt_interp = Mu4Stitch::Effective(want_low_pt_interp);
         ctr  = ctr_suffix;
-        name = (src == Src::kDataTagAndProbe) ? "eps^nc (data tag-and-probe)" : "eps_MC";
+        name = (src == Src::kDataTagAndProbe) ? "eps^nc (data, P(2mu4 | mu4, dR > 0.8))" : "eps_MC";
         TFile* ff = TFile::Open(fit_file.c_str(), "READ");
         if (!ff || ff->IsZombie())
             throw std::runtime_error("SingleMuEffEvaluator: cannot open " + fit_file);

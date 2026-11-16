@@ -58,9 +58,10 @@
 //            filled histograms and CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap are
 //            UNCHANGED; every |eta| boundary is LOOKED UP as a symmetric pair of existing edges and
 //            it THROWS if either side is missing (dr_correction_cell_groups.h). The pp24 crossx
-//            applies this mode (DrCorrCrossxMode()) in coarse pair-pT bins 1..N-2. Until 2026-10-15
+//            applied this mode in coarse pair-pT bins 1..N-2 until 2026-11-15 (now the comparison, DrCorrCrossxAltMode()). Until 2026-10-15
 //            it was called "nocorr_etamerge".
-//   "nocorr_9eta" The SAME raw fit on the UN-merged 9 pair-eta bins (until 2026-10-15: "nocorr").
+//   "nocorr_9eta" The SAME raw fit on the UN-merged 9 pair-eta bins (until 2026-10-15: "nocorr"). The pp24 crossx
+//            applies THIS mode (DrCorrCrossxMode()) since 2026-11-15 (D50).
 //   "corr"   Plateau-NORMALIZED, STEP 4 ONLY (removed from step 3 on 2026-10-15, user): the curve is
 //            divided by the plateau and the fitted shape tends to 1. Everything under PLATEAU
 //            NORMALIZATION above describes it.
@@ -412,6 +413,9 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     gROOT->SetBatch(kTRUE);
 
     const DrCorrSample cfg = GetDrCorrSample(sample, use_tight_wp, overlay_year, ctr_bin);
+    if (step == 4 && !DrCorrHasStep4(cfg.key))   // D48 (user 2026-11-15): pp has no Step 4
+        throw std::invalid_argument("fit_dr_corrections: Step 4 (single-leg eps_single) is Pb+Pb-only; sample '" + sample
+                                    + "' is pp (2mu4: Step 3 only)");
     const StepCfg      S   = MakeStepCfg(step, sign);
     // THE mode switch. Both predicates validate the token (they throw on anything else). Never
     // compare `plateau_mode` to a literal here: "nocorr_9eta" is ALSO a no-plateau-correction

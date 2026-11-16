@@ -244,7 +244,7 @@ void plot_mu4_fit_impact_metrics(bool high_pt = false)
         }
     const char* mt[2] = {"b = #Sigma_{i} w_{i} (F/y_{i} #minus 1)  [%]", "r^{2} = #Sigma_{i} w_{i} [(F/y_{i} #minus 1)^{2} #minus (#sigma_{i}/y_{i})^{2}]  [%^{2}]"};
     const char* mtag[2] = {"b", "r2"};
-    const char* stex[2] = {"pp 2024 data (tag-and-probe)", "Pythia 8 full simulation"};
+    const char* stex[2] = {"pp 2024 data, P(2mu4 | mu4, #DeltaR > 0.8)", "Pythia 8 full simulation"};
     const char* stag[2] = {"data", "mc"};
     const char* wtex = high_pt ? "p_{T} > 8 GeV points, w_{i} = 1/4" : "w_{i} = signal-muon p_{T} spectrum";
     gSystem->mkdir((kPlots + "per_form/").c_str(), kTRUE);

@@ -3,7 +3,7 @@
 //
 // Step-3 dR correction eps_dR(dR) on the two eta^pair cell groupings, overlaid cell by cell
 // (docs/tracking/mu4_fine_q_eta_no_dr_scale.md D46, user 2026-11-12):
-//   "nocorr"       3 sign-folded |eta^pair| bins (the crossx procedure's grouping)       kGreen+2
+//   "nocorr"       3 sign-folded |eta^pair| bins (the crossx grouping until 2026-11-15; comparison since D50)       kGreen+2
 //   "nocorr_9eta"  9 signed eta^pair bins (CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap) kRed
 // Both on ParamsSet::pair_pt_coarse_bins, opposite sign, no post-fit plateau correction (eps_dR = f
 // below dR = 1, f(1) above), the same applied single-muon eps (0.1 q*eta, default form, fit only).
@@ -73,7 +73,7 @@ std::string TierName(const DrCorrectionCrossxEvaluator& c, int iy, int iz, bool 
     if (r == E::kExpo)   return "exponential fit";
     if (r == E::kPoly)   return "polynomial fit";
     if (r == E::kInterp) return "interpolation";
-    // 9-eta study only: both rejected -> the raw-bin placeholder, which delivers the measured bins only if it kept them
+    // comparison grouping only (3-group fold since D50): both rejected -> the raw-bin placeholder, which delivers the measured bins only if it kept them
     // (a cell with no populated bin at large dR keeps none: eps_dR = 1)
     if (r == E::kRawStudy || r == E::kRawStudyPoly) {
         const DrCorrectionEvaluator& prim = (r == E::kRawStudyPoly) ? c.poly : c.expo;   // the primary's own placeholder
@@ -94,8 +94,8 @@ void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", boo
     // the APPLIED correction (user 2026-11-12, D47): the cross-section's evaluator, opposite sign, on each grouping
     if (sign != DrCorrCrossxSign()) throw std::runtime_error("the crossx evaluator serves the " + std::string(DrCorrCrossxSign()) + " series");
     DrCorrectionCrossxEvaluator c3, c9;
-    c3.Load(cfg, use_tight_wp, false, DrCorrCrossxMode());
-    c9.Load(cfg, use_tight_wp, false, "nocorr_9eta");
+    c3.Load(cfg, use_tight_wp, false, "nocorr");        // comparison (DrCorrCrossxAltMode)
+    c9.Load(cfg, use_tight_wp, false, "nocorr_9eta");   // applied (DrCorrCrossxMode, D50)
     std::vector<TFile*> f3, f9;   // measured points: any of the three method files that holds the cell
     for (const auto& m : {DrCorrCrossxMethod(), DrCorrCrossxPolyMethod(), DrCorrCrossxFallbackMethod()}) {
         f3.push_back(OpenR(DrCorrFitFile(cfg, use_tight_wp, 3, m, sign, "nocorr")));

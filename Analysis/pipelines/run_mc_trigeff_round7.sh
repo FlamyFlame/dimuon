@@ -158,9 +158,11 @@ chain(){   # $1=sample $2=wp
         echo "=== $s / $wp : step3 ==="
         run_root "step3 ($s/$wp)" bash -c 'cd "$1" && root -l -b -q "FillMCTrigEffHists.cxx+(\"$2\", true, $3, false, false, false, false, false, $4, $5)"' _ "$RDF_DIR" "$s" "$cpp" "$OVERLAY_YEAR" "$CTR_BIN"
         val_file "$(fullsim_hists_file "$out" "$lbl" "$suf" "_step3")"
+        if [[ "$s" != pp && "$s" != pp_full ]]; then   # Step 4 = Pb+Pb-conditions samples only (D48, 2026-11-15)
         echo "=== $s / $wp : step4 ==="
         run_root "step4 ($s/$wp)" bash -c 'cd "$1" && root -l -b -q "FillMCTrigEffHists.cxx+(\"$2\", false, $3, true, false, false, false, false, $4, $5)"' _ "$RDF_DIR" "$s" "$cpp" "$OVERLAY_YEAR" "$CTR_BIN"
         val_file "$(fullsim_hists_file "$out" "$lbl" "$suf" "_step4")"
+        fi
         # Step-1 SANITY CHECK (Physics Procedure 3.5). Without this stage a clean regeneration
         # would silently produce no sanity plots at all: the plot macro skips the block with a
         # note when the _sanity.root is absent, so its absence is NOT an error anywhere else.

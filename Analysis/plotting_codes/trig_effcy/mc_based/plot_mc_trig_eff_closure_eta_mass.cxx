@@ -329,9 +329,8 @@ void plot_mc_trig_eff_closure_eta_mass(const std::string& sample = "pp_full", bo
     const bool hybrid = (series == kCrossxHybridKey);
     // DEFAULT (user 2026-11-03): the cross-section's hybrid weight is the top-level eta_mass_views/;
     // the dR-fit-only cascade goes to dR_fit_only/eta_mass_views/ in the mode that carries the hybrid.
-    // crossx grouping only (the nocorr_9eta study file also carries the hybrid since 2026-11-13; its figures keep the
-    // cascade at the top level, the 3-vs-9 comparison has its own macro)
-    const bool have_crossx = plateau_mode == DrCorrCrossxMode() &&
+    // both crossx groupings (applied nocorr_9eta, comparison nocorr; D50 2026-11-15)
+    const bool have_crossx = DrCorrIsCrossxGrouping(plateau_mode) &&
                              fin->Get("h_closure_signal_num_epsmc_crossx_hybrid") != nullptr;
     if (hybrid && !have_crossx)
         throw std::runtime_error("plot_mc_trig_eff_closure_eta_mass: no crossx_hybrid series in " + in_path);

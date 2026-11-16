@@ -519,7 +519,7 @@ void plot_mc_trig_eff_corrected(const std::string& sample = "pp_full", bool use_
     const std::string corr_leg = "MC #times #varepsilon_{data}/#varepsilon_{MC}(p_{T}, q#upoint#eta)";
     const std::string orig_leg = "uncorrected MC, P(mu4 | reconstructed #mu)";
     const std::string data_leg = cfg.data_text +
-                                 ", tag-and-probe P(2mu4 | mu4 tag, #DeltaR > 0.8)";
+                                 ", P(2mu4 | mu4, #DeltaR > 0.8)";
 
     // ==================================================================================
     // Q1 / Step 1: does the corrected MC reproduce the DATA single-muon efficiency?
@@ -821,6 +821,10 @@ void plot_mc_trig_eff_corrected(const std::string& sample = "pp_full", bool use_
         {"step4", "h_mc_single_dr_", "_step4", dir4, "#varepsilon_{#DeltaR}^{single}", true}};
 
     for (const auto& S : steps) {
+        if (S.key == "step4" && !DrCorrHasStep4(cfg.id.key)) {   // D48 (2026-11-15): pp has no Step 4
+            std::cout << "\n===== Q2: step4 skipped (pp sample: 2mu4 -> Step 3 only) =====\n";
+            continue;
+        }
         std::cout << "\n===== Q2: " << S.key << " corrected vs original (" << sample << ", "
                   << wp_text << ") =====\n";
         TFile* fo = OpenFile(DrCorrHistFile(cfg.id, use_tight_wp, S.file_tag));

@@ -86,9 +86,27 @@ inline bool DrCorrPlateauUsable(double plateau, double err) {
 // NOT a bound on the delivered correction f/C. That is a DIFFERENT question and remains open:
 // 26 of those 63 cells deliver f/C < 0.5 somewhere in dR < 1 (down to 0.036), which the C screen
 // cannot see because their C is perfectly normal. See the parent tracking doc.
+//
+// SKIPPED WHEN THE PLATEAU ITSELF IS POORLY MEASURED (user decision 2026-11-15, mu4_fine_q_eta_no_dr_scale.md D49): the
+// screen judges C against the measured plateau, so it is only as good as that plateau. When the plateau's relative
+// error exceeds kDrCorrPlateauMaxRelErrForScreen the comparison cannot tell a runaway C from a statistical fluctuation of
+// the far-dR points, and the fitted C (constrained by the dR < 1 points) is the better-measured baseline. Forcing case:
+// OS 9-eta^pair cell [52.2,74.2) GeV x eta^pair (2.0,2.2): plateau 0.546 +- 0.118 (21.6 %) vs a well-behaved expo fit with
+// C = 1.143 +- 0.012 -> rejected, the cell fell to the raw-bin placeholder. Threshold: every other OS cell below
+// 74.24 GeV (3- and 9-eta^pair groupings) has <= 9.5 %, so any value in (0.095, 0.216) gives the same routing there.
 inline constexpr double kDrCorrBaselineMaxRatio = 1.5;
-inline bool DrCorrBaselineConsistent(double C, double measured_plateau) {
-    if (!(measured_plateau > 0.)) return true;   // no measured plateau -> screen inapplicable, not failed
+inline constexpr double kDrCorrPlateauMaxRelErrForScreen = 0.15;
+// pp ONLY (user 2026-11-15): in the HIJING overlay the same rule would re-admit tens of cells per centrality bin, some
+// with a clearly runaway C (5.75 vs a plateau of 0.66), so Pb+Pb keeps the unconditional screen until its own 3-vs-9 /
+// fit-acceptance work. `imprecise_skip` = DrCorrBaselineImpreciseSkip(sample key).
+inline bool DrCorrBaselineImpreciseSkip(const std::string& key) { return key == "pp" || key == "pp_full"; }
+inline bool DrCorrBaselineScreenApplies(double measured_plateau, double measured_plateau_err, bool imprecise_skip) {
+    if (!(measured_plateau > 0.)) return false;
+    return !(imprecise_skip && measured_plateau_err > kDrCorrPlateauMaxRelErrForScreen * measured_plateau);
+}
+inline bool DrCorrBaselineConsistent(double C, double measured_plateau, double measured_plateau_err, bool imprecise_skip) {
+    // no measured plateau, or (pp) one too poorly measured to judge C -> screen inapplicable, not failed
+    if (!DrCorrBaselineScreenApplies(measured_plateau, measured_plateau_err, imprecise_skip)) return true;
     const double r = C / measured_plateau;
     return r <= kDrCorrBaselineMaxRatio && r >= 1.0 / kDrCorrBaselineMaxRatio;
 }
@@ -111,6 +129,11 @@ inline std::string DrCorrOutTag(bool use_tight_wp) {
 // Directory, label, headline and plot root all derive from key + year (FullSimSampleType.h), so the
 // productions can never share a file or a figure. overlay_year is ignored for the pp / noovl keys.
 // Every "is this the HIJING overlay?" test goes through DrCorrIsOverlay -- never a literal key compare.
+// STEP 4 (single-leg eps_single(dR) = P(leg fires mu4 | another offline muon at dR)) exists ONLY for the Pb+Pb-conditions
+// samples (overlay, overlay_test, noovl): Pb+Pb triggers on HLT_mu4 and needs the single-leg term of the union. pp
+// triggers on 2mu4, whose pair-level eps_dR (Step 3) already carries it, so pp Step 4 was a validation only and was
+// REMOVED (user 2026-11-15, mu4_fine_q_eta_no_dr_scale.md D48): filler, fitter and plotter refuse / skip it for pp.
+inline bool DrCorrHasStep4(const std::string& key) { return !(key == "pp" || key == "pp_full"); }
 inline bool DrCorrIsOverlay(const std::string& key) { return key == "overlay" || key == "overlay_test"; }
 inline bool DrCorrIsOverlayTest(const std::string& key) { return key == "overlay_test"; }
 inline std::string DrCorrSiblingTree(const DrCorrSample& s, const std::string& name);
@@ -476,8 +499,8 @@ inline std::string DrCorrFitFile(const DrCorrSample& s, bool use_tight_wp, int s
 // N = 8 bins):
 //   REGION A, bins 1..N-2 ([9, 74.24) GeV):  eps^nc_data(1) * eps^nc_data(2) * eps_dR(dR; cell)
 //       eps_dR from the NO-PLATEAU-CORRECTION fit (free baseline C, eps_dR = f/C for dR < 1;
-//       plateau mode "nocorr" = the 3-group |eta^pair| fold),
-//       OPPOSITE-sign series, on the 3-group |eta^pair| fold (DrCorrCrossxMode below). The
+//       plateau mode "nocorr_9eta" = 9 signed eta^pair cells since 2026-11-15, D50; the 3-group fold before),
+//       OPPOSITE-sign series, on the 9 signed eta^pair cells (DrCorrCrossxMode below). The
 //       primary fit form per cell is DrCorrCrossxMethod() ("expo"), EXCEPT -- in the
 //       OPPOSITE-SIGN series ONLY -- the cells named by DrCorrCrossxPolyCells(sign), whose primary
 //       is the constrained polynomial (user choice on the 2026-09-10 OS fit figures, extended
@@ -500,7 +523,12 @@ inline const char* DrCorrCrossxMethod()         { return "expo"; }            //
 inline const char* DrCorrCrossxPolyMethod()     { return "polyu_fixedRp"; }   // primary in the poly cells
 inline const char* DrCorrCrossxFallbackMethod() { return "interp"; }          // the ONLY fallback
 inline const char* DrCorrCrossxSign()           { return "os"; }
-inline const char* DrCorrCrossxMode()           { return "nocorr"; }
+// D50 (user 2026-11-15, mu4_fine_q_eta_no_dr_scale.md): the APPLIED region-A grouping = the 9 SIGNED eta^pair cells
+// ("nocorr_9eta"; better MC closure than the 3-group fold, R16). The 3-group |eta^pair| fold ("nocorr") stays the
+// COMPARISON grouping (DrCorrCrossxAltMode). pp only -- the Pb+Pb overlay choice of grouping is a separate to-do.
+inline const char* DrCorrCrossxMode()           { return "nocorr_9eta"; }
+inline const char* DrCorrCrossxAltMode()        { return "nocorr"; }
+inline bool        DrCorrIsCrossxGrouping(const std::string& m) { return m == DrCorrCrossxMode() || m == DrCorrCrossxAltMode(); }
 // The region-A cells whose PRIMARY is the polynomial, PER SIGN SERIES, as (|eta^pair| GROUP of the 3-group fold
 // MakeDrEtaGroups, 1-based) x (coarse pair-pT bins, 1-based on ParamsSet::pair_pt_coarse_bins). Named by INDEX so the
 // choice follows the canonical axes; the physical ranges are printed from the axes at load time.

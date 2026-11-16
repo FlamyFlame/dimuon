@@ -343,7 +343,7 @@ void ShiftStudy(TFile* fd, TFile* fm)
             l->SetLineStyle(3); l->SetLineWidth(2); l->SetLineColor(kGray + 2); l->Draw();
         }
         TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.055);
-        t.DrawLatex(0.045, 0.935, is ? Form("pp 2024 data, tag-and-probe, Tight, %s", tex[ic])
+        t.DrawLatex(0.045, 0.935, is ? Form("pp 2024 data, P(2mu4 | mu4, #DeltaR > 0.8), Tight, %s", tex[ic])
                                      : Form("Pythia8 pp (2024 cond.), Tight, reco-binned, %s", tex[ic]));
         cm.SaveAs(Form("%seff_map_q_eta_vs_pt_%s_%s_full_q_eta.png", kOut.c_str(), is ? "data_pp24" : "mc_pp24_full", chg[ic]));
 
@@ -367,7 +367,7 @@ void ShiftStudy(TFile* fd, TFile* fm)
                     l->SetLineStyle(3); l->SetLineWidth(2); l->SetLineColor(kGray + 2); l->Draw();
                 }
             TLatex tw; tw.SetNDC(); tw.SetTextFont(42); tw.SetTextSize(0.04);
-            tw.DrawLatex(0.11, 0.93, is ? Form("pp 2024 data, tag-and-probe, Tight, %s", tex[ic])
+            tw.DrawLatex(0.11, 0.93, is ? Form("pp 2024 data, P(2mu4 | mu4, #DeltaR > 0.8), Tight, %s", tex[ic])
                                         : Form("Pythia8 pp (2024 cond.), Tight, reco-binned, %s", tex[ic]));
         }
         c2.SaveAs(Form("%seff_map_q_eta_vs_pt_%s_%s.png", kOut.c_str(), is ? "data_pp24" : "mc_pp24_full", chg[ic]));
@@ -412,7 +412,7 @@ void plot_mu4_qeta_edge_vs_pt_diagnosis()
                    b->Integral(), z->Integral(), z->GetEntries());
         }
         Draw(std::string("data_pp24_") + chg[ic],
-             std::string("pp 2024 data, tag-and-probe, Tight, ") + tex[ic],
+             std::string("pp 2024 data, P(2mu4 | mu4, #DeltaR > 0.8), Tight, ") + tex[ic],
              {{"#varepsilon(mu4)", gd}}, hdd);
         Draw(std::string("mc_pp24_full_") + chg[ic],
              std::string("Pythia8 pp (2024 cond.), Tight, reco-binned, ") + tex[ic],

@@ -646,8 +646,8 @@ private:
             // headline: what is plotted (sample, WP from wp_suffix, method; same wording as the 0.1-bin split plots)
             const std::string wp_text = wp_suffix.empty() ? "Tight" : (wp_suffix == "_medium_wp" ? "Medium" : wp_suffix);
             nt.DrawLatex(0.08, 0.88, ("pp 2024 data, " + wp_text + " muons, " + (musign == "sign1" ? "#mu^{+}" : "#mu^{-}")).c_str());
-            nt.DrawLatex(0.08, 0.79, "#varepsilon_{single}: tag-and-probe");
-            nt.DrawLatex(0.08, 0.71, "P(2mu4 | mu4 tag, #DeltaR > 0.8)");
+            nt.DrawLatex(0.08, 0.79, "#varepsilon_{single} =");
+            nt.DrawLatex(0.08, 0.71, "P(2mu4 | mu4, #DeltaR > 0.8)");
             nt.DrawLatex(0.08, 0.57, "drawn: min(#varepsilon(p_{T}), 1)");
             nt.DrawLatex(0.08, 0.48, "*: fit parameter at its limit");
         }   // mu4_mu4noL1 is not maintained: fits kept in the file, no PNG (user rule)

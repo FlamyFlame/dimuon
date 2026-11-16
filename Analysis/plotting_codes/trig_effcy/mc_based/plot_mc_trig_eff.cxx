@@ -844,7 +844,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
     // abbreviations the audience has to decode ("T&P") and no drawing asides ("+ fit").
     const std::string mc_leg   = "MC, P(mu4 | reconstructed #mu)";
     const std::string data_leg = cfg.data_text +
-                                 ", tag-and-probe P(2mu4 | mu4 tag, #DeltaR > 0.8)";
+                                 ", P(2mu4 | mu4, #DeltaR > 0.8)";
 
     if (truth_bin && gSystem->Getenv("MCTRIGEFF_STEP1_ONLY")) {   // truth space has no Step 1 here
         std::cout << "MCTRIGEFF_STEP1_ONLY set in truth space: nothing to do (Step 1 is reco-space only)" << std::endl;
@@ -886,7 +886,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             gmc->Draw("PZ same");
 
             DrawHeadline(headline1 + ", " + kChargeTex[ic], 0.14, 0.955, 0.05);
-            // The overlay data label ("... tag-and-probe P(2mu4 | mu4 tag, DR > 0.8)") is long.
+            // The overlay data label ("... P(2mu4 | mu4, DR > 0.8)") is long.
             // At 0.036 it ran past the right frame line and its closing bracket was cut off
             // (plot review, round 13): a legend entry that does not fit is a legend entry the
             // reader cannot check the definition of. Fixed by shrinking the text and pulling the
@@ -1089,7 +1089,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             leg->SetMargin(0.12);
             leg->AddEntry(gm, mc_leg.c_str(), "lp");
             leg->AddEntry(gfit, "fit", "l");
-            leg->AddEntry(gd, ("#splitline{" + cfg.data_text + ",}{tag-and-probe P(2mu4 | mu4 tag, #DeltaR > 0.8)}").c_str(), "lp");
+            leg->AddEntry(gd, ("#splitline{" + cfg.data_text + ",}{P(2mu4 | mu4, #DeltaR > 0.8)}").c_str(), "lp");
             if (fcmp) {
                 auto* gc = new TGraphAsymmErrors(); StyleGraph(gc, kCmpColor, 22);
                 leg->AddEntry(gc, cfg.cmp_text.c_str(), "lp");
@@ -2434,11 +2434,13 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
 
     // ================================================================
     // Step 4 (§3.4): single-leg ΔR correction ε_single(ΔR) = inverse-weighted num / denom.
-    //   Leg-level analog of Step 3. Deliverable for the PbPb UNION linear terms (overlay);
-    //   for pp it is a VALIDATION only (2mu4 product absorbs the single-leg ΔR into ε_ΔR^2mu4)
-    //   -- annotated on the pp panels. Graceful skip if _step4.root is absent.
+    //   Leg-level analog of Step 3. Deliverable for the PbPb UNION linear terms (overlay) ONLY:
+    //   pp (2mu4) has no Step 4 since 2026-11-15 (D48, DrCorrHasStep4) -- a stale pp _step4.root is never read.
+    //   Graceful skip if _step4.root is absent.
     // ================================================================
-    {
+    if (!DrCorrHasStep4(id.key)) {
+        std::cout << "\n[Step 4] skipped: pp sample (2mu4 -> Step 3 only; D48)\n";
+    } else {
         const std::string step4_path =
             DrCorrHistFile(id, use_tight_wp, MCTrigEffPairPt::FileSuffix() + "_step4");
         TFile* fmc4 = TFile::Open(step4_path.c_str(), "READ");

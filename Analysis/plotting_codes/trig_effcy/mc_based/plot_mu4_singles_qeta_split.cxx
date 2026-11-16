@@ -622,7 +622,7 @@ TFile* LoadData()
     if (!Mu4FineQEta::IsStamped(f)) throw std::runtime_error("data singles fit file is not Mu4FineQEta-stamped");
     return f;
 }
-const char* kDataLeg = "#splitline{pp 2024 data,}{tag-and-probe P(2mu4 | mu4 tag, #DeltaR > 0.8)}";
+const char* kDataLeg = "#splitline{pp 2024 data,}{P(2mu4 | mu4, #DeltaR > 0.8)}";
 
 // C: primary Step 1 = MC points + MC fit as applied + fit/MC
 void PlotC(bool truth)

@@ -437,7 +437,7 @@ void plot_pp24_mu4_applied_eff(bool use_tight_wp = true, std::string data_fit = 
     if (plot_dir.rfind(kDataArea + "plots/", 0) != 0)
         throw std::runtime_error("plot_pp24_mu4_applied_eff: output outside the data area");
     const std::vector<Source> sources = {
-        {"data_pp24", "pp 2024 data (tag-and-probe)", "fit / data", SingleMuEffEvaluator::Src::kDataTagAndProbe, data_fit, wp_text},
+        {"data_pp24", "pp 2024 data, P(2mu4 | mu4, #DeltaR > 0.8)", "fit / data", SingleMuEffEvaluator::Src::kDataTagAndProbe, data_fit, wp_text},
         {"mc_pp24_full", "Pythia 8 full simulation", "fit / MC", SingleMuEffEvaluator::Src::kMCDirect, mc_fit, wp_text},
     };
     for (const auto& S : sources) {

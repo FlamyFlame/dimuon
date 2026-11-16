@@ -664,6 +664,10 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         throw std::invalid_argument("FillMCTrigEffHists: MCTRIGEFF_SINGLES_QETA002 is a Step-1-only (nominal MC) diagnosis axis");
     if (SinglesPt80() && (do_step3 || do_step4 || do_sanity || corrected_mc || sf_closure))
         throw std::invalid_argument("FillMCTrigEffHists: MCTRIGEFF_SINGLES_PT80 is a Step-1-only (nominal MC) alternative axis");
+    // D48 (user 2026-11-15, mu4_fine_q_eta_no_dr_scale.md): Step 4 is Pb+Pb-only (HLT_mu4 union); pp triggers on 2mu4,
+    // whose Step-3 pair eps_dR already carries the single-leg term. Same keys as DrCorrHasStep4 (dr_correction_sample_cfg.h).
+    if (do_step4 && (sample == "pp" || sample == "pp_full"))
+        throw std::invalid_argument("FillMCTrigEffHists: Step 4 (single-leg eps_single) is Pb+Pb-only; '" + sample + "' is pp");
     if ((int)do_step3 + (int)do_step4 + (int)do_sanity > 1)
         throw std::invalid_argument("FillMCTrigEffHists: do_step3, do_step4 and do_sanity are "
                                     "mutually exclusive (each writes its own output file)");

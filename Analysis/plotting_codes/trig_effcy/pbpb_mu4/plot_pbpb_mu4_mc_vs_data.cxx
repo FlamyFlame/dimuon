@@ -79,7 +79,7 @@ void DrawPNG(const std::string& path, const std::string& tag, const std::vector<
 
         std::vector<LegEnt> le;
         if (last) {
-            le.push_back({u.gd, "#splitline{Pb+Pb 2024 data, " + ctrTex + ",}{tag-and-probe P(mu4 | mu4 tag)}", "PE"});
+            le.push_back({u.gd, "#splitline{Pb+Pb 2024 data, " + ctrTex + ",}{P(2mu4 | mu4, #DeltaR > 0.8)}", "PE"});
             le.push_back({u.gm, "#splitline{Pythia8 + HIJING overlay MC, " + ctrTex + ",}{P(mu4 | reconstructed #mu)}", "PE"});
             le.push_back({cd, "data fit", "L"});
             le.push_back({cm, "MC fit", "L"});

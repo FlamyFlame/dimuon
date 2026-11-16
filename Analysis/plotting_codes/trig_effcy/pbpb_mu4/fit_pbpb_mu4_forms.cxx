@@ -208,7 +208,7 @@ SampleSpec GetSample(const std::string& key)
         if (s.year < 23 || s.year > 26) throw std::runtime_error("fit_pbpb_mu4_forms: unknown year " + key);
         s.out_dir = kDA + "dimuon_data/pbpb_20" + key.substr(4) + "/trig_eff_fit_form_study_0p1_q_eta/";
         s.plot_sub = "data_pbpb" + key.substr(4);
-        s.leg_pts = "#splitline{Pb+Pb 20" + key.substr(4) + " data,}{tag-and-probe P(mu4 | mu4 tag)}";
+        s.leg_pts = "#splitline{Pb+Pb 20" + key.substr(4) + " data,}{P(2mu4 | mu4, #DeltaR > 0.8)}";
     } else if (key == "overlay") {
         s.data = false; s.year = 24;
         s.out_dir = FullSimMCTrigEffSinglesFitDir(FullSimSampleInputDir(FullSimSampleType::hijing, false, 24)) + "form_study_0p1_q_eta/";

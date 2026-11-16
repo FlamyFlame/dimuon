@@ -694,6 +694,18 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         for (size_t is = 0; is < series.size(); ++is) {
             if (!usable[is]) continue;
             F[is] = LoadFunc(series[is].ffit, step, iy, iz, method);
+            // The EVALUATOR's baseline screens too (dr_correction_apply.h): C sane (DrCorrPlateauUsable) and consistent
+            // with the measured plateau (DrCorrBaselineConsistent; pp skips it for a > 15 % plateau, D49). Without them the
+            // figure called a fit "accepted" that the analysis rejected (9-eta^pair [52.2,74.2) x (2.0,2.2), 2026-11-13).
+            // Cells only, no-plateau-correction modes, the crossx forms whose free baseline C is the LAST parameter.
+            if (accepted[is] && F[is].valid() && nocorr && !(iy == 0 && iz == 0)
+                && (method == "expo" || method == "polyu_fixedRp" || method == "interp")) {
+                const double C  = F[is].f ? F[is].f->GetParameter(F[is].f->GetNpar() - 1) : F[is].g->Eval(1.0);   // = DrCorrectionEvaluator::kDrMax
+                const double eC = F[is].f ? F[is].f->GetParError(F[is].f->GetNpar() - 1) : 0.;
+                accepted[is] = DrCorrPlateauUsable(C, eC)
+                               && DrCorrBaselineConsistent(C, plateau_of(series[is], iy, iz), plateau_err_of(series[is], iy, iz),
+                                                           DrCorrBaselineImpreciseSkip(cfg.key));
+            }
             if (!F[is].valid() || !accepted[is]) continue;
             auto* gf = new TGraph();
             const int NP = 500;

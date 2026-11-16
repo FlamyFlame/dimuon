@@ -19,16 +19,18 @@
 #
 # Stages (pp_full, Tight):
 #   1  FillMCTrigEffHists Step 3      -> mc_trig_eff_hists_pp24_full<ptvar>_step3.root  (+ mu4_eff_form)
-#      (+ Step 4 on the coarse axis: same plateau file, same eps form)
-#   2  plot_mc_trig_eff               -> dr_correction_plateaus_pp24_full<ptvar>.root (+ Step 1-4 plots)
-#   3  fit_dr_corrections             -> dr_correction_fits_pp24_full<ptvar>_step3_<m>_<ss|os>_nocorr.root
-#   4  plot_dr_correction_fits        -> <chain dir>/step3_dr_fit/3_paireta_bin/<m>/{,dR0_2/}
+#      (NO Step 4 for pp since 2026-11-15: 2mu4 needs Step 3 only, doc D48)
+#   2  plot_mc_trig_eff               -> dr_correction_plateaus_pp24_full<ptvar>.root (+ Step 1-3 plots)
+#   per GROUPING g in GROUPINGS (primary chain: "nocorr_9eta nocorr" = the APPLIED 9 signed eta^pair cells (D50) and the
+#   3-group |eta^pair| comparison; archived alternatives: nocorr only):
+#   3  fit_dr_corrections             -> dr_correction_fits_pp24_full<ptvar>_step3_<m>_<ss|os>_<g>.root
+#   4  plot_dr_correction_fits        -> <chain dir>/step3_dr_fit/{9,3}_paireta_bin/<m>/{,dR0_2/}
 #   5  FillMCTrigEffPairEff (coarse)  -> pair_trig_eff_pp24_full.root (region B; no pair-pT variant)
-#   6  FillMCTrigEffClosure nocorr    -> mc_trig_eff_closure_pp24_full<ptvar>_nocorr.root
-#   7  closure plots                  -> <chain dir>/closure/3_paireta_bin/...
-# The crossx procedure only: no plateau correction, the 3-group |eta^pair| fold, expo / polyu /
-# interp (interp = the hybrid's fallback). Both sign series are fitted because the fit plotter
-# overlays them; the closure and the crossx use opposite sign.
+#   6  FillMCTrigEffClosure <g>       -> mc_trig_eff_closure_pp24_full<ptvar>_<g>.root
+#   7  closure plots                  -> <chain dir>/closure/{9,3}_paireta_bin/...
+#   8  (primary) 3-vs-9 comparisons   -> step3_dr_fit/compr_3_vs_9_paireta_bin/, closure/compr_3_vs_9_paireta_bin/
+# The crossx procedure only: no plateau correction, expo / polyu / interp (interp = the hybrid's fallback). Both sign
+# series are fitted because the fit plotter overlays them; the closure and the crossx use opposite sign.
 #
 # Usage:  PTVAR=coarse ./run_mc_trigeff_mu4_stitch.sh ;  PTVAR=fine ./run_mc_trigeff_mu4_stitch.sh
 #         FIRST_STAGE=6 PTVAR=fine ./run_mc_trigeff_mu4_stitch.sh
@@ -59,6 +61,8 @@ case "${MU4FORM}" in
     *) echo "MU4FORM must be interp|fit" >&2; exit 1 ;;
 esac
 PRIMARY=0; [[ "${PTVAR}" == coarse && "${MU4FORM}" == interp ]] && PRIMARY=1
+# dR-fit cell groupings: the 9-eta^pair fits exist for the canonical coarse cells only (DrCorrectionCrossxEvaluator)
+if (( PRIMARY )); then GROUPINGS="${GROUPINGS:-nocorr_9eta nocorr}"; else GROUPINGS="nocorr"; fi
 source "${SCRIPT_DIR}/fullsim_sample_layout.sh"
 MC_DIR="$(fullsim_sample_dir pp_full)"          # trailing slash
 TE="${MC_DIR}mc_trig_eff"
@@ -95,7 +99,8 @@ log "expected mu4_eff_form = ${STITCH_FORM}"
 log "PTVAR=${PTVAR} (suffix '${PSUF}'), compiling"
 ( cd "${RDF_DIR}" && for m in FillMCTrigEffHists FillMCTrigEffPairEff FillMCTrigEffClosure; do
     root -l -b -q -e ".L ${m}.cxx+" >"${LOG_DIR}/compile_${m}.log" 2>&1 || exit 1; done ) || fail "compile (RDF)"
-( cd "${PLOT_DIR}" && for m in plot_mc_trig_eff fit_dr_corrections plot_dr_correction_fits plot_mc_trig_eff_closure plot_mc_trig_eff_closure_eta_mass; do
+( cd "${PLOT_DIR}" && for m in plot_mc_trig_eff fit_dr_corrections plot_dr_correction_fits plot_mc_trig_eff_closure plot_mc_trig_eff_closure_eta_mass \
+                                 plot_dr_fit_compr_3_vs_9_paireta plot_mc_trig_eff_closure_compr_3_vs_9_paireta plot_mc_trig_eff_closure_compare; do
     root -l -b -q -e ".L ${m}.cxx+" >"${LOG_DIR}/compile_${m}.log" 2>&1 || exit 1; done ) || fail "compile (plot)"
 grep -l "Error in <ACLiC>\|Compilation failed" "${LOG_DIR}"/compile_*.log && fail "ACLiC errors"
 
@@ -114,31 +119,21 @@ if (( 1 >= FIRST_STAGE )); then
     check_artifact "${S3}" h_mc_dr_os_zoom_vs_pt_eta_num "$t" "Step-3 histograms"; check_form "${S3}"
 fi
 
-# Step 4 (single-leg; a pp VALIDATION only, not applied) is read by stage 2 into the same plateau file,
-# so it is refilled with the same eps form. Primary chain only: the others have no Step-4 product.
-if (( PRIMARY )); then
-    t=$(date +%s); run 1 "${RDF_DIR}" fill_step4 'FillMCTrigEffHists.cxx+("pp_full", false, true, true)'
-    if (( 1 >= FIRST_STAGE )); then
-        S4="${TE}/hists/mc_trig_eff_hists_pp24_full_step4.root"
-        check_artifact "${S4}" h_mc_single_dr_full_num "$t" "Step-4 histograms"; check_form "${S4}"
-    fi
-fi
-
 t=$(date +%s); run 2 "${PLOT_DIR}" plateau 'plot_mc_trig_eff.cxx+("pp_full", true)'
 (( 2 >= FIRST_STAGE )) && check_artifact "${TE}/dr_correction/dr_correction_plateaus_pp24_full${PSUF}.root" h_step3_os_plateau "$t" "plateau map"
 
 if (( 3 >= FIRST_STAGE )); then
     t=$(date +%s)
-    for m in expo polyu_fixedRp interp; do for s in os ss; do
-        run 3 "${PLOT_DIR}" "fit_${m}_${s}" "fit_dr_corrections.cxx+(\"pp_full\", true, 3, \"${m}\", \"${s}\", \"nocorr\")"
-        check_artifact "${TE}/dr_correction/dr_correction_fits_pp24_full${PSUF}_step3_${m}_${s}_nocorr.root" h_step3_fit_ok "$t" "dR fit ${m} ${s}"
-    done; done
+    for g in ${GROUPINGS}; do for m in expo polyu_fixedRp interp; do for s in os ss; do
+        run 3 "${PLOT_DIR}" "fit_${m}_${s}_${g}" "fit_dr_corrections.cxx+(\"pp_full\", true, 3, \"${m}\", \"${s}\", \"${g}\")"
+        check_artifact "${TE}/dr_correction/dr_correction_fits_pp24_full${PSUF}_step3_${m}_${s}_${g}.root" h_step3_fit_ok "$t" "dR fit ${m} ${s} ${g}"
+    done; done; done
 fi
 
 if (( 4 >= FIRST_STAGE )); then
-    for m in expo polyu_fixedRp interp; do for v in dr0_1 dr0_2; do
-        run 4 "${PLOT_DIR}" "plotfit_${m}_${v}" "plot_dr_correction_fits.cxx+(\"pp_full\", true, 3, \"${m}\", \"nocorr\", \"${v}\")"
-    done; done
+    for g in ${GROUPINGS}; do for m in expo polyu_fixedRp interp; do for v in dr0_1 dr0_2; do
+        run 4 "${PLOT_DIR}" "plotfit_${m}_${v}_${g}" "plot_dr_correction_fits.cxx+(\"pp_full\", true, 3, \"${m}\", \"${g}\", \"${v}\")"
+    done; done; done
 fi
 
 if (( PRIMARY )); then
@@ -146,14 +141,24 @@ if (( PRIMARY )); then
     (( 5 >= FIRST_STAGE )) && check_artifact "${TE}/pair_eff/pair_trig_eff_pp24_full.root" provenance "$t" "single-value pair efficiency"
 fi
 
-t=$(date +%s); run 6 "${RDF_DIR}" closure 'FillMCTrigEffClosure.cxx+("pp_full", true, "nocorr")'
-if (( 6 >= FIRST_STAGE )); then
-    CL="${TE}/closure/mc_trig_eff_closure_pp24_full${PSUF}_nocorr.root"
-    check_artifact "${CL}" h_closure_all_os_den "$t" "closure"; check_form "${CL}"
-    grep -h "inclusive closure" "${LOG_DIR}/closure.log" | sed 's/^/  /'
-fi
+for g in ${GROUPINGS}; do
+    t=$(date +%s); run 6 "${RDF_DIR}" "closure_${g}" "FillMCTrigEffClosure.cxx+(\"pp_full\", true, \"${g}\")"
+    if (( 6 >= FIRST_STAGE )); then
+        CL="${TE}/closure/mc_trig_eff_closure_pp24_full${PSUF}_${g}.root"
+        check_artifact "${CL}" h_closure_all_os_den "$t" "closure ${g}"; check_form "${CL}"
+        grep -h "inclusive closure" "${LOG_DIR}/closure_${g}.log" | sed 's/^/  /'
+    fi
+done
 
-run 7 "${PLOT_DIR}" plot_closure 'plot_mc_trig_eff_closure.cxx+("pp_full", true, "nocorr")'
-run 7 "${PLOT_DIR}" plot_closure_em 'plot_mc_trig_eff_closure_eta_mass.cxx+("pp_full", true, "nocorr")'
-run 7 "${PLOT_DIR}" plot_closure_em_hybrid 'plot_mc_trig_eff_closure_eta_mass.cxx+("pp_full", true, "nocorr", "crossx_hybrid")'
+for g in ${GROUPINGS}; do
+    run 7 "${PLOT_DIR}" "plot_closure_${g}" "plot_mc_trig_eff_closure.cxx+(\"pp_full\", true, \"${g}\")"
+    run 7 "${PLOT_DIR}" "plot_closure_em_${g}" "plot_mc_trig_eff_closure_eta_mass.cxx+(\"pp_full\", true, \"${g}\")"
+    run 7 "${PLOT_DIR}" "plot_closure_em_hybrid_${g}" "plot_mc_trig_eff_closure_eta_mass.cxx+(\"pp_full\", true, \"${g}\", \"crossx_hybrid\")"
+done
+
+if (( PRIMARY )); then
+    run 8 "${PLOT_DIR}" compr_dr_fit 'plot_dr_fit_compr_3_vs_9_paireta.cxx+("pp_full", true)'
+    run 8 "${PLOT_DIR}" compr_closure_applied 'plot_mc_trig_eff_closure_compr_3_vs_9_paireta.cxx+(true)'
+    run 8 "${PLOT_DIR}" compr_closure_cascade 'plot_mc_trig_eff_closure_compare.cxx+("pp_full", true)'
+fi
 log "DONE (PTVAR=${PTVAR})"

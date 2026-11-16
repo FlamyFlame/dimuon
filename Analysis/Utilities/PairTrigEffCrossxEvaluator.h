@@ -83,8 +83,8 @@ struct PairTrigEffCrossxEvaluator {
 
     // `fine_low_pt`: region A on the fine low-pT pair-pT grid (MC closure ONLY, MCTRIGEFF_PAIRPT_FINE;
     // docs/tracking/mu4_low_pt_interp_dr_fine_pt.md §3d). Region B is unchanged either way.
-    // `dr_mode`: the eps_dR cell grouping of region A -- the crossx's DrCorrCrossxMode(), or the "nocorr_9eta" STUDY (MC
-    // closure ONLY, mu4_fine_q_eta_no_dr_scale.md D46/D47: the same applied routing on 9 signed eta^pair cells).
+    // `dr_mode`: the eps_dR cell grouping of region A -- the crossx's DrCorrCrossxMode() ("nocorr_9eta", 9 signed eta^pair
+    // cells, since 2026-11-15 D50), or the 3-|eta^pair| fold DrCorrCrossxAltMode() ("nocorr", COMPARISON, MC closure only).
     void Load(const DrCorrSample& cfg, bool use_tight_wp, bool fine_low_pt = false,
               const std::string& dr_mode = DrCorrCrossxMode())
     {

@@ -56,8 +56,9 @@
 // `HasCurve() == false`, which is exactly the signal this cascade branches on.
 //
 // CONFIGURATION is not a free parameter here: it is read from the named crossx choices in
-// dr_correction_sample_cfg.h -- DrCorrCrossxMode() = "nocorr" (no plateau correction; called "nocorr_etamerge" until 2026-10-15,
-// the canonical 8 pair-pT bins x the 3 sign-independent |eta^pair| groups), DrCorrCrossxSign() =
+// dr_correction_sample_cfg.h -- DrCorrCrossxMode() = "nocorr_9eta" since 2026-11-15 (D50; no plateau correction, the
+// canonical 8 pair-pT bins x the 9 signed eta^pair cells; the 3-|eta^pair| fold "nocorr" = DrCorrCrossxAltMode() is the
+// comparison), DrCorrCrossxSign() =
 // "os" (opposite sign, matching the OS cross-section; same-sign pairs are TEMPORARILY weighted
 // with these same numbers -- doc D2), and the three method tokens. Nothing is retyped.
 //
@@ -90,7 +91,7 @@ struct DrCorrectionCrossxEvaluator {
     std::string mode, sign;
 
     enum Route { kExpo = 0, kPoly = 1, kInterp = 2, kParent = 3, kRawStudy = 4, kRawStudyPoly = 5, kRegionB = -1 };
-    // kRawStudy / kRawStudyPoly: the raw-bin placeholder of the cell's PRIMARY evaluator (expo / poly), 9-eta study only
+    // kRawStudy / kRawStudyPoly: the raw-bin placeholder of the cell's PRIMARY evaluator (expo / poly), comparison grouping only
     // Per-cell routing decided ONCE at load time; kRegionB marks the top two pair-pT bins, which
     // this struct does not serve.
     std::vector<std::vector<int>> route;
@@ -116,21 +117,22 @@ struct DrCorrectionCrossxEvaluator {
 
     bool fine_low_pt = false;
 
-    // `mode_in`: the cell grouping. The cross-section uses DrCorrCrossxMode() (the 3-group |eta^pair| fold). The
-    // "nocorr_9eta" STUDY (signed eta^pair cells, D46/D47) is accepted for comparisons: each signed cell takes the
-    // polynomial rule of the fold group it lies in, and a cell with neither its primary nor `interp` accepted is routed
-    // to DrCorrectionEvaluator's own raw-bin placeholder (kRawStudy, counted and printed) instead of throwing -- the
-    // study must be drawable; the cross-section's grouping still throws there.
+    // `mode_in`: the cell grouping. The cross-section uses DrCorrCrossxMode() (since 2026-11-15, D50: the 9 SIGNED
+    // eta^pair cells "nocorr_9eta"; each signed cell takes the polynomial rule of the fold group it lies in). The
+    // COMPARISON grouping DrCorrCrossxAltMode() ("nocorr", the 3-group |eta^pair| fold, the crossx grouping until D50) is
+    // accepted for comparisons: a cell with neither its primary nor `interp` accepted is routed to
+    // DrCorrectionEvaluator's own raw-bin placeholder (kRawStudy, counted and printed) instead of throwing -- the
+    // comparison must be drawable; the cross-section's grouping still throws there.
     void Load(const DrCorrSample& cfg, bool use_tight_wp, bool fine_low_pt_in = false,
               const std::string& mode_in = DrCorrCrossxMode())
     {
         mode = mode_in;
-        if (mode != DrCorrCrossxMode() && mode != "nocorr_9eta")
+        if (!DrCorrIsCrossxGrouping(mode))
             throw std::runtime_error("DrCorrectionCrossxEvaluator: grouping '" + mode + "' is neither the crossx one ('"
-                                     + DrCorrCrossxMode() + "') nor the nocorr_9eta study");
-        const bool study = (mode != DrCorrCrossxMode());
-        if (study && fine_low_pt_in)
-            throw std::runtime_error("DrCorrectionCrossxEvaluator: the nocorr_9eta study has no fine pair-pT variant");
+                                     + DrCorrCrossxMode() + "') nor the comparison one ('" + DrCorrCrossxAltMode() + "')");
+        const bool study = (mode != DrCorrCrossxMode());   // the COMPARISON grouping (3-group fold since D50)
+        if (mode == "nocorr_9eta" && fine_low_pt_in)
+            throw std::runtime_error("DrCorrectionCrossxEvaluator: the 9-eta^pair grouping has no fine pair-pT variant");
         sign = DrCorrCrossxSign();
         fine_low_pt = fine_low_pt_in;
         if (fine_low_pt != MCTrigEffPairPt::UseFineLowPt())
@@ -270,7 +272,7 @@ struct DrCorrectionCrossxEvaluator {
                   << DrCorrCrossxPolyMethod() << " (" << n_cells_poly_primary << " asked for it), "
                   << n_cells_interp << " on the " << DrCorrCrossxFallbackMethod() << " fallback"
                   << (fine_low_pt ? Form(", %d on the PARENT coarse cell", n_cells_parent) : "")
-                  << (study ? Form(", %d on the raw-bin placeholder (study)", n_cells_raw_study) : "")
+                  << (study ? Form(", %d on the raw-bin placeholder (comparison grouping)", n_cells_raw_study) : "")
                   << std::endl;
         ReportDeliveredExtrema(neta);
     }
@@ -280,8 +282,8 @@ struct DrCorrectionCrossxEvaluator {
     {
         ++n_eval;
         const int iy = expo.h_fit_ok->GetXaxis()->FindBin(pair_pt);
-        // FOLD-AWARE: the mode is the folded `nocorr` one, so the Y axis is |eta^pair| (0 -> 2.2) and a
-        // SIGNED lookup would send every negative-eta pair to the underflow bin -- half the sample
+        // FOLD-AWARE: in the folded `nocorr` grouping the Y axis is |eta^pair| (0 -> 2.2) and a
+        // SIGNED lookup would send every negative-eta pair to the underflow bin (nocorr_9eta: signed axis, signed lookup) -- half the sample
         // silently uncorrected (mc_trigeff_single_value_pair_eff.md R5). Shared helper, one definition.
         const int iz = expo.h_fit_ok->GetYaxis()->FindBin(
             DrCorrectionEvaluator::CellLookupEta(pair_eta, expo.eta_folded));
@@ -315,7 +317,7 @@ struct DrCorrectionCrossxEvaluator {
                   << n_poly << " on " << DrCorrCrossxPolyMethod() << " (" << pct(n_poly) << "%), "
                   << n_interp << " on the " << DrCorrCrossxFallbackMethod() << " fallback ("
                   << pct(n_interp) << "%), " << n_parent << " on the PARENT coarse cell ("
-                  << pct(n_parent) << "%), " << n_raw_study << " on the raw-bin placeholder (9-eta study only; "
+                  << pct(n_parent) << "%), " << n_raw_study << " on the raw-bin placeholder (comparison grouping only; "
                   << pct(n_raw_study) << "%), " << n_outside << " OUTSIDE the cell grid ("
                   << pct(n_outside) << "%, eps_dR = 1; must be 0 -- the hybrid restricts region A "
                      "to the grid)" << std::endl;

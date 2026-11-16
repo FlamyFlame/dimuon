@@ -55,7 +55,7 @@ namespace TvR {
 
 const bool kTight = true;
 const char* kSample = "pp_full";
-const char* kMode = "nocorr";   // the analysis ΔR mode: 8 pair pT x 3 |eta^pair|, no plateau correction
+const char* kMode = "nocorr";   // 8 pair pT x 3 |eta^pair|, no plateau correction (the truth-binned chain has this grouping only; the crossx applies nocorr_9eta since D50)
 
 struct Space {
     bool truth;

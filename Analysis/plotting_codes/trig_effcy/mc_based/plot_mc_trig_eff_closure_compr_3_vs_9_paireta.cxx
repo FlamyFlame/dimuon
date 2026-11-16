@@ -4,10 +4,10 @@
 // MC closure of the pp24 cross-section's 2mu4 trigger weight (the crossx HYBRID, eps_MC inputs) with the Step-3
 // eps_dR cells grouped TWO WAYS, overlaid in the spectra and the ratio pads (user 2026-11-12,
 // docs/tracking/mu4_fine_q_eta_no_dr_scale.md D46/D47):
-//   "nocorr"       3 sign-folded |eta^pair| bins (the cross-section's grouping)
-//   "nocorr_9eta"  9 signed eta^pair bins (CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap)
+//   "nocorr"       3 sign-folded |eta^pair| bins (crossx grouping until 2026-11-15; comparison since D50)
+//   "nocorr_9eta"  9 signed eta^pair bins (CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap; APPLIED since D50)
 // Both with the APPLIED routing (DrCorrectionCrossxEvaluator: exponential, polynomial in DrCorrCrossxPolyCells, else
-// interpolation; the 9-bin study takes the measured bins where both are rejected), the same 0.1-q*eta single-muon eps,
+// interpolation; the 3-bin comparison takes the measured bins where both are rejected), the same 0.1-q*eta single-muon eps,
 // opposite sign, eps_dR = f below dR = 1, f(1) above. Above the hybrid split both apply the SAME single-value pair
 // efficiency, so only pair pT < the split is shown (pT views to the split; eta / mass views in the region-A cells).
 // Same selection -> ONE no-trigger reference (checked bin by bin), two corrected series.
@@ -319,7 +319,7 @@ void Draw(Figure& F, double psplit)
     hd.DrawLatex(0.03, 0.891, "exponential  f = C + A e^{-(#DeltaR/#lambda)^{p}};   polynomial  f = C + u^{2}[A + a_{3}(u - 1) + a_{4}(u^{2} - 1)],  "
                               "u #equiv max(0, 1 - #DeltaR/R_{p}),  A #equiv f(0) - C");
     hd.DrawLatex(0.03, 0.869, ("f = exponential fit, else interpolation; " + DrCorrCrossxPolyCellsText() + ";").c_str());
-    hd.DrawLatex(0.03, 0.848, "9 #eta^{pair} bins: the measured #varepsilon_{#DeltaR} where neither the fit nor the interpolation is accepted");
+    hd.DrawLatex(0.03, 0.848, "3 |#eta^{pair}| bins: the measured #varepsilon_{#DeltaR} where neither the fit nor the interpolation is accepted");
     c.SaveAs(F.png.c_str());
     std::cout << "  wrote " << F.png << std::endl;
     for (auto* o : keep) delete o;

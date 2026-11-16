@@ -40,11 +40,13 @@ set -Eeuo pipefail
 #              FOLDS its negative- and positive-eta source bins together. NOT a new binning -- the
 #              source bins are projected together at the fit stage and every |eta| boundary is
 #              looked up as a symmetric pair of existing edges; see dr_correction_cell_groups.h.
-#              With opposite-sign pairs and the `expo` form this is the variant the pp24 crossx
-#              application uses (DrCorrCrossxMode()). Until 2026-10-15 this tree was called
+#              The pp24 crossx applied this grouping until 2026-11-15; now the COMPARISON
+#              (DrCorrCrossxAltMode()). Until 2026-10-15 this tree was called
 #              no_plateau_correction_paireta_merged/.
 #   step3_dr_fit/9_paireta_bin/<method>/   ("nocorr_9eta") The SAME raw fit
-#              on the UN-merged 9 pair-eta bins. Until 2026-10-15 it was 3_paireta_bin/.
+#              on the UN-merged 9 pair-eta bins. Until 2026-10-15 it was 3_paireta_bin/. Since 2026-11-15
+#              (D50) the variant the pp24 crossx application uses (DrCorrCrossxMode(), opposite sign).
+#   step4_dr_fit/...  Pb+Pb-conditions samples only (pp has no Step 4 since 2026-11-15, D48).
 #   step4_dr_fit/plateau_corrected/<method>/                      ("corr") STEP 4 ONLY: each cell's
 #              curve is divided by ITS OWN large-dR plateau and the fitted shape tends to 1. Step 4
 #              (the single-leg correction) runs this mode and nothing else.
@@ -73,7 +75,7 @@ set -Eeuo pipefail
 # Optional env vars:
 #   SAMPLES="pp_full overlay"        samples to process (add `noovl` for the r17663 diagnostic)
 #   WPS="tight medium"               working points
-#   STEPS="3 4"                      3 = cross / 2mu4 term, 4 = single leg
+#   STEPS="3 4"                      3 = cross / 2mu4 term, 4 = single leg (Pb+Pb-conditions samples only; pp skips it, D48)
 #   METHODS="..."                    fit methods; one output subdirectory each
 #   SKIP_MEASURE=1                   reuse the existing plateau ROOT files (skip Stage 1)
 #   SKIP_FIT=1                       reuse the existing fit ROOT files (skip Stage 2) -- for
@@ -327,10 +329,11 @@ for sample in ${SAMPLES}; do
       root -l -b -q "plot_mc_trig_eff.cxx+(\"${sample}\", ${WPF}, ${OVERLAY_YEAR}, ${CTR_BIN})" > \
         "/tmp/drfit_measure_${sample}_${wp}.log" 2>&1 || true
     fi
+    # Step 4 exists for the Pb+Pb-conditions samples only (D48, 2026-11-15; DrCorrHasStep4 in dr_correction_sample_cfg.h)
+    HAS_STEP4=1; [[ "${sample}" == pp || "${sample}" == pp_full ]] && HAS_STEP4=0
+    S4KEYS=""; (( HAS_STEP4 )) && S4KEYS="h_step4_ss_plateau h_step4_ss_plateau_inclusive h_step4_os_plateau h_step4_os_plateau_inclusive"
     if ! root_file_has_objects "${PLATEAU_FILE}" h_step3_ss_plateau h_step3_ss_plateau_inclusive \
-                                                 h_step3_os_plateau h_step3_os_plateau_inclusive \
-                                                 h_step4_ss_plateau h_step4_ss_plateau_inclusive \
-                                                 h_step4_os_plateau h_step4_os_plateau_inclusive; then
+                                                 h_step3_os_plateau h_step3_os_plateau_inclusive ${S4KEYS}; then
       ARTEFACT_FAILURES+=("plateau file missing/incomplete: ${PLATEAU_FILE}")
       log "  !! plateau file missing or incomplete -- skipping ${sample}/${wp}"
       continue
@@ -338,6 +341,9 @@ for sample in ${SAMPLES}; do
     log "  plateau file OK: ${PLATEAU_FILE}"
 
     for step in ${STEPS}; do
+      if [[ "${step}" == "4" ]] && (( ! HAS_STEP4 )); then
+        log "  Step 4 [${sample}]: SKIPPED -- pp (2mu4) has no Step 4 (D48)"; continue
+      fi
 
       # STEP 4 RUNS THE PLATEAU-CORRECTED MODE ONLY; step 3 never runs it (removed 2026-10-15).
       STEP_PMODES="${PLATEAU_MODES}"

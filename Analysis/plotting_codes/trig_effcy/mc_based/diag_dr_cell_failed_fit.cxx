@@ -43,11 +43,11 @@ template <class T> T* Need(TFile* f, const std::string& n)
     if (!o) throw std::runtime_error("diag_dr_cell_failed_fit: missing " + n + " in " + f->GetName());
     return o;
 }
-std::string Screens(double C, double eC, double plat)
+std::string Screens(double C, double eC, double plat, double eplat)
 {
-    return Form("C = %.3f, C / plateau = %.2f (allowed %.2f-%.2f): %s", C, C / plat, 1. / kDrCorrBaselineMaxRatio,
-                kDrCorrBaselineMaxRatio,
-                (DrCorrPlateauUsable(C, eC) && DrCorrBaselineConsistent(C, plat)) ? "ACCEPTED" : "REJECTED");
+    return Form("C = %.3f, C / plateau = %.2f (allowed %.2f-%.2f%s): %s", C, C / plat, 1. / kDrCorrBaselineMaxRatio,
+                kDrCorrBaselineMaxRatio, DrCorrBaselineScreenApplies(plat, eplat, true) ? "" : "; SKIPPED, plateau rel. err > limit",
+                (DrCorrPlateauUsable(C, eC) && DrCorrBaselineConsistent(C, plat, eplat, true)) ? "ACCEPTED" : "REJECTED");
 }
 }  // namespace
 
@@ -55,7 +55,7 @@ void diag_dr_cell_failed_fit(int iy = 6, int iz = 9, const std::string& mode = "
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
-    const DrCorrSample cfg = GetDrCorrSample("pp_full", true);
+    const DrCorrSample cfg = GetDrCorrSample("pp_full", true);   // pp: D49 imprecise-plateau skip applies
     std::unique_ptr<TFile> fe(TFile::Open(DrCorrFitFile(cfg, true, 3, "expo", "os", mode).c_str(), "READ"));
     std::unique_ptr<TFile> fi(TFile::Open(DrCorrFitFile(cfg, true, 3, "interp", "os", mode).c_str(), "READ"));
     if (!fe || fe->IsZombie() || !fi || fi->IsZombie()) throw std::runtime_error("diag_dr_cell_failed_fit: cannot open the fit files");
@@ -89,11 +89,11 @@ void diag_dr_cell_failed_fit(int iy = 6, int iz = 9, const std::string& mode = "
     const double Ci = gk->Eval(DrCorrectionEvaluator::kDrMax);
     std::cout << Form("cell %g-%g GeV x %g-%g (%s): measured plateau dR in [%g,%g] = %.3f +- %.3f\n", ptlo, pthi, etlo, ethi,
                       mode.c_str(), MCTrigEffPlateau::kLo, MCTrigEffPlateau::kHi, plat, eplat)
-              << "  stored expo (all points): chi2/ndf " << f0->GetChisquare() << "/" << f0->GetNDF() << ", " << Screens(Cs, eCs, plat) << "\n"
+              << "  stored expo (all points): chi2/ndf " << f0->GetChisquare() << "/" << f0->GetNDF() << ", " << Screens(Cs, eCs, plat, eplat) << "\n"
               << "  refit expo (y = 0 removed): " << (ok ? "converged" : "NOT converged") << ", chi2/ndf " << f1->GetChisquare() << "/"
               << f1->GetNDF() << Form(", A %.3f lambda %.3f p %.2f, ", f1->GetParameter(0), f1->GetParameter(1), f1->GetParameter(2))
-              << Screens(Cr, eCr, plat) << "\n"
-              << "  interpolation: flat level = " << Ci << ", " << Screens(Ci, 0., plat) << std::endl;
+              << Screens(Cr, eCr, plat, eplat) << "\n"
+              << "  interpolation: flat level = " << Ci << ", " << Screens(Ci, 0., plat, eplat) << std::endl;
 
     // ---- plot ----
     TCanvas c("c", "", 1300, 950);
@@ -114,7 +114,7 @@ void diag_dr_cell_failed_fit(int iy = 6, int iz = 9, const std::string& mode = "
     t.DrawLatex(0.12, 0.960, Form("Pythia8 pp (2024 conditions), Tight muons, opposite sign,  %.4g < p_{T}^{pair} < %.4g GeV,  %.1f < #eta^{pair} < %.1f  (%s)",
                                   ptlo, pthi, etlo, ethi, mode == "nocorr_9eta" ? "9 #eta^{pair} bins" : "3 |#eta^{pair}| bins"));
     t.SetTextSize(0.024);
-    t.DrawLatex(0.12, 0.925, "f = C + A e^{-(#DeltaR/#lambda)^{p}},  A #leq 0,  p #geq 1;  accepted only if 2/3 < C / plateau < 1.5");
+    t.DrawLatex(0.12, 0.925, "f = C + A e^{-(#DeltaR/#lambda)^{p}},  A #leq 0,  p #geq 1;  accepted only if 2/3 < C / plateau < 1.5 (screen skipped if #sigma_{plateau} / plateau > 0.15)");
     auto* leg = new TLegend(0.12, 0.685, 0.96, 0.905);
     leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetTextFont(42); leg->SetTextSize(0.022);
     leg->AddEntry(g, "MC, measured #varepsilon_{#DeltaR}", "pe");

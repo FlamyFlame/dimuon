@@ -177,7 +177,7 @@ const char* kPairTree   = "muon_pair_tree_sign2";   // opposite sign
 // to every evaluator and into the provenance stamp: `DrCorrectionEvaluator::Load` takes the mode
 // as a REQUIRED argument, so relying on that default while the stamp spells a token out would
 // make the stamp lie the moment the default moved.
-const char* kDefaultPlateauMode = "nocorr";   // the 3-|eta| fold (default approach)
+const char* kDefaultPlateauMode = "nocorr";   // the 3-|eta| fold (macro default argument only; the crossx applies nocorr_9eta since D50)
 
 // ONE corrected numerator of the figure: which eps_dR it applies, and how to report it. The two
 // variants differ ONLY in how this list is built (one entry per fit form, or one cascade entry),
@@ -702,11 +702,13 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // Study booking only where the hybrid's inputs exist: Tight, the canonical pair-pT cells (no _pt4bin / _ptfine
     // fits for the hybrid's region A guard); other 9-eta variants skip it (printed).
     static const ParamsSet pms_hyb{};
-    const bool study_hybrid_ok = plateau_mode == "nocorr_9eta" && use_tight_wp && !MCTrigEffPairPt::UseFineLowPt()
+    // Since D50 (2026-11-15) nocorr_9eta IS the crossx grouping and the 3-group fold "nocorr" is the comparison; both book
+    // the hybrid. The 9-eta fits exist for Tight on the canonical pair-pT cells only, so 9-eta booking keeps that guard.
+    const bool canonical_tight = use_tight_wp && !MCTrigEffPairPt::UseFineLowPt()
                                  && MCTrigEffPairPt::Edges(pms_hyb) == pms_hyb.pair_pt_coarse_bins;
-    if (plateau_mode == "nocorr_9eta" && !study_hybrid_ok)
+    const bool book_hybrid = DrCorrIsCrossxGrouping(plateau_mode) && (plateau_mode == "nocorr" || canonical_tight);
+    if (plateau_mode == "nocorr_9eta" && !book_hybrid)
         std::cout << "FillMCTrigEffClosure: nocorr_9eta crossx_hybrid series NOT booked (Tight + canonical pair-pT cells only)" << std::endl;
-    const bool book_hybrid = (plateau_mode == DrCorrCrossxMode() || study_hybrid_ok);
     PairTrigEffCrossxEvaluator* hybrid = nullptr;
     if (book_hybrid) {
         hybrid = new PairTrigEffCrossxEvaluator();

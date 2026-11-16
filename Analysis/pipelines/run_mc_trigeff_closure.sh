@@ -46,11 +46,11 @@
 #   Stage 3b plot_mc_trig_eff_closure_eta_mass -> <plot base>/closure/<mode dir>/eta_mass_views/*.png
 #            closure vs eta^pair (both versions) and vs m_mumu (signal version), each pT-integrated
 #            and in the 8 coarse pair-pT bins (3 PNGs).
-#            LAYOUT in the crossx mode nocorr (user 2026-11-03): the cross-section's own hybrid weight
+#            LAYOUT wherever the file carries the cross-section's own hybrid weight (user 2026-11-03; since D50,
+#            2026-11-15: nocorr always, the APPLIED nocorr_9eta for Tight on the canonical 8 cells): the hybrid
 #            (dR fits below 74 GeV, single-value pair eff above) is the DEFAULT -> closure_pair_pt_*.png
 #            and eta_mass_views/ directly under <mode dir>; the dR-fit-only cascade -> <mode dir>/dR_fit_only/.
-#            Other modes (nocorr_9eta): the cascade stays at the top level (since 2026-11-13 the Tight canonical-cell
-#            9-eta file also carries the hybrid, for plot_mc_trig_eff_closure_compr_3_vs_9_paireta.cxx only).
+#            Other variants (nocorr_9eta Medium / 4-bin): the cascade stays at the top level.
 #   Stage 4  plot_mc_trig_eff_closure_compare -> <plot base>/closure/compr_3_vs_9_paireta_bin/*.png (was approach_comparison/)
 #            the 2 approaches overlaid with the no-trigger series (3 lines), PLUS the single-panel
 #            pair-eta-summed chi^2/ndof non-closure chi^2/ndof(pT) = [sum_eta (C-1)^2/sigma_C^2] /
@@ -308,8 +308,13 @@ for pb in ${PTBINS}; do
       # plot_mc_trig_eff_closure.cxx; the C++ builds the real path, this only validates it.
       PDIRS=("${PDIR}")
       [[ "$mode" == "nocorr_9eta" ]] && PDIRS+=("${PDIR}/separate_fit_forms")
-      # crossx mode: hybrid at the top, the dR-fit-only cascade in dR_fit_only/ (mirrors kDrFitOnlySubdir)
-      [[ "$mode" == "nocorr" ]] && PDIRS+=("${PDIR}/dR_fit_only")
+      # The file carries the crossx hybrid (mirrors book_hybrid in FillMCTrigEffClosure.cxx, D50 2026-11-15): the 3-group
+      # fold always, the 9 signed eta^pair cells (the APPLIED grouping) for Tight on the canonical 8 coarse cells only.
+      HAS_HYBRID=0
+      [[ "$mode" == "nocorr" ]] && HAS_HYBRID=1
+      [[ "$mode" == "nocorr_9eta" && "$wp" == tight && "$pb" == 8 ]] && HAS_HYBRID=1
+      # hybrid at the top, the dR-fit-only cascade in dR_fit_only/ (mirrors kDrFitOnlySubdir)
+      (( HAS_HYBRID )) && PDIRS+=("${PDIR}/dR_fit_only")
       # Removed BEFORE the macro runs, for the same reason ${OUT} is: otherwise a plot pass that
       # dies inside ROOT (which still exits 0) validates on the previous run's PNGs.
       for d in "${PDIRS[@]}"; do for f in "${PNGS[@]}"; do rm -f "${d}/${f}"; done; done
@@ -325,7 +330,7 @@ for pb in ${PTBINS}; do
       # Stage 3b: eta^pair and m_mumu views (pT-integrated + the 8 coarse pair-pT bins; the mass
       # view on the signal version only). pair_eta_w_shape_reco_eff_closure.md, user 2026-10-15.
       EDIR="${PDIR}/eta_mass_views"
-      [[ "$mode" == "nocorr" ]] && EDIR="${PDIR}/dR_fit_only/eta_mass_views"   # cascade (dR fit only)
+      (( HAS_HYBRID )) && EDIR="${PDIR}/dR_fit_only/eta_mass_views"   # cascade (dR fit only)
       EPNGS=(closure_pair_eta_all_opposite_sign.png closure_pair_eta_single_b_signal_cuts.png
              closure_minv_single_b_signal_cuts.png)
       for f in "${EPNGS[@]}"; do rm -f "${EDIR}/${f}"; done
@@ -334,9 +339,9 @@ for pb in ${PTBINS}; do
         >"${LOG_DIR}/plot_eta_mass_${pb}bin_${wp}_${mode}.log" 2>&1
       for f in "${EPNGS[@]}"; do val "${EDIR}/${f}"; val_fresh "${EDIR}/${f}" "${OUT}"; done
       log "  ${#EPNGS[@]} PNGs in ${EDIR}"
-      # The pp24 CROSS-SECTION's own hybrid trigger weight (eps_MC inputs), booked only in the crossx
-      # mode file (DrCorrCrossxMode() = nocorr), both versions -- the DEFAULT eta_mass_views/.
-      if [[ "$mode" == "nocorr" ]]; then
+      # The pp24 CROSS-SECTION's own hybrid trigger weight (eps_MC inputs), booked in both crossx groupings
+      # (applied DrCorrCrossxMode() = nocorr_9eta, comparison nocorr; HAS_HYBRID), both versions -- the DEFAULT eta_mass_views/.
+      if (( HAS_HYBRID )); then
         HDIR="${PDIR}/eta_mass_views"
         HPNGS=(closure_pair_eta_all_opposite_sign.png closure_pair_eta_single_b_signal_cuts.png
                closure_minv_single_b_signal_cuts.png)

@@ -7,8 +7,9 @@
 //   opposite sign: DrCorrCrossxPolyMethod() in the cells DrCorrCrossxPolyCells("os") ((|eta^pair| group, pair-pT
 //                  bins)), DrCorrCrossxMethod() (expo) elsewhere;
 //   same sign:     DrCorrCrossxPolyCells("ss") (empty) -> expo everywhere.
-// Inputs = the persisted fits of fit_dr_corrections.cxx in the applied mode DrCorrCrossxMode()
-// (no plateau correction, 3-group |eta^pair| fold): TF1 f_step3_pt<i>_eta<j> + the measured
+// Inputs = the persisted fits of fit_dr_corrections.cxx on the 3-group |eta^pair| fold DrCorrCrossxAltMode() ("nocorr",
+// no plateau correction). PINNED to the fold: the layout below (3 |eta^pair| panels) is the fold's. Since 2026-11-15 (D50)
+// the cross-section applies the 9 signed eta^pair cells (DrCorrCrossxMode()); this figure shows the fold COMPARISON: TF1 f_step3_pt<i>_eta<j> + the measured
 // TGraphErrors g_step3_pt<i>_eta<j> it was fitted to; fit_ok from h_step3_fit_ok must be 1.
 // Pure read-back + drawing, no physics computation.
 //
@@ -44,7 +45,7 @@ struct Cell { TF1* f = nullptr; TGraphErrors* g = nullptr; std::string method; }
 
 Cell LoadCell(const DrCorrSample& s, const std::string& method, const std::string& sign,
               int ipt, int ieta) {
-    const std::string path = DrCorrFitFile(s, /*tight*/ true, 3, method, sign, DrCorrCrossxMode());
+    const std::string path = DrCorrFitFile(s, /*tight*/ true, 3, method, sign, DrCorrCrossxAltMode());   // 3-group fold (see header)
     TFile* f = TFile::Open(path.c_str());
     if (!f || f->IsZombie()) throw std::runtime_error("cannot open " + path);
     const std::string tag = Form("pt%d_eta%d", ipt, ieta);
@@ -141,7 +142,7 @@ void plot_dr_correction_applied_demo(int ipt = 3) {
     c.cd();
     TLatex h; h.SetNDC(); h.SetTextFont(42);
     h.SetTextSize(0.034);
-    h.DrawLatex(0.015, 0.94, Form("Pythia8 pp, #sqrt{s} = 5.36 TeV (2024 conditions), Tight muons,   %.1f < p_{T}^{pair} < %.1f GeV",
+    h.DrawLatex(0.015, 0.94, Form("Pythia8 pp, #sqrt{s} = 5.36 TeV (2024 conditions), Tight muons,   %.1f < p_{T}^{pair} < %.1f GeV,   3 |#eta^{pair}| bins",
                                   ptb[ipt - 1], ptb[ipt]));
     h.SetTextSize(0.027);
     h.DrawLatex(0.015, 0.875, "#varepsilon_{#DeltaR}^{2mu4}(#DeltaR) #equiv P(pair passes 2mu4 | #DeltaR) / (#varepsilon_{1}#varepsilon_{2}),   applied correction = f(#DeltaR) for #DeltaR < 1, f(1) above");
@@ -155,7 +156,7 @@ void plot_dr_correction_applied_demo(int ipt = 3) {
     l->AddEntry(leg_f[1], "fit, opposite sign", "l");
     l->Draw();
 
-    const std::string outdir = s.plot_root + "mc_based/step3_dr_fit/applied_demo/";
+    const std::string outdir = s.plot_root + "mc_based/step3_dr_fit/applied_demo_3_paireta_bin/";   // fold comparison (D50)
     gSystem->mkdir(outdir.c_str(), kTRUE);
     const std::string out = outdir + Form("step3_dr_fit_applied_pairpt_%.1f_%.1f.png", ptb[ipt - 1], ptb[ipt]);
     c.SaveAs(out.c_str());
