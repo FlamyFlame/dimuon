@@ -3,16 +3,16 @@
 //
 // HIJING overlay (Pb+Pb 2024 FULL), ONE FCal centrality bin per call: the RECO-binned pair reco efficiency
 // eps^reco_S = N[R_S](reco; truth in T, D7) / N[T_S](truth) on the two pair-pT axes overlaid per subplot,
-//   coarse = ParamsSet::pair_pt_coarse_bins     (the Pb+Pb nominal, D9/D12 of pbpb_overlay_full_efficiencies.md)
-//   fine   = ParamsSet::pair_pt_reco_effcy_bins (the pp24 nominal; coarse cells 1-3 split 4/4/2, identical above)
-// so the user can judge whether the overlay statistics support the fine low-pT axis. Same three figures and page
+//   coarse = ParamsSet::pair_pt_coarse_bins     (opt-in _ptcoarse; the Pb+Pb nominal until D17)
+//   fine   = ParamsSet::pair_pt_reco_effcy_bins (the pp24 AND, since D17 2026-11-23, the Pb+Pb nominal; coarse cells 1-3
+//            split 4/4/2, identical above) -- the evidence for D17 (pbpb_overlay_full_efficiencies.md). Same three figures and page
 // layout as the reco- vs truth-binned views of plot_pp24_fullsim_pair_reco_eff_reco_binned.cxx (whose helpers are
 // reused); every point is a ratio of SUMMED counts over its cells (reco_binned_cells.h), never a ratio projection.
 //
-// Inputs (both from GetPairRecoEffSample("overlay", 24, ctr_bin); the fine one with env PAIR_RECO_EFF_OVERLAY_PTFINE=1
-// set inside this macro and restored afterwards -- the "_ptfine" label then comes from the single source):
-//   <sample>/reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<hi>[_ptfine].root
-//   <sample>/reco_eff/pair_reco_eff_reco_binned_hijing_overlay_pbpb24_full_ctr<lo>_<hi>[_ptfine].root
+// Inputs (both from GetPairRecoEffSample("overlay", 24, ctr_bin); the coarse one with env PAIR_RECO_EFF_OVERLAY_PTCOARSE=1
+// set inside this macro and restored afterwards -- the "_ptcoarse" label then comes from the single source):
+//   <sample>/reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<hi>[_ptcoarse].root
+//   <sample>/reco_eff/pair_reco_eff_reco_binned_hijing_overlay_pbpb24_full_ctr<lo>_<hi>[_ptcoarse].root
 // Checks (THROW): every fine edge set contains every coarse edge; T, R(truth in T), TR of the fine cells summed onto
 // each coarse cell == the coarse cells (relative 1e-9); each axis' cells == its applied product; centrality TNamed.
 //
@@ -267,14 +267,15 @@ void plot_overlay_fullsim_pair_reco_eff_pt_binning_compr(int ctr_bin = 0, bool t
     gStyle->SetOptStat(0);
     using EV = PairRecoEffRecoBinnedEvaluator;
 
-    // the two samples: coarse (env unset) and fine (env = 1), labels/axes from GetPairRecoEffSample
-    const char* env0 = gSystem->Getenv("PAIR_RECO_EFF_OVERLAY_PTFINE");
+    // the two samples: fine (env unset = the overlay default, D17) and coarse (env PAIR_RECO_EFF_OVERLAY_PTCOARSE = 1),
+    // labels/axes from GetPairRecoEffSample
+    const char* env0 = gSystem->Getenv("PAIR_RECO_EFF_OVERLAY_PTCOARSE");
     const std::string env_saved = env0 ? env0 : "";
-    gSystem->Unsetenv("PAIR_RECO_EFF_OVERLAY_PTFINE");
-    const PairRecoEffSample Sc = GetPairRecoEffSample("overlay", 24, ctr_bin);
-    gSystem->Setenv("PAIR_RECO_EFF_OVERLAY_PTFINE", "1");
+    gSystem->Unsetenv("PAIR_RECO_EFF_OVERLAY_PTCOARSE");
     const PairRecoEffSample Sf = GetPairRecoEffSample("overlay", 24, ctr_bin);
-    if (env0) gSystem->Setenv("PAIR_RECO_EFF_OVERLAY_PTFINE", env_saved.c_str()); else gSystem->Unsetenv("PAIR_RECO_EFF_OVERLAY_PTFINE");
+    gSystem->Setenv("PAIR_RECO_EFF_OVERLAY_PTCOARSE", "1");
+    const PairRecoEffSample Sc = GetPairRecoEffSample("overlay", 24, ctr_bin);
+    if (env0) gSystem->Setenv("PAIR_RECO_EFF_OVERLAY_PTCOARSE", env_saved.c_str()); else gSystem->Unsetenv("PAIR_RECO_EFF_OVERLAY_PTCOARSE");
     if (Sc.pt_binning_name != "pair_pt_coarse_bins" || Sf.pt_binning_name != "pair_pt_reco_effcy_bins")
         throw std::runtime_error("pt_binning_compr: unexpected sample axes " + Sc.pt_binning_name + " / " + Sf.pt_binning_name);
 
@@ -298,7 +299,7 @@ void plot_overlay_fullsim_pair_reco_eff_pt_binning_compr(int ctr_bin = 0, bool t
     CheckProduct(Sf, Cf, fmf.get(), tight_WP);
     CheckSummed(Cc, Cf, parent);
 
-    const std::string outdir = Sc.PlotDir(wp, "reco_binned") + "pt_binning_comparison/";
+    const std::string outdir = Sf.PlotDir(wp, "reco_binned") + "pt_binning_comparison/";   // the nominal (fine) plot tree
     const std::string lab_c = Form("coarse p_{T}^{pair} bins (%d)", npc);
     const std::string lab_f = Form("fine low-p_{T} p_{T}^{pair} bins (%d)", npf);
     const int fine_col[4] = {kRed + 1, kBlue + 1, kGreen + 2, kMagenta + 1};

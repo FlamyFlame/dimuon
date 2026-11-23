@@ -55,8 +55,11 @@ QA plots: `plotting_codes/overlay_full_sample_qa/`, tracking `hijing_overlay_pbp
   Step-3/Step-4 form combinations expo_enh/expo_enh, expo_enh/polyu_enh_rp05, rp05/rp05 on the 3 |η^pair| cells (D15, product
   `_union_formcmp_nocorr`); plots `plot_pbpb_mc_trig_eff_closure_views.cxx` (`closure/form_comparison/`, pT < 74.24 GeV, η^pair, m) and
   `plot_pbpb_mc_trig_eff_closure.cxx` (vs centrality). Nominal form: pending the user's choice.
-- Pair reco eff: coarse 3D (pT, η^pair, m) cells per centrality (the pp fine low-pT axis is opt-in, env `PAIR_RECO_EFF_OVERLAY_PTFINE=1`,
-  not supported by the current statistics — revisit with the finished production); strict / split / data-reweighted closures
+- Pair reco eff: 3D (pT, η^pair, m) cells per centrality on the pp FINE low-pT pair-pT axis `ParamsSet::pair_pt_reco_effcy_bins` +
+  the pp ln-pT interpolation (DEFAULT since D17, user 2026-11-23: the coarse cells miss the strong low-pT dependence and the pT-dependent
+  η^pair shape); coarse axis = opt-in env `PAIR_RECO_EFF_OVERLAY_PTCOARSE=1` (`_ptcoarse` products, `reco_eff_pair_ptcoarse/` plots; used
+  by `reco_binned/plot_overlay_fullsim_pair_reco_eff_pt_binning_compr.cxx` only); `PAIR_RECO_EFF_OVERLAY_PTFINE` is retired (throws);
+  truth-binned ε stays on the coarse RDF axis (as pp); TEST overlay coarse. Closures: nominal ptfine3D_m_interp under `closure/`; strict / split / data-reweighted closures
   (`reco_binned/fill_overlay_fullsim_reco_eff_split_closure.C`, rw target `fill_pbpb_data_pair_eta_smoothness.C`).
 - Product names: every FULL product carries `hijing_overlay_pbpb24_full_ctr<lo>_<hi>` (0–5 % included); TEST products keep their old names.
 - MC centrality: 2023 FCal edges (placeholder item 15); 50–80 % is filled only by the b 9–12 fm tail (~50–65 %) until the "12+" slices

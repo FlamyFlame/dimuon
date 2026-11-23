@@ -10,7 +10,8 @@
 // Cuts  : the SAME expression builders as RDFBasedHistFillingPythiaFullsim.cxx
 //         (ParamsSet::SignalMinvCutExpr / SignalPairPtCutExpr, RDFBasedHistFillingPythiaFullsim::RecoGapCutExpr).
 // Axes  : pair pT = PairRecoEffSample::pt_edges (pp_full: ParamsSet::pair_pt_reco_effcy_bins, finer low-pT bins,
-//         docs/tracking/pair_reco_eff_fine_low_pt_interp.md; overlay: ParamsSet::pair_pt_coarse_bins),
+//         docs/tracking/pair_reco_eff_fine_low_pt_interp.md; overlay FULL: the same, D17; overlay_test / opt-in
+//         _ptcoarse: ParamsSet::pair_pt_coarse_bins),
 //         CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap,
 //         ParamsSet::SignalMinvRecoEffcyBins(), CommonEffcyConfig::dr_bins_edges_for_reco_effcy.
 //

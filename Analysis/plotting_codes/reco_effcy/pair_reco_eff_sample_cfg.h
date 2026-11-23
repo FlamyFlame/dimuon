@@ -75,12 +75,13 @@ struct PairRecoEffSample {
     std::string text_truth_binned;    // truth-binned plot header (", <category>" appended by the plotter)
     std::string text_table;           // value-table sample description
     // PAIR-pT axis of the 3D (pT, eta^pair, m) migration cells / reco-binned product
-    // (docs/tracking/pair_reco_eff_fine_low_pt_interp.md D1/D4): "pp_full" = ParamsSet::pair_pt_reco_effcy_bins
-    // (finer low-pT bins), every other sample = ParamsSet::pair_pt_coarse_bins. Written into the products as
-    // the TNamed "pair_pt_binning" = pt_binning_name.
+    // (docs/tracking/pair_reco_eff_fine_low_pt_interp.md D1/D4; pbpb_overlay_full_efficiencies.md D17):
+    // "pp_full" and "overlay" (FULL) = ParamsSet::pair_pt_reco_effcy_bins (finer low-pT bins); "pp", "overlay_test" and the
+    // opt-in "_ptcoarse" overlay variant = ParamsSet::pair_pt_coarse_bins. Written into the products as the TNamed
+    // "pair_pt_binning" = pt_binning_name.
     std::vector<double> pt_edges;
     std::string pt_binning_name;      // "pair_pt_reco_effcy_bins" | "pair_pt_coarse_bins"
-    std::string ctr_tag_plot_suffix;  // "" | "_ptfine" (FULL overlay opt-in fine pT axis: plot root reco_eff_pair_ptfine/)
+    std::string ctr_tag_plot_suffix;  // "" | "_ptcoarse" (FULL overlay opt-in coarse pT axis: plot root reco_eff_pair_ptcoarse/)
 
     std::string MigrationFile() const  { return reco_dir + "pair_bin_migration_" + product_label + ".root"; }
     std::string RecoBinnedFile() const { return reco_dir + "pair_reco_eff_reco_binned_" + product_label + ".root"; }
@@ -155,13 +156,22 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
     }
     {
         static const ParamsSet pms{};
-        // FULL overlay: the pp fine low-pT axis is OPT-IN (env PAIR_RECO_EFF_OVERLAY_PTFINE=1; pbpb_overlay_full_efficiencies.md
-        // step 6: adopted only if the per-centrality 3D-cell statistics support it). Its products carry "_ptfine" in the
-        // label, so the coarse and fine overlay products can never overwrite each other.
+        // FULL overlay: the pp fine low-pT axis pair_pt_reco_effcy_bins is the DEFAULT (pbpb_overlay_full_efficiencies.md D17,
+        // user 2026-11-23; supersedes the coarse D9/D12). The coarse axis is OPT-IN (env PAIR_RECO_EFF_OVERLAY_PTCOARSE=1,
+        // "_ptcoarse" products / plot root reco_eff_pair_ptcoarse/), used only by the coarse-vs-fine pt_binning_comparison.
+        // The retired opt-in env PAIR_RECO_EFF_OVERLAY_PTFINE throws (it would silently be a no-op now).
         const char* ovl_fine_env = gSystem->Getenv("PAIR_RECO_EFF_OVERLAY_PTFINE");
-        const bool ovl_fine = (key == "overlay") && ovl_fine_env && std::string(ovl_fine_env) == "1";
-        const bool fine = (key == "pp_full") || ovl_fine;
-        if (ovl_fine) { s.product_label += "_ptfine"; s.ctr_tag_plot_suffix = "_ptfine"; }
+        if (ovl_fine_env && *ovl_fine_env)
+            throw std::runtime_error("GetPairRecoEffSample: PAIR_RECO_EFF_OVERLAY_PTFINE is retired (fine = overlay default, D17); "
+                                     "use PAIR_RECO_EFF_OVERLAY_PTCOARSE=1 for the coarse variant");
+        const char* ovl_coarse_env = gSystem->Getenv("PAIR_RECO_EFF_OVERLAY_PTCOARSE");
+        const bool ovl_coarse = ovl_coarse_env && *ovl_coarse_env;
+        if (ovl_coarse && std::string(ovl_coarse_env) != "1")
+            throw std::runtime_error("GetPairRecoEffSample: PAIR_RECO_EFF_OVERLAY_PTCOARSE must be unset or \"1\"");
+        if (ovl_coarse && key != "overlay")
+            throw std::runtime_error("GetPairRecoEffSample: PAIR_RECO_EFF_OVERLAY_PTCOARSE applies to the FULL overlay only, not '" + key + "'");
+        const bool fine = (key == "pp_full") || (key == "overlay" && !ovl_coarse);
+        if (ovl_coarse) { s.product_label += "_ptcoarse"; s.ctr_tag_plot_suffix = "_ptcoarse"; }
         s.pt_edges = fine ? pms.pair_pt_reco_effcy_bins : pms.pair_pt_coarse_bins;
         s.pt_binning_name = fine ? "pair_pt_reco_effcy_bins" : "pair_pt_coarse_bins";
     }

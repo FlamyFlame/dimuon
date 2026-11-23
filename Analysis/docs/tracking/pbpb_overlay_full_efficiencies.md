@@ -54,6 +54,8 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   (pp D1/D10 convention, no 1/C). D15 (USER 2026-11-16): f = a FIT (enhancement forms expo_enh / polyu_enh_rp05, A ≥ 0) — no interpolation,
   no raw-bin fallback, no C/measured-plateau screen; a cell without an accepted fit (fit_ok = 0 or C < 0.5 / σ_C ≥ C) has ε_ΔR = 1.
 - Pair reco: ε^reco_j = N[R_j]/N[T_j] per reco 3D cell (pT, η^pair, m) per centrality class (pp D7 definition).
+  Pair-pT axis = ParamsSet::pair_pt_reco_effcy_bins (pp fine low-pT axis); ε evaluated with the pp linear interpolation in ln pT
+  between the per-cell N[R]-weighted mean-pT nodes (as pp, `pair_reco_eff_fine_low_pt_interp.md`) — D17 (USER 2026-11-23).
 ### 3. Steps
 (a) NTP: uniform-b normalization + isospin completion (D4); rerun modes pair / single_muon / mc_trig (pair) /
     mc_trig_single_muon_mupt4 / reco_seeded on set b0to12 over the farmed datasets, allow_missing_slices = false (D5).
@@ -62,11 +64,13 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 (c) Form study: every pp study form; criterion = pp D36/D41 (abnormal point |F/y − 1| > 1 % and > 2.5σ; unit = (charge, q·η)
     with ≥ 3), χ²/ndf, parameters at limits, D42 slope audit; ranked separately for data and MC.
 (d) Step 3 per centrality class with the best form; ΔR fit; closure = Σ_MC pairs w·ε^pair vs Σ w·(pass trigger).
-(e) Reco eff: migration filler + builder per centrality; fine low-pT axis iff N_eff per cell supports it (pp criterion).
+(e) Reco eff: migration filler + builder per centrality on the pp fine low-pT axis + ln-pT interpolation (DEFAULT, D17, user
+    2026-11-23; supersedes the earlier "iff N_eff supports it"); coarse = opt-in `_ptcoarse` (comparison only).
 ### 4. Negative constraints
 - No propagation to Pb+Pb yields / crossx / R_AA. pp code paths and pp outputs untouched.
 - Never read set B ("12+"). Never re-invent a binning (pair pT, η^pair, q·η, centrality from their single sources).
-- Step 4 IS applied (D10). No interpolation of ε anywhere — neither the single-muon ε nor ε_ΔR (D15: fitted ε_ΔR only).
+- Step 4 IS applied (D10). No interpolation of the TRIGGER ε anywhere — neither the single-muon ε nor ε_ΔR (D15: fitted ε_ΔR only).
+  (The pair RECO eff uses the pp ln-pT interpolation between fine-cell nodes, D17 — not a trigger efficiency.)
 - No HIJING muons in MC efficiencies (truth-seeded Pythia only).
 
 ## Context
@@ -101,7 +105,7 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   data, same graph maker): −2.4 < q·η < −2.0 MC/data 1.5–2.9 at 4.25–4.57 GeV, 1.1–1.6 at 4.72 GeV, in 0–5, 5–10, 10–20, 30–50 %
   and both charges (same pattern as pp: the MC turn-on is too early forward-negative). Side observation: in +1.8 < q·η < +2.2
   MC/data ≈ 0.75–0.85 at 4.7–5.2 GeV (MC LOWER) — not excluded (not part of D28), noted for the data/MC comparison.
-- D9 (USER 2026-11-12) Pb+Pb pair reco eff on the canonical COARSE 3D cells (pair_pt_coarse_bins × coarse η^pair × m) per
+- D9 (USER 2026-11-12; **SUPERSEDED by D17, 2026-11-23**) Pb+Pb pair reco eff on the canonical COARSE 3D cells (pair_pt_coarse_bins × coarse η^pair × m) per
   centrality, existing 3D→2D→inclusive fallback; the pp fine low-pT axis is NOT used for Pb+Pb (opt-in code kept,
   env PAIR_RECO_EFF_OVERLAY_PTFINE=1, `_ptfine` products/plots). Revisit when the production completes. Evidence = R2.
 - D10 (USER 2026-11-13) Pb+Pb trigger weight = the FULL union ε_ΔR^single(ε1+ε2) − ε1ε2 ε_ΔR^cross (Step 4 INCLUDED) with a
@@ -141,7 +145,7 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 - Q (USER 2026-11-13) "centrality-integrated × centrality factor?" → NO: data and MC are fitted per centrality class, all
   parameters free. The diagnostic "does ε(ctr)/ε(10–20 %) depend on coarse q·η" was DROPPED (user 2026-11-14: only relevant to
   the reversed centrality-integrated procedure; never run).
-- D12 (USER 2026-11-13; TO REVISIT when the full-size production is finished) = D9 restated: Pb+Pb pair reco eff on the COARSE
+- D12 (USER 2026-11-13; **SUPERSEDED by D17, 2026-11-23**; TO REVISIT when the full-size production is finished) = D9 restated: Pb+Pb pair reco eff on the COARSE
   pair-pT axis because the current statistics do not support the pp fine low-pT axis (R2); move to the pp binning if the
   finished sample supports it.
 - D10 fix (plot review it.1 #1, 2026-11-13): the interp tier had knots only below Rp (0.5 Step 3 / 0.3 Step 4) and held ONE
@@ -189,6 +193,18 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   Kish N_eff rule for the ΔR points of the Pb+Pb FULL enhancement fits, refit + redo the closure; (2) ONLY IF large non-closure remains, a
   goodness-of-fit acceptance — cut chosen carefully, list the affected cells to avoid bias, and FLAG any (pair-pT, η^pair) cell that is
   treated differently across centralities (dR correction applied in some classes, ε_ΔR = 1 in others) for human attention.
+
+- **D17 — DECISION (USER 2026-11-23; supersedes D9 / D12): Pb+Pb pair reco eff (overlay FULL) on the pp FINE low-pT pair-pT axis
+  `ParamsSet::pair_pt_reco_effcy_bins` (15 bins) with the pp ln-pT interpolation of the reco-binned evaluator — the pp24 MC procedure.**
+  Physics (user, from `reco_eff_pair/tight/ctr*/reco_binned/pt_binning_comparison/`): (1) the coarse low-pT cells cannot follow the strong
+  pT dependence of ε_reco at low pair pT; (2) at low pair pT the η^pair dependence of ε_reco itself changes with pair pT. The limited
+  per-cell statistics of the currently farmed slices (R2) is a TEMPORARY constraint (further slices in production) and does not outweigh
+  a procedure bias. Implementation: fine = the FULL-overlay DEFAULT (unsuffixed products / plots, coarse ones overwritten, no backup);
+  coarse = opt-in `PAIR_RECO_EFF_OVERLAY_PTCOARSE=1` → `_ptcoarse` products, used ONLY by the pt_binning_comparison macro (plots kept as
+  they are); the old opt-in env `PAIR_RECO_EFF_OVERLAY_PTFINE` is retired (throws). Closures: the pT-axis procedure set (coarse3D_m /
+  ptfine3D_m / nominal ptfine3D_m_interp) becomes the top-level `closure/` set (was `closure/pt_fine_interp/`); the coarse-pT η/m-axis
+  procedure study → opt-in `_ptcoarse`, `closure/pt_coarse/`. Truth-binned ε stays on the coarse RDF axis, as in pp (legacy, not the
+  D7 applied product). TEST overlay unchanged (coarse). Nothing propagated (no Pb+Pb consumer of these products).
 
 ## Implementation Plan
 | # | Step | § | Review | Status |
@@ -531,6 +547,33 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   high-pT differences are mostly within the points' errors. ΔR — the small-ΔR enhancement amplitude varies with centrality (largest 0–5 %), plateau
   levels differ by a few % between classes.
 
+### 2026-11-23 D17 — fine low-pT pair-pT axis adopted for the Pb+Pb pair reco eff (session "pbpb reco eff fine pT"; user request + "redo closure too")
+- Code: `pair_reco_eff_sample_cfg.h` (key "overlay" → `pair_pt_reco_effcy_bins`; coarse opt-in `PAIR_RECO_EFF_OVERLAY_PTCOARSE=1` → `_ptcoarse`,
+  throws for other values / keys; retired `PAIR_RECO_EFF_OVERLAY_PTFINE` throws); overlay closure filler/plotter default `ptfine = true`
+  (unsuffixed, top-level `closure/`; legacy coarse-pT η/m study opt-in → `_ptcoarse`, `closure/pt_coarse/`; views/D_k on coarse
+  EV::PtEdges as pp; guard S.pt_edges == PtEdgesRecoEffcy); `plot_overlay_fullsim_pair_reco_eff_pt_binning_compr.cxx` coarse side via
+  PTCOARSE (output path unchanged); driver comment + env refusal; comments in the pp24 builder / migration filler. /review-analysis-code
+  APPROVED it.2 (`.claude/logs/review-analysis-code-20261123-013027-pbpb-reco-eff-fine-pt.md`; it.1 = doc gaps: Physics Procedure §2/§3e/§4
+  + `docs/pythia_fullsim_overlay.md`, fixed).
+- Files: existing coarse products renamed → `*_ptcoarse.root` (migration, reco-binned, closure; keeps the comparison macro reproducible).
+  Scratch test ctr 0 bit-identical to the 2026-11-12 `_ptfine` products. Production: driver `STAGES=recoeff` all 6 ctr, log
+  `pipelines/logs_pbpb_overlay_eff/20261123_013605_overlay24` (first start 013015 stopped: header edited mid-run), all steps ok.
+  New unsuffixed products == old `_ptfine` products: migration / reco-binned max rel diff ≤ 5.6e-16, closure split / strict ≤ 6.0e-14
+  (6 ctr). NTuple inputs unchanged since 2026-11-12. 318 PNGs rewritten under `plots/reco_eff_pair/tight/ctr*/`; truth-binned stays
+  coarse (as pp); pt_binning_comparison untouched (user).
+- LEFT FOR THE USER (deletion denied by the permission system): stale duplicates `reco_eff/*_ptfine.root` (12), `reco_eff/closure/*_ptfine.root`
+  (12), plots `ctr*/reco_binned/closure/pt_fine_interp/` (204 PNGs) — superseded by the unsuffixed / top-level ones.
+- /review-plot APPROVED it.4 (`.claude/logs/review-plot-20261123-015731-pbpb-reco-eff-fine-pt.md`). Closure plotter
+  (`plot_overlay_fullsim_reco_eff_split_closure.cxx`) amended for the Pb+Pb half-sample statistics: ratio ranges = data-driven, clamped to
+  [0.5, 1.5] (`CappedRatioRange`; pp fixed 0.8–1.2 / 0.85–1.15 hid most points), procedures legend in a band pad, comparison panel labels
+  above the frame, panel-0 log headroom, reweighted/not-reweighted line drawn only over non-empty bins; `ParamsSet.h` comment lists the FULL
+  overlay as a consumer of pair_pt_reco_effcy_bins. Closure PNGs regenerated (inputs unchanged).
+  Split closure, nominal fine+interp, ptfine_in_eta view, χ²/n vs 1 (reviewer recomputation, bootstrap σ): 0–5 % 117.8/133, 5–10 %
+  104.7/132, 10–20 % 158.6/132, 20–30 % 157.5/130, 30–50 % 125.5/133, 50–80 % 109.1/133 (rw prior within ±2); procedure ranking
+  coarse > fine+interp > fine cell-wise (0–5 %: 168.7 / 117.8 / 94.6). The excess in 10–20 / 20–30 % comes from single low-side sparse
+  high-pT cells with truth but no reco (bootstrap RMS non-Gaussian there), not a trend. Inclusive ε^reco: 0–5 % 0.365149, 5–10 % 0.389827,
+  50–80 % 0.455785.
+
 ## Results & Observations
 ### R10 — D16 N_eff rule + GoF acceptance (2026-11-16; closure log 20261116_115959_overlay24; census text files in
 `plots/pbpb_trigger_efficiency/mc_based/closure_vs_centrality/d16_census/` = scratch gof.C / cross.C)
@@ -745,6 +788,11 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-11-23 (session "pbpb reco eff fine pT") DONE — D17: Pb+Pb pair reco eff on the pp fine low-pT pair-pT axis + ln-pT interp; all
+reco-eff products + plots (6 ctr) regenerated, closures redone (user), code review APPROVED it.2, plot review APPROVED it.4 (Progress Log
+2026-11-23). OPEN for the user: delete the stale `_ptfine` duplicates + `closure/pt_fine_interp/` (listed in the Progress Log). Nothing
+propagated (no Pb+Pb consumer).
+
 2026-11-16 (session "centrality shape comparison") DONE (Progress Log same date; /review-plot APPROVED it.4). Was: PLAN — user: show EXPLICITLY that the centrality dependence is not only a
 normalization (motivates D11 centrality-binned fits vs "centrality-integrated × factor"). Fitted functions AS APPLIED, the 6 centrality
 classes overlaid in every subplot + ratio pad ε(ctr)/ε(10–20 %) (flat ratio = pure normalization). Nothing refitted.
@@ -770,7 +818,7 @@ single cells. WAITING FOR THE USER: (1) a remedy for few-pair points (point-leve
 `pp_crossterm_check` (NOT merged: master has uncommitted sibling edits in the same files; opt-in only, nothing needs it).
 
 2026-11-14 ~01:20 (session "hijing overlay efficiencies"): DONE — Autonomy Contract met (Progress Log "final reviews"). Doc stays
-ACTIVE for: D13 (session "pbpb dR fit", running), user judgements D12 (reco-eff binning) and the D10 interp noise / f(1) point,
+ACTIVE for: D13 (session "pbpb dR fit", running), user judgements D12 (reco-eff binning; resolved: D17) and the D10 interp noise / f(1) point,
 template-fit 0–5 % stack normalization (user decision), and Remaining Work. Nothing propagated to yields / crossx / R_AA (user).
 
 2026-11-14 (session "pbpb dR fit", D13) DONE — enhancement-form ΔR fits (expo_enh, polyu_enh, polyu_enh_rp05) on coarse far-ΔR points,
@@ -784,7 +832,7 @@ the new methods.
 2026-11-14 (session "pbpb efficiencies plot"): DONE — 3-vs-9 ΔR comparisons (Steps 3, 4) + pp-layout closure plot sets, all 6 centralities
 (Progress Log 2026-11-14). OPEN for the user: D10 interp noise / f(1) = last knot (review it.1 CRITICAL), p ≤ 0 counter in the filler.
 
-2026-11-14: coarse-vs-fine pair-pT reco-eff comparison + strict AND split ptfine closures DONE (Progress Log); awaiting the user's binning judgement (D12).
+2026-11-14: coarse-vs-fine pair-pT reco-eff comparison + strict AND split ptfine closures DONE (Progress Log); awaiting the user's binning judgement (D12) — resolved: D17 (2026-11-23).
 
 2026-11-12 ~18:45. DONE: audit (R1), NTP fixes (D1/D4/D5), pbpb26 T&P refill, data23/24/25 form study (data26 running).
 Code since: dr_correction_sample_cfg.h FULL-overlay `ctr_file_suffix` = the tag for EVERY bin (bin 0 → `_ctr0_5`; TEST/pp

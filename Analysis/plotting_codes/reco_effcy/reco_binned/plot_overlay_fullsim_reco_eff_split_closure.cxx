@@ -6,7 +6,8 @@
 // centrality bin per call: the SAME figures as plot_pp24_fullsim_reco_eff_split_closure.cxx (whose body this mirrors;
 // the pp plotter hardcodes the pp input / plot paths and "Pythia pp24" texts, so it is not reusable without editing).
 //   split_nominal/, split_reweighted/, comparison/, procedures/{split_nominal,split_reweighted}/, strict_same_sample/
-//   (+ ptfine = true: under closure/pt_fine_interp/, nominal ptfine3D_m_interp, extra view ptfine_in_eta)
+//   ptfine = true (DEFAULT, D17): under closure/, nominal ptfine3D_m_interp, extra view ptfine_in_eta;
+//   ptfine = false: the coarse-pT eta/m procedure study, input *_ptcoarse.root, plots under closure/pt_coarse/
 // Differences from the pp plotter: input / plot dir from GetPairRecoEffSample("overlay", 24, ctr_bin, out_dir)
 //   (plots: <sample>/plots/reco_eff_pair/<wp>/ctr<lo>_<hi>/reco_binned/closure/...); the sample text is the legend
 //   header "Pythia8+HIJING, Pb+Pb 2024 conditions, <lo>-<hi>%" (PairRecoEffSample::text_truth_binned) with the prior
@@ -15,8 +16,8 @@
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
 //   root -l -b -q 'plot_overlay_fullsim_reco_eff_split_closure.cxx+(0)'               // 0-5 %, Tight, split
 //   root -l -b -q 'plot_overlay_fullsim_reco_eff_split_closure.cxx+(0,true,true)'     // strict same-sample
-//   root -l -b -q 'plot_overlay_fullsim_reco_eff_split_closure.cxx+(0,true,false,true)'   // pair-pT study
-//   test: (0, true, true, false, "<scratch out_dir>")   // reads <out_dir>/reco_eff/closure/, writes <out_dir>/plots/
+//   root -l -b -q 'plot_overlay_fullsim_reco_eff_split_closure.cxx+(0,true,false,false)'  // coarse-pT eta/m study (_ptcoarse)
+//   test: (0, true, true, true, "<scratch out_dir>")   // reads <out_dir>/reco_eff/closure/, writes <out_dir>/plots/
 // =================================================================================================
 #include <algorithm>
 #include <cmath>
@@ -100,6 +101,15 @@ std::pair<double, double> EtaRatioRange(const std::vector<Series>& rs)
     return {lo, hi};
 }
 bool IsEtaView(const std::string& v) { return v == "eta_in_pt" || v == "etafine_in_pt"; }
+// pT / m views (plot review 2026-11-23 #1): the pp fixed ratio ranges (0.8-1.2 / 0.85-1.15) strand most Pb+Pb points (half-sample
+// statistics of the overlay) off-scale -> the range follows the points like EtaRatioRange, clamped to [kRatioCapLo, kRatioCapHi]
+// so a single near-empty cell cannot flatten the panel; points beyond the cap keep their frame-edge arrows (OffScaleArrows).
+const double kRatioCapLo = 0.5, kRatioCapHi = 1.5;
+std::pair<double, double> CappedRatioRange(const std::vector<Series>& rs)
+{
+    const auto r = EtaRatioRange(rs);
+    return {std::max(r.first, kRatioCapLo), std::min(r.second, kRatioCapHi)};
+}
 
 std::string Range(double lo, double hi, const char* var, const char* unit)
 {
@@ -127,7 +137,7 @@ void OffScaleArrows(const TH1D* h, Color_t col, std::vector<TObject*>& keep)
 }  // namespace ovl_split_plot
 
 void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = true, bool strict_same_sample = false,
-                                                 bool ptfine = false, std::string out_dir = "")
+                                                 bool ptfine = true, std::string out_dir = "")
 {
     using namespace ovl_split_plot;
     gROOT->SetBatch(true);
@@ -135,11 +145,11 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
     const PairRecoEffSample S = GetPairRecoEffSample("overlay", 24, ctr_bin, out_dir);
     const std::string wp = use_tight ? "tight" : "medium";
     const std::string in = S.reco_dir + "closure/pair_reco_eff_split_closure_" + S.product_label + "_" + wp + "WP"
-                         + (strict_same_sample ? "_strict_same_sample" : "") + (ptfine ? "_ptfine" : "") + ".root";
+                         + (strict_same_sample ? "_strict_same_sample" : "") + (ptfine ? "" : "_ptcoarse") + ".root";
     std::unique_ptr<TFile> f(TFile::Open(in.c_str(), "READ"));
     if (!f || f->IsZombie()) throw std::runtime_error("cannot open " + in);
     if (f->Get("test_run")) std::cout << "[plot] NOTE: " << f->Get("test_run")->GetTitle() << "\n";
-    const std::string pdir = S.PlotDir(wp, "reco_binned") + "closure/" + (ptfine ? "pt_fine_interp/" : "");
+    const std::string pdir = S.PlotDir(wp, "reco_binned") + "closure/" + (ptfine ? "" : "pt_coarse/");
     std::cout << "[plot] input " << in << "\n[plot] plots -> " << pdir << "\n";
     const std::string nominal = ptfine ? "ptfine3D_m_interp" : "coarse3D_m";
     const std::string sample_text = S.text_truth_binned;   // "Pythia8+HIJING, Pb+Pb 2024 conditions, <lo>-<hi>%"
@@ -193,7 +203,8 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                 hc->SetLineColor(kRed + 1); hc->SetMarkerColor(kRed + 1); hc->SetMarkerStyle(20); hc->SetMarkerSize(0.7);
                 const double ymax = std::max(ht->GetBinContent(ht->GetMaximumBin()), hc->GetBinContent(hc->GetMaximumBin()));
                 // panel 0 holds the 4-line legend (sample, prior, 2 series)
-                ht->SetMaximum(v.logx ? (p == 0 ? ymax * 3e3 : ymax * 30) : (p == 0 ? ymax * 2.2 : ymax * 1.45));
+                // log y: panel 0 needs ymax below the legend (NDC 0.50-0.80): 1e-6..3e6 puts ymax at 6/12.5 = 0.48 of the frame (~0.44 NDC)
+                ht->SetMaximum(v.logx ? (p == 0 ? ymax * 3e6 : ymax * 30) : (p == 0 ? ymax * 2.2 : ymax * 1.45));
                 if (v.logx) ht->SetMinimum(ymax * 1e-6); else ht->SetMinimum(0);
                 ht->GetYaxis()->SetTitle(v.per_width ? "MC yield / bin width [a.u.]" : "MC yield [a.u.]");
                 ht->GetYaxis()->SetTitleSize(0.055); ht->GetYaxis()->SetLabelSize(0.05); ht->GetXaxis()->SetLabelSize(0);
@@ -211,7 +222,7 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                 bot->cd(); bot->SetLogx(v.logx); bot->SetGridy();
                 hr->SetMarkerStyle(20); hr->SetMarkerSize(0.7); hr->SetLineColor(kRed + 1); hr->SetMarkerColor(kRed + 1);
                 if (IsEtaView(v.name)) { const auto yr = EtaRatioRange({sr}); hr->SetMinimum(yr.first); hr->SetMaximum(yr.second); }
-                else { hr->SetMinimum(0.8); hr->SetMaximum(1.2); }
+                else { const auto yr = CappedRatioRange({sr}); hr->SetMinimum(yr.first); hr->SetMaximum(yr.second); }
                 hr->GetYaxis()->SetTitle("corrected / truth"); hr->GetYaxis()->SetNdivisions(505);
                 hr->GetYaxis()->SetTitleSize(0.11); hr->GetYaxis()->SetTitleOffset(0.62); hr->GetYaxis()->SetLabelSize(0.10);
                 hr->GetXaxis()->SetTitle(v.xt.c_str()); hr->GetXaxis()->SetTitleSize(0.12); hr->GetXaxis()->SetLabelSize(0.10);
@@ -235,6 +246,7 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
         TH1D *leg_a = nullptr, *leg_b = nullptr, *leg_d = nullptr;
         for (int p = 0; p < np; ++p) {
             pmain->cd(p + 1); gPad->SetLogx(v.logx); gPad->SetGridy(); gPad->SetLeftMargin(0.16); gPad->SetBottomMargin(0.14);
+            gPad->SetTopMargin(0.12);   // the panel range label sits ABOVE the frame, clear of the frame-edge off-scale arrows
             const Series a = Extract(cn, tn, p * nx, nx), b = Extract(cr, tr, p * nx, nx), d = Extract(cr, tr, p * nx, nx, cn, tn);
             TH1D* ha = MakeHist(Form("ha_%s_%d", v.name.c_str(), p), v.x, a, false);
             TH1D* hb = MakeHist(Form("hb_%s_%d", v.name.c_str(), p), v.x, b, false);
@@ -244,15 +256,26 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
             hb->SetLineColor(kRed + 1);  hb->SetMarkerColor(kRed + 1);  hb->SetMarkerStyle(21); hb->SetMarkerSize(0.7);
             hd->SetLineColor(kBlack);    hd->SetLineWidth(2);
             if (IsEtaView(v.name)) { const auto yr = EtaRatioRange({a, b, d}); ha->SetMinimum(yr.first); ha->SetMaximum(yr.second); }
-            else { ha->SetMinimum(0.8); ha->SetMaximum(1.25); }
+            else { const auto yr = CappedRatioRange({a, b, d}); ha->SetMinimum(yr.first); ha->SetMaximum(yr.second); }
             ha->GetYaxis()->SetTitle("ratio"); ha->GetXaxis()->SetTitle(v.xt.c_str());
             ha->GetXaxis()->SetTitleSize(0.05); ha->GetYaxis()->SetTitleSize(0.05);
-            ha->Draw("E1"); hb->Draw("E1 same"); hd->Draw("hist same");
+            ha->Draw("E1"); hb->Draw("E1 same");
+            // reweighted / not-reweighted line: a step polyline per contiguous run of NON-EMPTY bins (plot review 2026-11-23
+            // it.3: "hist" drew empty cells (d = 0) as a fall to the frame floor); hd itself is kept for the legend only
+            for (int i = 1; i <= nx;) {
+                if (hd->GetBinContent(i) <= 0) { ++i; continue; }
+                auto* gd = new TGraph(); keep.push_back(gd);
+                for (; i <= nx && hd->GetBinContent(i) > 0; ++i) {
+                    gd->AddPoint(hd->GetXaxis()->GetBinLowEdge(i), hd->GetBinContent(i));
+                    gd->AddPoint(hd->GetXaxis()->GetBinUpEdge(i), hd->GetBinContent(i));
+                }
+                gd->SetLineColor(kBlack); gd->SetLineWidth(2); gd->Draw("L same");
+            }
             hb->SetMinimum(ha->GetMinimum()); hb->SetMaximum(ha->GetMaximum());
             OffScaleArrows(ha, kBlue + 1, keep); OffScaleArrows(hb, kRed + 1, keep);
             auto* l1 = new TLine(v.x.front(), 1, v.x.back(), 1); l1->SetLineStyle(2); l1->Draw(); keep.push_back(l1);
             TLatex lt; lt.SetNDC(); lt.SetTextSize(0.05);
-            lt.DrawLatex(0.20, 0.85, Range(v.panel[p], v.panel[p + 1], v.pvar.c_str(), v.punit.c_str()).c_str());
+            lt.DrawLatex(0.20, 0.91, Range(v.panel[p], v.panel[p + 1], v.pvar.c_str(), v.punit.c_str()).c_str());
             if (p == 0) { leg_a = ha; leg_b = hb; leg_d = hd; }
         }
         pleg->cd();
@@ -292,11 +315,19 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
         for (int var = 0; var < (strict_same_sample ? 1 : 2); ++var) {
             const std::string prior = var ? "rw" : "nom";
             TH2D* t = g("truth_" + prior);
-            TCanvas cv("cv3", "", kRes * 420 * ncol, kRes * 400 * nrow);
-            cv.Divide(ncol, nrow);
+            // legend in its own band above the panels (plot review 2026-11-23 #2: in panel 0 it covered the data)
+            const double band = kRes * 80.;
+            TCanvas cv("cv3", "", kRes * 420 * ncol, kRes * 400 * nrow + band);
+            const double fb = band / (kRes * 400. * nrow + band);
+            auto* pleg = new TPad("pleg3", "", 0., 1. - fb, 1., 1.); auto* pmain = new TPad("pmain3", "", 0., 0., 1., 1. - fb);
+            pleg->Draw(); pmain->Draw(); pmain->Divide(ncol, nrow);
             std::vector<TObject*> keep;
+            auto* lg = new TLegend(0.01, 0.04, 0.99, 0.96); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetNColumns(3);
+            lg->SetTextSize(0.24); keep.push_back(lg);
+            lg->AddEntry((TObject*)nullptr, sample_text.c_str(), "");
+            lg->AddEntry((TObject*)nullptr, prior_text(var).c_str(), "");
             for (int p = 0; p < np; ++p) {
-                cv.cd(p + 1);
+                pmain->cd(p + 1);
                 auto* top = new TPad(Form("pt%d", p), "", 0, 0.38, 1, 1); top->SetBottomMargin(0.02); top->SetLeftMargin(0.16); top->SetTopMargin(0.10);
                 auto* bot = new TPad(Form("pb%d", p), "", 0, 0, 1, 0.38); bot->SetTopMargin(0.02); bot->SetBottomMargin(0.30); bot->SetLeftMargin(0.16);
                 top->Draw(); bot->Draw(); keep.push_back(top); keep.push_back(bot);
@@ -305,32 +336,25 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                 top->cd(); top->SetLogx(v.logx); top->SetLogy(v.logx);
                 ht->SetLineColor(kBlack); ht->SetLineWidth(2 * kRes);
                 const double ymax = ht->GetBinContent(ht->GetMaximumBin());
-                ht->SetMaximum(v.logx ? (p == 0 ? ymax * 3e4 : ymax * 30) : (p == 0 ? ymax * 2.8 : ymax * 1.6));   // panel 0 holds the legend
+                ht->SetMaximum(v.logx ? ymax * 30 : ymax * 1.6);   // legend in the band above the panels
                 if (v.logx) ht->SetMinimum(ymax * 1e-6); else ht->SetMinimum(0);
                 ht->GetYaxis()->SetTitle("MC yield / bin width [a.u.]");
                 ht->GetYaxis()->SetTitleSize(0.055); ht->GetYaxis()->SetLabelSize(0.05); ht->GetXaxis()->SetLabelSize(0);
                 ht->Draw("hist");
                 bot->cd(); bot->SetLogx(v.logx); bot->SetGridy();
                 auto* fr = new TH1D(Form("pfr_%s_%d_%d", v.name.c_str(), var, p), "", nx, v.x.data()); keep.push_back(fr);
-                const bool wide = (v.name == "dr_in_pt");
-                if (IsEtaView(v.name)) {
+                {
                     std::vector<Series> rs;
                     for (const auto& pr : procs) rs.push_back(Extract(g("corr_" + pr.name + "_" + prior), t, p * nx, nx));
-                    const auto yr = EtaRatioRange(rs);
+                    const auto yr = IsEtaView(v.name) ? EtaRatioRange(rs) : CappedRatioRange(rs);
                     fr->SetMinimum(yr.first); fr->SetMaximum(yr.second);
-                } else { fr->SetMinimum(wide ? 0.5 : 0.85); fr->SetMaximum(wide ? 1.5 : 1.15); }
+                }
                 fr->GetYaxis()->SetTitle("corrected / truth"); fr->GetYaxis()->SetNdivisions(505);
                 fr->GetYaxis()->SetTitleSize(0.09); fr->GetYaxis()->SetTitleOffset(0.75); fr->GetYaxis()->SetLabelSize(0.085);
                 fr->GetXaxis()->SetTitle(v.xt.c_str()); fr->GetXaxis()->SetTitleSize(0.10); fr->GetXaxis()->SetLabelSize(0.085);
                 fr->Draw("AXIS");
                 auto* l1 = new TLine(v.x.front(), 1, v.x.back(), 1); l1->SetLineStyle(2); l1->SetLineWidth(kRes); l1->Draw(); keep.push_back(l1);
-                TLegend* lg = nullptr;
-                if (p == 0) {
-                    lg = new TLegend(0.19, 0.40, 0.93, 0.80); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.042); keep.push_back(lg);
-                    lg->SetHeader(sample_text.c_str());
-                    lg->AddEntry((TObject*)nullptr, prior_text(var).c_str(), "");
-                }
-                if (lg) lg->AddEntry(ht, strict_same_sample ? "truth (full sample)" : "truth, half B of events", "l");
+                if (p == 0) lg->AddEntry(ht, strict_same_sample ? "truth (full sample)" : "truth, half B of events", "l");
                 for (int k = 0; k < npr; ++k) {
                     TH2D* c = g("corr_" + procs[k].name + "_" + prior);
                     TH1D* hc = MakeHist(Form("phc_%s_%d_%d_%d", v.name.c_str(), var, p, k), v.x, Extract(c, nullptr, p * nx, nx), v.per_width);
@@ -354,13 +378,13 @@ void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                         std::vector<double> xs(gr->GetX(), gr->GetX() + nx), ys(gr->GetY(), gr->GetY() + nx);
                         OffScaleArrows(xs, ys, fr->GetMinimum(), fr->GetMaximum(), procs[k].color, keep);
                     }
-                    if (lg) lg->AddEntry(hc, procs[k].label.c_str(), "p");
+                    if (p == 0) lg->AddEntry(hc, procs[k].label.c_str(), "p");
                 }
                 top->cd();
                 TLatex lt; lt.SetNDC(); lt.SetTextSize(0.055);
                 lt.DrawLatex(0.20, 0.83, Range(v.panel[p], v.panel[p + 1], v.pvar.c_str(), v.punit.c_str()).c_str());
-                if (lg) lg->Draw();
             }
+            pleg->cd(); lg->Draw();
             const std::string psub = strict_same_sample ? "strict_same_sample" : var ? "split_reweighted" : "split_nominal";
             cv.SaveAs((pdir + "procedures/" + psub + "/closure_" + v.name + "_" + wp + "WP.png").c_str());
             for (auto* o : keep) delete o;

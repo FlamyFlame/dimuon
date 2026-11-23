@@ -8,8 +8,8 @@
 //
 // PROCEDURE = the pp macro's header, unchanged (halves by event hash; eps_A = N[R]/N[T] on the procedure's cells
 // with the D7 numerator, evaluated like PairRecoEffRecoBinnedEvaluator::Eval: 3D -> 2D -> inclusive, floor kMinEff;
-// priors nom / rw; procedures coarse3D_m, fine3D_m, fine2D, coarse3D_dR, or in ptfine mode coarse3D_m, ptfine3D_m,
-// ptfine3D_m_interp; views pt_in_eta, eta_in_pt, m_in_pt, etafine_in_pt, dr_in_pt (+ ptfine_in_eta); kNRep Poisson(1)
+// priors nom / rw; procedures (default ptfine mode, D17) coarse3D_m, ptfine3D_m, ptfine3D_m_interp, or in the opt-in
+// coarse-pT study coarse3D_m, fine3D_m, fine2D, coarse3D_dR; views pt_in_eta, eta_in_pt, m_in_pt, etafine_in_pt, dr_in_pt (+ ptfine_in_eta); kNRep Poisson(1)
 // bootstrap replicas per EVENT; strict mode = no split; NO trigger, NO muon SFs).
 //
 // WHY A COPY: the pp core is one function with the pp input/output paths (pp L186-190), the pp data target
@@ -17,7 +17,7 @@
 // #included and parameterized without editing it. This file mirrors pp L91-145 (helpers) and L153-468 (core) line by
 // line; the ONLY differences are:
 //   (1) sample/paths: GetPairRecoEffSample("overlay", 24, ctr_bin, out_dir) -- input S.ntup_path, output
-//       S.reco_dir + "closure/pair_reco_eff_split_closure_<S.product_label>_<wp>WP[_strict_same_sample][_ptfine].root";
+//       S.reco_dir + "closure/pair_reco_eff_split_closure_<S.product_label>_<wp>WP[_strict_same_sample][_ptcoarse].root";
 //   (2) population: tree muon_pair_tree_sign2 (all truth OS pairs), FCal centrality avg_centrality in [S.ctr_lo, S.ctr_hi)
 //       applied FIRST, exactly as the overlay migration filler (fill_pp24_fullsim_pair_bin_migration.C L117-122);
 //       then the SAME truth/reco signal builders (verbatim block). Weight `weight` (AMI x isospin x vertex-z x b-interval,
@@ -38,19 +38,20 @@
 //       Both WPs are allowed (the Pb+Pb D_k exists per WP; pp has Tight only). In STRICT mode only the nom prior is
 //       meaningful, so a missing D_k file there gives rw := nom (w = 1, recorded in TNamed "data_reweight_input");
 //       in split mode it THROWS.
-//   (5) the pair-pT axis of the eps cells is S.pt_edges (overlay: pair_pt_coarse_bins), checked equal to
-//       PairRecoEffRecoBinnedEvaluator::PtEdges() (views, D_k panels and pT groups are on it). The finer axis
-//       (pair_pt_reco_effcy_bins, the pp24 nominal) is the ptfine = true study mode -- for the overlay a pending
-//       user/statistics decision, so it is opt-in and the default stays coarse.
+//   (5) PROCEDURE SET (D17, user 2026-11-23: the overlay reco eff is on the pp fine low-pT axis): ptfine = true is the
+//       DEFAULT -- procedures coarse3D_m, ptfine3D_m, ptfine3D_m_interp (NOMINAL = the applied pp procedure), unsuffixed
+//       output; ptfine = false = the coarse-pT eta/m-axis procedure study (coarse3D_m, fine3D_m, fine2D, coarse3D_dR),
+//       opt-in, output suffix "_ptcoarse". Views, D_k panels and pT groups are on the coarse
+//       PairRecoEffRecoBinnedEvaluator::PtEdges() in both modes (as pp: fill_pp24_fullsim_reco_eff_split_closure.C).
 //   (6) test knobs (default off): ntup_override (another NTuple-processing file, recorded), rw_data_dir (directory of a
 //       test D_k file, never in usatlasdata) and max_entries > 0
 //       (first N tree entries, single-threaded Range) -- for functional tests only.
 //
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/; needs the D_k file for split mode):
-//   root -l -b -q 'fill_overlay_fullsim_reco_eff_split_closure.C+(0)'                 // 0-5 %, Tight, split
+//   root -l -b -q 'fill_overlay_fullsim_reco_eff_split_closure.C+(0)'                 // 0-5 %, Tight, split (fine pT, nominal)
 //   root -l -b -q 'fill_overlay_fullsim_reco_eff_split_closure.C+(0,true,true)'       // strict same-sample
-//   root -l -b -q 'fill_overlay_fullsim_reco_eff_split_closure.C+(0,true,false,true)' // pair-pT study, split
-//   test: (0, true, false, false, "<scratch out_dir>", "", 200000, "<scratch D_k dir>")  // overrides never in usatlasdata
+//   root -l -b -q 'fill_overlay_fullsim_reco_eff_split_closure.C+(0,true,false,false)' // coarse-pT eta/m study, split
+//   test: (0, true, false, true, "<scratch out_dir>", "", 200000, "<scratch D_k dir>")  // overrides never in usatlasdata
 // =================================================================================================
 #include <cmath>
 #include <cstdint>
@@ -139,7 +140,7 @@ std::vector<int> g_group;                          // coarse pT bin -> group
 }  // namespace ovl_split
 
 void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = true, bool strict_same_sample = false,
-                                                 bool ptfine = false, std::string out_dir = "",
+                                                 bool ptfine = true, std::string out_dir = "",
                                                  std::string ntup_override = "", long long max_entries = -1,
                                                  std::string rw_data_dir = "")
 {
@@ -147,10 +148,10 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
     using EV = PairRecoEffRecoBinnedEvaluator;
     const PairRecoEffSample S = GetPairRecoEffSample("overlay", 24, ctr_bin, out_dir);
     const std::string wp = use_tight ? "tight" : "medium";
-    const std::vector<double> ept = S.pt_edges, eeta = EV::EtaEdges(), em = EV::MinvEdges();
-    if (ept != EV::PtEdges())
-        throw std::runtime_error("overlay split closure: S.pt_edges (" + S.pt_binning_name + ") is not the coarse "
-                                 "PairRecoEffRecoBinnedEvaluator::PtEdges() the views / D_k panels are on");
+    const std::vector<double> ept = EV::PtEdges(), eeta = EV::EtaEdges(), em = EV::MinvEdges();   // views / D_k / groups (coarse)
+    if (S.pt_edges != EV::PtEdgesRecoEffcy())
+        throw std::runtime_error("overlay split closure: the FULL overlay product axis (" + S.pt_binning_name + ") is not the "
+                                 "pp fine pair_pt_reco_effcy_bins of D17 (PAIR_RECO_EFF_OVERLAY_PTCOARSE set?)");
     const int npt = ept.size() - 1, neta = eeta.size() - 1, nm = em.size() - 1;
     g_npt = npt;
     static const ParamsSet pms{};
@@ -185,7 +186,7 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
     const std::string in_file  = ntup_override.empty() ? S.ntup_path : ntup_override;
     const std::string cdir     = S.reco_dir + "closure/";
     const std::string out_file = cdir + "pair_reco_eff_split_closure_" + S.product_label + "_" + wp + "WP"
-                               + (strict_same_sample ? "_strict_same_sample" : "") + (ptfine ? "_ptfine" : "") + ".root";
+                               + (strict_same_sample ? "_strict_same_sample" : "") + (ptfine ? "" : "_ptcoarse") + ".root";
     const std::string d_file   = PbPbRwCombinedFile(use_tight, rw_data_dir);   // rw_data_dir: test override
     std::cout << "[io] input " << in_file << "\n[io] data rw target " << d_file << "\n[io] output " << out_file << "\n";
     gSystem->mkdir(cdir.c_str(), true);

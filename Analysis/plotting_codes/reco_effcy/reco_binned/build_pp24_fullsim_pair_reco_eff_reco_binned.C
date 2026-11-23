@@ -20,8 +20,8 @@
 //   h_NR_<wp>, h_NT (TH3D, Sum w^2 kept), h_NA_<wp> (TH3D diagonal M_jj), h_NF_<wp> (out-of-T feed-in, info)
 //   + definition marker (PairRecoEffRecoBinnedDefinition) and the input path.
 //   PAIR-pT AXIS = PairRecoEffSample::pt_edges (pp_full: ParamsSet::pair_pt_reco_effcy_bins, finer low-pT bins;
-//   overlay: pair_pt_coarse_bins), TNamed "pair_pt_binning"; must equal the migration file's.
-//   pp_full ONLY (docs/tracking/pair_reco_eff_fine_low_pt_interp.md D2/D3): pair-pT interpolation nodes
+//   overlay FULL: pair_pt_reco_effcy_bins (D17); overlay_test / opt-in _ptcoarse: pair_pt_coarse_bins), TNamed "pair_pt_binning"; must equal the migration file's.
+//   pp_full AND the FULL overlay on its fine axis (D17) (docs/tracking/pair_reco_eff_fine_low_pt_interp.md D2/D3): pair-pT interpolation nodes
 //   h_lnpt_node_<wp> (TH3D) / h_lnpt_node_<wp>_minv_integrated (TH2D) = sum_R w ln(reco pT) / N[R] per cell (R = the
 //   numerator population sum_i M_ij) + the PairRecoEffRecoBinnedDefinition::InterpKey marker -> the evaluator
 //   interpolates in ln pT. The eps cell values are unchanged by this.
@@ -80,7 +80,7 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
     using EV = PairRecoEffRecoBinnedEvaluator;
     const std::vector<double> ept = S.pt_edges, eeta = EV::EtaEdges(), em = EV::MinvEdges();
     // D3: interpolation for the pp24 MC-only product; the FULL overlay gets the SAME procedure (fine axis + ln-pT
-    // interpolation) when it runs on the opt-in fine axis (pbpb_overlay_full_efficiencies.md step 6)
+    // interpolation) on its default fine axis (pbpb_overlay_full_efficiencies.md D17); opt-in _ptcoarse stays cell-wise
     const bool write_nodes = (S.key == "pp_full") || (S.key == "overlay" && S.pt_binning_name == "pair_pt_reco_effcy_bins");
     const int npt = ept.size() - 1, neta = eeta.size() - 1, nm = em.size() - 1;
 

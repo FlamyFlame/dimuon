@@ -143,8 +143,10 @@ public:
     // 9-12.79 GeV cell over/under-correcting its two halves (-8 % / +5 %); low pT has the statistics to
     // resolve it. Split chosen so every sub-bin's N_eff(T) lies between those of coarse cells 3 and 4
     // (smallest 3D (pT, eta^pair, m) cell N_eff 249). Every coarse edge (and every pT_bins_150 edge
-    // below 25.85 GeV) is an edge of this axis. Read ONLY by the pp24 MC-only reco-eff chain
-    // (PairRecoEffSample "pp_full"); the SF product / crossx / overlay stay on pair_pt_coarse_bins.
+    // below 25.85 GeV) is an edge of this axis. Read by the MC-only reco-eff chains: pp24 (PairRecoEffSample
+    // "pp_full") and, since 2026-11-23, the Pb+Pb HIJING-overlay FULL sample ("overlay", default;
+    // docs/tracking/pbpb_overlay_full_efficiencies.md D17; coarse = opt-in "_ptcoarse"); the SF product / crossx /
+    // overlay TEST stay on pair_pt_coarse_bins. Changing it invalidates both reco-eff product sets.
     static constexpr int RECO_EFFCY_PAIR_PT_SPLIT[3] = {4, 4, 2};
     std::vector<double> pair_pt_reco_effcy_bins;  // filled in the constructor from pair_pt_coarse_bins
 

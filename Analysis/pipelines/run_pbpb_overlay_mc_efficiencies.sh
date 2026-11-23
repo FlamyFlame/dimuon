@@ -24,7 +24,7 @@
 #            combinations, 3 |eta^pair| cells, D15) per centrality, plot_pbpb_mc_trig_eff_closure (vs centrality),
 #            plot_pbpb_mc_trig_eff_closure_views (pp-layout views, pT < 74 GeV) and plot_pbpb_dr_fit_compr_3_vs_9_paireta (applied
 #            fitted dR, Steps 3/4, both forms) per centrality
-#   recoeff  pair reco eff, coarse 3D cells (D9/D12): migration fill, truth- and reco-binned products + plots, migration plots;
+#   recoeff  pair reco eff, 3D cells (FULL: pp fine low-pT pair-pT axis + ln-pT interp, D17; TEST: coarse): migration fill, truth- and reco-binned products + plots, migration plots;
 #            [FULL only] strict + split (MC prior, data-like eta^pair reweighting, D6/D7) closures + plots.
 #            PREREQUISITE of the split closure: the Pb+Pb data rw target (reco_binned/fill_pbpb_data_pair_eta_smoothness.C, 4 years +
 #            combine) -- checked before the stage.
@@ -52,7 +52,7 @@ case "$OVERLAY_KEY" in
 esac
 for k in $CTR_BINS; do [[ "$k" =~ ^[0-5]$ ]] || { echo "FATAL: CTR_BINS entries must be 0..5 (PbPbBaseClass default bins), got '$k'" >&2; exit 1; }; done
 # variables that would silently change which products are built or reused (other variants / reuse switches)
-for v in MCTRIGEFF_PAIRPT_4BIN MCTRIGEFF_PAIRPT_FINE MCTRIGEFF_MU4_FIT_ONLY MCTRIGEFF_BINNING MCTRIGEFF_NO_GAPCUT MCTRIGEFF_SINGLES_PT80 MCTRIGEFF_SINGLES_QETA002 MCTRIGEFF_STEP1_ONLY PAIR_RECO_EFF_OVERLAY_PTFINE SKIP_MEASURE SKIP_FIT; do
+for v in MCTRIGEFF_PAIRPT_4BIN MCTRIGEFF_PAIRPT_FINE MCTRIGEFF_MU4_FIT_ONLY MCTRIGEFF_BINNING MCTRIGEFF_NO_GAPCUT MCTRIGEFF_SINGLES_PT80 MCTRIGEFF_SINGLES_QETA002 MCTRIGEFF_STEP1_ONLY PAIR_RECO_EFF_OVERLAY_PTFINE PAIR_RECO_EFF_OVERLAY_PTCOARSE SKIP_MEASURE SKIP_FIT; do
   [[ -n "${!v:-}" ]] && { echo "FATAL: $v is set in the environment -- this driver builds the nominal products only; unset it" >&2; exit 1; }
 done
 
