@@ -1,7 +1,7 @@
 // =================================================================================================
 // plot_pbpb_mc_trig_eff_closure.cxx -- Pb+Pb (HIJING overlay FULL) union-trigger MC closure versus CENTRALITY, comparison of the
 // fitted dR-correction FORMS (user 2026-11-16, docs/tracking/pbpb_overlay_full_efficiencies.md D15). Reads
-// FillPbPbMCTrigEffClosure.cxx outputs `_union_formcmp_nocorr` (dR cells = 3 |eta^pair| bins) of the 6 centrality classes only.
+// FillPbPbMCTrigEffClosure.cxx outputs `_union_formcmp_nocorr_2eta` (D18: barrel / endcap |eta^pair| dR cells, centrality units per pair-pT bin) of the 6 centrality classes only.
 //
 // Closure C = Sum_{pairs firing single mu4 (either leg)} w / p  /  Sum_{all pairs} w, integrated over 9 < pT^pair < 74.24 GeV (the
 // ParamsSet::pair_pt_coarse_bins edge; the fitting-form choice excludes high pT, user) and all eta^pair, per centrality class,
@@ -61,7 +61,7 @@ std::string FormText(const std::string& m)
 }
 // axis-bin version: one line, starred for 50-80 %; the caveat is the corner footnote kCtrFootnote (D3)
 std::string CtrAxisLabel(int lo, int hi) { return hi == 80 ? Form("%d-%d%%*", lo, hi) : Form("%d-%d%%", lo, hi); }
-const char* kCtrFootnote = "* MC: b < 12 fm only (#approx 50-65%)";
+const char* kCtrFootnote = DrCorrMCCtrFootnote();
 }  // namespace PbPbClosurePlot
 
 void plot_pbpb_mc_trig_eff_closure()
@@ -82,7 +82,7 @@ void plot_pbpb_mc_trig_eff_closure()
     for (int ib = 0; ib < nctr; ++ib) {
         const DrCorrSample cfg = GetDrCorrSample("overlay", true, 24, ib);
         clo.push_back(cfg.ctr_lo); chi.push_back(cfg.ctr_hi);
-        const std::string in = DrCorrClosureFile(cfg, true, "_union_formcmp_nocorr");
+        const std::string in = DrCorrClosureFile(cfg, true, "_union_formcmp_" + std::string(DrCorrD18Mode()));
         TFile f(in.c_str(), "READ");
         if (f.IsZombie()) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: cannot open " + in);
         auto* fk = dynamic_cast<TNamed*>(f.Get("form_combos"));
@@ -158,8 +158,8 @@ void plot_pbpb_mc_trig_eff_closure()
     h.SetTextSize(0.11);
     h.DrawLatex(0.01, 0.80, "Pythia8 + HIJING overlay, Pb+Pb 2024 conditions, Tight muons, single mu4 (either leg)");
     h.SetTextSize(0.085);
-    h.DrawLatex(0.01, 0.56, "p = #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross},  "
-                            "#varepsilon_{#DeltaR} fitted per (p_{T}^{pair}, 3 |#eta^{pair}|) cell, 1 in a cell without an accepted fit");
+    h.DrawLatex(0.01, 0.56, (std::string("p = #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross},  "
+                            "#varepsilon_{#DeltaR} ") + DrCorrD18CellText() + ", 1 in a cell without an accepted fit").c_str());
     h.DrawLatex(0.01, 0.36, "exp.: f = C + A exp[#minusln(100) (#DeltaR/R_{e})^{p}], R_{e} #leq 0.3;   poly.: f = C + u^{2}[A + a_{3}(u#minus1) + a_{4}(u^{2}#minus1)], u = max(0, 1 #minus #DeltaR/0.5);   A #geq 0");
     TLegend lg(0.01, 0.0, 0.99, 0.28); lg.SetNColumns((int)keys.size()); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextFont(42); lg.SetTextSize(0.085);
     for (size_t k = 0; k < keys.size(); ++k) lg.AddEntry(legg[k], legs[k].c_str(), "pe");

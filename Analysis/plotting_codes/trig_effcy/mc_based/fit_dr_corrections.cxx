@@ -413,7 +413,9 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
 {
     gROOT->SetBatch(kTRUE);
 
-    const DrCorrSample cfg = GetDrCorrSample(sample, use_tight_wp, overlay_year, ctr_bin);
+    // D18: `ctr_bin` is a centrality UNIT for the overlay FULL (a default class, or a merged group whose histograms
+    // merge_pbpb_dr_ctr_hists.cxx summed); every other sample: a class / 0 exactly as before.
+    const DrCorrSample cfg = GetDrCorrSampleCtrUnit(sample, use_tight_wp, overlay_year, ctr_bin);
     if (step == 4 && !DrCorrHasStep4(cfg.key))   // D48 (user 2026-11-15): pp has no Step 4
         throw std::invalid_argument("fit_dr_corrections: Step 4 (single-leg eps_single) is Pb+Pb-only; sample '" + sample
                                     + "' is pp (2mu4: Step 3 only)");
@@ -426,7 +428,9 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     const std::string  mode_dir = DrCorrPlateauModeDir(plateau_mode);
     const std::string  mode_text = std::string(nocorr
         ? "NO plateau correction (raw eps, free baseline C)" : "plateau-normalized")
-        + (etamerge ? ", pair-eta MERGED into three sign-independent |eta| bins" : "");
+        + (etamerge ? (DrCorrModeBarrelEndcap(plateau_mode) ? ", pair-eta MERGED into two sign-independent |eta| bins (barrel / endcap, D18)"
+                                                             : ", pair-eta MERGED into three sign-independent |eta| bins") : "")
+        + (DrCorrModeMergePt(plateau_mode) ? ", pair pT INTEGRATED (D18 same-sign study)" : "");
     const MethodCfg    M   = MakeMethodCfg(method, nocorr);
     // Effective flat onset of THIS fit, written into the report and the provenance ("Rp="), which the plotter reads for the
     // equation and the read-back test.
@@ -439,6 +443,12 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     if (overlay_full && !enh)
         throw std::runtime_error("fit_dr_corrections: method '" + method + "' is not allowed for the Pb+Pb overlay FULL "
                                  "(D15: expo_enh | polyu_enh_rp05 only)");
+    // D18 (user 2026-11-23): the overlay FULL is fitted on the barrel / endcap |eta^pair| cells ONLY ("nocorr_2eta", and the
+    // pair-pT-integrated same-sign study "nocorr_2eta_ptint"); the 3- and 9-|eta^pair| groupings are retired there, and the
+    // D18 modes exist for nothing else.
+    if (overlay_full != DrCorrModeBarrelEndcap(plateau_mode))
+        throw std::runtime_error("fit_dr_corrections: plateau mode '" + plateau_mode + "' with sample '" + sample
+                                 + "' -- D18: the overlay FULL uses nocorr_2eta / nocorr_2eta_ptint only, and only it uses them");
     // enhancement forms: R_max (0.3; a per-cell override is reported per cell) or 0.5 (polyu_enh_rp05)
     const double rp_eff = enh ? (method == "polyu_enh_rp05" ? kEnhRp05 : kEnhRmax) : S.flat_onset;
     const std::string  wp_suf  = DrCorrWpSuffix(use_tight_wp);
@@ -465,6 +475,8 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     // the plateau file holds all three series side by side. The keys WRITTEN below keep the plain
     // "step<N>" tag -- the sign is in the fit FILE name, so every consumer reads one set of names.
     const std::string ptag = "step" + std::to_string(step) + "_" + sign;
+    // where the REPORTED plateau comes from (D18 overlay FULL: measured from the histogram file itself)
+    const std::string plateau_src = overlay_full ? hist_path + " [full-dR hists, measured here, D18]" : plateau_path;
     const std::string tag  = "step" + std::to_string(step);
 
     // ---- availability probe for the SIGN series (non-fatal by design) -------------------------
@@ -472,8 +484,8 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     // per-sign histograms nor the per-sign plateaus. Skipping with a printed note keeps a driver
     // loop over samples running; throwing here would take the other samples down too.
     {
-        bool have_plateau = false, have_hists = false;
-        if (TFile* p1 = TFile::Open(plateau_path.c_str(), "READ")) {
+        bool have_plateau = overlay_full, have_hists = false;   // D18: the overlay FULL measures its plateaus HERE (below)
+        if (!overlay_full) if (TFile* p1 = TFile::Open(plateau_path.c_str(), "READ")) {
             if (!p1->IsZombie()) have_plateau = p1->Get(("h_" + ptag + "_plateau").c_str());
             p1->Close();
         }
@@ -495,10 +507,16 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     }
 
     // ---------------------------------------------------------------- 1. plateaus (ROOT file)
+    // D18 (overlay FULL): NOT read. A merged centrality unit has no plot_mc_trig_eff plateau file, and in the folded
+    // no-plateau-correction modes the map is RE-MEASURED from this file's own full-dR histograms anyway (section 2b, the SAME
+    // estimator, dr_correction_plateau.h); the inclusive plateau is measured there too. The plateau is reported, never applied.
+    TH2D *hplat = nullptr, *hpnb = nullptr, *hpsys = nullptr;
+    double plat_incl = 0., plat_incl_err = 0.;
+    if (!overlay_full) {
     TFile* fpl = OpenRead(plateau_path);
     MCTrigEffBinning::CheckStamp(fpl, "fit_dr_corrections plateau file");
-    TH2D* hplat = GetObj<TH2D>(fpl, "h_" + ptag + "_plateau");
-    TH2D* hpnb  = GetObj<TH2D>(fpl, "h_" + ptag + "_plateau_nbins");
+    hplat = GetObj<TH2D>(fpl, "h_" + ptag + "_plateau");
+    hpnb  = GetObj<TH2D>(fpl, "h_" + ptag + "_plateau_nbins");
     TH1D* hpinc = GetObj<TH1D>(fpl, "h_" + ptag + "_plateau_inclusive");
     // PROVENANCE. Every sample shares the same (pair pT, pair eta) binning, so an edge check
     // could never catch a cross-sample mix-up; the only thing that can is the stamp the producer
@@ -519,24 +537,41 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     // [2, 3.5] against the retired [1, 4]; MCTrigEffPlateauWindow.h), added 2026-08-04. OPTIONAL:
     // a plateau file written before that date has no such key, and the fit is unaffected by it
     // (it is reported, never applied), so an older file must keep working rather than throw.
-    TH2D* hpsys = (TH2D*)fpl->Get(("h_" + ptag + "_plateau_syst").c_str());
+    hpsys = (TH2D*)fpl->Get(("h_" + ptag + "_plateau_syst").c_str());
     if (hpsys) { hpsys = (TH2D*)hpsys->Clone(("psys_" + ptag).c_str()); hpsys->SetDirectory(nullptr); }
-    const double plat_incl     = hpinc->GetBinContent(1);
-    const double plat_incl_err = hpinc->GetBinError(1);
+    plat_incl     = hpinc->GetBinContent(1);
+    plat_incl_err = hpinc->GetBinError(1);
     fpl->Close();
     std::cout << "  plateaus read from " << plateau_path << "\n"
               << "  inclusive plateau = " << Form("%.4f +- %.4f", plat_incl, plat_incl_err) << "\n";
+    }   // !overlay_full
 
     // ------------------------------------------------- 2. input histograms (read BEFORE the guard)
     // They are opened here, ahead of the guard, because the pair-pT GROUPING is derived from their
     // own axis and -- in the merged mode -- the plateau map itself has to be re-measured on the
     // merged cells before anything can be guarded or reported.
+    // D18 merged centrality unit: its summed histogram file must be NEWER than every member class's file
+    // (merge_pbpb_dr_ctr_hists.cxx); a member refilled after the merge would otherwise be fitted stale, silently.
+    if (cfg.ctr_members.size() > 1) {
+        Long_t id, sz, fl, mt_m, mt_c;
+        if (gSystem->GetPathInfo(hist_path.c_str(), &id, &sz, &fl, &mt_m) != 0)
+            throw std::runtime_error("fit_dr_corrections: merged-unit histogram file missing: " + hist_path);
+        for (int m : cfg.ctr_members) {
+            const std::string mp = DrCorrHistFile(GetDrCorrSample(sample, use_tight_wp, overlay_year, m), use_tight_wp,
+                                                  MCTrigEffPairPt::FileSuffix() + S.file_suffix);
+            if (gSystem->GetPathInfo(mp.c_str(), &id, &sz, &fl, &mt_c) != 0)
+                throw std::runtime_error("fit_dr_corrections: member histogram file missing: " + mp);
+            if (mt_c > mt_m)
+                throw std::runtime_error("fit_dr_corrections: " + mp + " is NEWER than the merged " + hist_path
+                                         + " -- re-run merge_pbpb_dr_ctr_hists.cxx");
+        }
+    }
     TFile* fh = OpenRead(hist_path);
     MCTrigEffBinning::CheckStamp(fh, "fit_dr_corrections Step histograms");
     // Staleness: the plateau file is produced BY the histograms, so it must be at least as new.
     // (A plot_mc_trig_eff run that predates a hist refill would normalize the new curves by the
     // old plateaus -- the exact silent-wrong-result this ROOT-file hand-off exists to prevent.)
-    {
+    if (!overlay_full) {   // D18 overlay FULL: no plateau file (measured below from these histograms)
         Long_t id, sz, fl, mt_h, mt_p;
         gSystem->GetPathInfo(hist_path.c_str(),    &id, &sz, &fl, &mt_h);
         gSystem->GetPathInfo(plateau_path.c_str(), &id, &sz, &fl, &mt_p);
@@ -555,8 +590,10 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
 
     // The plateau map and the histograms MUST describe the same cells, or a cell would be
     // normalized by another cell's plateau. Check the binning, do not assume it.
-    const int npt_src  = hplat->GetNbinsX();     // as FILLED, before any grouping
-    const int neta_src = hplat->GetNbinsY();     // as FILLED, before any grouping
+    // (D18 overlay FULL: no plateau file -> nothing to cross-check; the map is measured from these histograms below)
+    const int npt_src  = overlay_full ? h3n->GetYaxis()->GetNbins() : hplat->GetNbinsX();   // as FILLED, before any grouping
+    const int neta_src = overlay_full ? h3n->GetZaxis()->GetNbins() : hplat->GetNbinsY();   // as FILLED, before any grouping
+    if (!overlay_full) {
     if (h3n->GetYaxis()->GetNbins() != npt_src || h3n->GetZaxis()->GetNbins() != neta_src)
         throw std::runtime_error("fit_dr_corrections: plateau map (" + std::to_string(npt_src) + "x"
             + std::to_string(neta_src) + ") does not match the histogram cells ("
@@ -572,6 +609,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             > 1e-6)
             throw std::runtime_error("fit_dr_corrections: pair-eta edges differ between the "
                                      "plateau file and the histograms -- stale plateau file?");
+    }   // !overlay_full
 
 
     // ------------------------------------------------- 2b. the CELL GROUPING of the fit cells
@@ -580,11 +618,17 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     // sign-independent |eta| bins (dr_correction_cell_groups.h: what it is, why, and why it is not
     // a new binning). Both are derived from the histograms' OWN axes -- no edge is typed here, in
     // the report, or in the plot stage.
-    const DrAxisGroups G    = MakeDrIdentityGroups(h3n->GetYaxis());
-    const DrAxisGroups Geta = MakeDrEtaGroups(h3n->GetZaxis(), etamerge);
+    // D18: the pair-pT axis is ONE cell in the pT-integrated study mode (MakeDrPtGroups); the |eta^pair| fold's boundaries
+    // follow the mode (3 cells "nocorr", barrel / endcap for the D18 modes).
+    const DrAxisGroups G    = MakeDrPtGroups(h3n->GetYaxis(), plateau_mode);
+    const DrAxisGroups Geta = MakeDrEtaGroups(h3n->GetZaxis(), etamerge, plateau_mode);
+    if (G.merged)
+        std::cout << "  pair-pT cells MERGED: " << npt_src << " filled bins -> " << DrGroupsDescribe(G, "pT_pair", " GeV") << "\n";
     if (etamerge)
         std::cout << "  pair-eta cells MERGED: " << neta_src << " filled bins -> "
                   << DrGroupsDescribe(Geta, "eta_pair", "") << "\n";
+    if (overlay_full && !etamerge)
+        throw std::runtime_error("fit_dr_corrections: internal inconsistency -- the D18 modes must fold pair eta");
 
     // In the folded mode the plateau map on disk describes the UN-grouped grid,
     // so it cannot be read cell-by-cell: a grouped cell has no entry in it. It is RE-MEASURED here
@@ -619,6 +663,14 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 mpnb ->SetBinContent(iy, iz, pc.nb);
                 mpsys->SetBinContent(iy, iz, pc.nb > 0 ? pc.syst : -1.);
             }
+        }
+        if (overlay_full) {   // D18: the inclusive plateau, measured here (no plateau file), same estimator
+            TH1D* rf = DrGroupCellRatio(f3n, f3d, f3a, f3b, f3p, f3q, G, Geta, 0, 0, Form("mplat_%s_incl", ptag.c_str()));
+            const PlateauCell pc = PlateauFromRatio(rf);
+            delete rf;
+            plat_incl = pc.nb > 0 ? pc.mean : 0.; plat_incl_err = pc.nb > 0 ? pc.err : 0.;
+            std::cout << "  plateaus MEASURED from " << hist_path << " (D18, no plateau file)\n  inclusive plateau = "
+                      << Form("%.4f +- %.4f", plat_incl, plat_incl_err) << "\n";
         }
         delete hplat; delete hpnb; if (hpsys) delete hpsys;
         hplat = mplat; hpnb = mpnb; hpsys = mpsys;
@@ -743,7 +795,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
            << g_etamerge_note
            << "# sample=" << sample << " (" << (cfg.is_full_sample ? "FULL" : "TEST")
            << " production)  WP=" << wp_text << "  series=" << series << "\n"
-           << "# source: " << plateau_path << "  (keys h_" << ptag << "_*)\n"
+           << "# source: " << plateau_src << "  (keys h_" << ptag << "_*)\n"
            << (nocorr
                ? "# PLATEAU MODE: no plateau correction. NOTHING below is applied to the fits --"
                  " each cell's raw eps is fitted with a FREE\n"
@@ -995,7 +1047,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
               "valid) AND (f > 0 over " + std::string(enh ? "[0, 1]" : "[0, Rp]") + ") (Rp as stated above).\n"
               "#   Source of the reported plateau: "
             : "# each cell's curve is divided by ITS OWN large-dR plateau (from ")
-        << plateau_path << ", keys h_" << ptag << "_*"
+        << plateau_src << ", keys h_" << ptag << "_*"
         << (nocorr ? "\n" : ") before fitting\n")
         << "# measured from " << hist_path << " (" << S.h_prefix << "zoom_vs_pt_eta_*)\n\n"
         << std::left << std::setw(22) << "pT_pair" << std::setw(16) << "eta_pair"
@@ -1607,7 +1659,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 S.quantity.c_str(), method.c_str(),
                 M.formula.empty() ? "linear interpolation (TGraph knots)" : M.formula.c_str(),
                 shape_prov.c_str(),
-                rp_eff, kFitLo, kFitHi, kTF1RangeHi, plateau_path.c_str(), ptag.c_str(),
+                rp_eff, kFitLo, kFitHi, kTF1RangeHi, plateau_src.c_str(), ptag.c_str(),
                 hist_path.c_str(), S.h_prefix.c_str(),
                 violations.empty() ? "PASS" : "reported, not enforced"))
         .Write();

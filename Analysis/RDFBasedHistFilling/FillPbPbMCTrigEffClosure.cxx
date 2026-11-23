@@ -19,7 +19,9 @@
 // in (pair pT, eta^pair) on the CROSSX axes (ParamsSet::pT_bins_150 x the 9 pair_eta_proj_ranges_coarse_incl_gap panels)
 // [+ (pair pT, m_mumu) for the signal version, ParamsSet::SignalMinvRecoEffcyBins()],
 // for two versions: "all_os" (the Step-3 pair selection) and "signal" (+ the data-like single-b reco signal cuts).
-// dR cells: 3 |eta^pair| groups ("nocorr") ONLY (user 2026-11-16).
+// dR cells (D18, user 2026-11-23; replaces the D15/D16 3 |eta^pair| cells): barrel / endcap |eta^pair| ("nocorr_2eta"), and each
+// pair-pT bin served by the fit of its D18 centrality UNIT (own class in coarse pair-pT bins 1-4, 0-10 / 10-20 / 20-80 % in bin 5,
+// 0-80 % in bins 6-8: PbPbDrCorrD18Evaluator, dr_correction_apply.h).
 // Errors: conditional (binomial-correct) as the pp closure: A = Sum_fired a^2, B = Sum_fired a^2 p, a = w/p; the plot
 // stage applies SetConditionalRatioErrors (dr_correction_ratio.h).
 //
@@ -31,7 +33,7 @@
 //
 // Usage (from Analysis/RDFBasedHistFilling/):
 //   root -l -b -q 'FillPbPbMCTrigEffClosure.cxx+(0)'      // 0-5 %;  ctr_bin 0..5 = PbPbBaseClass "default"
-// Output: <overlay FULL>/mc_trig_eff/closure/mc_trig_eff_closure_hijing_overlay_pbpb24_full_ctr<lo>_<hi>_union_formcmp_nocorr.root
+// Output: <overlay FULL>/mc_trig_eff/closure/mc_trig_eff_closure_hijing_overlay_pbpb24_full_ctr<lo>_<hi>_union_formcmp_nocorr_2eta.root
 // =============================================================================
 #include <cmath>
 #include <iostream>
@@ -81,11 +83,11 @@ inline const std::vector<FormCombo>& FormCombos()
 }
 }  // namespace PbPbClosure
 
-void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const std::string& plateau_mode = "nocorr")
+void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const std::string& plateau_mode = "nocorr_2eta")
 {
     using namespace PbPbClosure;
-    if (plateau_mode != "nocorr")   // D15 (user 2026-11-16): the form comparison runs on the 3 |eta^pair| dR cells only
-        throw std::invalid_argument("FillPbPbMCTrigEffClosure: plateau mode must be nocorr (3 |eta^pair| dR cells, D15)");
+    if (plateau_mode != DrCorrD18Mode())   // D18 (user 2026-11-23): barrel / endcap dR cells, centrality units per pair-pT bin
+        throw std::invalid_argument("FillPbPbMCTrigEffClosure: plateau mode must be " + std::string(DrCorrD18Mode()) + " (D18)");
     if (MCTrigEffBinning::IsTruth())
         throw std::invalid_argument("FillPbPbMCTrigEffClosure: reco binning space only");
 
@@ -119,24 +121,28 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
         if (s3_ex != ap_ex)
             throw std::runtime_error("FillPbPbMCTrigEffClosure: Step 3 forward exclusion '" + s3_ex + "' != '" + ap_ex + "'");
     }
-    // ---- the fitted dR corrections: one evaluator per (step, method), shared by the combinations
-    std::map<std::string, DrCorrectionEvaluator*> ev;   // "<step>_<method>"
+    // ---- the fitted dR corrections: one D18 evaluator per (step, method), shared by the combinations
+    std::map<std::string, PbPbDrCorrD18Evaluator*> ev;   // "<step>_<method>"
     for (const auto& fc : FormCombos())
         for (const auto& sm : {std::make_pair(3, fc.s3), std::make_pair(4, fc.s4)}) {
             const std::string k = std::to_string(sm.first) + "_" + sm.second;
             if (ev.count(k)) continue;
-            const std::string path = DrCorrFitFile(cfg, use_tight_wp, sm.first, sm.second, kSign, plateau_mode);
-            std::unique_ptr<TFile> ff(TFile::Open(path.c_str(), "READ"));
-            if (!ff || ff->IsZombie()) throw std::runtime_error("FillPbPbMCTrigEffClosure: cannot open " + path);
-            if (Mu4FineQEta::ReadExclusion(ff.get()) != Mu4FineQEta::ExclusionToken(eps->fine_q_eta) || Mu4Stitch::ReadForm(ff.get()) != eps->Token())
-                throw std::runtime_error("FillPbPbMCTrigEffClosure: dR fit file " + path + " has other form/exclusion tokens -- refit");
-            auto* e = new DrCorrectionEvaluator();
-            e->Load(cfg, use_tight_wp, sm.second, kSign, plateau_mode, sm.first);
+            auto* e = new PbPbDrCorrD18Evaluator();
+            e->Load(ctr_bin, use_tight_wp, sm.second, kSign, sm.first, 24);
+            // every unit's fit file must carry the mu4 form / forward-exclusion tokens of THIS class's singles
+            for (const auto& u : e->by_unit) {
+                const DrCorrSample ucfg = GetDrCorrSampleCtrUnit("overlay", use_tight_wp, 24, u.first);
+                const std::string path = DrCorrFitFile(ucfg, use_tight_wp, sm.first, sm.second, kSign, plateau_mode);
+                std::unique_ptr<TFile> ff(TFile::Open(path.c_str(), "READ"));
+                if (!ff || ff->IsZombie()) throw std::runtime_error("FillPbPbMCTrigEffClosure: cannot open " + path);
+                if (Mu4FineQEta::ReadExclusion(ff.get()) != Mu4FineQEta::ExclusionToken(eps->fine_q_eta) || Mu4Stitch::ReadForm(ff.get()) != eps->Token())
+                    throw std::runtime_error("FillPbPbMCTrigEffClosure: dR fit file " + path + " has other form/exclusion tokens -- refit");
+            }
             ev[k] = e;
         }
-    const TH2D* hcell = ev.begin()->second->h_fit_ok.get();
+    const TH2D* hcell = ev.begin()->second->CellGrid();
     for (const auto& kv : ev) {   // every evaluator must sit on the same cell grid
-        const TH2D* o = kv.second->h_fit_ok.get();
+        const TH2D* o = kv.second->CellGrid();
         bool same = o->GetNbinsX() == hcell->GetNbinsX() && o->GetNbinsY() == hcell->GetNbinsY();
         for (int i = 1; same && i <= hcell->GetNbinsX() + 1; ++i)
             same = std::fabs(o->GetXaxis()->GetBinLowEdge(i) - hcell->GetXaxis()->GetBinLowEdge(i)) <= 1e-6 * std::max(1.0, std::fabs(hcell->GetXaxis()->GetBinLowEdge(i)));
@@ -152,7 +158,7 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
         || std::fabs(eta_edges.back() - eta_hi) > 1e-6 || std::fabs(eta_edges.front() - eta_lo) > 1e-6)
         throw std::runtime_error(Form("FillPbPbMCTrigEffClosure: crossx axes [%g,%g]x[%g,%g] != dR cells [%g,%g]x[%g,%g]",
                                       pt_edges.front(), pt_edges.back(), eta_edges.front(), eta_edges.back(), pt_lo, pt_hi, eta_lo, eta_hi));
-    std::cout << "  mu4 eps   : " << eps->Token() << "\n  eps_dR    : fitted only (D15), " << ev.size() << " (step, method) fits" << std::endl;
+    std::cout << "  mu4 eps   : " << eps->Token() << "\n  eps_dR    : fitted only (D15), D18 cells, " << ev.size() << " (step, method) fits" << std::endl;
 
     // ---- the pair sample = the Step-3 population of this bin
     ROOT::RDataFrame df(kPairTree, pair_file);
@@ -178,7 +184,7 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
            .Define("e2", [eps](float pt, float eta, int q) { return eps->Eval(pt, eta, q); }, {"b2_pt", "b2_eta", "b2_charge"});
     std::map<std::string, std::string> pexpr = {{"nodr", "e1 + e2 - e1 * e2"}};
     for (const auto& kv : ev) {
-        DrCorrectionEvaluator* e = kv.second;
+        PbPbDrCorrD18Evaluator* e = kv.second;
         dn = dn.Define("edr_" + kv.first, [e](float dr, float ppt, float peta) { return e->Eval(dr, ppt, peta); },
                        {"b_dr", "b_pair_pt", "b_pair_eta"});
     }
@@ -244,7 +250,7 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
     std::string series_prov;
     for (const auto& kv : pexpr) series_prov += kv.first + ": p = " + kv.second + "; ";
     TNamed("provenance", Form("pair file %s:%s | selection: %s | weight = MC weight | %s| eps_MC: %s (%s) | eps_dR: FITTED only "
-                              "(D15: no interp/raw fallback, rejected cell -> 1, no C/plateau screen), mode %s | pairs %llu, fired %llu",
+                              "(D15: no interp/raw fallback, rejected cell -> 1, no C/plateau screen), mode %s (D18 centrality units per pair-pT bin) | pairs %llu, fired %llu",
                               pair_file.c_str(), kPairTree, base_sel.c_str(), series_prov.c_str(), DrCorrSinglesFitFile(cfg, use_tight_wp).c_str(),
                               eps->Token().c_str(), plateau_mode.c_str(), nd, nf)).Write();
     {   // the series keys, for the plotters (never retyped there)

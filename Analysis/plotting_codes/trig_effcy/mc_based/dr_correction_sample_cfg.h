@@ -32,6 +32,8 @@
 #include "../../../Utilities/Mu4EffLowPtStitch.h"
 #include "../../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 #include "../../../MuonObjectsParamsAndHelpers/PbPbBaseClass.h"   // centrality bin edges (ctr_bin)
+#include "../../../MuonObjectsParamsAndHelpers/ParamsSet.h"       // pair_pt_coarse_bins (D18 rule text)
+#include <TString.h>
 
 struct DrCorrSample {
     std::string key;             // sample token used on the command line
@@ -55,6 +57,9 @@ struct DrCorrSample {
     std::string ctr_tag;         // DATA object token "_ctr<lo>_<hi>" (overlay) or "" (pp)
     std::string ctr_file_suffix; // PRODUCT-name / plot-leaf token; FULL overlay: ALWAYS the tag (2026-11-12); TEST: "" for ctr_bin 0 (keeps the
                                  // nominal 0-5 % names byte-identical), else == ctr_tag
+    // D18 centrality UNIT (overlay FULL dR fits only; GetDrCorrSampleCtrUnit): the "default" classes whose Step-3/4 histograms
+    // are SUMMED into this unit. {ctr_bin} for a class; several for a merged group (ctr_bin >= the number of classes).
+    std::vector<int> ctr_members;
 };
 
 // UNMEASURABLE-CELL SCREEN -- shared by the fit stage (which refuses to fit such a cell) and the
@@ -201,8 +206,19 @@ inline std::string DrCorrSiblingTree(const DrCorrSample& s, const std::string& n
 // plot leaf and texts are UNCHANGED. Any other bin suffixes every product name (right after the
 // label) and the plot leaf with "_ctr<lo>_<hi>". The pp-collision samples have no centrality ->
 // a non-zero ctr_bin THROWS.
-struct DrCorrCtrBin { int lo, hi; std::string tag; };
-inline DrCorrCtrBin GetDrCorrCtrBin(int ctr_bin, int overlay_year)
+struct DrCorrCtrBin { int lo, hi; std::string tag; std::vector<int> members; };
+// D18 (user 2026-11-23, pbpb_overlay_full_efficiencies.md): MERGED CENTRALITY GROUPS of the Pb+Pb overlay FULL dR fits, as
+// contiguous runs [first, last] of "default" classes (indices, never edge values: the edges are read from PbPbBaseClass).
+// Unit index = (number of default classes) + position in this list. Today (default 0-5|5-10|10-20|20-30|30-50|50-80):
+// 0-10 %, 20-80 %, 0-80 % (= centrality-integrated). A merged unit's histograms are the members' SUMMED (merge_pbpb_dr_ctr_hists.cxx)
+// -- every member keeps its own single-muon eps in its Step-3/4 inverse weight.
+struct DrCorrCtrGroupDef { int first, last; };
+inline const std::vector<DrCorrCtrGroupDef>& DrCorrPbPbCtrGroupDefs()
+{
+    static const std::vector<DrCorrCtrGroupDef> g = {{0, 1}, {3, 5}, {0, 5}};
+    return g;
+}
+inline DrCorrCtrBin GetDrCorrCtrBin(int ctr_bin, int overlay_year, bool allow_group = false)
 {
     struct Helper : public PbPbBaseClass<Helper> {
         friend class PbPbBaseClass<Helper>;
@@ -217,14 +233,32 @@ inline DrCorrCtrBin GetDrCorrCtrBin(int ctr_bin, int overlay_year)
     h.yr = overlay_year;
     h.ctr_binning_version = "default";
     h.InitializePbPb();
-    if (ctr_bin < 0 || ctr_bin >= h.nCtrBins)
+    const int ng = allow_group ? (int)DrCorrPbPbCtrGroupDefs().size() : 0;
+    if (ctr_bin < 0 || ctr_bin >= h.nCtrBins + ng)
         throw std::runtime_error("GetDrCorrCtrBin: ctr_bin " + std::to_string(ctr_bin)
-                                 + " outside [0, " + std::to_string(h.nCtrBins) + ")");
-    return {h.ctr_bin_edges.at(ctr_bin), h.ctr_bin_edges.at(ctr_bin + 1), h.ctr_bins.at(ctr_bin)};
+                                 + " outside [0, " + std::to_string(h.nCtrBins + ng) + ")"
+                                 + (allow_group ? "" : " (merged D18 groups only via GetDrCorrSampleCtrUnit)"));
+    if (ctr_bin < h.nCtrBins)
+        return {h.ctr_bin_edges.at(ctr_bin), h.ctr_bin_edges.at(ctr_bin + 1), h.ctr_bins.at(ctr_bin), {ctr_bin}};
+    const DrCorrCtrGroupDef& gd = DrCorrPbPbCtrGroupDefs().at(ctr_bin - h.nCtrBins);
+    if (gd.first < 0 || gd.last >= h.nCtrBins || gd.last <= gd.first)
+        throw std::runtime_error("GetDrCorrCtrBin: invalid merged centrality group definition");
+    DrCorrCtrBin cb{h.ctr_bin_edges.at(gd.first), h.ctr_bin_edges.at(gd.last + 1), "", {}};
+    cb.tag = "_ctr" + std::to_string(cb.lo) + "_" + std::to_string(cb.hi);   // PbPbBaseClass tag format
+    for (int k = gd.first; k <= gd.last; ++k) cb.members.push_back(k);
+    return cb;
 }
+// Number of "default" centrality classes (PbPbBaseClass) and of D18 units (classes + merged groups).
+inline int DrCorrNCtrClasses(int overlay_year = 24)
+{
+    int n = 0;
+    while (true) { try { GetDrCorrCtrBin(n, overlay_year); ++n; } catch (const std::runtime_error&) { break; } }
+    return n;
+}
+inline int DrCorrNCtrUnits(int overlay_year = 24) { return DrCorrNCtrClasses(overlay_year) + (int)DrCorrPbPbCtrGroupDefs().size(); }
 
-inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, int overlay_year = 24,
-                                    int ctr_bin = 0)
+inline DrCorrSample GetDrCorrSampleImpl(const std::string& key, bool use_tight_wp, int overlay_year, int ctr_bin,
+                                        bool allow_ctr_group)
 {
     DrCorrSample s;
     s.key = key;
@@ -263,7 +297,10 @@ inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, i
         // (D39a; pbpb_overlay_full_efficiencies.md; MC 50-80 % = the b 9-12 fm tail only, flagged); the multi-bin
         // loop is in the DRIVERS (run_mc_trigeff_round7.sh / run_dr_correction_fits.sh take CTR_BIN; loop it over the PbPbBaseClass
         // "default" bins) -- this table stays one (sample, bin) identity.
-        const DrCorrCtrBin cb = GetDrCorrCtrBin(ctr_bin, overlay_year);
+        const DrCorrCtrBin cb = GetDrCorrCtrBin(ctr_bin, overlay_year, allow_ctr_group);
+        if (cb.members.size() > 1 && is_test)
+            throw std::runtime_error("GetDrCorrSample: merged centrality units (D18) exist for the FULL overlay only");
+        s.ctr_members     = cb.members;
         s.ctr_lo          = cb.lo;
         s.ctr_hi          = cb.hi;
         s.ctr_tag         = cb.tag;
@@ -276,9 +313,11 @@ inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, i
         // The conditions year is the LEAF of the plot root, exactly as the data-side trees put it
         // (pbpb_trigger_efficiency/mu4/no_corr/pbpb<yy>), so the overlay productions' plot sets sit
         // side by side under one variant tree and never interleave; the FULL production's leaf is
-        // pbpb24_full (the TEST leaves pbpb24 / pbpb23 are unchanged).
+        // pbpb24_full (the TEST leaves are pbpb24_test / pbpb23_test since 2026-11-23, D18).
         s.plot_root      = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/";
-        s.plot_leaf      = "pbpb" + std::to_string(overlay_year) + (is_test ? "" : "_full") + s.ctr_file_suffix + "/";
+        // TEST leaf pbpb<yy>_test (user 2026-11-23, D18: TEST results live under mc_based/pbpb<yy>_test, the FULL production is
+        // THE sample; more FULL statistics later overwrite in place). Until 2026-11-23 the TEST leaf was pbpb<yy>.
+        s.plot_leaf      = "pbpb" + std::to_string(overlay_year) + (is_test ? "_test" : "_full") + s.ctr_file_suffix + "/";
         s.sample_text    = "Pythia8 + HIJING overlay, Pb+Pb #sqrt{s_{NN}} = 5.36 TeV, "
                          + std::to_string(s.ctr_lo) + "-" + std::to_string(s.ctr_hi)
                          + "% (20" + std::to_string(overlay_year) + " conditions)";
@@ -319,6 +358,17 @@ inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, i
                        + (MCTrigEffPairPt::UseFineLowPt() ? ", fine p_{T}^{pair} cells" : ", coarse p_{T}^{pair} cells");
     }
     return s;
+}
+// One "default" Pb+Pb centrality class (or pp): every consumer except the D18 dR-fit chain.
+inline DrCorrSample GetDrCorrSample(const std::string& key, bool use_tight_wp, int overlay_year = 24, int ctr_bin = 0)
+{
+    return GetDrCorrSampleImpl(key, use_tight_wp, overlay_year, ctr_bin, false);
+}
+// D18: a class OR a merged centrality group (unit index >= DrCorrNCtrClasses). ONLY the dR-fit chain of the overlay FULL
+// (merge_pbpb_dr_ctr_hists, fit_dr_corrections, the D18 evaluator and plotter) asks for a merged unit.
+inline DrCorrSample GetDrCorrSampleCtrUnit(const std::string& key, bool use_tight_wp, int overlay_year, int ctr_unit)
+{
+    return GetDrCorrSampleImpl(key, use_tight_wp, overlay_year, ctr_unit, true);
 }
 
 // A SIBLING top-level tree of the variant tree, e.g. "mc_statistics_pt8bins" next to
@@ -492,13 +542,31 @@ inline std::string DrCorrSignFileTag(const std::string& sign)
 // The mode is the TOP level of the plot tree (step<N>_dr_fit/<mode dir>/<method>/) and a token in
 // the fit file name; both are built HERE so the fit stage, the plot stage and the driver script
 // cannot disagree about them. There is no empty token: the mode is always spelled.
+//   "nocorr_2eta"       -- D18 (user 2026-11-23; Pb+Pb overlay FULL ONLY): the same raw fit, pair eta folded into TWO
+//                          |eta^pair| cells, barrel |eta| < 1.0 / endcap 1.0 - top (dr_correction_cell_groups.h). The Pb+Pb
+//                          production grouping; each centrality UNIT (GetDrCorrSampleCtrUnit) fitted on it.
+//   "nocorr_2eta_ptint" -- D18 same-sign STUDY: the same 2 |eta^pair| cells, the whole pair-pT axis as ONE cell.
 inline std::string DrCorrPlateauModeDir(const std::string& mode)
 {
-    if (mode == "corr")        return "plateau_corrected/";
-    if (mode == "nocorr")      return "3_paireta_bin/";
-    if (mode == "nocorr_9eta") return "9_paireta_bin/";
-    throw std::runtime_error("DrCorrPlateauModeDir: plateau mode must be \"nocorr\", "
-                             "\"nocorr_9eta\" or (step 4 only) \"corr\", got '" + mode + "'");
+    if (mode == "corr")              return "plateau_corrected/";
+    if (mode == "nocorr")            return "3_paireta_bin/";
+    if (mode == "nocorr_9eta")       return "9_paireta_bin/";
+    if (mode == "nocorr_2eta")       return "2_paireta_bin/";
+    if (mode == "nocorr_2eta_ptint") return "2_paireta_bin_pair_pt_integrated/";
+    throw std::runtime_error("DrCorrPlateauModeDir: plateau mode must be \"nocorr\", \"nocorr_9eta\", \"nocorr_2eta\", "
+                             "\"nocorr_2eta_ptint\" or (step 4 only) \"corr\", got '" + mode + "'");
+}
+// D18 barrel / endcap fold (both D18 modes)?
+inline bool DrCorrModeBarrelEndcap(const std::string& mode)
+{
+    DrCorrPlateauModeDir(mode);                       // validates the token
+    return mode == "nocorr_2eta" || mode == "nocorr_2eta_ptint";
+}
+// D18 pair-pT-integrated study mode (the whole pair-pT axis = one fit cell)?
+inline bool DrCorrModeMergePt(const std::string& mode)
+{
+    DrCorrPlateauModeDir(mode);                       // validates the token
+    return mode == "nocorr_2eta_ptint";
 }
 
 // THE TWO QUESTIONS every stage actually asks about a plateau mode. Ask these -- never compare the
@@ -510,11 +578,12 @@ inline bool DrCorrModeNoPlateau(const std::string& mode)
     return mode != "corr";                            // every nocorr* mode
 }
 
-// Does this mode group the 9 filled pair-eta bins into the 3 sign-independent |eta^pair| bins?
+// Does this mode FOLD the 9 filled pair-eta bins into sign-independent |eta^pair| bins (3 for "nocorr", 2 for the D18
+// modes; the boundaries: DrEtaAbsMergeInteriorBoundariesForMode in dr_correction_cell_groups.h)?
 inline bool DrCorrModeMergeEta(const std::string& mode)
 {
     DrCorrPlateauModeDir(mode);                       // validates the token
-    return mode == "nocorr";
+    return mode == "nocorr" || DrCorrModeBarrelEndcap(mode);
 }
 
 // File-name token. "corr" (step 4) carries none, exactly as before.
@@ -523,7 +592,8 @@ inline std::string DrCorrPlateauModeTag(const std::string& mode)
     DrCorrPlateauModeDir(mode);                       // validates the token
     if (mode == "corr")        return "";
     if (mode == "nocorr")      return "_nocorr";
-    return "_nocorr_9eta";
+    if (mode == "nocorr_9eta") return "_nocorr_9eta";
+    return "_" + mode;                                // _nocorr_2eta, _nocorr_2eta_ptint
 }
 
 // Fit output, one file per (sample, WP, step, method, sign, plateau mode). `sign` and
@@ -538,6 +608,115 @@ inline std::string DrCorrFitFile(const DrCorrSample& s, bool use_tight_wp, int s
          + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffBinning::FileSuffix()
          + MCTrigEffPairPt::FileSuffix() + "_step" + std::to_string(step) + "_" + method
          + "_" + sign + DrCorrPlateauModeTag(plateau_mode) + ".root";
+}
+
+// ---------------------------------------------------------------------------------------------
+// D18 (user 2026-11-23, pbpb_overlay_full_efficiencies.md): THE CENTRALITY UNIT EACH PAIR-pT BIN IS FITTED IN (Pb+Pb overlay
+// FULL, opposite sign, plateau mode "nocorr_2eta"). Statistics run out with pair pT (user observation 4), so the centrality
+// cells coarsen with it. Named by coarse pair-pT bin INDEX (1-based, ParamsSet::pair_pt_coarse_bins, N_COARSE_PAIR_PT_BINS = 8)
+// and by unit index (GetDrCorrSampleCtrUnit); the physical pair-pT ranges are composed from the axis by DrCorrD18CellText()
+// and printed by PbPbDrCorrD18Evaluator::Load (never retyped here):
+//   coarse pair-pT bins 1-4 : each default centrality class
+//   coarse pair-pT bin  5   : the merged units 0-10 %, 10-20 % (a class), 20-80 %
+//   coarse pair-pT bins 6-8 : 0-80 % (centrality-integrated)
+// Each entry's units must PARTITION the default classes (checked in DrCorrD18CtrUnit).
+struct DrCorrD18PtRule { int pt_bin_first, pt_bin_last; std::vector<int> units; };
+inline const std::vector<DrCorrD18PtRule>& DrCorrD18PtRules()
+{
+    // units: 0..5 = default classes, 6 = 0-10 %, 7 = 20-80 %, 8 = 0-80 % (DrCorrPbPbCtrGroupDefs order)
+    static const std::vector<DrCorrD18PtRule> r = {{1, 4, {0, 1, 2, 3, 4, 5}}, {5, 5, {6, 2, 7}}, {6, 8, {8}}};
+    return r;
+}
+inline constexpr int kDrCorrD18NPtBins = 8;   // the rule above is written for the 8-bin coarse axis; any other axis THROWS
+static_assert(kDrCorrD18NPtBins == ParamsSet::N_COARSE_PAIR_PT_BINS, "D18 rule written for another coarse pair-pT axis");
+// The units serving pair-pT bin `pt_bin` (1-based).
+inline const std::vector<int>& DrCorrD18UnitsForPtBin(int pt_bin)
+{
+    for (const auto& r : DrCorrD18PtRules())
+        if (pt_bin >= r.pt_bin_first && pt_bin <= r.pt_bin_last) return r.units;
+    throw std::runtime_error("DrCorrD18UnitsForPtBin: pair-pT bin " + std::to_string(pt_bin) + " not covered by the D18 rule");
+}
+// The unit whose fit serves a pair in default class `ctr_class` and pair-pT bin `pt_bin`.
+inline int DrCorrD18CtrUnit(int pt_bin, int ctr_class, int overlay_year = 24)
+{
+    const int nc = DrCorrNCtrClasses(overlay_year);
+    if (ctr_class < 0 || ctr_class >= nc) throw std::runtime_error("DrCorrD18CtrUnit: ctr_class out of range");
+    int found = -1, n = 0;
+    std::vector<int> cover(nc, 0);
+    for (int u : DrCorrD18UnitsForPtBin(pt_bin)) {
+        const DrCorrCtrBin cb = GetDrCorrCtrBin(u, overlay_year, true);
+        for (int m : cb.members) { ++cover.at(m); if (m == ctr_class) { found = u; ++n; } }
+    }
+    for (int k = 0; k < nc; ++k)
+        if (cover[k] != 1)
+            throw std::runtime_error("DrCorrD18CtrUnit: the D18 units of pair-pT bin " + std::to_string(pt_bin)
+                                     + " do not partition the centrality classes (class " + std::to_string(k) + " covered "
+                                     + std::to_string(cover[k]) + "x)");
+    if (n != 1) throw std::runtime_error("DrCorrD18CtrUnit: internal inconsistency");
+    return found;
+}
+// Every unit any rule uses (for drivers / plotters).
+inline std::vector<int> DrCorrD18AllUnits()
+{
+    std::vector<int> u;
+    for (const auto& r : DrCorrD18PtRules())
+        for (int x : r.units) if (std::find(u.begin(), u.end(), x) == u.end()) u.push_back(x);
+    std::sort(u.begin(), u.end());
+    return u;
+}
+// The D18 plateau mode of the production fits and of the same-sign pT-integrated study.
+inline const char* DrCorrD18Mode()      { return "nocorr_2eta"; }
+inline const char* DrCorrD18PtIntMode() { return "nocorr_2eta_ptint"; }
+// The centrality-integrated unit (members = every default class) the same-sign study is fitted in -- derived, never a literal.
+inline int DrCorrD18IntegratedUnit(int overlay_year = 24)
+{
+    const int nc = DrCorrNCtrClasses(overlay_year);
+    for (int u = nc; u < DrCorrNCtrUnits(overlay_year); ++u)
+        if ((int)GetDrCorrCtrBin(u, overlay_year, true).members.size() == nc) return u;
+    throw std::runtime_error("DrCorrD18IntegratedUnit: no merged unit spans every centrality class");
+}
+// D18 (user 2026-11-23): THE barrel / endcap |eta^pair| boundary of the fold (dr_correction_cell_groups.h looks it up as an
+// existing edge of the filled axis). 1.0 = an existing edge; the RPC barrel / TGC endcap overlap is 1.0-1.05 (KB
+// ATLAS_Run2_muon_reconstruction.md); user choice 2026-11-23.
+inline const std::vector<double>& DrCorrD18EtaBoundaries()
+{
+    static const std::vector<double> b = {1.0};
+    return b;
+}
+// The D18 cell definition in physics words, for figure headers -- composed from the canonical axes and the rule (never retyped).
+inline std::string DrCorrD18CellText()
+{
+    static const ParamsSet pms{};
+    const auto& e = pms.pair_pt_coarse_bins;
+    if ((int)e.size() - 1 != kDrCorrD18NPtBins) throw std::runtime_error("DrCorrD18CellText: pair-pT axis != the D18 rule's");
+    std::string t = Form("fitted per (p_{T}^{pair}, |#eta^{pair}| < %.3g / > %.3g) cell, centrality classes", DrCorrD18EtaBoundaries().at(0),
+                         DrCorrD18EtaBoundaries().at(0));
+    for (const auto& r : DrCorrD18PtRules()) {
+        if (r.units.size() == 1) { t += Form("; integrated for p_{T}^{pair} > %.4g GeV", e.at(r.pt_bin_first - 1)); continue; }
+        bool all_classes = true;
+        for (int u : r.units) all_classes = all_classes && GetDrCorrCtrBin(u, 24, true).members.size() == 1;
+        if (all_classes) continue;
+        t += Form("; %.4g < p_{T}^{pair} < %.4g GeV:", e.at(r.pt_bin_first - 1), e.at(r.pt_bin_last));
+        for (size_t i = 0; i < r.units.size(); ++i) {
+            const DrCorrCtrBin cb = GetDrCorrCtrBin(r.units[i], 24, true);
+            t += Form("%s %d-%d%%", i ? "," : "", cb.lo, cb.hi);
+        }
+    }
+    return t;
+}
+// The overlay MC's most peripheral default class is filled only by the b 9-12 fm tail (pbpb_overlay_full_efficiencies.md §2):
+// every figure of a centrality range that INCLUDES that class carries "*" and this footnote (one wording, here).
+inline const char* DrCorrMCCtrFootnote() { return "* MC: b < 12 fm only (#approx 50-65%)"; }
+inline bool DrCorrCtrHasTopClass(const DrCorrSample& s, int overlay_year = 24)
+{
+    return s.ctr_hi == GetDrCorrCtrBin(DrCorrNCtrClasses(overlay_year) - 1, overlay_year).hi;
+}
+// D18 plot trees (user 2026-11-23): <plot root>/mc_based<WP/binning tag>/{opposite_sign,same_sign}/ -- NO sample leaf: the FULL
+// production is THE Pb+Pb sample (more statistics later overwrite these plots in place).
+inline std::string DrCorrD18PlotBase(const DrCorrSample& s, bool use_tight_wp)
+{
+    if (!DrCorrFitOnly(s.key)) throw std::runtime_error("DrCorrD18PlotBase: the D18 plot tree is the overlay FULL's only");
+    return s.plot_root + "mc_based" + DrCorrOutTag(use_tight_wp) + "/";
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -17,13 +17,15 @@
 #
 # Stages (STAGES, default all, in this order):
 #   trig     FillMCTrigEffHists Step 1+2 -> FitMCSinglesEffcy -> Step 3 -> Step 4, per centrality
-#   drfit    run_dr_correction_fits.sh Step 3 (FULL: expo_enh, polyu_enh_rp05; TEST: expo, polyu_fixedRp, interp) x SS, OS x plateau
-#            modes nocorr = 3 |eta^pair| [nominal] and nocorr_9eta, + Step-4 fits (FULL: the same two forms, both modes; TEST: interp both
-#            modes, expo nocorr; OS + SS) and their plots (Step 4: view dr0_2 only)
+#   drfit    FULL (D18, user 2026-11-23): plot_mc_trig_eff per class (Step 1-4 measurement plots), merge_pbpb_dr_ctr_hists (Step-3/4
+#            histograms of the merged centrality units 0-10 / 20-80 / 0-80 %), fit_dr_corrections Steps 3 + 4 x expo_enh, polyu_enh_rp05
+#            on the barrel / endcap |eta^pair| cells (nocorr_2eta): OPPOSITE sign in every centrality unit, SAME sign in 0-80 % (+ the
+#            pair-pT-integrated nocorr_2eta_ptint, both signs, 0-80 %) for the same-sign study; plots plot_pbpb_dr_fits_d18 (os + ss).
+#            TEST: run_dr_correction_fits.sh Step 3 (expo, polyu_fixedRp, interp) x SS, OS x nocorr / nocorr_9eta + Step-4 fits
+#            (interp both modes, expo nocorr; OS + SS) and their plots (Step 4: view dr0_2 only)
 #   closure  [FULL only] FillPbPbMCTrigEffClosure (union eps_single (eps1+eps2) - eps1 eps2 eps_cross, the 3 Step-3/Step-4 form
-#            combinations, 3 |eta^pair| cells, D15) per centrality, plot_pbpb_mc_trig_eff_closure (vs centrality),
-#            plot_pbpb_mc_trig_eff_closure_views (pp-layout views, pT < 74 GeV) and plot_pbpb_dr_fit_compr_3_vs_9_paireta (applied
-#            fitted dR, Steps 3/4, both forms) per centrality
+#            combinations, D18 dR cells) per centrality, plot_pbpb_mc_trig_eff_closure (vs centrality) and
+#            plot_pbpb_mc_trig_eff_closure_views (pp-layout views, pT < 74 GeV) per centrality
 #   recoeff  pair reco eff, 3D cells (FULL: pp fine low-pT pair-pT axis + ln-pT interp, D17; TEST: coarse): migration fill, truth- and reco-binned products + plots, migration plots;
 #            [FULL only] strict + split (MC prior, data-like eta^pair reweighting, D6/D7) closures + plots.
 #            PREREQUISITE of the split closure: the Pb+Pb data rw target (reco_binned/fill_pbpb_data_pair_eta_smoothness.C, 4 years +
@@ -82,11 +84,12 @@ has(){ [[ " $STAGES " == *" $1 "* ]]; }
 # only the macros of the selected stages
 compile(){ run "$1" "compile_${2%%.*}" -e ".L $2+"; }
 has trig    && { compile "$R" FillMCTrigEffHists.cxx; compile "$R" FitMCSinglesEffcy.cxx; }
-has drfit   && { compile "$M" fit_dr_corrections.cxx; compile "$M" plot_dr_correction_fits.cxx; }
-has drfit   && compile "$M" plot_mc_trig_eff.cxx   # run_dr_correction_fits.sh Stage 1 (plateau file)
+has drfit   && { compile "$M" fit_dr_corrections.cxx; compile "$M" plot_mc_trig_eff.cxx; }   # Stage 1 = plot_mc_trig_eff
+has drfit   && $IS_TEST && compile "$M" plot_dr_correction_fits.cxx
+has drfit   && ! $IS_TEST && { compile "$M" merge_pbpb_dr_ctr_hists.cxx; compile "$M" plot_pbpb_dr_fits_d18.cxx; }
 if has closure && ! $IS_TEST; then
   for m in FillPbPbMCTrigEffClosure.cxx; do compile "$R" $m; done
-  for m in plot_pbpb_mc_trig_eff_closure.cxx plot_pbpb_mc_trig_eff_closure_views.cxx plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx; do compile "$M" $m; done
+  for m in plot_pbpb_mc_trig_eff_closure.cxx plot_pbpb_mc_trig_eff_closure_views.cxx; do compile "$M" $m; done
 fi
 if has recoeff; then
   compile "$RE/bin_migration" fill_overlay_fullsim_pair_bin_migration.C; compile "$RE/bin_migration" plot_overlay_fullsim_pair_bin_migration.cxx
@@ -97,8 +100,9 @@ fi
 COMPILED="$L/.compiled"; touch "$COMPILED"   # every ACLiC library of the selected stages is built before this marker
 log "sample $OVERLAY_KEY (year $OVERLAY_YEAR), centrality bins: $CTR_BINS, stages: $STAGES, logs $L"
 SD="$(fullsim_sample_dir "$OVERLAY_KEY")" || fail "unknown sample $OVERLAY_KEY"
+# $1 = a class (0..5) or, FULL only, a D18 merged unit (GetDrCorrSampleCtrUnit)
 ctr_tag_raw(){ ( cd "$M" && root -l -b -q -e '#include "dr_correction_sample_cfg.h"' \
-             -e "std::cout << \"CTRTAG=\" << GetDrCorrSample(\"$OVERLAY_KEY\", true, $OVERLAY_YEAR, $1).ctr_file_suffix << std::endl;" 2>&1 \
+             -e "std::cout << \"CTRTAG=\" << GetDrCorrSampleCtrUnit(\"$OVERLAY_KEY\", true, $OVERLAY_YEAR, $1).ctr_file_suffix << std::endl;" 2>&1 \
            | sed -n 's/^CTRTAG=//p' ) || true; }
 # validated: FULL -> always _ctr<lo>_<hi>; TEST -> "" for bin 0, _ctr<lo>_<hi> otherwise (GetDrCorrSample). Callers use T=$(ctr_tag k) and
 # then check_tag, because `fail` inside $(...) would only end the subshell.
@@ -122,9 +126,47 @@ if has trig; then log "== trig"
   done
 fi
 
-if has drfit; then log "== drfit"
-  # D15 (FULL): the enhancement forms only; TEST keeps the legacy methods
-  if $IS_TEST; then S3M="expo polyu_fixedRp interp"; else S3M="expo_enh polyu_enh_rp05"; fi
+if has drfit && ! $IS_TEST; then log "== drfit (FULL, D18)"
+  # the D18 unit lists, from the C++ tables (never retyped here)
+  D18Q="$( cd "$M" && root -l -b -q -e '#include "dr_correction_sample_cfg.h"' \
+           -e 'std::cout << "UNITS="; for (int u : DrCorrD18AllUnits()) std::cout << u << " "; std::cout << std::endl;' \
+           -e 'std::cout << "MERGED="; for (int u : DrCorrD18AllUnits()) if (GetDrCorrSampleCtrUnit("overlay", true, 24, u).ctr_members.size() > 1) std::cout << u << " "; std::cout << std::endl;' \
+           -e 'std::cout << "INTEG=" << DrCorrD18IntegratedUnit() << std::endl;' 2>&1 || true )"
+  D18_UNITS=$(sed -n 's/^UNITS=//p' <<< "$D18Q"); D18_MERGED=$(sed -n 's/^MERGED=//p' <<< "$D18Q"); D18_INT=$(sed -n 's/^INTEG=//p' <<< "$D18Q")
+  [[ -n "$D18_UNITS" && -n "$D18_MERGED" && "$D18_INT" =~ ^[0-9]+$ ]] || fail "cannot resolve the D18 centrality units (got '$D18Q')"
+  [[ "$CTR_BINS" == "0 1 2 3 4 5" ]] || log "  NOTE: CTR_BINS='$CTR_BINS' -- Stage 1 for these classes only; the D18 fits use every class's Step-3/4 histograms on disk"
+  for k in $CTR_BINS; do   # Stage 1: Step 1-4 measurement plots (+ the plateau file, which the D18 fits no longer read)
+    # same checks as run(), minus ONE expected line: the Step-1 sanity hist file is not produced by this driver (see header)
+    ( cd "$M" && root -l -b -q "plot_mc_trig_eff.cxx+(\"$OVERLAY_KEY\", true, $OVERLAY_YEAR, $k)" ) > "$L/measure_$k.log" 2>&1; rc=$?
+    e=$(grep -E 'xception|[^_]error:|Error in <|terminate called|what\(\):|\*\*\* Break \*\*\*|SKIPPED' "$L/measure_$k.log" \
+        | grep -v -c -E 'Error in <TFile::TFile>: file .*mc_trig_eff_hists_[^ ]*_sanity\.root does not exist')
+    [[ $rc == 0 && $e == 0 ]] || fail "measure_$k (rc=$rc, $e error lines) -- see $L/measure_$k.log"
+    log "  ok measure_$k"
+  done
+  for u in $D18_MERGED; do for st in 3 4; do
+    T=$(ctr_tag $u); [[ "$T" =~ ^_ctr[0-9]+_[0-9]+$ ]] || fail "cannot resolve the tag of D18 unit $u (got '$T')"
+    run "$M" "merge_${st}_$u" "merge_pbpb_dr_ctr_hists.cxx+($u, $st, true, $OVERLAY_YEAR)"
+    fresh "$(fullsim_hists_file "$SD" "$LBL$T" "" "_step$st")"
+  done; done
+  for u in $D18_UNITS; do
+    T=$(ctr_tag $u); [[ "$T" =~ ^_ctr[0-9]+_[0-9]+$ ]] || fail "cannot resolve the tag of D18 unit $u (got '$T')"
+    SG="os"; [[ $u == "$D18_INT" ]] && SG="os ss"   # same sign: the centrality-integrated study only (D18)
+    for st in 3 4; do for m in expo_enh polyu_enh_rp05; do for sg in $SG; do
+      run "$M" "fit${st}_${m}_${sg}_$u" "fit_dr_corrections.cxx+(\"$OVERLAY_KEY\", true, $st, \"$m\", \"$sg\", \"nocorr_2eta\", $OVERLAY_YEAR, $u)"
+      fresh "$(fullsim_fit_file "$SD" "$LBL$T" "" "" $st "$m" "_$sg" "_nocorr_2eta")"
+      if [[ $u == "$D18_INT" ]]; then
+        run "$M" "fit${st}_${m}_${sg}_ptint" "fit_dr_corrections.cxx+(\"$OVERLAY_KEY\", true, $st, \"$m\", \"$sg\", \"nocorr_2eta_ptint\", $OVERLAY_YEAR, $u)"
+        fresh "$(fullsim_fit_file "$SD" "$LBL$T" "" "" $st "$m" "_$sg" "_nocorr_2eta_ptint")"
+      fi
+    done; done; done
+  done
+  for st in 3 4; do for m in expo_enh polyu_enh_rp05; do for w in os ss; do
+    run "$M" "plot_d18_${st}_${m}_$w" "plot_pbpb_dr_fits_d18.cxx+($st, \"$m\", \"$w\")"
+  done; done; done
+fi
+
+if has drfit && $IS_TEST; then log "== drfit (TEST, legacy methods)"
+  S3M="expo polyu_fixedRp interp"
   for k in $CTR_BINS; do
     T=$(ctr_tag $k); check_tag $k "$T"
     ( cd "$A/pipelines" && CTR_BIN=$k SAMPLES=$OVERLAY_KEY OVERLAY_YEAR=$OVERLAY_YEAR WPS=tight STEPS=3 \
@@ -137,7 +179,7 @@ if has drfit; then log "== drfit"
     done; done
     log "  ok drfits3_$k"
     for pm in nocorr nocorr_9eta; do
-      if $IS_TEST; then S4M="interp"; [[ $pm == nocorr ]] && S4M="interp expo"; else S4M="expo_enh polyu_enh_rp05"; fi
+      S4M="interp"; [[ $pm == nocorr ]] && S4M="interp expo"
       for m in $S4M; do
         for sg in os ss; do
           run "$M" "s4_${m}_${pm}_${sg}_$k" "fit_dr_corrections.cxx+(\"$OVERLAY_KEY\", true, 4, \"$m\", \"$sg\", \"$pm\", $OVERLAY_YEAR, $k)"
@@ -155,13 +197,10 @@ if has closure; then
   else log "== closure"
     for k in $CTR_BINS; do
       T=$(ctr_tag $k); check_tag $k "$T"
-      # D15: form comparison on the 3 |eta^pair| dR cells only (user 2026-11-16)
-      run "$R" "closure_formcmp_$k" "FillPbPbMCTrigEffClosure.cxx+($k, true, \"nocorr\")"
-      fresh "$(fullsim_closure_file "$SD" "$LBL$T" "" "_union_formcmp_nocorr")"
+      # D18 (user 2026-11-23): form comparison on the D18 dR cells (barrel / endcap, centrality units per pair-pT bin)
+      run "$R" "closure_formcmp_$k" "FillPbPbMCTrigEffClosure.cxx+($k, true, \"nocorr_2eta\")"
+      fresh "$(fullsim_closure_file "$SD" "$LBL$T" "" "_union_formcmp_nocorr_2eta")"
       run "$M" "closure_views_$k" "plot_pbpb_mc_trig_eff_closure_views.cxx+($k)"
-      for st in 3 4; do for m in expo_enh polyu_enh_rp05; do
-        run "$M" "dr_compr_${st}_${m}_$k" "plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx+($k, $st, \"$m\")"
-      done; done
     done
     if [[ "$CTR_BINS" == "0 1 2 3 4 5" ]]; then
       run "$M" plot_closure -e '.L plot_pbpb_mc_trig_eff_closure.cxx+' -e 'plot_pbpb_mc_trig_eff_closure()'

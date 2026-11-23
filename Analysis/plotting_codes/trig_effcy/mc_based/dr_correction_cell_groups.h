@@ -88,6 +88,24 @@ inline DrAxisGroups MakeDrIdentityGroups(const TAxis* ax)
     return G;
 }
 
+// D18 (user 2026-11-23): the whole filled pair-pT axis as ONE group (the pair-pT-INTEGRATED cell of the Pb+Pb same-sign
+// study, mode "nocorr_2eta_ptint"). Projected exactly like any group: num/denom/errA/errB summed before the ratio.
+inline DrAxisGroups MakeDrAllInOneGroup(const TAxis* ax)
+{
+    if (!ax) throw std::runtime_error("MakeDrAllInOneGroup: null axis");
+    DrAxisGroups G;
+    G.n = 1;
+    G.ranges = {{{1, ax->GetNbins()}}};
+    G.edges = {ax->GetBinLowEdge(1), ax->GetBinUpEdge(ax->GetNbins())};
+    G.merged = true;
+    return G;
+}
+// The pair-pT grouping of a plateau mode: identity, except the pT-integrated D18 study mode.
+inline DrAxisGroups MakeDrPtGroups(const TAxis* pt_axis, const std::string& mode)
+{
+    return DrCorrModeMergePt(mode) ? MakeDrAllInOneGroup(pt_axis) : MakeDrIdentityGroups(pt_axis);
+}
+
 // THE PAIR-ETA GROUP BOUNDARIES (user, 2026-09-03; SUPERSEDES the 2026-08-24 signed
 // negative-endcap/barrel/positive-endcap grouping -- see the header comment and
 // docs/tracking/mc_trigeff_dr_binning_approaches.md). Sign-independent |eta^pair| INTERIOR
@@ -99,12 +117,28 @@ inline const std::vector<double>& DrEtaAbsMergeInteriorBoundaries()
     static const std::vector<double> b = {1.0, 2.0};
     return b;
 }
+// D18 (user 2026-11-23, pbpb_overlay_full_efficiencies.md; Pb+Pb overlay FULL, modes "nocorr_2eta" / "nocorr_2eta_ptint"):
+// TWO |eta^pair| cells, barrel |eta^pair| < 1.0 / endcap 1.0 - axis top. 1.0 = an EXISTING edge of the filled axis (the RPC
+// barrel / TGC endcap overlap is 1.0-1.05, KB ATLAS_Run2_muon_reconstruction.md; 1.05 is not an edge and was not adopted, user).
+inline const std::vector<double>& DrEtaAbsMergeInteriorBoundariesBarrelEndcap()
+{
+    return DrCorrD18EtaBoundaries();   // the ONE definition: dr_correction_sample_cfg.h
+}
+// The |eta^pair| interior boundaries of a FOLDING plateau mode (DrCorrModeMergeEta(mode) == true).
+inline const std::vector<double>& DrEtaAbsMergeInteriorBoundariesForMode(const std::string& mode)
+{
+    if (DrCorrModeBarrelEndcap(mode)) return DrEtaAbsMergeInteriorBoundariesBarrelEndcap();
+    if (mode == "nocorr") return DrEtaAbsMergeInteriorBoundaries();
+    throw std::runtime_error("DrEtaAbsMergeInteriorBoundariesForMode: mode '" + mode + "' does not fold pair eta");
+}
 
 // Build the pair-eta grouping. `merge_eta` comes from DrCorrModeMergeEta(plateau_mode). The
 // barrel group (|eta| < the first boundary) straddles zero and is therefore ONE contiguous source
 // range; every other group is the UNION of a negative-eta and a positive-eta source sub-range
 // (e.g. |eta| in [1,2) = source bins covering [-2,-1) UNION source bins covering [1,2)).
-inline DrAxisGroups MakeDrEtaGroups(const TAxis* eta_axis, bool merge_eta)
+// `fold_mode` (D18) selects the boundaries of the fold: "nocorr" (DEFAULT, the 3-|eta| fold every pre-D18 caller means by
+// merge_eta = true) or "nocorr_2eta" / "nocorr_2eta_ptint" (barrel / endcap). Ignored when merge_eta is false.
+inline DrAxisGroups MakeDrEtaGroups(const TAxis* eta_axis, bool merge_eta, const std::string& fold_mode = "nocorr")
 {
     if (!eta_axis) throw std::runtime_error("MakeDrEtaGroups: null pair-eta axis");
     if (!merge_eta) return MakeDrIdentityGroups(eta_axis);
@@ -134,7 +168,7 @@ inline DrAxisGroups MakeDrEtaGroups(const TAxis* eta_axis, bool merge_eta)
     const double eta_max = eta_hi;
 
     std::vector<double> ab = {0.0};                                  // |eta| boundaries
-    for (double b : DrEtaAbsMergeInteriorBoundaries()) ab.push_back(b);
+    for (double b : DrEtaAbsMergeInteriorBoundariesForMode(fold_mode)) ab.push_back(b);
     ab.push_back(eta_max);
     for (size_t i = 1; i < ab.size(); ++i)
         if (ab[i] <= ab[i - 1])

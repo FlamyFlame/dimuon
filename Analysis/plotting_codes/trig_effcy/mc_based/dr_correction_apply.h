@@ -110,6 +110,24 @@
 // dr_correction_sample_cfg.h applies to a measured plateau. A cell that fails it is NOT silently
 // used: it is announced and falls through to the raw-bin placeholder.
 // =================================================================================================
+// THE acceptance of one cell fit of a FIT-ONLY sample (Pb+Pb overlay FULL; D15 + D16): fit_ok = 1, a stored TF1, the fitted
+// baseline C usable (DrCorrPlateauUsable on C and its error; the free baseline is the LAST parameter) and the D16 GoF p-value
+// >= kDrCorrFitMinPValue on the cell's own fitted points. No C / measured-plateau screen (D15). Shared by
+// DrCorrectionEvaluator (which applies it) and the D18 plotter (accepted fit drawn, rejected cell = points only), so the
+// figures and the closure cannot disagree about which cells carry a correction. `why` = the rejection reason ("" if accepted).
+inline bool DrCorrFitOnlyCellAccepted(double fit_ok, const TF1* f, const TGraphErrors* g, std::string* why = nullptr)
+{
+    auto r = [&](const char* w) { if (why) *why = w; return false; };
+    if (why) why->clear();
+    if (!(fit_ok > 0.5)) return r("fit_ok = 0");
+    if (!f || f->GetNpar() < 1) return r("no TF1 stored");
+    const int ip = f->GetNpar() - 1;
+    if (!DrCorrPlateauUsable(f->GetParameter(ip), f->GetParError(ip))) return r("baseline C unusable");
+    const double p = DrCorrFitPValue(f, g);
+    if (p >= 0. && p < kDrCorrFitMinPValue) return r("GoF p < 1e-3");
+    return true;
+}
+
 struct DrCorrectionEvaluator {
 
     // Beyond this dR no correction is measured and none is assumed. MUST equal the fit domain's
@@ -189,6 +207,9 @@ struct DrCorrectionEvaluator {
         label  = cfg.mc_label;
         eta_folded = DrCorrModeMergeEta(plateau_mode);
 
+        if (DrCorrModeMergePt(plateau_mode))   // D18: the pT-integrated mode is a same-sign STUDY, never applied
+            throw std::runtime_error("DrCorrectionEvaluator: plateau mode '" + plateau_mode + "' is the pair-pT-integrated "
+                                     "same-sign study (D18) -- it is never applied");
         if (!DrCorrModeNoPlateau(plateau_mode))
             throw std::runtime_error("DrCorrectionEvaluator: plateau mode '" + plateau_mode +
                                      "' has no free baseline C, so its baseline screen is undefined "
@@ -340,6 +361,10 @@ struct DrCorrectionEvaluator {
                                       << " < " << kDrCorrFitMinPValue << " -> rejected" << std::endl;
                         }
                         if (gof_ok && DrCorrPlateauUsable(C, eC) && (screen_off || DrCorrBaselineConsistent(C, measured_plateau(iy, iz), measured_plateau_err(iy, iz), imprecise_skip))) {
+                            if (fit_only && !DrCorrFitOnlyCellAccepted(h_fit_ok->GetBinContent(iy, iz), f,
+                                    dynamic_cast<TGraphErrors*>(ff->Get(Form("g_step%d_pt%d_eta%d", step, iy, iz)))))
+                                throw std::runtime_error("DrCorrectionEvaluator: internal inconsistency -- cell accepted here but rejected "
+                                                         "by DrCorrFitOnlyCellAccepted");
                             c.fit = f; c.C = C; ++n_fitted;
                             note_screen_skip(iy, iz, C, "fitted");
                             // The screen bounds the DENOMINATOR C, not the delivered correction
@@ -374,6 +399,12 @@ struct DrCorrectionEvaluator {
                     }
                 }
                 if (fit_only) {   // D15: no fallback tier -- eps_dR = 1 in this cell (Cell default: no fit, no raw)
+                    // the shared acceptance (DrCorrFitOnlyCellAccepted, also used by the D18 plotter) must agree: REJECTED here
+                    if (DrCorrFitOnlyCellAccepted(h_fit_ok->GetBinContent(iy, iz),
+                                                  dynamic_cast<TF1*>(ff->Get(Form("f_step%d_pt%d_eta%d", step, iy, iz))),
+                                                  dynamic_cast<TGraphErrors*>(ff->Get(Form("g_step%d_pt%d_eta%d", step, iy, iz)))))
+                        throw std::runtime_error("DrCorrectionEvaluator: internal inconsistency -- cell rejected here but accepted by "
+                                                 "DrCorrFitOnlyCellAccepted");
                     ++n_dead; ++n_cells_fit_only_unity;
                     std::cout << "  ** D15 cell (pair pT bin " << iy << ", pair eta bin " << iz << "): no accepted fit ("
                               << (h_fit_ok->GetBinContent(iy, iz) < 0.5 ? "fit_ok = 0"
@@ -396,7 +427,7 @@ struct DrCorrectionEvaluator {
                                                  "{num,denom,errA,errB} in " + hist_path);
                     Gpt  = MakeDrIdentityGroups(h3n->GetYaxis());
                     Geta = MakeDrEtaGroups(h3n->GetZaxis(),
-                                           DrCorrModeMergeEta(plateau_mode));
+                                           DrCorrModeMergeEta(plateau_mode), plateau_mode);
                     if (Gpt.n != npt || Geta.n != neta)
                         throw std::runtime_error("DrCorrectionEvaluator: the fit file has "
                             + std::to_string(npt) + "x" + std::to_string(neta)
@@ -544,6 +575,75 @@ struct DrCorrectionEvaluator {
                   << c.n_floor << " floored at " << kMinCorr << ", " << c.n_cap << " capped at "
                   << kMaxCorr << ", " << c.n_outside << " outside the cell grid (must be 0)"
                   << std::endl;
+    }
+};
+
+// =================================================================================================
+// D18 (user 2026-11-23, pbpb_overlay_full_efficiencies.md): the Pb+Pb overlay FULL eps_dR of ONE (step, form) for pairs of ONE
+// default centrality class. Each pair-pT bin is served by the fit of the centrality UNIT the D18 rule assigns to it
+// (DrCorrD18CtrUnit: own class in coarse pair-pT bins 1-4, 0-10 / 10-20 / 20-80 % in bin 5, 0-80 % in bins 6-8), all on the barrel / endcap
+// |eta^pair| cells (mode "nocorr_2eta"). Inside one unit the per-cell rules of DrCorrectionEvaluator apply unchanged (fitted
+// only, a rejected cell -> eps_dR = 1 until the user's Scenario I / II decision).
+// =================================================================================================
+struct PbPbDrCorrD18Evaluator {
+    int ctr_class = -1, step = 3;
+    std::string method, sign;
+    std::map<int, std::unique_ptr<DrCorrectionEvaluator>> by_unit;   // unit -> its fits
+    std::vector<int> unit_of_pt_bin;                                  // [pt bin - 1] -> unit
+    std::unique_ptr<TAxis> pt_axis;
+    std::atomic<long long> n_outside_pt{0};
+
+    void Load(int ctr_class_in, bool use_tight_wp, const std::string& method_in, const std::string& sign_in, int step_in,
+              int overlay_year = 24)
+    {
+        ctr_class = ctr_class_in; step = step_in; method = method_in; sign = sign_in;
+        static const ParamsSet pms{};
+        const auto& e = pms.pair_pt_coarse_bins;
+        if ((int)e.size() - 1 != kDrCorrD18NPtBins)
+            throw std::runtime_error("PbPbDrCorrD18Evaluator: the D18 rule is written for " + std::to_string(kDrCorrD18NPtBins)
+                                     + " coarse pair-pT bins, ParamsSet::pair_pt_coarse_bins has " + std::to_string((int)e.size() - 1));
+        pt_axis.reset(new TAxis((int)e.size() - 1, e.data()));
+        unit_of_pt_bin.assign(kDrCorrD18NPtBins, -1);
+        for (int b = 1; b <= kDrCorrD18NPtBins; ++b) {
+            const int u = DrCorrD18CtrUnit(b, ctr_class, overlay_year);
+            unit_of_pt_bin[b - 1] = u;
+            if (by_unit.count(u)) continue;
+            const DrCorrSample cfg = GetDrCorrSampleCtrUnit("overlay", use_tight_wp, overlay_year, u);
+            auto ev = std::make_unique<DrCorrectionEvaluator>();
+            ev->Load(cfg, use_tight_wp, method, sign, DrCorrD18Mode(), step);
+            const TAxis* ax = ev->h_fit_ok->GetXaxis();
+            if (ax->GetNbins() != pt_axis->GetNbins())
+                throw std::runtime_error("PbPbDrCorrD18Evaluator: fit file of unit " + std::to_string(u) + " has another pair-pT axis");
+            for (int i = 1; i <= ax->GetNbins() + 1; ++i)
+                if (std::fabs(ax->GetBinLowEdge(i) - pt_axis->GetBinLowEdge(i)) > 1e-6 * std::fabs(pt_axis->GetBinLowEdge(i)))
+                    throw std::runtime_error("PbPbDrCorrD18Evaluator: fit-file pair-pT edges != ParamsSet::pair_pt_coarse_bins");
+            if (!by_unit.empty()) {   // every unit on the same |eta^pair| cells
+                const TAxis* ay0 = by_unit.begin()->second->h_fit_ok->GetYaxis();
+                const TAxis* ay  = ev->h_fit_ok->GetYaxis();
+                bool same = ay->GetNbins() == ay0->GetNbins();
+                for (int i = 1; same && i <= ay->GetNbins() + 1; ++i) same = std::fabs(ay->GetBinLowEdge(i) - ay0->GetBinLowEdge(i)) < 1e-6;
+                if (!same) throw std::runtime_error("PbPbDrCorrD18Evaluator: unit " + std::to_string(u) + " has another |eta^pair| cell axis");
+            }
+            std::cout << "  D18 [step " << step << " / " << method << " / class " << ctr_class << "]: unit " << u << " = "
+                      << cfg.ctr_lo << "-" << cfg.ctr_hi << " %" << std::endl;
+            by_unit[u] = std::move(ev);
+        }
+        for (int b = 1; b <= kDrCorrD18NPtBins; ++b)
+            std::cout << Form("    pair pT [%.4g, %.4g) GeV -> unit %d", e[b - 1], e[b], unit_of_pt_bin[b - 1]) << std::endl;
+    }
+    // the (pT x |eta^pair|) cell grid every unit shares (for the consumers' axis checks)
+    const TH2D* CellGrid() const { return by_unit.begin()->second->h_fit_ok.get(); }
+    double Eval(double dr, double pair_pt, double pair_eta)
+    {
+        const int ib = pt_axis->FindBin(pair_pt);
+        if (ib < 1 || ib > pt_axis->GetNbins()) { ++n_outside_pt; return 1.0; }
+        return by_unit.at(unit_of_pt_bin[ib - 1])->Eval(dr, pair_pt, pair_eta);
+    }
+    void PrintStats() const
+    {
+        std::cout << "PbPbDrCorrD18Evaluator [step " << step << " / " << method << " / class " << ctr_class << "]: "
+                  << n_outside_pt.load() << " pairs outside the pair-pT axis (must be 0)" << std::endl;
+        for (const auto& kv : by_unit) { std::cout << "   unit " << kv.first << ": "; kv.second->PrintStats(); }
     }
 };
 
