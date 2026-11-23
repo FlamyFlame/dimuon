@@ -790,7 +790,7 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
 ## Latest Stage
 2026-11-23 (session "pbpb reco eff fine pT") DONE — D17: Pb+Pb pair reco eff on the pp fine low-pT pair-pT axis + ln-pT interp; all
 reco-eff products + plots (6 ctr) regenerated, closures redone (user), code review APPROVED it.2, plot review APPROVED it.4 (Progress Log
-2026-11-23). OPEN for the user: delete the stale `_ptfine` duplicates + `closure/pt_fine_interp/` (listed in the Progress Log). Nothing
+2026-11-23). Stale `_ptfine` duplicates + `closure/pt_fine_interp/` deleted by the user (2026-11-23, verified 0 left). Nothing
 propagated (no Pb+Pb consumer).
 
 2026-11-16 (session "centrality shape comparison") DONE (Progress Log same date; /review-plot APPROVED it.4). Was: PLAN — user: show EXPLICITLY that the centrality dependence is not only a
