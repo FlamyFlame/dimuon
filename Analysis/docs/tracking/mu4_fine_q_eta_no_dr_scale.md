@@ -864,3 +864,18 @@ it.1 CRITICAL applied-demo grouping, WARNINGs closure-driver layout + silent D49
 mc_trig_eff/backup/step4_obsolete_20261115/ and plots/pp_trigger_efficiency/step4_obsolete_20261115/. Live chain FIRST_STAGE=2
 run_mc_trigeff_mu4_stitch.sh (both groupings + stage-8 comparisons) 23:0x-23:25, all artefacts validated. Results R17. Crossx NOT rerun.
 Pb+Pb label regeneration done (810 PNGs, R17).
+2026-11-23 (diagnosis, user; NO procedure change): why the OS Step-3 dR-fit baseline C >~ 1.1 at pair pT 25.8-74.2 GeV (coarse cells 3-5)
+x |eta^pair| 2.0-2.2 (3-bin C 1.146/1.131/1.098; 9-bin (2.0,2.2) 1.147/1.306/1.143, (-2.2,-2.0) 1.091/1.093/1.097). Hypothesis (user): a
+0.2-wide |eta^pair| cell with dR > 0.4 forces large |dphi| -> phi modularity of MS/toroid. Plan: new diagnosis macro
+plotting_codes/trig_effcy/mc_based/diag_pair_eta_fwd_plateau.cxx (includes FillMCTrigEffHists.cxx: same selection, eps_MC evaluator,
+weights, errors; self-check vs the live step3 OS 3D, throws on mismatch), pp_full Tight OS, dR < 1 (fit range): |deta| vs |dphi|,
+|eta^pair| vs phi^pair, |dphi| vs dR + profile, eps_pair/(eps1 eps2) vs |deta| and vs |dphi|. Output
+plots/pp_trigger_efficiency/mc_based/step3_dr_fit/pair_eta_2_2.2_plateau_diagnosis/ (diagnosis: no /review-plot).
+2026-11-23 DONE (diagnosis). diag_pair_eta_fwd_plateau.cxx run (pp_full Tight OS, eps form fermi_expu_wmin0p2_lmax15_fit_only, 0 floor
+firings); self-check vs mc_trig_eff_hists_pp24_full_step3.root OS zoom 3D: max rel diff 1.4e-15 (exact reproduction of Step 3). 4 PNGs +
+diag_hists.root in .../step3_dr_fit/pair_eta_2_2.2_plateau_diagnosis/. Observations: (1) the ratio rises from ~0.75-0.8 to ~1.1-1.17 vs
+|deta| AND vs |dphi| alike (threshold ~0.2-0.3 in both); not specific to large |dphi|. (2) |deta| reaches 0.8 in the cell; <|dphi|>(dR) ~
+0.8-0.85 dR, so dphi dominates on average but does not exclusively make the large-dR pairs. (3) above 36.7 GeV the dR > 0.4 region holds
+only a few dozen weighted entries; at 52-74 GeV the ratio is already ~1.1 from |dphi| ~ 0.17. (4) no phi^pair structure visible at this
+statistics. Phi-modularity hypothesis neither confirmed nor excluded; a direct test = ratio vs single-muon phi folded on the MS sector
+period (not made, offered to the user).
