@@ -171,7 +171,7 @@ shape to the data shape makes the within-cell average the data one.
 ## Remaining Work
 - OPEN (USER): R7b pT-group boundary step — w continuous in pT? weight-statistics systematic?
 - /review-plot on the regenerated reco-eff result plots (rw_smooth, rw_interp, norw).
-- Crossx propagation (D12): ε^{reco,SF} on the fine axis with reweighting + D11 + chosen SF period; pp crossx + data/MC comparison of
+- DONE 2026-11-24 (`pp_crossx_propagation_202611.md`; SF_2024; unsuffixed crossx = norw for now, USER: will likely move to a reweighted version, pp and Pb+Pb together). Was: crossx propagation (D12): ε^{reco,SF} on the fine axis with reweighting + D11 + chosen SF period; pp crossx + data/MC comparison of
   the three versions (norw, rw_smooth, rw_interp) — user-driven next step.
 - Pb+Pb: overlay migration refill + rebuild with D11 once its reweighting (trigger procedure) is ready.
 

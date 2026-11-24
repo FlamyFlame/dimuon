@@ -142,7 +142,7 @@ and ε^reco(pT; η, m) = linear interpolation in ln pT between the nodes (u_i, �
   within-cell η prior dependence, `pair_eta_w_shape_reco_eff_closure.md` F4) → the pT change neither creates nor removes them.
 
 ## Remaining Work
-- Crossx propagation (with D7, after the pbpb26 ntuple rerun): move `fill_pp24_fullsim_pair_reco_sf_cells.C` + the SF product to
+- Crossx propagation DONE for pp 2026-11-24 (`pp_crossx_propagation_202611.md`). Was: move `fill_pp24_fullsim_pair_reco_sf_cells.C` + the SF product to
   the fine pT axis with nodes (the builder writes nodes for pp_full, so the SF product then interpolates too); rerun crossx/R_AA.
 - η^pair smoothness test + §3d within-cell systematic: port to the fine/interpolated product if still needed (macros refuse it now).
 

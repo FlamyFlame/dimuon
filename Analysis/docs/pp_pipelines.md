@@ -49,12 +49,12 @@ pp24 2mu4 → 1/395.836 pb⁻¹ (2026-10-12: new GRL v144-pro42-02; was 1/400.41
 |-------|-------------|
 | 1 | Submit NTuple nominal condor jobs (`run_pp_24_nominal.sub`, queue 13) |
 | 2 | Wait for condor cluster |
-| 3 | Validate per-batch ROOT outputs (12 muon_pairs + 12 hists) |
+| 3 | Validate per-batch ROOT outputs (13 muon_pairs + 13 hists) |
 | 4 | hadd into combined files; validate TTree entry counts |
-| 5 | RDF crossx hist filling via `run_crossx_hist_filling_pp24.sh` (trigger_mode=3, coarse q·η). Per-pair trigger weight = the HYBRID of `Utilities/PairTrigEffCrossxEvaluator.h` (data singles × MC ε_ΔR below 74.24 GeV; single-value MC pair efficiency × SF₁SF₂ in the last two coarse pair-pT bins) — `docs/tracking/pp24_trig_eff_hybrid_application.md`; its load-time census is in the stage log |
+| 5 | RDF crossx hist filling via `run_crossx_hist_filling_pp24.sh` (trigger_mode=3), THREE outputs, one per pair-reco-efficiency version: unsuffixed = no η^pair reweighting (R_AA input), `_rw_smooth`, `_rw_interp` (`docs/tracking/pp_crossx_propagation_202611.md`). Per-pair trigger weight = the HYBRID of `Utilities/PairTrigEffCrossxEvaluator.h` (data singles × MC ε_ΔR below 74.24 GeV; single-value MC pair efficiency × SF₁SF₂ in the last two coarse pair-pT bins) — `docs/tracking/pp24_trig_eff_hybrid_application.md`; its load-time census is in the stage log |
 | 6 | Crossx plotting via `plot_single_b_crossx_pp.cxx()` |
 | 7 | Correction sanity plots: `plot_crossx_trig_corr_sanity.C(include_pbpb)` (uncorrected vs corrected) and `plot_crossx_reco_eff_stages.C(include_pbpb)` (uncorrected → + trigger → + trigger + reco, with ratio pads); `INCLUDE_PBPB_SANITY` drives both |
-| 8 | (Optional) MC-data comparison via `plot_mc_data_compr.cxx()` — skip with `SKIP_MC_DATA_COMPR=1` |
+| 8 | (Optional) MC-data comparison: `plot_mc_data_compr_signal.cxx`, `plot_mc_data_pair_pt_in_eta.cxx`, `plot_mc_data_pair_pt_eta_views.cxx` (η^pair in pair-pT bins + `signal/reco_eff_versions/`), `plot_mc_data_compr.cxx` — skip with `SKIP_MC_DATA_COMPR=1` |
 
 ### NTuple Configuration
 

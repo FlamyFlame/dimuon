@@ -514,7 +514,7 @@ fits ..._fermi_<form>.root (data: that dir; MC: mc_trig_eff/singles_fits/); plot
 ## Remaining Work
 - OPEN (2026-11-12, R16): Step-3 fit ACCEPTANCE has no goodness-of-fit/outlier criterion (bad accepted 9-bin fit 52-74 GeV x 1.0-1.5) --
   USER: acceptance policy. (9-bin vs 3-bin RESOLVED 2026-11-15: 9-bin applied for pp, D50.)
-- TO-DO (D50): crossx/R_AA rerun with the 9-bin grouping (code ready, NOT rerun). Pb+Pb 3 vs 9 grouping (user: to-do). Medium crossx needs the
+- D50 pp crossx rerun DONE 2026-11-24 (`pp_crossx_propagation_202611.md`); R_AA plots wait for Pb+Pb. Pb+Pb 3 vs 9 grouping (user: to-do). Medium crossx needs the
   Medium Step-3 fits refilled on the 9 GeV axis in BOTH groupings (Sep-8 files are 8 GeV -> the Medium hybrid throws; pre-existing).
 - OPEN (R16): signal closure 4-9 % low at |eta^pair| > 2, 9-37 GeV, both groupings -- USER: investigation or systematic.
 - OPEN (D42): application kinks (hold below x1, min(F,1) cap in 2 MC + 3 truth fits, hold above 60) unchanged. D44 syst form not retested

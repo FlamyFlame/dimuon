@@ -214,8 +214,8 @@ with 9–12.79 and 12.79–18.18 GeV split ×4 and 18.18–25.85 GeV ×2 (15 bin
 coarse 18–52 GeV bin), because ε^reco(p_T) is steep at low p_T and the coarse cells mis-corrected their halves by
 −8 %/+5 % in the crossx p_T binning; and in every APPLICATION ε^reco is **linearly interpolated in ln p_T** between
 per-cell nodes (N[R]-weighted mean ln reco p_T) of the same (η^pair, m) slice, constant beyond the outermost nodes.
-So far in the MC-only pp24 product only (the crossx SF product, Pb+Pb placeholder and HIJING overlay stay on
-`pair_pt_coarse_bins`, cell-wise). The reconstruction-efficiency and
+Applied in the pp24 cross-section since 2026-11-24 (SF product on the same axis); the Pb+Pb placeholder stays on
+`pair_pt_coarse_bins`, cell-wise. The reconstruction-efficiency and
 migration corrections are then ONE factor per RECO cell j (interpolated in p_T as above):
 
 ```
@@ -223,20 +223,15 @@ N^T_j = Σ_{data pairs in reco cell j} w_trig / ε^reco_j ,   ε^reco_j = N[R_j]
 ```
 
 with T_j = truth OS pairs in truth cell j passing the truth signal selections (no gap cut) and R_j =
-truth-matched pairs passing WP + the full data reco selection (incl. gap cuts) in RECO cell j whose
-truth passes the truth signal selections (truth in T, any truth cell). **Truth-matched reco pairs whose
-truth fails the truth cuts (out-of-T feed-in, ≈1.3 % of matched reco pairs) are FAKES of the template
-fit, together with the reco pairs that are not truth-matched** (user decision 2026-10-13, superseding the
-2026-10-11 choice of feed-in in the numerator): the fit removes them, so the efficiency is a property of
-signal pairs only. `N^data_j` above is therefore the fit's signal yield. The output (summed over m) is the
+truth-matched pairs passing WP + the full data reco selection (incl. gap cuts) in RECO cell j, **truth ANYWHERE**:
+out-of-T migration-in (≈1.3 %) is INCLUDED in the numerator and corrected by the 1/ε weight (user decision D11
+2026-11-23, reverting the 2026-10-13 choice: these pairs have a signal-like shape a template fit cannot separate);
+reco pairs that are not truth-matched are the template fit's fakes. `N^data_j` above is therefore the fit's signal yield. The output (summed over m) is the
 efficiency-corrected truth (p_T, η^pair) distribution | truth signal selections — exactly the
-numerator population of A_sig, which is applied next. **Propagated to the pp24 cross-section, the MC–data
-comparison and R_AA on 2026-10-13** (`docs/tracking/crossx_raa_reco_binned_propagation_20261013.md`; it replaces
-the truth-binned ε_reco(p_T, η^pair, ΔR) of (b) there) — with the SUPERSEDED feed-in-in-numerator definition; the
-2026-10-13 numerator (truth in T) is in the MC-only product only and is propagated to the crossx after the Pb+Pb 2026
-ntuple rerun (user). Remaining open: prior (truth-shape) dependence of C_j; the template fit's fake component does not
-yet contain the out-of-T truth-matched pairs (incl. those from truth muons below the NTuple truth fiducial,
-pT < 4.5 / |η| > 2.4, which are not in the truth-seeded MC tree). The ε^reco η^pair axis stays the canonical
+numerator population of A_sig, which is applied next. **In the pp24 cross-section and
+data/MC comparison since 2026-11-24** (`docs/tracking/pp_crossx_propagation_202611.md`), in three versions of the MC
+truth η^pair prior: no reweighting (unsuffixed file = R_AA input for now), rw_smooth, rw_interp
+(`pp_reco_eff_pair_eta_reweighting.md`); the nominal is expected to move to a reweighted version together with Pb+Pb. Remaining open: weight statistics / pT-group continuity of the reweighting (R7b there). The ε^reco η^pair axis stays the canonical
 coarse one even though the single-muon gap windows carve narrow holes into η^pair inside some coarse
 cells (user decision 2026-10-13, option A): the coarse-cell yield is correct only as far as MC models
 the within-cell reco η^pair shape, so a **within-cell η^pair shape systematic** is assigned — reweight
@@ -244,14 +239,11 @@ the MC truth η^pair shape inside each (p_T, η^pair) cell so MC reco matches th
 in 0.1 bins and recompute the cell ε (|δ| up to 5 % in the central cell below 26 GeV, ≤ 0.5 % in cells
 without a gap window; tracking doc §3d/R4).
 
-**Data/MC scale factors (2026-10-13).** ε^reco_j is an MC efficiency; it is brought to data with the
-single-muon data/MC efficiency SFs of the skim's MuonEfficiencyScaleFactors tool (WP-matched), as a
-pair = product of the two legs, applied on the MC reco numerator:
-ε^{reco,SF}_j = Σ_{R_j} w·SF₁·SF₂ / N[T_j] (Tight: ⟨SF₁SF₂⟩ = 0.915, inclusive ε 0.592 → 0.542; Medium 0.964,
-0.644 → 0.620; with SF = 1 below 5 GeV, the systematic variation: 0.931, 0.551).
-The tool gives no SF below p_T = 5 GeV (all muons in [4.5, 5) GeV); **user decision 2026-10-13: such a muon
-takes the SF of the nearest valid slice, [5, 6) GeV, at its η** (MC-weighted mean); SF = 1 there is the
-systematic variation (−3.1 % on ε at pair p_T 9–12.8 GeV, −1.0 % at 12.8–18.2, ≲0.5 % above; cancels in R_AA).
+**Data/MC scale factors (2026-11-24).** ε^reco_j is an MC efficiency; it is brought to data with the single-muon
+data/MC efficiency SFs as a pair product on the MC reco numerator: ε^{reco,SF}_j = Σ_{R_j} w·SF₁·SF₂ / Σ_{T_j} w, with
+**SF_2024** (MCP release 251211, `Utilities/MuonRecoSFMap.h`, user; working assumption, no release covers the pp-reference
+runs) at the reco (pT, η, φ); p_T < 5 GeV takes the [5,6) GeV map bin (user D5 2026-10-13). Tight ⟨SF₁SF₂⟩ = 0.948, inclusive
+ε 0.592 → 0.561 (no reweighting), 0.556 (reweighted). The 2026-10-13 results used SF_2022 (0.915, ε 0.542).
 
 **Pb+Pb reco efficiency (placeholder until the HIJING-overlay ε exists; 2026-10-13).** The Run-2 Pb+Pb
 single-muon MC fits (ε₁ε₂ per centrality and q·η) know neither the Run-3 gap-cut acceptance (folded into
