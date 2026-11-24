@@ -3,7 +3,7 @@
 
 Tracking doc: Analysis/docs/tracking/hijing_overlay_pbpb24_full_sample_skim.md (Runbook there).
 
-  refresh             BigPanDA -> simul/pile/merge chains for every request in requests.tsv,
+  refresh             PanDA server + rucio -> simul/pile/merge chains for every request in requests.tsv,
                       readiness per merge task, EVNT offset-overlap check, rucio name check,
                       skim-task + download state -> bookkeeping.tsv, summary.txt
   lgd                 for every finished skim: rucio rule -> BNL-OSG2_LOCALGROUPDISK, when OK
@@ -18,7 +18,7 @@ Bookkeeping unit = merge task (jeditaskid).  READY <=> merge status in {done, fi
 (user decision 2026-11-08).  Never: exhausted (dataset still open), broken/failed, pending/
 registered/running, aborted.
 """
-import argparse, collections, datetime, glob, json, os, re, subprocess, sys, time, urllib.request
+import argparse, collections, concurrent.futures, datetime, glob, json, os, re, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BK_DIR = os.path.join(HERE, '..', 'run_pythia_fullsim_HIJING_overlay', 'pbpb24_full_sample')
@@ -32,24 +32,108 @@ CACHE = os.path.join(NTUP_DIR, 'bookkeeping_cache')
 RECORD = os.path.join(NTUP_DIR, 'merging-record.txt')
 
 READY = {'done', 'finished'}
+# Regenerated ip12+ (2026-11-24, doc R6): production re-runs the overlay INSIDE the old 12+ requests, same s/r tags, same
+# Pythia HITS, new pile tasks on the regenerated HIJING HITS 860253 (b in [12, 26] fm, verified). The OBSOLETE note of a
+# request therefore applies only to chains whose PILE task is older than the first regenerated one.
+FIRST_REGENERATED_PILE_TID = 53813025
 COND_YEAR = 24
 VER_TAG = 'Nov2026.v1'
 SKIM_STATE_COLS = ['merge_tid', 'skim_tid', 'ver_tag', 'submit_date', 'merge_in_nfiles', 'aod_events',
                    'aod_dataset', 'outDS']
-PANDA = 'https://bigpanda.cern.ch'
 
 
-def get_json(url, tries=6):
-    """BigPanDA rate-limits (HTTP 429): serial queries, 1 s spacing, long back-off."""
+# ---- task information: PanDA server (pandaclient, grid proxy) + rucio. BigPanDA (bigpanda.cern.ch) was used until
+# 2026-11-18 and now answers 401 "No token provided". The PanDA server cannot list tasks by reqid, so the task set of a
+# request = the cached listing (req_<req>.json) + every task whose output dataset is registered in rucio (recon.AOD /
+# merge.AOD of the request's tags) + all their parents. A chain with no output dataset yet is seen once it
+# registers one -- always before it can be skimmed.
+def panda_task(tid, tries=5):
+    from pandaclient import Client
     for i in range(tries):
         try:
-            time.sleep(1.0)
-            with urllib.request.urlopen(url, timeout=180) as r:
-                return json.loads(r.read().decode())
-        except Exception as e:  # transient API errors / 429
-            if i == tries - 1:
-                raise RuntimeError(f'BigPanDA query failed: {url}: {e}')
-            time.sleep(60 * (i + 1))
+            st, out = Client.get_task_details_json(int(tid))
+            if st == 0 and out[0] and isinstance(out[1], dict):
+                d = out[1]
+                return dict(jeditaskid=int(d['jediTaskID']), status=d['status'], processingtype=d['processingType'],
+                            parent_tid=d.get('parent_tid'), taskname=d['taskName'].rstrip('/'), reqid=d.get('reqID'),
+                            nfiles=d.get('nFiles'), nfilesfinished=d.get('nFilesFinished'),
+                            nfilesfailed=d.get('nFilesFailed'), errordialog=d.get('errorDialog'),
+                            creationdate=str(d['creationDate']), modificationtime=str(d['modificationTime']),
+                            dsinfo=dict(nfilesfailed=d.get('nFilesFailed')))
+            err = out
+        except Exception as e:
+            err = e
+        time.sleep(10 * (i + 1))
+    raise RuntimeError(f'PanDA task query failed: {tid}: {err}')
+
+
+def panda_tasks(tids):
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        return {t['jeditaskid']: t for t in ex.map(panda_task, sorted(set(int(t) for t in tids)))}
+
+
+def failed_jobs(tid):
+    """Failed jobs of a task, with the BigPanDA key names the callers use."""
+    from pandaclient import Client
+    st, out = Client.get_job_descriptions(int(tid), True)
+    if st != 0 or out is None:
+        raise RuntimeError(f'get_job_descriptions {tid}: {st} {str(out)[:200]}')
+    return [dict(computingsite=j.get('computingSite'), piloterrorcode=j.get('pilotErrorCode'),
+                 exeerrorcode=j.get('exeErrorCode'), jobstatus=j.get('jobStatus'))
+            for j in out if j.get('jobStatus') == 'failed']
+
+
+def own_skim_tasks():
+    from pandaclient import Client
+    n = 10000
+    st, out = Client.get_tasks_detailed_info_since(since='2026-11-07 00:00:00', n_tasks=n)
+    if st != 0 or not isinstance(out, list) or len(out) >= n:
+        raise RuntimeError(f'own task listing failed/truncated: {st} {len(out) if isinstance(out, list) else out}')
+    return [t for t in out if f'NTUP.OvlPbPb{COND_YEAR}.' in t['taskName']]
+
+
+def rucio_outputs():
+    """{dataset name: events} of every e8599 HardQCD-DiMu recon.AOD / merge.AOD dataset in rucio."""
+    from rucio.client import Client as RC
+    c, names = RC(), []
+    for d in range(802758, 802782):
+        for step in ('recon.AOD', 'merge.AOD'):
+            names += [x for x in c.list_dids('mc23_5p36TeV', {'name': f'mc23_5p36TeV.{d}.*.{step}.e8599_s*_tid*'},
+                                             did_type='dataset')]
+    ev = {n: None for n in names}
+    merged = [n for n in names if '.merge.AOD.' in n]
+    for i in range(0, len(merged), 200):
+        for m in c.get_metadata_bulk([{'scope': 'mc23_5p36TeV', 'name': n} for n in merged[i:i + 200]]):
+            ev[m['name']] = m['events']
+    return ev
+
+
+def request_tasks(rq, outputs):
+    """All known tasks of a production request (BigPanDA key names), current status from the PanDA server."""
+    f = os.path.join(CACHE, f"req_{rq['req']}.json")
+    old = json.load(open(f)) if os.path.exists(f) else []
+    old = [t for t in old if t['taskname'].startswith('mc23_5p36TeV.') and 'hQCD_DiMu' in t['taskname']
+           and t.get('reqid') == int(rq['req']) and t['processingtype'] in ('simul', 'pile', 'merge')]
+    tasks = {t['jeditaskid']: t for t in old if t['status'] == 'aborted'}
+    todo = {t['jeditaskid'] for t in old} - set(tasks)
+    for n in outputs:
+        m = re.search(r'\.(recon\.AOD|merge\.AOD)\.e8599_(s\d+)_(r\d+)(?:_r17855)?_tid(\d+)_', n)
+        if m and m.group(3) == rq['r_tag'] and m.group(2) == rq['s_tag']:
+            todo.add(int(m.group(4)))
+    todo -= set(tasks)
+    while todo:
+        new = panda_tasks(todo)
+        tasks.update(new)
+        todo = {t['parent_tid'] for t in new.values() if t['parent_tid'] and t['processingtype'] in ('merge', 'pile')} - set(tasks)
+    old_tot = {t['jeditaskid']: t.get('neventsTot') for t in old}
+    out = [t for t in tasks.values() if t['processingtype'] in ('simul', 'pile', 'merge')]
+    for t in out:
+        t['neventsTot'] = old_tot.get(t['jeditaskid'])     # planned events: BigPanDA-era value, informational only
+        if t['processingtype'] == 'merge':
+            m = re.match(r'(.*\.merge)\.(\S+)$', t['taskname'])
+            t['neventsUsedTot'] = outputs.get(f"{m.group(1)}.AOD.{m.group(2)}_tid{t['jeditaskid']}_00") or 0
+    json.dump(out, open(f, 'w'))
+    return out
 
 
 def read_requests():
@@ -83,14 +167,11 @@ def simul_params(tid):
     f = os.path.join(CACHE, 'tasks', f'{tid}.json')
     if os.path.exists(f):
         return json.load(open(f))
-    try:   # PanDA server via panda-client (needs `lsetup panda` + proxy); not rate-limited like BigPanDA
-        from pandaclient import Client
-        st, tp = Client.getTaskParamsMap(int(tid))
-        if st != 0 or not isinstance(tp, dict):
-            raise RuntimeError(f'getTaskParamsMap status {st}')
-        d = {'taskparams': tp, 'source': 'pandaclient'}
-    except ImportError:
-        d = get_json(f'{PANDA}/task/{tid}/?json')
+    from pandaclient import Client
+    st, tp = Client.getTaskParamsMap(int(tid))
+    if st != 0 or not isinstance(tp, dict):
+        raise RuntimeError(f'getTaskParamsMap {tid}: status {st}')
+    d = {'taskparams': tp, 'source': 'pandaclient'}
     json.dump(d, open(f, 'w'))
     return d
 
@@ -148,11 +229,16 @@ def refresh(args):
     warnings = []
     rows = []
     simul_tasks = []   # (req, tid, status)
+    outputs = rucio_outputs()
+    # a merge AOD whose (s, r) tags belong to no request (e.g. the regenerated ip12+): never skimmed silently
+    known_tags = {(q['s_tag'], q['r_tag']) for q in reqs}
+    for n in sorted(outputs):
+        m = re.search(r'\.merge\.AOD\.e8599_(s\d+)_(r\d+)_r17855_', n)
+        if m and (m.group(1), m.group(2)) not in known_tags:
+            warnings.append(f'TAG-MISMATCH merge AOD of an unregistered request: {n}')
     for rq in reqs:
-        d = get_json(f"{PANDA}/tasks/?reqid={rq['req']}&days=365&json")
-        json.dump(d, open(os.path.join(CACHE, f"req_{rq['req']}.json"), 'w'))
-        d = [t for t in d if t['taskname'].startswith('mc23_5p36TeV.') and 'hQCD_DiMu' in t['taskname']
-             and t.get('reqid') == int(rq['req'])]
+        d = request_tasks(rq, outputs)
+        print(f"  request {rq['req']}: {len(d)} tasks", file=sys.stderr, flush=True)
         by = {t['jeditaskid']: t for t in d}
         simul_tasks += [(rq['req'], t['jeditaskid'], t['status']) for t in d if t['processingtype'] == 'simul']
         for t in d:
@@ -178,6 +264,9 @@ def refresh(args):
                 nevents_tot=t.get('neventsTot') or 0, nevents_used=t.get('neventsUsedTot') or 0,
                 aod_dataset=f"mc23_5p36TeV.{m.group(1)}.Py8EG_A14_{m.group(2)}_hQCD_DiMu_{m.group(3)}"
                             f".merge.AOD.{tags}_tid{t['jeditaskid']}_00"))
+
+            if rq['note'].startswith('OBSOLETE') and p and p['jeditaskid'] >= FIRST_REGENERATED_PILE_TID:
+                rows[-1]['note'] = 'regenerated_ip12p'
 
     # ---- EVNT offset-overlap check over every non-aborted, already-configured simul task
     todo = [(q, tid, st) for q, tid, st in simul_tasks if st not in ('aborted', 'registered')]
@@ -220,6 +309,17 @@ def refresh(args):
                     warnings.append(f"OVERLAP {ds}: simul {a[2]} (req {a[3]}, {sst[a[2]]}) [{a[0]},{a[1]}) vs "
                                     f"simul {b[2]} (req {b[3]}, {sst[b[2]]}) [{b[0]},{b[1]})")
 
+    # ---- ready chains must be distinct: two READY merges of one pile/simul task would hold the same events; a READY
+    # merge with no rucio event count cannot be bookkept -> NAME-MISMATCH (stops the watcher)
+    live = [r for r in rows if r['merge_status'] in READY and not r['note'].startswith('OBSOLETE')]
+    for k in ('pile_tid', 'simul_tid'):
+        for t, n in collections.Counter(r[k] for r in live).items():
+            if n > 1 or not t:
+                warnings.append(f"NAME-MISMATCH {n} READY merges with {k} '{t}' (same events twice / parent unknown)")
+    for r in live:
+        if not r['nevents_used']:
+            warnings.append(f"NAME-MISMATCH merge {r['merge_tid']} {r['merge_status']} without a rucio event count")
+
     # ---- rucio name check for output-bearing merges
     if not args.no_rucio:
         for rq in reqs:
@@ -242,14 +342,14 @@ def refresh(args):
     # skim (user) task statuses: ONE listing query by task-name prefix (all VER_TAGs). Also the
     # ORPHAN check: a skim task on PanDA that skim_state.tsv does not know (e.g. a submit
     # interrupted between pathena success and the skim_state write) -> warning, reconcile by hand.
-    lst = get_json(f'{PANDA}/tasks/?taskname=user.yuhang.NTUP.OvlPbPb{COND_YEAR}*&days=365&limit=10000&json')
-    known = {str(t['jeditaskid']): t['status'] for t in lst}
+    lst = own_skim_tasks()
+    known = {str(t['jediTaskID']): t['status'] for t in lst}
     for t in lst:
-        if str(t['jeditaskid']) not in sk_tids and t['status'] not in ('aborted', 'broken'):
-            warnings.append(f"ORPHAN skim task {t['jeditaskid']} ({t['status']}) not in skim_state.tsv: {t['taskname']}")
+        if str(t['jediTaskID']) not in sk_tids and t['status'] not in ('aborted', 'broken'):
+            warnings.append(f"ORPHAN skim task {t['jediTaskID']} ({t['status']}) not in skim_state.tsv: {t['taskName']}")
     if sk_tids:
         for tid in sk_tids:
-            skim_status[tid] = known.get(tid) or (get_json(f'{PANDA}/task/{tid}/?json').get('task') or {}).get('status', '?')
+            skim_status[tid] = known.get(tid) or panda_task(tid)['status']
     for r in rows:
         ev = simul_evnt.get(r['simul_tid'], (None, None, None))
         r['evnt'] = f"{(ev[0] or '').split('_tid')[-1]}:{ev[1]}+{ev[2]}" if ev[0] else ''
@@ -322,6 +422,10 @@ def refresh(args):
     return rows
 
 
+# QMUL, INFN-CNAF: pilot 1235 memory kills; AGLT2: 1104 work-dir limit; MPPMU: 1150 looping-job kills; RHUL_VP: stage-in
+BAD_SITES = ('AGLT2', 'INFN-CNAF', 'MPPMU', 'UKI-LT2-QMUL', 'UKI-LT2-RHUL_VP')
+
+
 def submit(args):
     if not os.path.exists(BK_FILE):
         sys.exit('run refresh first')
@@ -377,11 +481,23 @@ def submit(args):
         vt = r.get('_ver_tag', ver_tag)
         outds = f"user.yuhang.NTUP.OvlPbPb{COND_YEAR}.{sample}.{r['cfg']}.tid{r['merge_tid']}.{vt}."
         assert len(outds) + 1 < 120, outds
+        # sites with systematic failures (2026-11-24 tally over all 401 skim tasks) are excluded from the start; an input
+        # available only there ends brokerage-stuck and is staged to BNL by `autofix`. b0-5 (2.1 MB/event, ~2.7-3 GB
+        # RSS): 1 file/job.
+        nfpj = 1 if '_b0_5fm' in r['cfg'] else args.nfiles_per_job
+        excl_sites = set(BAD_SITES)
+        extra = []
+        for x in args.extra:
+            if x.startswith('--excludedSite='):
+                excl_sites |= set(x.split('=', 1)[1].split(','))
+            else:
+                extra.append(x)
+        extra.append(f"--excludedSite={','.join(sorted(excl_sites))}")
         cmd = ['pathena', '--trf',
                f'TRIGRATES_RUNMODE=ppmcfullsim_hioverlay24 TRIGRATES_OUTPUT_FILE={fname} athena.py TrigRates_CA.py '
                f'--filesInput=%IN --evtMax=%MAXEVENTS',
                '--inDS', f"mc23_5p36TeV:{r['aod_dataset']}", '--outDS', outds, '--mergeOutput',
-               '--nFilesPerJob', str(args.nfiles_per_job), '--extOutFile', fname, f'--excludeFile={excl}'] + args.extra
+               '--nFilesPerJob', str(nfpj), '--extOutFile', fname, f'--excludeFile={excl}'] + extra
         if args.dry_run:
             print(f'[{vt}] ' + ' '.join(cmd)); continue
         o = subprocess.run(cmd, capture_output=True, text=True)
@@ -521,7 +637,7 @@ def read_holds():
 
 
 def brokerage_stuck(t, now=None):
-    """Skim task (BigPanDA task json) that no site will take: errordialog says brokerage failed and it is either
+    """Skim task (panda_task) that no site will take: errordialog says brokerage failed and it is either
     `exhausted` or still `pending`/`ready` STUCK_HOURS after creation (BigPanDA times are UTC). Seen: 53550909
     exhausted (input only at IN2P3-CC, 2026-11-11); 53550994 pending 7 days (only at INFN-T1) and 53653290
     (only at DESY-HH), 2026-11-15."""
@@ -538,7 +654,7 @@ def brokerage_stuck(t, now=None):
 
 
 def t_age_hours(tid):
-    t = (get_json(f"{PANDA}/task/{tid}/?json").get('task') or {})
+    t = panda_task(tid)
     c = datetime.datetime.strptime(t['creationdate'][:19].replace('T', ' '), '%Y-%m-%d %H:%M:%S')
     return (datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - c).total_seconds() / 3600
 
@@ -648,7 +764,7 @@ def autofix(args):
             continue
         if skim[r['merge_tid']][-1]['skim_tid'] != r['skim_tid']:
             continue
-        t = (get_json(f"{PANDA}/task/{r['skim_tid']}/?json").get('task') or {})
+        t = panda_task(r['skim_tid'])
         if brokerage_stuck(t):
             e = stage_input(r, r['skim_tid'], args.dry_run)
             if e:
@@ -664,8 +780,7 @@ def autofix(args):
         sites, codes_all, nfail = set(), set(), 0
         latest_ok, latest_codes = False, set()
         for k, e in enumerate(lines):
-            d = get_json(f"{PANDA}/jobs/?jeditaskid={e['skim_tid']}&jobstatus=failed&json&limit=500")
-            jobs = d.get('jobs', d) if isinstance(d, dict) else d
+            jobs = failed_jobs(e['skim_tid'])
             if not jobs:
                 if k == len(lines) - 1:
                     # no failed job: e.g. 'exhausted' after a brokerage timeout (no site for the remaining files;
@@ -674,7 +789,7 @@ def autofix(args):
                     # farmed (lgd links only done/finished skims)
                     # 2026-11-15: a plain re-skim can hit the same wall (input complete at one refusing site) ->
                     # stage the input at BNL first; release_holds re-skims once the rule is OK
-                    t = (get_json(f"{PANDA}/task/{e['skim_tid']}/?json").get('task') or {})
+                    t = panda_task(e['skim_tid'])
                     if brokerage_stuck(t):
                         latest_ok, latest_codes = None, {('brokerage', 0)}
                 continue
@@ -708,7 +823,7 @@ def autofix(args):
     for r in rows:
         if r['stage'] != 'skim:finished' or r['skim_status'] != 'finished':
             continue
-        t = (get_json(f"{PANDA}/task/{r['skim_tid']}/?json").get('task') or {})
+        t = panda_task(r['skim_tid'])
         nfailed = (t.get('dsinfo') or {}).get('nfilesfailed') or 0
         if not nfailed:
             continue                                   # complete; lgd links it once the LGD rule is OK
@@ -716,9 +831,8 @@ def autofix(args):
             other.append(f"{r['merge_tid']} (skim {r['skim_tid']} finished with {nfailed} failed files, "
                          f"{retried[r['skim_tid']]} retries done)")
             continue
-        d = get_json(f"{PANDA}/jobs/?jeditaskid={r['skim_tid']}&jobstatus=failed&json&limit=500")
-        jobs = d.get('jobs', d) if isinstance(d, dict) else d
-        bad_sites = sorted({j.get('computingsite') for j in jobs if j.get('computingsite')})
+        jobs = failed_jobs(r['skim_tid'])
+        bad_sites = sorted({j.get('computingsite') for j in jobs if j.get('computingsite')} | set(BAD_SITES))
         print(f"RETRY skim {r['skim_tid']} (merge {r['merge_tid']}): {nfailed} failed files; exclude {bad_sites}")
         if args.dry_run:
             continue
