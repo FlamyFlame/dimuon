@@ -63,6 +63,8 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   ε_ΔR = 1 (option B); ≥ 74.2 GeV barrel 0–80 % (A) or 1 (B), endcap ε_ΔR = 1. Below 36.7 GeV an isolated rejected class (both
   neighbours accepted) takes ε_ΔR = ½(f_{k−1} + f_{k+1}) per step. SS: the 0–80 % per-pT fits with JOINT S3/S4 cell rejection (→ 1 in
   both steps), preliminary.
+  D21 (USER 2026-11-24, TEMPORARY, to be discussed with colleagues; NOT propagated): nominal = option B, i.e. NO ΔR correction for
+  pair pT > 52.23 GeV (`kDrCorrD20NominalOption`).
 - Pair reco: ε^reco_j = N[R_j]/N[T_j] per reco 3D cell (pT, η^pair, m) per centrality class (pp D7 definition).
   Pair-pT axis = ParamsSet::pair_pt_reco_effcy_bins (pp fine low-pT axis); ε evaluated with the pp linear interpolation in ln pT
   between the per-cell N[R]-weighted mean-pT nodes (as pp, `pair_reco_eff_fine_low_pt_interp.md`) — D17 (USER 2026-11-23).
@@ -274,6 +276,19 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   at 12.8–18.2 GeV) → a restudy is required later. New plot set of the APPLIED SS correction per pT (jointly rejected → flat 1 in both steps).
   (v) Closure plots for the procedure go under `mc_based/opposite_sign/closure/` (all OS + signal; pT in η^pair panels, η^pair and mass in
   pair-pT panels, full pT range, options A vs B + no-dR reference); the D18 form-comparison closure plots are retired to backup.
+
+- **D21 — PROPOSAL / TEMPORARY DECISION (USER 2026-11-24, after R12; to be discussed with colleagues): NO ΔR correction for pair
+  pT > 52.23 GeV** (= D20 option B: ε_ΔR = 1 in every D20 option-dependent cell, i.e. 52.23–74.24 GeV both |η| cells and ≥ 74.24 GeV
+  barrel; the endcap ≥ 74.24 GeV is uncorrected anyway). Code constant `kDrCorrD20NominalOption = 'B'` (dr_correction_sample_cfg.h);
+  NOT propagated to Pb+Pb event yields / crossx / R_AA. Presentation (user): the closure figures show THREE series only — no trigger
+  requirement (baseline), ΔR-corrected with the fits (fits wherever available, incl. > 52.23 GeV), no ΔR correction — never "option
+  A / B" wording (hard to explain; A/B differ only > 52.23 GeV, which the two series already show). η^pair and m_μμ closure views are
+  shown in pair-pT bins ONLY (no 9–150 GeV integrated panel): the analysis is pair-pT binned, every effect is judged per pair-pT bin.
+  Fit plots: the option-dependent cells read "nominal (temporary): ε_ΔR = 1; fit shown for comparison".
+  Input for the discussion (closure_values.txt, per coarse pT bin): with NO ΔR correction > 52.23 GeV the signal-region closure is < 1 in
+  all 18 (centrality × pT bin) cells, 0.879–0.998 (typically −2 to −6 %), the fits closer to 1 in 16/18 (e.g. 20–30 % 52.23–74.24:
+  0.965 ± 0.017 vs 0.999 ± 0.018); exception all-OS 0–5 % 52.23–74.24: fits 1.030 ± 0.011 vs none 0.9925 ± 0.011. → a −2 to −6 %
+  bias (or a corresponding systematic) above 52.23 GeV if D21 is kept.
 ## Implementation Plan
 | # | Step | § | Review | Status |
 |---|---|---|---|---|
@@ -638,6 +653,14 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   pbpb24_full_centrality_dependence/step{3,4}_* plots and old FULL _nocorr fit ROOT files left in place; plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx
   orphaned (no caller).
 
+### 2026-11-24 D21 — temporary nominal = no ΔR correction > 52.23 GeV; closure figures simplified (session "D18 resume"; user request)
+- Code: dr_correction_sample_cfg.h (kDrCorrD20NominalOption = 'B', DrCorrD20OptionPtMin derived from the rule, DrCorrD20CellText without
+  A/B wording), plot_pbpb_mc_trig_eff_closure_views.cxx (series: no trigger / ΔR-corrected with the fits / no ΔR correction; η^pair and
+  m views in the 8 coarse pair-pT panels only; closure_values.txt per coarse pair-pT bin with a series legend),
+  plot_pbpb_mc_trig_eff_closure.cxx (series: no ΔR correction / exp. fits / poly. fits; option-B series dropped), plot_pbpb_dr_fits_d18.cxx
+  (option-dependent cells: "nominal (temporary): ε_ΔR = 1; fit shown for comparison"; fit_acceptance.txt "NOMINAL none (D21,
+  temporary); fit available"). Closure ROOT files unchanged (no refill). Plots regenerated.
+
 ### 2026-11-24 D20 — cells per (pT, |η|), options A/B, neighbour-mean backup, SS joint rejection (session "D18 resume"; user request)
 - Code: dr_correction_sample_cfg.h (DrCorrD20CellRules replaces DrCorrD18PtRules; DrCorrD20Rule / CellCorrected / CtrUnit / PerClassCell /
   UnitsForPtBin / AllUnits / CellText), dr_correction_apply.h (PbPbDrCorrD20Evaluator replaces PbPbDrCorrD18Evaluator; PbPbDrCorrSSD20Evaluator),
@@ -930,6 +953,10 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-11-24 (session "D18 resume") D21 PLAN: constant kDrCorrD20NominalOption = 'B' + DrCorrD20CellText (no A/B wording) in
+dr_correction_sample_cfg.h; plot_pbpb_mc_trig_eff_closure_views.cxx (series: fits / no ΔR correction; pT panels = coarse bins only;
+closure_values.txt per coarse pT bin), plot_pbpb_mc_trig_eff_closure.cxx (drop option-B series, relabel), plot_pbpb_dr_fits_d18.cxx
+(status wording + fit_acceptance.txt). Closure ROOT files unchanged (no refill). Regenerate plots → /review-plot → docs → commit.
 2026-11-24 (session "D18 resume") D20 steps 12–14 DONE: code (review APPROVED it.1, log .claude/logs/review-analysis-code-20261124-011957-pbpb-dr-d20-cells.md;
 5 INFO deferred: closure pT ranges by edge index, n_uncovered not persisted, double-counted inner counters for backups, vs-centrality
 plotter Tight-only, SS evaluator pT-edge check), production rerun 20261124_011950_overlay24 (exit 0), closure views regenerated after a

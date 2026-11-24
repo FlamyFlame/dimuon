@@ -60,7 +60,8 @@ QA plots: `plotting_codes/overlay_full_sample_qa/`, tracking `hijing_overlay_pbp
 - Pb+Pb union MC closure `RDFBasedHistFilling/FillPbPbMCTrigEffClosure.cxx`: p = ε_ΔR^single(ε1+ε2) − ε1ε2 ε_ΔR^cross, series nodr /
   expo option A / expo option B / rp05 option A (product `_union_d20_nocorr_2eta`); plots `plot_pbpb_mc_trig_eff_closure_views.cxx`
   (per class: pT in η^pair panels, η^pair, m; full pT range) and `plot_pbpb_mc_trig_eff_closure.cxx` (vs centrality, 3 pT ranges), all
-  under `mc_based/opposite_sign/closure/`. Option A vs B: pending the user's choice.
+  under `mc_based/opposite_sign/closure/`. D21 (user 2026-11-24, TEMPORARY, not propagated): nominal = no ΔR correction for pair
+  pT > 52.23 GeV (`kDrCorrD20NominalOption = 'B'`); closure figures show no trigger / ΔR-corrected (fits) / no ΔR correction.
 - Pair reco eff: 3D (pT, η^pair, m) cells per centrality on the pp FINE low-pT pair-pT axis `ParamsSet::pair_pt_reco_effcy_bins` +
   the pp ln-pT interpolation (DEFAULT since D17, user 2026-11-23: the coarse cells miss the strong low-pT dependence and the pT-dependent
   η^pair shape); coarse axis = opt-in env `PAIR_RECO_EFF_OVERLAY_PTCOARSE=1` (`_ptcoarse` products, `reco_eff_pair_ptcoarse/` plots; used
