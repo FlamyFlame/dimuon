@@ -76,6 +76,9 @@ w(pT^t, η^t) = N_g · S_g(|η^t|), where g = coarse truth pair-pT group of pT^t
   with fit p > 0.05; capped at pol1 — pol2/3 chased single points above 25.8 GeV). Discontinuities at region edges allowed.
   w stored per fine bin (h_weight_g<k>) + TF1 per plateau.
 
+- D8 (USER 2026-11-23, round 3) plateau BREAKPOINTS: adjacent merged plateau points with |Δr| > 2.5σ (σ = quadrature sum) are
+  real structure → the plateau is split there and each piece smoothed separately (pol0/pol1; a 1-point piece = its ratio).
+
 ## Progress Log
 (append-only)
 - 2026-11-23 step 1 DONE: `fill_pp24_data_pair_eta_reweight_target.C` → `dimuon_data/pp_2024/pair_eta_reweight/pair_eta_reweight_target_pp24_2mu4.root`
@@ -90,6 +93,11 @@ w(pT^t, η^t) = N_g · S_g(|η^t|), where g = coarse truth pair-pT group of pT^t
   ε impact = scratch diagnostic `eps_impact.C` (session scratchpad; not a product). Reviews (/review-analysis-code, /review-plot)
   DEFERRED until the user fixes the procedure (the plots will change with the decisions).
 ## Results & Observations
+- R6 (D8, 2.5σ breakpoints) 3 / 2 / 3 / 3 / 0 breakpoints per pT group (11 total; ≈110 adjacent plateau pairs, expected false
+  ≈ 1.4 at p = 0.0124). Captured: 9–12.8 GeV η ≈ −0.5 step (0.937 → 1.010, 2.6σ), +0.3/+0.4 and +0.7 steps; 25.8–36.7 GeV
+  [−2.2,−2.1) 0.797 vs 1.040 (2.8σ) and [−1.0,−0.9) 0.928 vs 1.126 (2.6σ), +0.2 bin 1.171. NOT captured: 12.8–18.2 GeV η ≈ −0.55
+  single low point 0.918 (2.2σ / 1.8σ to its neighbours; plateau [−0.9,−0.3) pol1 still χ²/ndf 12.8/4); 25.8–36.7 GeV [−2.0,−1.9)
+  0.840 vs 1.040 at 2.50σ (just below). No adjacent plateau pair exceeds 3σ.
 - R4 (v2, D7) classification A/A_75%: plateaus 0.82–1.09; gap bins 0.03–0.67 (crack, transition), forward edge bin 2.1–2.2
   0.72–0.85 (gap at every pT group except 25.8–36.7 GeV, where it is plateau). Merged points 44/44, 44, 44, 40, 29 per group.
   Plateau linear fits at 9–18 GeV in the barrel plateaus are poor (χ²/ndf 15.8/4, 12.8/4, 15.6/4): ±4–6 % bin-to-bin scatter at
@@ -114,6 +122,7 @@ w(pT^t, η^t) = N_g · S_g(|η^t|), where g = coarse truth pair-pT group of pT^t
 - User approval of D4/D5. Then: /review-analysis-code (3 macros) + /review-plot; then (after user approval): re-derive pp ε^reco with w (num + den), SF_2024; closure; crossx.
 
 ## Latest Stage
+2026-11-23 round 3: D8 (2.5σ breakpoints) implemented, plots regenerated (R6); AWAITING user.
 2026-11-23 round 2: v2 (D6/D7) built, plots regenerated (same paths), R4/R5; AWAITING user. v1 (fold + η⁴) superseded (in git 4b2be45).
 2026-11-23: steps 1–3 DONE (proposal D4/D5, R1–R3); step 4 = reported to the user, AWAITING approval / decisions (forward-edge
 treatment vs R16 trigger non-closure; order; pT dependence). No ε re-derivation.

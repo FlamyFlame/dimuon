@@ -17,6 +17,8 @@
 //   (f) SMOOTHING: GAP regions -> NOT smoothed (w = merged ratio, piecewise constant: the narrow structure is physical and
 //       must be kept, user 2026-11-23). PLATEAU regions -> polynomial in eta^pair, the LOWEST order 0..kMaxPlateauOrder with fit
 //       p-value > kMinFitP (else the highest), chi2 fit EX0 to the merged points; w = that polynomial over the region's extent.
+//       BREAKPOINTS (user 2026-11-23): a plateau is split where adjacent merged points differ by > jump_sig sigma (real
+//       structure); each piece is smoothed separately (a 1-point piece = its ratio).
 //       w_g(eta) = N_g x (above), N_g from sum_T w weight = sum_T weight (truth T; pT spectrum unchanged).
 // Plots (PNG): <plotdir>/pair_eta_reweight_{before,after}_smoothing_<wp>WP.png, 1 panel per pT group, top = D and M shapes
 //   (after: + M x w), ratio panel = the weight to apply to MC (gap regions shaded).
@@ -62,6 +64,7 @@ const double kMaxRelErrNominal = 0.10;
 const double kGapAccFracNominal = 0.80;   // A / A_75% below this = detector-gap bin
 const int kMaxPlateauOrder = 1;     // slow + smooth inside a plateau (pol2/pol3 chased single points at > 25.8 GeV)
 const double kMinFitP = 0.05;
+const double kJumpSigNominal = 2.5;   // user 2026-11-23: adjacent plateau points > 2.5 sigma apart = real structure -> breakpoint
 
 std::string DataFile(bool t) { return "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/pair_eta_reweight/pair_eta_reweight_target_pp24_2mu4" + WpSuffix(t) + ".root"; }
 std::string Dir() { return FullSimRecoEffDir(FullSimSampleInputDir(FullSimSampleType::pp, false)) + "pair_eta_reweight/"; }
@@ -98,6 +101,7 @@ struct Group {
     std::vector<Region> reg;
     std::vector<double> w;      // final weight per fine bin (incl. N_g)
     double norm = 1;
+    int nsplit = 0;
 };
 
 Point MakePoint(const Group& g, const std::vector<double>& fine, int i0, int i1)
@@ -155,6 +159,28 @@ void MergeRegions(Group& g, const std::vector<double>& fine, double max_rel)
     }
 }
 
+// Split every PLATEAU region at adjacent merged points that differ by more than jump_sig standard deviations (real structure,
+// user 2026-11-23); each piece is smoothed on its own (pol0/pol1), so the step is kept. Gap regions are untouched.
+int SplitAtJumps(Group& g, double jump_sig)
+{
+    int nsplit = 0;
+    std::vector<Region> out;
+    for (const auto& R : g.reg) {
+        if (R.gap || jump_sig <= 0) { out.push_back(R); continue; }
+        Region cur{R.pts.front().i0, R.pts.front().i1, false};
+        cur.pts.push_back(R.pts.front());
+        for (size_t k = 1; k < R.pts.size(); ++k) {
+            const Point& a = R.pts[k - 1]; const Point& b = R.pts[k];
+            const double sig = std::fabs(a.r - b.r) / std::hypot(a.er, b.er);
+            if (sig > jump_sig) { out.push_back(cur); cur = Region{b.i0, b.i1, false}; ++nsplit; }
+            cur.pts.push_back(b); cur.i1 = b.i1;
+        }
+        out.push_back(cur);
+    }
+    g.reg = out;
+    return nsplit;
+}
+
 double Poly(const std::vector<double>& p, double x) { double v = 0, t = 1; for (double c : p) { v += c * t; t *= x; } return v; }
 
 void SmoothPlateaus(Group& g)
@@ -195,7 +221,8 @@ void BuildWeight(Group& g, const std::vector<double>& fine)
 }  // namespace rw
 
 void build_pp24_pair_eta_reweight(bool tight_WP = true, double max_rel = rw::kMaxRelErrNominal,
-                                  double gap_frac = rw::kGapAccFracNominal, const std::string& tag = "")
+                                  double gap_frac = rw::kGapAccFracNominal, double jump_sig = rw::kJumpSigNominal,
+                                  const std::string& tag = "")
 {
     using namespace rw;
     gROOT->SetBatch(true);
@@ -219,6 +246,7 @@ void build_pp24_pair_eta_reweight(bool tight_WP = true, double max_rel = rw::kMa
         if ((int)gr.D.size() != nf || (int)gr.M.size() != nf || (int)gr.T.size() != nf) throw std::runtime_error("axis mismatch");
         Classify(gr, gap_frac);
         MergeRegions(gr, fine, max_rel);
+        gr.nsplit = SplitAtJumps(gr, jump_sig);
         SmoothPlateaus(gr);
         BuildWeight(gr, fine);
         G.push_back(gr);
@@ -227,10 +255,10 @@ void build_pp24_pair_eta_reweight(bool tight_WP = true, double max_rel = rw::kMa
 
     std::ostringstream rep;
     rep << "# pp24 eta^pair reweighting v2 (" << (tight_WP ? "Tight" : "Medium") << "), sigma_r/r <= " << max_rel
-        << ", gap = A/A_75% < " << gap_frac << "\n# data " << DataFile(tight_WP) << "\n# MC ref " << RefFile(tight_WP) << " (sf2024)\n";
+        << ", gap = A/A_75% < " << gap_frac << ", plateau breakpoint at adjacent |dr| > " << jump_sig << " sigma" << "\n# data " << DataFile(tight_WP) << "\n# MC ref " << RefFile(tight_WP) << " (sf2024)\n";
     for (const auto& q : G) {
         int nm = 0; for (auto& R : q.reg) nm += R.pts.size();
-        rep << "\n[" << q.label << "] points " << nm << "/" << nf << ", N_g = " << q.norm << "\n";
+        rep << "\n[" << q.label << "] points " << nm << "/" << nf << ", plateau breakpoints " << q.nsplit << ", N_g = " << q.norm << "\n";
         for (const auto& R : q.reg) {
             rep << Form("  %s [%+.1f,%+.1f): ", R.gap ? "GAP    " : "PLATEAU", fine[R.i0], fine[R.i1]);
             if (!R.gap) rep << Form("pol%d chi2/ndf %.1f/%d (p %.3f)  ", R.order, R.chi2, R.ndf,
