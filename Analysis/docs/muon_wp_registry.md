@@ -134,6 +134,8 @@ sites (marked ⚠) move the number; **cosmetic** sites (labels) do not but must 
 - `plotting_codes/trig_effcy/mc_based/plot_pbpb_dr_fits_d18.cxx` (2026-11-23, Pb+Pb overlay FULL D18 dR fits) — `use_tight_wp` arg
   (default **TIGHT**); Medium lands in `mc_based_medium/{opposite_sign,same_sign}/` (DrCorrD18PlotBase); needs the Medium D18 fits
   (`fit_dr_corrections` / `merge_pbpb_dr_ctr_hists` / `FillPbPbMCTrigEffClosure` all take `use_tight_wp`; the driver runs Tight only).
+  D20 (2026-11-24): `plot_pbpb_mc_trig_eff_closure_views.cxx` takes `use_tight_wp` (throws for Medium: no Medium Pb+Pb closure);
+  `plot_pbpb_mc_trig_eff_closure.cxx` (vs centrality) is Tight-only WITHOUT a WP argument (pre-existing gap, to add with the Medium chain).
 - `plotting_codes/trig_effcy/mc_based/plot_mc_trig_eff_closure.cxx` — `use_tight_wp` arg
   (default **TIGHT**); Medium lands in the `mc_based_medium/` plot tree via `DrCorrOutTag`.
 - `pipelines/run_mc_trigeff_closure.sh` — `WPS` env var, default `"tight medium"` (both produced).

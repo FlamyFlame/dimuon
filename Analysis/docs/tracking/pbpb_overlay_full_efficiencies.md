@@ -58,6 +58,11 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   6 classes; 36.7–52.2 GeV {0–10, 10–20, 20–80 %}; ≥ 52.2 GeV centrality-integrated 0–80 %. A merged-centrality cell = the per-class
   Step-3/4 histograms SUMMED before the ratio (same weights; the per-class single-muon ε stays in each class's inverse weight). Same-sign:
   NOT decided (user), study only (§3d').
+  D20 (USER 2026-11-24; supersedes the D18 units above 36.7 GeV): form expo_enh (Steps 3 + 4, OS + SS; rp05/rp05 = temporary form
+  systematic). OS cells: 36.7–52.2 GeV barrel {0–10, 10–20, 20–80 %}, endcap 0–80 %; 52.2–74.2 GeV both cells 0–80 % (option A) or
+  ε_ΔR = 1 (option B); ≥ 74.2 GeV barrel 0–80 % (A) or 1 (B), endcap ε_ΔR = 1. Below 36.7 GeV an isolated rejected class (both
+  neighbours accepted) takes ε_ΔR = ½(f_{k−1} + f_{k+1}) per step. SS: the 0–80 % per-pT fits with JOINT S3/S4 cell rejection (→ 1 in
+  both steps), preliminary.
 - Pair reco: ε^reco_j = N[R_j]/N[T_j] per reco 3D cell (pT, η^pair, m) per centrality class (pp D7 definition).
   Pair-pT axis = ParamsSet::pair_pt_reco_effcy_bins (pp fine low-pT axis); ε evaluated with the pp linear interpolation in ln pT
   between the per-cell N[R]-weighted mean-pT nodes (as pp, `pair_reco_eff_fine_low_pt_interp.md`) — D17 (USER 2026-11-23).
@@ -71,7 +76,9 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 (d) Step 3 per centrality class with the best form; ΔR fit; closure = Σ_MC pairs w·ε^pair vs Σ w·(pass trigger).
 (d') D18 same-sign study (Steps 3 + 4, both forms): SS and OS overlaid, barrel/endcap, (pT, centrality)-integrated and per pT bin
     (centrality-integrated) — answers: is there a SS low-ΔR correction at all, is a pT dependence observable, is it like OS. User decides
-    how SS is corrected in data (none / one value / per pT / OS 3D values).
+    how SS is corrected in data (none / one value / per pT / OS 3D values). → D20: per pT, joint rejection, preliminary.
+(d'') D20 closure (all OS + signal; pair pT in η^pair panels, η^pair and m in pair-pT panels, full pT range): option A vs option B vs
+    no dR correction, expo/expo (+ rp05/rp05 option A as the form systematic in the numbers).
 (e) Reco eff: migration filler + builder per centrality on the pp fine low-pT axis + ln-pT interpolation (DEFAULT, D17, user
     2026-11-23; supersedes the earlier "iff N_eff supports it"); coarse = opt-in `_ptcoarse` (comparison only).
 ### 4. Negative constraints
@@ -244,6 +251,29 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   get a truth η^pair reweighting, which needs the finalized Pb+Pb trigger-efficiency procedure. Existing overlay reco-eff products
   carry the D7 marker → the evaluator REFUSES them and the builder needs a migration refill (no `h_cell_minv_Rlnpt`) — by design.
   The legacy TEST-sample results are not touched.
+
+- **D20 — DECISION (USER 2026-11-24, after the D18 fits / closure / plot review R11; supersedes the D18 OPEN items).**
+  (i) FORM: expo_enh is NOMINAL for Step 3 AND Step 4, opposite AND same sign (user: unless a better function is found, expo_enh
+  captures the physical shapes more reliably than rp05, which may overfit). Form systematic = rp05/rp05, TEMPORARY (to be reconsidered).
+  The mixed expo/rp05 combination is retired.
+  (ii) OS HIGH-pT CELLS (statistics; Steps 3 AND 4 alike), per coarse pair-pT bin × |η^pair| cell:
+  36.7–52.2 GeV: barrel 0–1 = the 3 units 0–10 / 10–20 / 20–80 % (as D18); endcap 1–2.2 = centrality-INTEGRATED 0–80 % fit.
+  52.2–74.2 GeV: both |η| cells 0–80 %, OPTION A = use the fit, OPTION B = no dR correction (ε_ΔR = 1) in both cells.
+  ≥ 74.2 GeV: endcap 1–2.2 NO correction (user confirmed "|η| 2–2.2" = the whole endcap cell); barrel 0–1 0–80 %, OPTION A fit /
+  OPTION B no correction. A and B are compared in the closure; the choice is the user's after that.
+  (iii) OS LOW-pT BACKUP (Scenario I, coarse pair-pT bins < 36.7 GeV, the 6 classes): a (pT, |η|, class) cell whose fit is rejected
+  while BOTH centrality neighbours are accepted gets ε_ΔR = ½ (f_lower-centrality-neighbour + f_higher-centrality-neighbour), evaluated
+  at ΔR (drawn as a dashed magenta line). PER STEP: the other step keeps its own accepted fit (no joint rejection for OS).
+  Census (expo_enh, 2026-11-24): Step 3 no failure < 36.7 GeV; Step 4 two: 18.2–25.8 barrel 20–30 % (→ ½(10–20 + 30–50)) and
+  25.8–36.7 endcap 30–50 % (→ ½(20–30 + 50–80)). (The user's example named Step 3 for the second; in the fits it is Step 4 that fails.)
+  Edge-class or adjacent-class failures (Scenario II) are not covered → ε_ΔR = 1 + loud census (none exist at present).
+  Backups are statistics stop-gaps: REVERT to the cell's own fit when the additional overlay statistics arrive.
+  (iv) SAME SIGN (data application): per-pT 0–80 % SS fits (barrel / endcap × coarse pair pT) with JOINT cell rejection: if the Step-3
+  OR the Step-4 SS fit of a cell is rejected, ε_ΔR = 1 for BOTH steps in that cell. HIGHLY UNRELIABLE AND PRELIMINARY (user): the SS
+  fits are dominated by a few high-weight pairs, even pT-integrated (Step-4 pT-integrated endcap SS = flat < 1, unlike the 1.2 enhancement
+  at 12.8–18.2 GeV) → a restudy is required later. New plot set of the APPLIED SS correction per pT (jointly rejected → flat 1 in both steps).
+  (v) Closure plots for the procedure go under `mc_based/opposite_sign/closure/` (all OS + signal; pT in η^pair panels, η^pair and mass in
+  pair-pT panels, full pT range, options A vs B + no-dR reference); the D18 form-comparison closure plots are retired to backup.
 ## Implementation Plan
 | # | Step | § | Review | Status |
 |---|---|---|---|---|
@@ -258,6 +288,9 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 | 9 | D18 file moves: 3-|η| SS/OS backup, 9-η rm, TEST dirs → pbpb24_test/pbpb23_test | D18 (i)(ii)(vi) | — | DONE (9-η staged for USER rm) |
 | 10 | D18 OS plots + SS study plots | §3d, §3d' | /review-plot | DONE (plot review running) |
 | 11 | D18 OS closure, 3 form combinations; list cells still failing (Scenario I / II) → USER | §3d | /review-plot | DONE (R11); Scenario I/II = USER |
+| 12 | D20 code: per-(pT, |η|) cell rules + options A/B, neighbour-mean backup, SS joint rejection evaluator, closure series A/B/nodr/rp05-A | §2 D20, §3d | /review-analysis-code | DONE (APPROVED it.1) |
+| 13 | D20 plots: OS fit plots (applied status, magenta backup), SS applied set, closure under opposite_sign/closure/ | §3d', §3d'' | /review-plot | DONE (APPROVED it.3) |
+| 14 | Rerun (fits unchanged → plots + closure), census of remaining issues → USER (A vs B) | §3d'' | — | DONE (R12); A vs B + remaining issues = USER |
 
 ## Progress Log
 ### 2026-11-12 step 2a (NTP uniform-b weight, code) + step 3 start
@@ -605,6 +638,16 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   pbpb24_full_centrality_dependence/step{3,4}_* plots and old FULL _nocorr fit ROOT files left in place; plot_pbpb_dr_fit_compr_3_vs_9_paireta.cxx
   orphaned (no caller).
 
+### 2026-11-24 D20 — cells per (pT, |η|), options A/B, neighbour-mean backup, SS joint rejection (session "D18 resume"; user request)
+- Code: dr_correction_sample_cfg.h (DrCorrD20CellRules replaces DrCorrD18PtRules; DrCorrD20Rule / CellCorrected / CtrUnit / PerClassCell /
+  UnitsForPtBin / AllUnits / CellText), dr_correction_apply.h (PbPbDrCorrD20Evaluator replaces PbPbDrCorrD18Evaluator; PbPbDrCorrSSD20Evaluator),
+  FillPbPbMCTrigEffClosure.cxx (series nodr / optA_expo / optB_expo / optA_rp05, `_union_d20_nocorr_2eta`, census TNamed + S3/S4
+  inconsistency count), plot_pbpb_dr_fits_d18.cxx (applied status per cell from the evaluator, magenta dashed backup, "ss_applied" set),
+  plot_pbpb_mc_trig_eff_closure{,_views}.cxx (opposite_sign/closure/, full pT range, 3 pT ranges vs centrality), driver. Unit test scratch
+  ev_test.C nfail = 0. /review-analysis-code APPROVED it.1.
+- Files: D18 form-comparison closure plots (6 classes) + old closure_vs_centrality PNG → mc_based/backup_retired_20261124_d18_form_comparison_closure/.
+- Run: pipelines/logs_pbpb_overlay_eff/20261124_011950_overlay24 (STAGES="drfit closure"), results R12. Docs: pythia_fullsim_overlay.md, muon_wp_registry.md.
+
 ### 2026-11-23 D17 — fine low-pT pair-pT axis adopted for the Pb+Pb pair reco eff (session "pbpb reco eff fine pT"; user request + "redo closure too")
 - Code: `pair_reco_eff_sample_cfg.h` (key "overlay" → `pair_pt_reco_effcy_bins`; coarse opt-in `PAIR_RECO_EFF_OVERLAY_PTCOARSE=1` → `_ptcoarse`,
   throws for other values / keys; retired `PAIR_RECO_EFF_OVERLAY_PTFINE` throws); overlay closure filler/plotter default `ptfine = true`
@@ -633,6 +676,29 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   50–80 % 0.455785.
 
 ## Results & Observations
+### R12 — D20 cells, options A vs B (2026-11-24; log pipelines/logs_pbpb_overlay_eff/20261124_011950_overlay24, STAGES="drfit closure"; fits
+identical to R11 — same inputs, refitted by the driver)
+- APPLIED CENSUS (expo/expo, PbPbDrCorrD20Evaluator; codes S3S4 per pT bin): every class FF in all corrected cells except Step-4 backups
+  20–30 % 18.2–25.8 barrel (½(10–20 + 30–50 %)) and 30–50 % 25.8–36.7 endcap (½(20–30 + 50–80 %)); 0 cells without a backup; 0 cells
+  with one step corrected and the other ε_ΔR = 1 (D20 item 6). rp05/rp05 (systematic only): 1 such cell, 12.8–18.2 endcap 50–80 % (S4
+  edge-class GoF rejection, no backup by rule).
+- CLOSURE vs centrality (`opposite_sign/closure/closure_vs_centrality/`): 9–74.24 GeV all-OS nodr 0.9925–0.9966, A 1.0014–1.0062,
+  B 1.0013–1.0060 (bin 6 is a small share), rp05-A 0.9973–1.0015; signal nodr 0.983–0.995, A/B 0.995–1.003. 52.23–150 GeV all-OS
+  nodr = B 0.945–0.983, A 0.979–1.023 (30–50 % 1.023 ± 0.005, B 0.983 ± 0.005); signal B 0.944–0.978, A 0.970–1.006. → above 52 GeV A
+  removes the 2–5 % deficit of B; residual A excess +1–2 % (all-OS).
+- PER CELL (scratch hipt.C, crossx η panels folded at |η| = 1): 36.74–52.23 endcap (0–80 % fit) all-OS 1.026–1.037 in EVERY class (nodr
+  0.97–1.00), signal 1.010–1.027; barrel (3 units) all-OS 1.010–1.018. 52.23–74.24 option A: barrel 0.95–1.03, endcap 1.017–1.042 (nodr
+  0.97–1.00). ≥ 74.24 barrel option A 0.99–1.04 vs B 0.94–0.98; ENDCAP ≥ 74.24 (ε_ΔR = 1 in both options) nodr 0.85–0.99 (±3–6 %, 0–5 %
+  0.845 ± 0.048 at 74–105 GeV).
+- SS applied (joint rejection, expo_enh): barrel corrected in pT bins 1–7 (8: both rejected); endcap only 12.8–18.2 and 36.74–52.23 GeV;
+  the accepted S3 SS endcap 36.74–52.23 fit reaches ε_ΔR ≈ 5.9 at small ΔR (few-pair dominated; preliminary per D20 (iv)).
+- REMAINING ISSUES → USER: (1) A vs B; (2) endcap ≥ 36.74 GeV over-correction +2–4 % with the integrated fits (S4 baseline C < 1, e.g.
+  C = 0.94 in 36.74–52.23 endcap 0–80 %, lowers p for every ΔR > ~0.3; nodr closes better there); (3) uncorrected endcap ≥ 74.24 GeV
+  undershoot (−1 to −15 %, statistics-limited); (4) SS endcap S3 fit value 5.9; (5) rp05 systematic edge-class cell; (6) per-cell closure
+  views are the only validation above 74 GeV (no independent sample); (7) barrel ≥ 74.24 GeV baselines C = 0.876 ± 0.047 (S3), 0.90 / 0.92
+  (S4, 74–105 / 105–150): part of option A there is a ΔR-INDEPENDENT 8–12 % level, i.e. a single-muon ε mismatch absorbed into ε_ΔR, not a
+  close-pair effect; option A all-OS |η^pair| < 0.5 1.03–1.04 in 0–5 / 30–50 %; (8) SS S3 74.24–105.5 barrel fit accepted with σ_C = 0
+  (failed covariance passes the σ_C ≥ C test trivially; curve flat ≈ 0.996) — acceptance-rule question.
 ### R11 — D18 cells (2026-11-23; logs pipelines/logs_pbpb_overlay_eff/20261123_115603_overlay24 (drfit) + 20261123_120754_overlay24 (closure))
 - FIT SUCCESS (OS, 30 (pT bin, D18 unit) combinations x 2 |eta^pair| = 60 cells per step/form; `mc_based/opposite_sign/<step>/<form>/fit_acceptance.txt`):
   S3 expo_enh and rp05: 57/60 applied each, rejected 36.7-52.2 endcap 0-10 % (GoF), 74.2-105.5 and 105.5-150 endcap 0-80 % (fit_ok 0).
@@ -864,6 +930,19 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-11-24 (session "D18 resume") D20 steps 12–14 DONE: code (review APPROVED it.1, log .claude/logs/review-analysis-code-20261124-011957-pbpb-dr-d20-cells.md;
+5 INFO deferred: closure pT ranges by edge index, n_uncovered not persisted, double-counted inner counters for backups, vs-centrality
+plotter Tight-only, SS evaluator pT-edge check), production rerun 20261124_011950_overlay24 (exit 0), closure views regenerated after a
+header-line fix; R12. /review-plot APPROVED it.3 (.claude/logs/review-plot-20261124-013825-pbpb-dr-d20-plots.md; display fixes: min 2-panel
+canvas width, dashed backup drawn with few segments, 3-line cell text, off-scale applied curves listed, status rows above the frame).
+WAITING FOR THE USER: option A vs B and the R12 remaining issues. Nothing propagated.
+2026-11-24 (session "D18 resume") D20 PLAN (user decisions recorded in D20): step 12 code (dr_correction_sample_cfg.h D20 rule table per
+(pT bin, |η| cell) + option A/B; dr_correction_apply.h PbPbDrCorrD20Evaluator (neighbour-mean backup, census of S3/S4 status) +
+PbPbDrCorrSSD20Evaluator (joint rejection); FillPbPbMCTrigEffClosure.cxx series nodr / A expo / B expo / A rp05 → `_union_d20_nocorr_2eta`;
+plot_pbpb_dr_fits_d18.cxx (OS status per cell + magenta backup; "ss_applied" set); closure plotters → mc_based/opposite_sign/closure/,
+full pT range; driver) → 13 plots → 14 rerun (no refit needed: every cell D20 uses is already fitted, census 2026-11-24) → USER.
+Old D18 form-comparison closure plots → backup_retired_20261124/ (mv, no rm).
+
 2026-11-23 (session "D15/D16 resume") D18 step 8 code DONE (compiled, unit tests: merge exact, fit on merged unit OK), step 9 file moves
 DONE (3-|eta| SS/OS backup; 9-eta plots + ROOT products MOVED to plots/pbpb_trigger_efficiency/TO_DELETE_9_pair_eta_bin_20261123/ — the
 agent's rm was blocked by the permission system, USER to rm; old closure form_comparison + closure-vs-centrality PNG ->
