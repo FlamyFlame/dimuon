@@ -65,6 +65,17 @@ w(pT^t, η^t) = N_g · S_g(|η^t|), where g = coarse truth pair-pT group of pT^t
    smoothing), weights ROOT file. Plots = inputs to a correction → /review-plot.
 4. Report the proposal to the user; STOP (no ε re-derivation).
 
+- D6 (USER 2026-11-23, round 2) SUPERSEDES D4/D5: (i) the narrow data/MC structures at η^pair ≈ 0, ±1 (detector gaps) are
+  PHYSICAL and must be PRESERVED → the even η⁴ fit is rejected; (ii) merging outward from |η| = 0 must not wash out the η = 0
+  structure; (iii) no ±η fold — measured: data mirror χ²/ndf 57/22 (9–12.8 GeV), 35/22 (12.8–18.2), MC reco 19/22, 26/22 → data
+  NOT mirror-symmetric at low pT.
+- D7 (PROPOSAL v2, agent 2026-11-23, awaiting user) signed η^pair; bins classified by the MC acceptance shape A = M/T (reco ref
+  over truth T per fine bin, ÷ its 75th percentile): GAP if A < 0.8 (crack, barrel/endcap transition, forward edge bin), else
+  PLATEAU; contiguous bins of one class = a region. Min-stat: σ_r/r ≤ 10 %, merging only INSIDE a region (worst bin with its
+  lower-stat neighbour). GAP regions: w = merged raw ratio (NOT smoothed). PLATEAU regions: pol0 or pol1 in η^pair (lowest order
+  with fit p > 0.05; capped at pol1 — pol2/3 chased single points above 25.8 GeV). Discontinuities at region edges allowed.
+  w stored per fine bin (h_weight_g<k>) + TF1 per plateau.
+
 ## Progress Log
 (append-only)
 - 2026-11-23 step 1 DONE: `fill_pp24_data_pair_eta_reweight_target.C` → `dimuon_data/pp_2024/pair_eta_reweight/pair_eta_reweight_target_pp24_2mu4.root`
@@ -79,6 +90,14 @@ w(pT^t, η^t) = N_g · S_g(|η^t|), where g = coarse truth pair-pT group of pT^t
   ε impact = scratch diagnostic `eps_impact.C` (session scratchpad; not a product). Reviews (/review-analysis-code, /review-plot)
   DEFERRED until the user fixes the procedure (the plots will change with the decisions).
 ## Results & Observations
+- R4 (v2, D7) classification A/A_75%: plateaus 0.82–1.09; gap bins 0.03–0.67 (crack, transition), forward edge bin 2.1–2.2
+  0.72–0.85 (gap at every pT group except 25.8–36.7 GeV, where it is plateau). Merged points 44/44, 44, 44, 40, 29 per group.
+  Plateau linear fits at 9–18 GeV in the barrel plateaus are poor (χ²/ndf 15.8/4, 12.8/4, 15.6/4): ±4–6 % bin-to-bin scatter at
+  2 % errors, i.e. residual fine structure also inside the plateaus (not kept by pol≤1). Gap region at 36.7–150 GeV central
+  [−0.2,0.1) merged to one point (σ 9 %); [−2.2,−2.1) fails min-stat as a whole (σ 12 %, kept).
+- R5 (v2) ε IMPACT (diagnostic scratch `eps_impact_v2.C`, m-integrated coarse cells, ε_w/ε_1): central cell [−0.5,0.5] 0.983 /
+  0.966 / 0.962 (9–12.8 / 12.8–18.2 / 18.2–25.8 GeV), ≈1.00 above; [±1.5,±1] 0.979–0.996; edge cells +0.3…+1.4 % (to +4 % at
+  105–150 GeV); others ≤ 0.2 %. Same size as the F4/F8 data-like-prior effect — the gap structure is what drives ε.
 - R1 RAW data/MC ratio (σ_r/r ≤ 5 % merged) is dominated by NARROW, SYMMETRIC, detector-located structure, not a broad shape:
   |η^pair| < 0.1: 1.17/1.18 (9–18 GeV); 1.0–1.1: 1.13/1.14; 1.2–1.3: 0.94; 2.1–2.2: 0.87/0.86/0.88 (9–26 GeV), 0.84 at 1.8–2.2
   (> 36.7 GeV). χ²/ndf vs any smooth even function 162/19, 150/19, 60/18, 46/16 (≤ 36.7 GeV), 3.3/5 above. The forward deficit
@@ -95,5 +114,6 @@ w(pT^t, η^t) = N_g · S_g(|η^t|), where g = coarse truth pair-pT group of pT^t
 - User approval of D4/D5. Then: /review-analysis-code (3 macros) + /review-plot; then (after user approval): re-derive pp ε^reco with w (num + den), SF_2024; closure; crossx.
 
 ## Latest Stage
+2026-11-23 round 2: v2 (D6/D7) built, plots regenerated (same paths), R4/R5; AWAITING user. v1 (fold + η⁴) superseded (in git 4b2be45).
 2026-11-23: steps 1–3 DONE (proposal D4/D5, R1–R3); step 4 = reported to the user, AWAITING approval / decisions (forward-edge
 treatment vs R16 trigger non-closure; order; pT dependence). No ε re-derivation.
