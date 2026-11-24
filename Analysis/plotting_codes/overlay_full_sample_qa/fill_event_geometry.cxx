@@ -9,7 +9,8 @@
 //   - DATA ONLY: bad run / LB exclusion + event-selection cuts 1-5, EXACT mirror of PbPbExtras::PassEventSel
 //     (NTupleProcessingCode/PbPbExtras.c; same cuts file and helpers of PbPbEventSelConfig.h; same as
 //     plotting_codes/event_selection/fill_pbpb_evsel_run_lb_diag.cxx). MC: no event selection (ZDC not simulated).
-// Quantities: FCal = (FCal_Et_P + FCal_Et_N) * 1e-6 TeV; N_trk^{HI Tight} = trk_numqual[3] (HI_TIGHT, pT > 400 MeV).
+// Quantities: FCal = (FCal_Et_P + FCal_Et_N) * 1e-6 TeV; N_trk^{HI Tight} = trk_numqual[3] (HI_TIGHT, pT > 400 MeV);
+// vertex z = vtx_z[0] [mm] (primary vertex), drawn by plot_vtxz_data_vs_overlay.cxx.
 // MC weight = the production NTP event weight (sigma*eff_filt * r_iso * w_b / N(beam,slice,b) * w_z), which is
 // CONSTANT per (slice, beam, z, b) group: read from the NTP event_tree, checked constant per group, attached by
 // the group tag of each input file (list from build_event_geometry_mc_inputs.py = exactly the NTP's datasets).
@@ -43,18 +44,20 @@ namespace evgeo {
 // N_trk 20-track bins; ranges cover the full Pb+Pb 2024 data (cut-5 band reaches ~3500 at 5.5 TeV).
 const int kNF = 300; const double kF0 = -0.2, kF1 = 5.8;
 const int kNT = 200; const double kT0 = 0., kT1 = 4000.;
+const int kNZ = 5000; const double kZ0 = -250., kZ1 = 250.;   // 0.1 mm: lets the plot stage rebin to any cell edges; |z| < 250 mm = skim cut
 const std::string kNTP = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/"
                          "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12.root";
 int Key(int k, int bm, int z, int b) { return ((k * 4 + bm) * 5 + z) * 3 + b; }
 
 struct Out {
-    TFile f; TH1D *hf, *ht, *hcnt; TH2D* h2;
+    TFile f; TH1D *hf, *ht, *hz, *hcnt; TH2D* h2;
     explicit Out(const std::string& p) : f(p.c_str(), "RECREATE") {
         hf = new TH1D("h_fcal", ";FCal #Sigma E_{T} [TeV];events", kNF, kF0, kF1);
         ht = new TH1D("h_ntrk", ";N_{trk}^{HI Tight};events", kNT, kT0, kT1);
+        hz = new TH1D("h_vtxz", ";z_{vtx} [mm];events", kNZ, kZ0, kZ1);
         h2 = new TH2D("h_ntrk_vs_fcal", ";FCal #Sigma E_{T} [TeV];N_{trk}^{HI Tight}", kNF, kF0, kF1, kNT, kT0, kT1);
         hcnt = new TH1D("h_cnt", "1 read, 2 HLT_mu4, 3 >=2 muons, 4 + event selection (data)", 4, 0.5, 4.5);
-        for (TH1* h : std::vector<TH1*>{hf, ht, h2, hcnt}) h->Sumw2();
+        for (TH1* h : std::vector<TH1*>{hf, ht, hz, h2, hcnt}) h->Sumw2();
     }
 };
 }  // namespace evgeo
@@ -145,13 +148,14 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
     ch.SetBranchStatus("*", 0);
     UInt_t run = 0, lbn = 0; Bool_t b_HLT = false;
     Float_t FCal_Et_P = 0.f, FCal_Et_N = 0.f, zdc_E[2] = {}, zdc_t[2] = {}, preamp[2][4] = {};
-    std::vector<int>* trk_numqual = nullptr; std::vector<float>* muon_pt = nullptr;
-    std::vector<const char*> brs = {"b_HLT_mu4_L1MU3V", "FCal_Et_P", "FCal_Et_N", "trk_numqual", "muon_pt"};
+    std::vector<int>* trk_numqual = nullptr; std::vector<float>* muon_pt = nullptr; std::vector<float>* vtx_z = nullptr;
+    std::vector<const char*> brs = {"b_HLT_mu4_L1MU3V", "FCal_Et_P", "FCal_Et_N", "trk_numqual", "muon_pt", "vtx_z"};
     if (is_data) for (const char* b : {"RunNumber", "lbn", "zdc_ZdcEnergy", "zdc_ZdcTime", "zdc_ZdcModulePreSampleAmp"}) brs.push_back(b);
     for (const char* b : brs) ch.SetBranchStatus(b, 1);
     ch.SetBranchAddress("b_HLT_mu4_L1MU3V", &b_HLT);
     ch.SetBranchAddress("FCal_Et_P", &FCal_Et_P); ch.SetBranchAddress("FCal_Et_N", &FCal_Et_N);
     ch.SetBranchAddress("trk_numqual", &trk_numqual); ch.SetBranchAddress("muon_pt", &muon_pt);
+    ch.SetBranchAddress("vtx_z", &vtx_z);
     if (is_data) {
         ch.SetBranchAddress("RunNumber", &run); ch.SetBranchAddress("lbn", &lbn);
         ch.SetBranchAddress("zdc_ZdcEnergy", zdc_E); ch.SetBranchAddress("zdc_ZdcTime", zdc_t);
@@ -195,6 +199,8 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
             o.hcnt->Fill(4, w);
         } else if (!has_trk) { ++n_notrk; continue; }
         const int ntrk = (*trk_numqual)[3];
+        if (!vtx_z || vtx_z->empty()) throw std::runtime_error(Form("no vertex in selected event %lld", i));
+        o.hz->Fill(vtx_z->at(0), w);
         o.hf->Fill(fcal, w); o.ht->Fill(ntrk, w); o.h2->Fill(fcal, ntrk, w);
         if ((i - i0) % 5000000 == 0 && i > i0) std::cout << "  " << i - i0 << " / " << i1 - i0 << std::endl;
     }

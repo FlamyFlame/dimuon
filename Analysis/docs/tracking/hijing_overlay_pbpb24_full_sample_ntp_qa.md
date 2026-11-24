@@ -228,6 +228,11 @@ QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconf
   hadd (drop `_kin<k>`), then the two macros (defaults = the hadded files). Input selection is automatic (merging-record.txt).
 - When the production is complete: set `allow_missing_slices = false` in the run script for any non-QA use.
 - Optional follow-ups for the user: d0/z0 data–MC core difference; mu4 ε central-b drop vs data; pT-hat not stored (NTP change if wanted).
+- **TO DO (USER 2026-11-24) — after the SECOND BATCH of skims is finished** (blocked on it; skim doc owns the batch): (1) redo the
+  FCal ΣE_T, N_trk^{HI Tight} and vertex-z data–MC comparison plots with ALL statistics available (rerun NTP first: the MC group
+  weights and the input list are tied to the NTP's event_tree / cfgset_counts); (2) derive TWO ADDITIONAL MC event weights so that the
+  MC vertex-z distribution and the MC N_trk^{HI Tight} distribution agree with the Pb+Pb 2024 data. Inputs to settle before (2):
+  the HIJING-event reuse and the f_z cell issue of the 2026-11-24 entry below.
 - Cleanup (deletion was not permitted to the agent): smoke-test NTP outputs `<sample>/*_smoketest.root`, dev plots
   `plots/hijing_overlay_full_sample_qa/_devtest_{eff,kin,kin_preview}/`; per-slice inputs `<sample>/*_kin[0-5]*.root` (hadded).
 
@@ -273,3 +278,31 @@ edges of the 2023/2024 FCal calibration drawn. Diagnosis plots (exempt from /rev
   NOT occupancy-matched to the data classes — the direction of the efficiency bias depends on whether the relevant (ID / MS) occupancy is
   better tracked by FCal or by N_trk. Open for the user: occupancy-matched MC centrality (e.g. FCal percentile matching or a FCal scale) and/or
   a data-driven b (centrality) reweighting of the MC.
+
+### 2026-11-24 — MC statistics of the event_geometry plots; HIJING-event reuse; vertex-z data vs MC (user request)
+Plan: (1) look for hidden requirements / statistics loss in the event_geometry MC; (2) vertex-z data vs MC with the current weights
+(MC incl. w_z, data unweighted), same selection; (3) note on the two future weights (Remaining Work). Diagnosis plots.
+- **No hidden MC cut.** Events: NTP of 2026-11-12 = 2 953 000 (farm 2026-11-18: 260 records incl. later ones; `available_ok` 5.097 M) →
+  the plots are FROZEN to the 11-12 NTP (46 groups farmed later skipped). HLT_mu4 85.4 %, ≥ 2 muons 98.2 % of those (Σw) → 2 579 931 filled.
+  Skim |z_PV0| < 250 mm ∧ nVtx ≥ 2 applies to data AND MC, loses no MC event (entries == AOD events). Σw-based N_eff = 909 548 filled
+  (1 066 116 of 2.953 M before selection): 1–1.6 % per 40 GeV FCal bin.
+- **ROOT CAUSE of the scatter (~20–40 % bin to bin, ≫ 1–1.6 %): the SAME HIJING events are reused.** Residuals of the raw FCal spectrum
+  (20 GeV bins, minus neighbour mean) of kin 0–2 vs kin 3–5 (independent Pythia) at fixed (z, b): correlation 0.97–0.99, rms 0.24–0.53 vs
+  Poisson 0.03–0.07. Truth fingerprint (first 60 truth pT after the barcode reset to 1 = HIJING block): b 0–5 490, b 5–9 500, b 9–12 500
+  distinct HIJING events per (z, b) in ALL 15 configs (z 0–2 sampled 4 k–52 k events, z 3–4 4 k–18 k); different datasets (kin, beam) use the same set,
+  every file uses all of it; no overlap between any configs (7450 distinct over the 15). Within one HIJING event FCal rms 0.009 TeV, N_trk rms 7–18 (between:
+  0.28–0.67 TeV, 154–368). The HIJING HITS pools hold 49 000 (49 files; b 0–5) / 50 000 (50 files) events per (z, b) (rucio merge.HITS e8613_s468x_s4688):
+  **exactly 1 % used** (490 = 49 × 10, 500 = 50 × 10; suggests the first 10 events of each file, not verified which).
+  Consequence: plotted error bars are far too small, and more merges of the same configs do NOT reduce the scatter of event-geometry
+  quantities; only the 5 z points × 3 b (7 450 HIJING events in total) do. N_trk / FCal weights derived bin-by-bin would fit these spikes.
+  Occupancy-dependent quantities (trigger, reco ε vs centrality) have correlated statistics beyond their quoted errors (size not measured).
+  OPEN → USER / production: report the missing HIJING sampling.
+- Vertex z: `fill_event_geometry.cxx` + `h_vtxz` (vtx_z[0], 0.1 mm bins; rerun bit-identical for h_fcal/h_ntrk/h_cnt, hists in
+  `event_geometry/hists/vtxz_20261124/`), `plot_vtxz_data_vs_overlay.cxx` → `event_geometry/vtxz_data_vs_overlay.png`.
+  Data: mean −5.62, rms 47.68 mm, Gaussian fit μ −5.56, σ 48.43 → the model N(−4.8, 47.4) is good. MC (11-12 NTP): mean −26.2, rms 22.2
+  (z = 18.9 / 61.6 nearly absent). Fractions in midpoint cells, data | MC | f_z: 0.179|0.145|0.08, 0.230|0.527|0.23, 0.193|0.306|0.38,
+  0.227|0.022|0.23, 0.171|0.002|0.08.
+- **f_z does not reproduce the Gaussian width even when complete:** rms 31.05 mm vs 47.4; data / f_z = 2.24, 1.00, 0.51, 0.99, 2.13. The 5 points are the
+  0.08/0.31/0.50/0.69/0.92 quantiles and f_z are the probabilities BETWEEN them (0.08 tail, 0.23, 0.38 = the whole [−28.5, 18.9], ...), assigned
+  to the points; the outermost 8 % each side sit at ±1.4σ, and each interior interval is pulled toward the centre. Midpoint-cell Gaussian
+  masses: 0.171/0.231/0.197/0.231/0.171. f_z NOT changed (user decision); to be settled with the new z weight.
