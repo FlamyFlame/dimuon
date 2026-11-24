@@ -2,7 +2,7 @@
 // plot_overlay_fullsim_pair_reco_eff_pt_binning_compr.cxx
 //
 // HIJING overlay (Pb+Pb 2024 FULL), ONE FCal centrality bin per call: the RECO-binned pair reco efficiency
-// eps^reco_S = N[R_S](reco; truth in T, D7) / N[T_S](truth) on the two pair-pT axes overlaid per subplot,
+// eps^reco_S = N[R_S](reco; truth anywhere, D11) / N[T_S](truth) on the two pair-pT axes overlaid per subplot,
 //   coarse = ParamsSet::pair_pt_coarse_bins     (opt-in _ptcoarse; the Pb+Pb nominal until D17)
 //   fine   = ParamsSet::pair_pt_reco_effcy_bins (the pp24 AND, since D17 2026-11-23, the Pb+Pb nominal; coarse cells 1-3
 //            split 4/4/2, identical above) -- the evidence for D17 (pbpb_overlay_full_efficiencies.md). Same three figures and page
@@ -13,7 +13,7 @@
 // set inside this macro and restored afterwards -- the "_ptcoarse" label then comes from the single source):
 //   <sample>/reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<hi>[_ptcoarse].root
 //   <sample>/reco_eff/pair_reco_eff_reco_binned_hijing_overlay_pbpb24_full_ctr<lo>_<hi>[_ptcoarse].root
-// Checks (THROW): every fine edge set contains every coarse edge; T, R(truth in T), TR of the fine cells summed onto
+// Checks (THROW): every fine edge set contains every coarse edge; T, R (truth anywhere, D11), TR of the fine cells summed onto
 // each coarse cell == the coarse cells (relative 1e-9); each axis' cells == its applied product; centrality TNamed.
 //
 // Figures (<sample>/plots/reco_eff_pair/<wp>/ctr<lo>_<hi>/reco_binned/pt_binning_comparison/):
@@ -377,7 +377,7 @@ void plot_overlay_fullsim_pair_reco_eff_pt_binning_compr(int ctr_bin = 0, bool t
 
     gSystem->mkdir(outdir.c_str(), kTRUE);
     std::ofstream tab(outdir + "pt_binning_values_" + wp + "WP.txt");
-    tab << "Reco-binned pair reco efficiency eps^reco_S = N[R_S](reco; truth in T, D7) / N[T_S](truth), " << Sc.text_table << ", "
+    tab << "Reco-binned pair reco efficiency eps^reco_S = N[R_S](reco; truth anywhere, D11) / N[T_S](truth), " << Sc.text_table << ", "
         << wp_text << ", all truth OS pairs: COARSE pair-pT axis (" << Sc.pt_binning_name << ") vs FINE (" << Sf.pt_binning_name << ").\n"
         << "Errors: value -lower +upper (68 %), per side max(linear propagation, Wilson at N_eff[T] with eps capped at 1).\n"
         << "/coarse = eps(fine bin)/eps(coarse bin containing it), same eta/m cell (fine is a subset of coarse: correlated).\n"

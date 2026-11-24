@@ -2,7 +2,7 @@
 // build_overlay_fullsim_pair_reco_eff_reco_binned.C
 //
 // HIJING-overlay entry point of build_pp24_fullsim_pair_reco_eff_reco_binned.C: the SAME core
-// (BuildPairRecoEffRecoBinned; eps^reco_j = sum_i M_ij / T_j, out-of-T feed-in excluded, D7) for ONE
+// (BuildPairRecoEffRecoBinned; eps^reco_j = R^all_j / T_j, out-of-T migration-in INCLUDED, D11 2026-11-23 -- reverts D7) for ONE
 // FCal centrality bin (ctr_bin 0 = 0-5 %, 1 = 5-10 %) of the Pb+Pb-2024 overlay FULL production (overlay_test_sample=true: legacy TEST sample of <overlay_year>).
 // MC only: the overlay has no muon SF. See ../pair_reco_eff_sample_cfg.h.
 //

@@ -7,7 +7,7 @@
 // binning: 0 = 0-5 %, 1 = 5-10 %, ...; sample = GetPairRecoEffSample("overlay", 24, ctr_bin), ../pair_reco_eff_sample_cfg.h).
 //
 // PROCEDURE = the pp macro's header, unchanged (halves by event hash; eps_A = N[R]/N[T] on the procedure's cells
-// with the D7 numerator, evaluated like PairRecoEffRecoBinnedEvaluator::Eval: 3D -> 2D -> inclusive, floor kMinEff;
+// with the D11 numerator (truth anywhere incl. out-of-T migration-in; reverts D7), evaluated like PairRecoEffRecoBinnedEvaluator::Eval: 3D -> 2D -> inclusive, floor kMinEff;
 // priors nom / rw; procedures (default ptfine mode, D17) coarse3D_m, ptfine3D_m, ptfine3D_m_interp, or in the opt-in
 // coarse-pT study coarse3D_m, fine3D_m, fine2D, coarse3D_dR; views pt_in_eta, eta_in_pt, m_in_pt, etafine_in_pt, dr_in_pt (+ ptfine_in_eta); kNRep Poisson(1)
 // bootstrap replicas per EVENT; strict mode = no split; NO trigger, NO muon SFs).
@@ -218,7 +218,7 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
         .Define("r_m",    [bm](float v)   { return bm(v);   }, {"minv"})
         .Define("inT", "pass_signal_truth && t_pt >= 0 && t_eta >= 0 && t_m >= 0")
     // ---- end verbatim ----
-        .Define("inR", "pair_pass_" + wp + " && pass_signal_reco && inT")   // D7 numerator
+        .Define("inR", "pair_pass_" + wp + " && pass_signal_reco")   // D11 numerator (2026-11-23, reverts D7): truth anywhere
         // event key (header (3)): (pT-hat slice, beam, entry index in that slice+beam chain)
         .Define("ev_hash", [](int kin, int beam, int n) {
             return Mix(Mix(Mix(uint64_t(uint32_t(kin))) ^ uint64_t(uint32_t(beam))) ^ uint64_t(uint32_t(n))); },
@@ -485,13 +485,13 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                                       : "split: eps from half 0, closure on half 1").Write();
     TNamed("definition", strict_same_sample ? "STRICT same-sample closure (HIJING overlay, one FCal centrality bin): eps = N[R]/N[T] per procedure "
                          "from the FULL sample, closure on the SAME full sample (no split; only the nom prior meaningful); T = inT, "
-                         "R = pair_pass_<wp> && pass_signal_reco && inT (D7); 3D->2D->inclusive fallback, floor kMinEff; corr = sum_R weight/eps; "
+                         "R = pair_pass_<wp> && pass_signal_reco (D11, truth anywhere); 3D->2D->inclusive fallback, floor kMinEff; corr = sum_R weight/eps; "
                          "x = replica (0 nominal, 1..50 Poisson bootstrap)"
                          : "Split closure (HIJING overlay, one FCal centrality bin): half = ev_hash(m1.ev_kin,m1.ev_beam,m1.ev_num)&1; "
                          "eps_A = N[R]/N[T] per procedure (coarse3D_m = canonical cells; fine3D_m, fine2D = fine eta^pair <= 0.25; "
                          "coarse3D_dR = dR third axis) from half 0 (3D->2D->inclusive fallback, floor kMinEff); truth = sum_{T in half 1} w*weight "
-                         "(truth coords), corr = sum_{R in half 1} w*weight/eps_A (reco coords); T = inT, R = pair_pass_<wp> && pass_signal_reco && inT "
-                         "(D7); nom: w=1; rw: w = D_k/R_{B,k} (D_k = Pb+Pb data 23-26 summed, same centrality, crossx selection, weight*w_trig; "
+                         "(truth coords), corr = sum_{R in half 1} w*weight/eps_A (reco coords); T = inT, R = pair_pass_<wp> && pass_signal_reco "
+                         "(D11); nom: w=1; rw (legacy, not the pp procedure): w = D_k/R_{B,k} (D_k = Pb+Pb data 23-26 summed, same centrality, crossx selection, weight*w_trig; "
                          "fine truth eta^pair, pT groups, cell-normalised; w = 1 where N_eff(R_B) < 20 or data raw counts < 10); x = replica (0 nominal, 1..50 Poisson bootstrap per event). "
                          "No trigger, no SF.").Write();
     fout.Close();
