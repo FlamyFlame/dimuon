@@ -226,7 +226,7 @@ void RDFBasedHistFillingPbPb::BuildHistBinningMapPbPbExtra(){
 
 	    // ------- ctr-dep eta binning for single-muon trigger efficiency -------
 
-	    std::vector<double> eta_bins_trig_effcy = ParamsSet::makeEtaTrigEffcyBinning(ctr_rebin_factor);
+	    std::vector<double> eta_bins_trig_effcy = ParamsSet::makeEtaTrigEffcyBinning(unrebinned_ctr_q_eta ? 1 : ctr_rebin_factor);
 	    hist_binning_map["eta_bins_trig_effcy" + ctr] = eta_bins_trig_effcy;
 	    
 	    // ------- ctr-dep phi binning for single-muon trigger efficiency -------

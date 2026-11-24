@@ -234,6 +234,11 @@ enum HistFillingCycle{
     // (out_file_suffix += "_ss_subtr_crossx") so the nominal crossx file is never rewritten.
     // Reads the same V1 input as nominal: set mu4_nominal_pbpb_NO_trig_calc too. Not for trigger_effcy_calc.
     bool ss_subtr_crossx = false;
+    // PUBLIC. Pb+Pb trigger-efficiency pass only: fill the centrality-dependent probe q*eta axes UNREBINNED
+    // (makeEtaTrigEffcyBinning(1) in every class) to a DISTINCT output ("_unrebinned_q_eta"). The default axes of
+    // 30-50 / 50-80 % (rebin 2 / 4) have bins straddling the 0.1 edges of Mu4FineQEta (muons counted in two cells);
+    // docs/tracking/pbpb_mu4_year_combined_baseline.md R1.
+    bool unrebinned_ctr_q_eta = false;
 
     bool save_non_sepr_trg_hists = false; // save trigger efficiency histograms without separation requirement
     bool save_good_accept_trg_hists = false; // save trigger efficiency histograms with good acceptance requirement

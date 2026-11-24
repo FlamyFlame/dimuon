@@ -159,6 +159,10 @@ void RDFBasedHistFillingData::InitializeDataCommon(){
     }
     // OS-SS subtraction crossx pass: distinct output, never the nominal crossx file.
     if (ss_subtr_crossx) out_file_suffix += "_ss_subtr_crossx";
+    if (unrebinned_ctr_q_eta) {
+        if (!trigger_effcy_calc) throw std::runtime_error("unrebinned_ctr_q_eta requires trigger_effcy_calc");
+        out_file_suffix += "_unrebinned_q_eta";
+    }
 }
 
 void RDFBasedHistFillingData::FillHistograms(){
