@@ -5,16 +5,17 @@
 // docs/tracking/pbpb_overlay_full_efficiencies.md D20), in the pp layout of pp_trigger_efficiency/mc_based/closure/, one centrality
 // class per call. Input: FillPbPbMCTrigEffClosure.cxx output `_union_d20_nocorr_2eta`. Drawn series (keys of the file):
 //     w = 1/p,  p = eps_dR^single(dR) (eps1 + eps2) - eps1 eps2 eps_dR^cross(dR),  expo_enh / expo_enh on the D20 cells,
-//   "optA_expo"  option A: the 0-80 % fits used in 52.2-74.2 GeV (both |eta| cells) and >= 74.2 GeV (barrel)
-//   "optB_expo"  option B: no dR correction there
-//   "nodr"       p = eps1 + eps2 - eps1 eps2 (no dR correction at all, reference)
-// The form-systematic series "optA_rp05" is in closure_values.txt only. FULL pair-pT range (A and B differ only above 52.2 GeV).
+//   "optA_expo"  dR-corrected with the fits wherever a fit is available (incl. > 52.23 GeV)
+//   "nodr"       p = eps1 + eps2 - eps1 eps2 (no dR correction at all)
+// D21 (user 2026-11-24): only these two series + the no-trigger baseline are drawn (no "option A / B" wording; the temporary nominal =
+// fits below 52.23 GeV, no correction above, is read off the two series). "optB_expo" / "optA_rp05" are in closure_values.txt only.
+// The eta^pair / mass views are shown in coarse pair-pT bins ONLY (the analysis is pair-pT binned; no pT-integrated panel).
 // Plot set <plots>/pbpb_trigger_efficiency/mc_based/opposite_sign/closure/ctr<lo>_<hi>/:
 //   closure_pair_pt_{all_opposite_sign,single_b_signal_cuts}.png  pT dependence, 9 eta^pair panels
 //   closure_pair_eta_{all_opposite_sign,single_b_signal_cuts}.png eta^pair dependence in pair-pT panels
 //   closure_minv_single_b_signal_cuts.png                           mass dependence in pair-pT panels (signal only)
-//   closure_values.txt
-// Pair-pT panels of the eta / mass views: the whole axis + every ParamsSet::pair_pt_coarse_bins cell.
+//   closure_values.txt  (per coarse pair-pT bin, inclusive and per eta^pair bin, every series)
+// Pair-pT panels of the eta / mass views: every ParamsSet::pair_pt_coarse_bins cell.
 // Upper pad: no-trigger and corrected spectra (width-scaled); lower pad: corrected / no trigger with the conditional
 // (binomial-correct) error of dr_correction_ratio.h.
 //
@@ -66,9 +67,8 @@ struct DrawnSeries { std::string key, s3, s4, opt, legend; Color_t col; Style_t 
 inline const std::vector<DrawnSeries>& Drawn()
 {
     static const std::vector<DrawnSeries> v = {
-        {"optA_expo", "expo_enh", "expo_enh", "A", "#DeltaR-corrected, option A (fits at high p_{T}^{pair})", kBlue + 1, 20},
-        {"optB_expo", "expo_enh", "expo_enh", "B", "#DeltaR-corrected, option B (no #DeltaR correction at high p_{T}^{pair})", kOrange + 7, 22},
-        {"nodr", "", "", "", "no #DeltaR correction anywhere", kGreen + 2, 33}};
+        {"optA_expo", "expo_enh", "expo_enh", "A", "#DeltaR-corrected (fits)", kBlue + 1, 20},
+        {"nodr", "", "", "", "no #DeltaR correction", kOrange + 7, 22}};
     return v;
 }
 const Color_t kDenCol = kBlack;
@@ -366,8 +366,7 @@ void plot_pbpb_mc_trig_eff_closure_views(int ctr_bin = 0, bool use_tight_wp = tr
             if (std::fabs(ax->GetBinLowEdge(b) - e) < 1e-6 * e) return upper ? b - 1 : b;
         throw std::runtime_error(Form("coarse pair-pT edge %g is not a closure-axis edge", e));
     };
-    std::vector<Panel> pt_panels = {{edge_bin(cpt.front(), false), edge_bin(cpt.back(), true),
-                                     Form("%.4g < p_{T}^{pair} < %.4g GeV", cpt.front(), cpt.back())}};
+    std::vector<Panel> pt_panels;   // coarse pair-pT bins only (D21: no pT-integrated panel)
     for (size_t k = 0; k + 1 < cpt.size(); ++k)
         pt_panels.push_back({edge_bin(cpt[k], false), edge_bin(cpt[k + 1], true), Form("%.4g < p_{T}^{pair} < %.4g GeV", cpt[k], cpt[k + 1])});
     const auto me = ParamsSet::SignalMinvRecoEffcyBins();
@@ -406,10 +405,12 @@ void plot_pbpb_mc_trig_eff_closure_views(int ctr_bin = 0, bool use_tight_wp = tr
                            sig, "m_{#mu#mu} [GeV]", ylab_m, false, false));
     for (Figure& F : figs) Draw(F, ctr_text, defs);
 
-    // the numbers per pair-pT range (9-74.24, 52.2-150 where A and B differ, 9-150), inclusive and per eta^pair bin, every series,
+    // the numbers per coarse pair-pT bin, inclusive in eta^pair and per eta^pair bin, every series of the file,
     // conditional error sqrt(A - R B)/D
     const std::string txt = od + "closure_values.txt";
     std::ofstream out(txt);
+    out << "# series: nodr = no dR correction; optA_expo = dR-corrected with the expo_enh fits wherever available; optB_expo = D21 temporary\n"
+           "# nominal (expo_enh fits, NO dR correction for pair pT > " << DrCorrD20OptionPtMin() << " GeV); optA_rp05 = polyu_enh_rp05 fits (form systematic)\n";
     auto cval = [&](const char* s, const std::string& k, int b1, int b2, int z1, int z2) -> std::string {
         const double D = Get2(f3.get(), Form("h_closure_%s_den", s))->Integral(b1, b2, z1, z2);
         if (!(D > 0.)) return "      n/a      ";
@@ -419,8 +420,8 @@ void plot_pbpb_mc_trig_eff_closure_views(int ctr_bin = 0, bool use_tight_wp = tr
         const double R = N / D;
         return Form(" %.4f +- %.4f", R, std::sqrt(std::max(0.0, A - R * B)) / D);
     };
-    const std::vector<std::pair<double, double>> ranges = {{cpt.front(), cpt.at(cpt.size() - 3)}, {cpt.at(cpt.size() - 4), cpt.back()},
-                                                           {cpt.front(), cpt.back()}};
+    std::vector<std::pair<double, double>> ranges;   // every coarse pair-pT bin (the analysis is pair-pT binned)
+    for (size_t k = 0; k + 1 < cpt.size(); ++k) ranges.push_back({cpt[k], cpt[k + 1]});
     for (const auto& rg : ranges) {
         const int b1 = edge_bin(rg.first, false), b2 = edge_bin(rg.second, true);
         for (const char* s : {"all_os", "signal"}) {

@@ -644,6 +644,9 @@ inline void DrCorrD20CheckOption(char opt)
 {
     if (opt != 'A' && opt != 'B') throw std::runtime_error(std::string("D20: high-pT option must be 'A' or 'B', got '") + opt + "'");
 }
+// D21 (user 2026-11-24, TEMPORARY -- to be discussed with colleagues; NOT propagated): the nominal high-pT option is B = NO dR
+// correction in the option-dependent cells (pair pT > 52.23 GeV). Every consumer that applies eps_dR to data takes it from here.
+inline constexpr char kDrCorrD20NominalOption = 'B';
 // The rule of one (pair-pT bin, |eta^pair| cell); exactly one must match.
 inline const DrCorrD20CellRule& DrCorrD20Rule(int pt_bin, int eta_cell)
 {
@@ -656,6 +659,25 @@ inline const DrCorrD20CellRule& DrCorrD20Rule(int pt_bin, int eta_cell)
     if (!found) throw std::runtime_error("DrCorrD20Rule: (pair-pT bin " + std::to_string(pt_bin) + ", |eta| cell "
                                          + std::to_string(eta_cell) + ") not covered by the D20 rule");
     return *found;
+}
+// The lower pair-pT edge of the option-dependent cells (derived from the rule, never retyped): first coarse bin with an
+// option-dependent cell; all bins above must be option-dependent or uncorrected (checked).
+inline double DrCorrD20OptionPtMin()
+{
+    static const ParamsSet pms{};
+    int first = -1;
+    for (int ib = 1; ib <= kDrCorrD20NPtBins; ++ib) {
+        bool dep = false, plain = false;
+        for (int iz = 1; iz <= kDrCorrD20NEtaCells; ++iz) {
+            const DrCorrD20CellRule& r = DrCorrD20Rule(ib, iz);
+            dep = dep || r.option_dependent;
+            plain = plain || (!r.option_dependent && !r.units.empty());
+        }
+        if (dep && first < 0) first = ib;
+        if (first > 0 && plain) throw std::runtime_error("DrCorrD20OptionPtMin: a corrected option-independent cell above the option-dependent range");
+    }
+    if (first < 0) throw std::runtime_error("DrCorrD20OptionPtMin: no option-dependent cell");
+    return pms.pair_pt_coarse_bins.at(first - 1);
 }
 // Is the cell corrected at all under option `opt`?
 inline bool DrCorrD20CellCorrected(int pt_bin, int eta_cell, char opt)
@@ -731,8 +753,8 @@ inline const std::vector<double>& DrCorrD18EtaBoundaries()
     return b;
 }
 // The D20 OS cell definition in physics words, for figure headers -- composed from the canonical axes and the rule (never retyped).
-// Three lines: [0] the cells and the option-independent pair-pT ranges, [1] the option-dependent ranges and the meaning of (A),
-// [2] the neighbour-mean backup. Pair-pT ranges with the same per-cell content are grouped.
+// Three lines: [0] the cells and the option-independent pair-pT ranges, [1] the option-dependent ranges (fitted cells; the D21
+// temporary nominal has no dR correction there), [2] the neighbour-mean backup. No "option A / B" wording (user 2026-11-24). Pair-pT ranges with the same per-cell content are grouped.
 inline std::vector<std::string> DrCorrD20CellText()
 {
     static const ParamsSet pms{};
@@ -744,7 +766,7 @@ inline std::vector<std::string> DrCorrD20CellText()
         if (r.units.empty()) return std::string("none");
         std::string t;
         for (size_t i = 0; i < r.units.size(); ++i) { const DrCorrCtrBin cb = GetDrCorrCtrBin(r.units[i], 24, true); t += Form("%s%d-%d%%", i ? "/" : "", cb.lo, cb.hi); }
-        return t + (r.option_dependent ? " (A)" : "");
+        return t;
     };
     std::string l0 = Form("cells: barrel |#eta^{pair}| < %.3g, endcap %.3g < |#eta^{pair}| < %.3g; own centrality class", eb, eb, emax), l1;
     int first_pc_hi = -1;
@@ -760,7 +782,7 @@ inline std::vector<std::string> DrCorrD20CellText()
         l += (&l == &l0 ? "; " : (l.empty() ? "" : "; ")) + g;
         ib = last + 1;
     }
-    l1 += ";   (A): option A uses the fit, option B #varepsilon_{#DeltaR} = 1";
+    l1 += Form(";   nominal (temporary): no #DeltaR correction for p_{T}^{pair} > %.4g GeV", DrCorrD20OptionPtMin());
     return {l0, l1, "isolated rejected centrality class (fit rejected, both neighbours accepted): #varepsilon_{#DeltaR} = (f_{lower} + f_{higher centrality neighbour})/2"};
 }
 // The overlay MC's most peripheral default class is filled only by the b 9-12 fm tail (pbpb_overlay_full_efficiencies.md §2):

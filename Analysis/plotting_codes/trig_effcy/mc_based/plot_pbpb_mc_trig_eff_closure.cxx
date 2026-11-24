@@ -4,9 +4,9 @@
 // `_union_d20_nocorr_2eta` of the 6 centrality classes.
 //
 // Closure C = Sum_{pairs firing single mu4 (either leg)} w / p  /  Sum_{all pairs} w over a pair-pT range and all eta^pair, per centrality
-// class, conditional (binomial-correct) error. Series: no dR correction, option A / option B (expo_enh / expo_enh on the D20 cells),
-// option A with polyu_enh_rp05 / polyu_enh_rp05 (the temporary form systematic). Three pair-pT ranges (ParamsSet::pair_pt_coarse_bins
-// edges): 9-74.24 GeV, 52.2-150 GeV (where A and B differ), 9-150 GeV. Left pad: all opposite-sign pairs; right pad: single-b signal region.
+// class, conditional (binomial-correct) error. Series (D21, no "option A / B" wording): no dR correction; dR-corrected with the
+// expo_enh fits wherever available; the same with polyu_enh_rp05 (temporary form systematic). Three pair-pT ranges
+// (ParamsSet::pair_pt_coarse_bins edges): 9-74.24 GeV, 52.2-150 GeV (fits vs none above 52.23 = the D21 question), 9-150 GeV. Left pad: all opposite-sign pairs; right pad: single-b signal region.
 // Output (PNG): <plots>/pbpb_trigger_efficiency/mc_based/opposite_sign/closure/closure_vs_centrality/closure_vs_centrality_pair_pt_<lo>_<hi>.png
 // Usage: root -l -b -q 'plot_pbpb_mc_trig_eff_closure.cxx+'
 // =================================================================================================
@@ -57,10 +57,9 @@ struct Series { std::string key, combo, legend; Color_t col; int mk; };
 const std::vector<Series>& AllSeries()
 {
     static const std::vector<Series> v = {
-        {"nodr", "", "no #DeltaR correction", kGreen + 2, 33},
-        {"optA_expo", "expo_enh|expo_enh|A", "exp./exp., option A (fits at high p_{T}^{pair})", kBlue + 1, 20},
-        {"optB_expo", "expo_enh|expo_enh|B", "exp./exp., option B (no #DeltaR correction at high p_{T}^{pair})", kOrange + 7, 22},
-        {"optA_rp05", "polyu_enh_rp05|polyu_enh_rp05|A", "poly./poly., option A (form systematic)", kMagenta + 1, 21}};
+        {"nodr", "", "no #DeltaR correction", kOrange + 7, 22},
+        {"optA_expo", "expo_enh|expo_enh|A", "#DeltaR-corrected, exp. fits", kBlue + 1, 20},
+        {"optA_rp05", "polyu_enh_rp05|polyu_enh_rp05|A", "#DeltaR-corrected, poly. fits (form systematic)", kMagenta + 1, 21}};
     return v;
 }
 // axis-bin version: one line, starred for 50-80 %; the caveat is the corner footnote kCtrFootnote (D3)
@@ -144,7 +143,7 @@ void plot_pbpb_mc_trig_eff_closure()
             for (size_t k = 0; k < S.size(); ++k) {
                 auto* g = new TGraphErrors();
                 for (int ib = 0; ib < nctr; ++ib) {
-                    g->SetPoint(ib, ib + 0.275 + 0.15 * k, C[ir][iv][k][ib].first);
+                    g->SetPoint(ib, ib + 0.35 + 0.15 * k, C[ir][iv][k][ib].first);
                     g->SetPointError(ib, 0, C[ir][iv][k][ib].second);
                 }
                 g->SetMarkerStyle(S[k].mk); g->SetMarkerColor(S[k].col); g->SetLineColor(S[k].col); g->SetMarkerSize(1.5);

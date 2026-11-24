@@ -334,7 +334,7 @@ void plot_pbpb_dr_fits_d18(int step = 3, std::string form = "expo_enh", std::str
         for (int k = 0; k < nc; ++k) { evc.push_back(std::make_unique<PbPbDrCorrD20Evaluator>()); evc.back()->Load(k, use_tight_wp, form, step, 'A', 24); }
         std::ofstream tab(base + "fit_acceptance.txt");
         tab << "# D18 cells + D20 rule, opposite-sign dR fits, step " << step << ", form " << form << " (fit status: A = accepted, f = fit_ok 0 / no fit,"
-            << " G = GoF p < 1e-3, C = baseline C unusable; applied (D20): FIT / BACKUP mean of the two centrality neighbours / OPTION A fit, B none"
+            << " G = GoF p < 1e-3, C = baseline C unusable; applied (D20 + D21): FIT / BACKUP mean of the two centrality neighbours / NOMINAL none (fit available)"
             << " / NONE)\n# pair pT [GeV] | |eta^pair| | unit (centrality) : fit status | applied\n";
         const int U8 = DrCorrD18IntegratedUnit();
         for (int iy = 1; iy <= kDrCorrD20NPtBins; ++iy) {
@@ -368,8 +368,11 @@ void plot_pbpb_dr_fits_d18(int step = 3, std::string form = "expo_enh", std::str
                         const bool optdep = DrCorrD20Rule(iy, iz).option_dependent;
                         if (d.kind == PbPbDrCorrD20Evaluator::kOwn) {
                             if (!c.accepted) throw std::runtime_error("plot_pbpb_dr_fits_d18: evaluator applies a fit the plot rejects");
-                            c.status = optdep ? "option A: this fit;  option B: #varepsilon_{#DeltaR} = 1" : "applied: this fit";
-                            applied = optdep ? "OPTION A fit, B none" : "FIT";
+                            // D21 (user 2026-11-24, temporary): the nominal has NO dR correction in the option-dependent cells
+                            c.status = optdep ? (kDrCorrD20NominalOption == 'B' ? "nominal (temporary): #varepsilon_{#DeltaR} = 1; fit shown for comparison"
+                                                                                 : "applied: this fit (nominal, temporary)")
+                                              : "applied: this fit";
+                            applied = optdep ? (kDrCorrD20NominalOption == 'B' ? "NOMINAL none (D21, temporary); fit available" : "FIT (D21 nominal)") : "FIT";
                         } else if (d.kind == PbPbDrCorrD20Evaluator::kNeighbourMean) {
                             if (c.accepted) throw std::runtime_error("plot_pbpb_dr_fits_d18: backup for an accepted cell");
                             Cell clo = GetCell(src(d.lo), step, iy, iz), chi = GetCell(src(d.hi), step, iy, iz);
