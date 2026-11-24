@@ -29,6 +29,11 @@ year — chaining several z / b points is a physics decision (b intervals carry 
 
 **Impact-parameter (b) weight (user 2026-11-12, `tracking/pbpb_overlay_full_efficiencies.md` D1/D4):** each b interval (0–5, 5–9, 9–12 fm) carries weight 1/3, normalized per (beam, slice, b): w = σ·ε_filt·r_iso·(1/3)/N(beam, slice, b)·w_z (stored as `ev_w_b`). An unfarmed (beam, slice, b) cell is ISOSPIN-COMPLETED (the present beams of that (slice, b) scaled by S_all/S_present, S = Σ r_iso σε), so every slice keeps its full σ in every b interval; a missing pn/np/nn beam is fatal in config-set mode.
 
+**Duplicated Pythia events (USER RULE 2026-11-24, automatic, also for future datasets):** some EVNT files were simulated in two configurations. The
+config-set NTP keeps ONE copy per Pythia event within each (beam, slice) (first in chain order b, z, merge tid), skips the others and excludes them from
+every N (w_z, w_b, σ/N, `cfgset_counts`); they are listed in the output tree `dropped_pythia_duplicates`. Standalone raw-NTUP readers must skip the same events.
+Reused HIJING events are kept (each overlaid event counts). Details: `tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md` §9.
+
 **FULL production (Pb+Pb 2024, since 2026-11-09): NTP config-set mode** — `NTupleProcessingCode/run_pythia_fullsim_overlay_full_sample.sh MODE SET [KIN]`
 (Condor: `submit_pythia_fullsim_overlay_full_sample_condor.sh`, frozen code snapshot, per-slice jobs → hadd). SET = `b0to12` (5 z × b 0–5/5–9/9–12) or
 `b12p` (5 z × "12+", generated with b = 0 fm — never combined with b0to12). Input is DYNAMIC: every dataset recorded in `merging-record.txt` of

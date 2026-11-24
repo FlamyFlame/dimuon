@@ -60,6 +60,11 @@ Plots: `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sa
 8. **Negative constraints.** No HIJING muon in any plot. Never combine "12+" with the other b. Never
    re-invent a binning. The 4.0 GeV threshold only in the mu4 mode. No result here is final
    (no crossx/R_AA use).
+9. **One copy per Pythia event (USER 2026-11-24).** Within each (beam, pT-hat slice) the NTP pre-scans all chained files; an event with the same
+   eventNumber and the same two first truth-muon pT (1e-3) as an earlier entry is a second copy: skipped, and excluded from N (w_z, w_b,
+   normalization, `cfgset_counts`). The FIRST copy in chain order (b interval, vertex z, merge tid) is kept; identical in every run mode. The skipped
+   events are listed in the output tree `dropped_pythia_duplicates` (kin, beam, cfg, tid, chain entry, eventNumber); any standalone reader of
+   the raw NTUPs must skip the same events (`fill_event_geometry.cxx` does). Reused HIJING events are NEVER removed.
 
 ## Context
 
@@ -226,7 +231,9 @@ QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconf
 ## Remaining Work
 - **USER RULE 2026-11-24:** a reused HIJING event enters the vertex-z / N_trk^{HI Tight} / FCal distributions (and the derived weights) once
   PER OVERLAID EVENT, i.e. as often as it is used in the efficiencies; never deduplicate HIJING events. (The filler already does this.)
-- OPEN → USER: Pythia-event duplicates in pTH70_125 pp / pn (2026-11-24 audit below): remove one copy in the NTP, or have production redo them.
+- **USER RULE 2026-11-24 (standing, applies to every dataset farmed later):** a duplicated PYTHIA input event enters ONCE — one copy is removed in
+  the NTP and all N (w_z, w_b, σ/N) count kept events only. Implemented automatically in the config-set NTP (Physics Procedure §9); takes effect at
+  the next NTP rerun (after the second skim batch); outputs of 2026-11-12 still contain the duplicates.
 - Rerun steps 3–4 as more datasets are farmed: `NTupleProcessingCode/submit_pythia_fullsim_overlay_full_sample_condor.sh`, then
   hadd (drop `_kin<k>`), then the two macros (defaults = the hadded files). Input selection is automatic (merging-record.txt).
 - When the production is complete: set `allow_missing_slices = false` in the run script for any non-QA use.
@@ -320,4 +327,12 @@ Key = (beam, slice) + eventNumber + (pT, η) of the first two truth muons; all e
 - The other 4 R1 overlaps between valid requests were not both farmed on 11-18 (pp 72886/72887, 72889/72897; pn 72865/72866, 72869/72886)
   → up to 40 000 duplicates when complete.
 - Effect: each dataset is normalized by its own N, so no normalization bias; the copies are correlated (statistical errors at high pair pT slightly underestimated).
-  Nothing removed (user decision).
+  **Superseded same day (USER): one copy removed in the NTP (Physics Procedure §9).** eventNumber alone gives exactly 10 000 (pp) + 10 000 (pn); the 15
+  extra ones are the same events with truth-muon pT differing by ≲ 1e-4 (hence the 1e-3 tolerance), so the total is 20 000.
+
+### 2026-11-24 — one copy per Pythia event implemented in the NTP (Physics Procedure §9)
+`PythiaAlgCoreT.{h,c}` (`FindPythiaDuplicates`, N_norm), `PythiaFullSimOverlayExtras.h` (tree `dropped_pythia_duplicates`); raw readers
+`build_event_geometry_mc_inputs.py` / `fill_event_geometry.cxx` mirror the drop. Throws if an eventNumber repeats within one dataset or a config is emptied;
+same eventNumber with different muons = kept + WARNING. Mock farm (pn 53149322 + 53149691 + one pp/np/nn dataset, full loop): 5000 dropped, event_tree
+60 000 = 65 000 − 5000, pn N = 25 000, Σw per (beam, b) = rows × σε r/N × w_z w_b. /review-analysis-code PASS it.1 (7 INFO; two made hard errors, wording fixed).
+No production rerun (after the second batch).

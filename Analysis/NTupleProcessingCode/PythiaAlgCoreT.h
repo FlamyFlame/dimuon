@@ -1,8 +1,11 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <map>
+#include <memory>
+#include <set>
 #include <unordered_map>
 #include <stdexcept>
 #include <string>
@@ -394,6 +397,13 @@ public:
     // (kin, beam, config)): the record of what this run actually read
     struct CfgSetCount { int kin, beam, cfg_vtxz, cfg_b; long long n_events; double w_vtxz; double w_b; };
     std::vector<CfgSetCount> fullsim_cfgset_counts;
+    // DUPLICATED PYTHIA EVENTS (config-set mode; user rule 2026-11-24, hijing_overlay_pbpb24_full_sample_ntp_qa.md): the
+    // production simulated some EVNT files in more than one configuration. Per (kin, beam) every Pythia event enters once:
+    // the first copy in chain order (b, z, merge tid) is kept, later copies are skipped and N excludes them. Found
+    // from the events themselves (FindPythiaDuplicates) -> automatic for datasets farmed later. Reused HIJING events are kept.
+    struct PythiaDuplicate { int kin, beam, cfg_vtxz, cfg_b, tid; Long64_t entry, event_number; };
+    std::vector<PythiaDuplicate> fullsim_dropped_duplicates;                     // output tree "dropped_pythia_duplicates"
+    std::vector<std::vector<std::set<Long64_t>>> fullsim_dup_entries_kn_beam;    // [kin][beam]: chain entries skipped
     double cur_w_vtxz = 1.;
     // b-interval weight (config-set mode): UNIFORM over the b intervals of the set (user 2026-11-12,
     // docs/tracking/pbpb_overlay_full_efficiencies.md D1): w_b = N(kin,beam) / (n_b * N(kin,beam,b)),

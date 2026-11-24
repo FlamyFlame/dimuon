@@ -25,6 +25,13 @@ t = f.Get("cfgset_counts")
 nev = {}
 for r in t:
     nev[(r.kin, r.beam, r.cfg_vtxz, r.cfg_b)] = r.n_events
+# n_events excludes the second copies of duplicated Pythia events (dropped_pythia_duplicates; absent before 2026-11-24)
+dropped = {}
+td = f.Get("dropped_pythia_duplicates")
+if td:
+    for r in td:
+        k = (r.kin, r.beam, r.cfg_vtxz, r.cfg_b)
+        dropped[k] = dropped.get(k, 0) + 1
 f.Close()
 
 rx = re.compile(r"^Pythia_5p36TeV_(pp|pn|np|nn)_hQCD_DiMu_pTH(\d+)_(\d+)\.FullSimHIJINGOverlayPbPb24\.(vtxz[-0-9_]+mm)_(b[0-9p_]+fm)\.tid(\d+)$")
@@ -48,7 +55,7 @@ for key, n in sorted(nev.items()):
     sel = [r for r in rec.get(key, []) if r[1] <= NTP_DAY]
     nskip_new += len(rec.get(key, [])) - len(sel)
     tot = sum(r[2] for r in sel)
-    if tot != n:
+    if tot - dropped.get(key, 0) != n:
         raise RuntimeError(f"group {key}: record entries {tot} (tids {[r[0][-12:] for r in sel]}) != NTP n_events {n}")
     for base, _, _ in sel:
         for p in sorted(glob.glob(MC_DIR + base + ".NTUP.part*.root")):

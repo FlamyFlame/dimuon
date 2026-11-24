@@ -78,13 +78,19 @@ protected:
         overlay_event_tree->Branch("truth_vtx_z", &ev_row.truth_vtx_z, "truth_vtx_z/F");
         overlay_event_tree->Branch("FCal_Et",     &ev_row.FCal_Et,     "FCal_Et/F");
         // what this run read: one row per chained (kin, beam, config); filled here (InitInput ran before)
-        TTree* tc = new TTree("cfgset_counts", "events chained per (kin, beam, config) and their w_z");
+        TTree* tc = new TTree("cfgset_counts", "events kept (duplicated Pythia events excluded) per (kin, beam, config) and their w_z");
         Int_t k, b, z, ib; Long64_t n; Double_t w, wb;
         tc->Branch("kin", &k, "kin/I"); tc->Branch("beam", &b, "beam/I");
         tc->Branch("cfg_vtxz", &z, "cfg_vtxz/I"); tc->Branch("cfg_b", &ib, "cfg_b/I");
         tc->Branch("n_events", &n, "n_events/L"); tc->Branch("w_vtxz", &w, "w_vtxz/D"); tc->Branch("w_b", &wb, "w_b/D");
         for (const auto& c : self().fullsim_cfgset_counts) { k = c.kin; b = c.beam; z = c.cfg_vtxz; ib = c.cfg_b; n = c.n_events; w = c.w_vtxz; wb = c.w_b; tc->Fill(); }
         tc->ResetBranchAddresses();
+        TTree* td = new TTree("dropped_pythia_duplicates", "second copies of Pythia events, skipped by the event loop (config-set mode)");
+        int dk, db, dz, dib, dt; Long64_t de, dn;
+        td->Branch("kin", &dk, "kin/I"); td->Branch("beam", &db, "beam/I"); td->Branch("cfg_vtxz", &dz, "cfg_vtxz/I"); td->Branch("cfg_b", &dib, "cfg_b/I");
+        td->Branch("tid", &dt, "tid/I"); td->Branch("chain_entry", &de, "chain_entry/L"); td->Branch("event_number", &dn, "event_number/L");
+        for (const auto& d : self().fullsim_dropped_duplicates) { dk = d.kin; db = d.beam; dz = d.cfg_vtxz; dib = d.cfg_b; dt = d.tid; de = d.entry; dn = d.event_number; td->Fill(); }
+        td->ResetBranchAddresses();
     }
 
     // Called once per event, AFTER the truth-seeded muon processing of PythiaFullSimExtras (declared

@@ -6,6 +6,8 @@
 // Selection (user 2026-11-16), identical for data and MC unless stated:
 //   - event-level HLT_mu4_L1MU3V (the data skim is triggered; no per-muon match)
 //   - >= 2 reconstructed muons in the raw muon collection (muon_pt size; no WP, no truth match)
+//   - MC ONLY: the second copies of duplicated Pythia events that the NTP dropped (its dropped_pythia_duplicates tree) are
+//     skipped; reused HIJING events are NOT deduplicated (user rules 2026-11-24)
 //   - DATA ONLY: bad run / LB exclusion + event-selection cuts 1-5, EXACT mirror of PbPbExtras::PassEventSel
 //     (NTupleProcessingCode/PbPbExtras.c; same cuts file and helpers of PbPbEventSelConfig.h; same as
 //     plotting_codes/event_selection/fill_pbpb_evsel_run_lb_diag.cxx). MC: no event selection (ZDC not simulated).
@@ -22,6 +24,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -33,6 +36,7 @@
 #include "TGraph.h"
 #include "TH1D.h"
 #include "TH2D.h"
+#include "TLeaf.h"
 #include "TParameter.h"
 #include "TSystem.h"
 #include "TTree.h"
@@ -71,6 +75,7 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
     // ---------------- MC: group weights from the NTP event_tree + the input list ----------------
     std::map<int, double> wgrp;
     std::vector<std::pair<std::string, int>> mc_files;
+    std::map<int, std::set<Long64_t>> dropped;   // merge tid -> eventNumbers of dropped Pythia duplicates
     if (!is_data) {
         TFile fn(kNTP.c_str(), "READ");
         TTree* et = dynamic_cast<TTree*>(fn.Get("event_tree"));
@@ -87,6 +92,11 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
             if (it == wgrp.end()) wgrp[key] = w;
             else if (it->second != (double)w) throw std::runtime_error("event weight not constant within a config group");
         }
+        if (TTree* td = dynamic_cast<TTree*>(fn.Get("dropped_pythia_duplicates"))) {
+            Int_t tid; Long64_t en;
+            td->SetBranchAddress("tid", &tid); td->SetBranchAddress("event_number", &en);
+            for (Long64_t i = 0; i < td->GetEntries(); ++i) { td->GetEntry(i); dropped[tid].insert(en); }
+        } else std::cout << "NTP has no dropped_pythia_duplicates tree (pre-2026-11-24): nothing dropped" << std::endl;
         std::ifstream in(input);
         if (!in.good()) throw std::runtime_error("cannot open list " + input);
         std::string line; long il = 0;
@@ -150,6 +160,7 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
     Float_t FCal_Et_P = 0.f, FCal_Et_N = 0.f, zdc_E[2] = {}, zdc_t[2] = {}, preamp[2][4] = {};
     std::vector<int>* trk_numqual = nullptr; std::vector<float>* muon_pt = nullptr; std::vector<float>* vtx_z = nullptr;
     std::vector<const char*> brs = {"b_HLT_mu4_L1MU3V", "FCal_Et_P", "FCal_Et_N", "trk_numqual", "muon_pt", "vtx_z"};
+    if (!is_data) brs.push_back("eventNumber");
     if (is_data) for (const char* b : {"RunNumber", "lbn", "zdc_ZdcEnergy", "zdc_ZdcTime", "zdc_ZdcModulePreSampleAmp"}) brs.push_back(b);
     for (const char* b : brs) ch.SetBranchStatus(b, 1);
     ch.SetBranchAddress("b_HLT_mu4_L1MU3V", &b_HLT);
@@ -172,7 +183,12 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
         if (le < 0) throw std::runtime_error("LoadTree failed");
         if (ch.GetEntry(i) <= 0) throw std::runtime_error(Form("GetEntry failed at %lld", i));
         double w = 1.;
-        if (!is_data) w = wgrp.at(file_key.at(ch.GetTreeNumber()));
+        if (!is_data) {
+            w = wgrp.at(file_key.at(ch.GetTreeNumber()));
+            const std::string& p = mc_files.at(ch.GetTreeNumber()).first;
+            auto it = dropped.find(std::stoi(p.substr(p.rfind(".tid") + 4)));
+            if (it != dropped.end() && it->second.count((Long64_t)ch.GetLeaf("eventNumber")->GetValue())) continue;
+        }
         o.hcnt->Fill(1, w);
         if (!b_HLT) continue;
         o.hcnt->Fill(2, w);

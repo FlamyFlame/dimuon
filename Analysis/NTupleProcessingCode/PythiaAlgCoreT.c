@@ -1,6 +1,8 @@
 #include "PythiaAlgCoreT.h"
 #include "../MuonObjectsParamsAndHelpers/muon_pair_enums_MC.h"
 #include "Riostream.h"
+#include "TFile.h"
+#include "TLeaf.h"
 #include "TTree.h"
 #include "TSystem.h"   // gSystem (external truth-input mode: output dir check / mkdir)
 #include "TLorentzVector.h"
@@ -598,6 +600,52 @@ inline std::map<std::string, OverlayFarmRecord> ReadOverlayMergingRecord(const s
     return rec;
 }
 
+// Entries of the chained files (chain order, `off` = TChain tree offsets) that repeat a Pythia event of an EARLIER entry.
+// All files belong to one (beam, pT-hat slice), where eventNumber identifies the EVNT event; a repeat is accepted only if
+// the two leading-in-list truth muons also agree in pT within 1e-3 (the copies differ by <~ 1e-4 in pT in a few events).
+// Same eventNumber with other muons = another event: kept, and reported.
+inline std::vector<std::pair<Long64_t, Long64_t>> FindPythiaDuplicates(const std::vector<std::string>& files, const Long64_t* off,
+                                                                        Long64_t& n_same_number_other_event) {
+    std::vector<std::pair<Long64_t, Long64_t>> dup;   // (chain entry, eventNumber)
+    struct Seen { std::array<float, 2> mu; std::string tid; };
+    std::unordered_map<Long64_t, std::vector<Seen>> seen;
+    auto tid_of = [](const std::string& p) { const size_t i = p.rfind(".tid"); return i == std::string::npos ? p : p.substr(i + 4, p.find('.', i + 4) - i - 4); };
+    n_same_number_other_event = 0;
+    for (size_t k = 0; k < files.size(); ++k) {
+        std::unique_ptr<TFile> f(TFile::Open(files[k].c_str(), "READ"));
+        if (!f || f->IsZombie()) throw std::runtime_error("FindPythiaDuplicates: cannot open " + files[k]);
+        TTree* t = dynamic_cast<TTree*>(f->Get("HeavyIonD3PD"));
+        if (!t || t->GetEntries() != off[k + 1] - off[k]) throw std::runtime_error("FindPythiaDuplicates: entries differ from the chain: " + files[k]);
+        const std::string tid = tid_of(files[k]);
+        std::vector<float>* mu_pt = nullptr;
+        t->SetBranchStatus("*", 0);
+        t->SetBranchStatus("eventNumber", 1);
+        t->SetBranchStatus("truth_muon_pt", 1);
+        t->SetBranchAddress("truth_muon_pt", &mu_pt);
+        TLeaf* en = t->GetLeaf("eventNumber");
+        if (!en) throw std::runtime_error("FindPythiaDuplicates: no eventNumber in " + files[k]);
+        for (Long64_t i = 0; i < t->GetEntries(); ++i) {
+            if (t->GetEntry(i) <= 0) throw std::runtime_error("FindPythiaDuplicates: read error in " + files[k]);
+            if (mu_pt->size() < 2) throw std::runtime_error("FindPythiaDuplicates: < 2 truth muons in " + files[k]);
+            const Long64_t num = static_cast<Long64_t>(en->GetValue());
+            const std::array<float, 2> mu = {mu_pt->at(0), mu_pt->at(1)};
+            auto& v = seen[num];
+            bool same = false;
+            for (const auto& s : v) {
+                // raw-NTUP readers skip by (merge tid, eventNumber): it must be unique within a dataset
+                if (s.tid == tid) throw std::runtime_error("FindPythiaDuplicates: eventNumber " + std::to_string(num) + " twice in one dataset: " + files[k]);
+                same |= std::fabs(s.mu[0] - mu[0]) <= 1e-3 * s.mu[0] && std::fabs(s.mu[1] - mu[1]) <= 1e-3 * s.mu[1];
+            }
+            if (same) { dup.push_back({off[k] + i, num}); continue; }
+            if (!v.empty()) ++n_same_number_other_event;
+            v.push_back({mu, tid});
+        }
+        t->ResetBranchAddresses();
+        delete mu_pt;
+    }
+    return dup;
+}
+
 template <class PairT, class MuonT, class Derived, class... Extras>
 void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCore() {
     // kn_batch is unused for fullsim (all ranges processed together)
@@ -646,6 +694,8 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
         }
     }
     fullsim_file_cfg_kn_beam.assign(nKinRanges, std::vector<std::vector<int>>(nBeamTypes));
+    fullsim_dropped_duplicates.clear();
+    fullsim_dup_entries_kn_beam.assign(nKinRanges, std::vector<std::set<Long64_t>>(nBeamTypes));
     fullsim_file_wz_kn_beam.assign(nKinRanges, std::vector<std::vector<double>>(nBeamTypes));
     fullsim_file_wb_kn_beam.assign(nKinRanges, std::vector<std::vector<double>>(nBeamTypes));
     if (fullsim_only_kin >= nKinRanges)
@@ -805,6 +855,32 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
                     if (n_rec[ic] != n_cfg[ic])
                         throw std::runtime_error("InitInputFullsim: entries of config " + OverlayPbPb24ConfigTag(cfg_list[ic].first, cfg_list[ic].second)
                             + " " + pre + ": chained " + std::to_string(n_cfg[ic]) + " != recorded " + std::to_string(n_rec[ic]));
+                }
+                // one copy of every Pythia event: n_cfg (-> w_z, w_b, N) counts only the kept events from here on
+                {
+                    std::vector<std::string> paths;
+                    for (TObject* o : *ch->GetListOfFiles()) paths.push_back(o->GetTitle());
+                    Long64_t n_other = 0;
+                    const std::vector<Long64_t> offs(off, off + paths.size() + 1);
+                    std::map<std::pair<int,int>, Long64_t> per_ds;   // (config, tid) -> dropped
+                    for (const auto& [entry, num] : FindPythiaDuplicates(paths, offs.data(), n_other)) {
+                        const int k = std::upper_bound(offs.begin(), offs.end(), entry) - offs.begin() - 1;
+                        const size_t pt = paths[k].rfind(".tid");
+                        if (pt == std::string::npos) throw std::runtime_error("InitInputFullsim: no merge tid in " + paths[k]);
+                        const int tid = std::stoi(paths[k].substr(pt + 4));
+                        const int ic = fcfg[k];
+                        --n_cfg[ic];
+                        ++per_ds[{ic, tid}];
+                        // a config emptied by the drop would be counted as present in the isospin completion
+                        if (n_cfg[ic] <= 0) throw std::runtime_error("InitInputFullsim: every event of a config is a duplicated Pythia event: " + paths[k]);
+                        fullsim_dup_entries_kn_beam[ikin][ibeam].insert(entry);
+                        fullsim_dropped_duplicates.push_back({ikin, ibeam, cfg_list[ic].first, cfg_list[ic].second, tid, entry, num});
+                    }
+                    for (const auto& [key, n] : per_ds)
+                        std::cout << "  duplicated Pythia events dropped: " << n << " of "
+                                  << OverlayPbPb24ConfigTag(cfg_list[key.first].first, cfg_list[key.first].second) << ".tid" << key.second << std::endl;
+                    if (n_other > 0)
+                        std::cout << "  ##### WARNING: " << n_other << " events share an eventNumber with a different Pythia event (kept) #####" << std::endl;
                 }
                 // w_z = f_z / (N_z / N_g), g = b interval; f renormalized over the z points present in g
                 std::vector<double> wz_cfg(cfg_list.size(), 1.);
@@ -1330,10 +1406,14 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
                                   : std::min<Long64_t>(N_beam, this->nevents_max);
 
                 // fullsim_weight_factor is in **nb** (ami_w is nb; see AMI-read comment above).
-                fullsim_weight_factor = (N_proc > 0) ? ami_w * nom_ratio / static_cast<double>(N_proc) : 0.;
+                // N_norm = processed events that are not dropped duplicates (N_proc itself stays the entry-loop bound)
+                const auto& dup_entries = fullsim_dup_entries_kn_beam.at(ikin).at(ibeam);
+                const Long64_t n_dup_proc = std::distance(dup_entries.begin(), dup_entries.lower_bound(N_proc));
+                const Long64_t N_norm = N_proc - n_dup_proc;
+                fullsim_weight_factor = (N_norm > 0) ? ami_w * nom_ratio / static_cast<double>(N_norm) : 0.;
                 std::cout << "Fullsim pTH" << kin_lo << "_" << kin_hi
                           << " beam=" << beam_names.at(ibeam)
-                          << " N=" << N_proc << "/" << N_beam
+                          << " N=" << N_norm << "/" << N_beam - (Long64_t)dup_entries.size()
                           << " w_factor=" << fullsim_weight_factor << std::endl;
 
                 // Record BOTH numbers (see PythiaAlgCoreT.h): the weight above is normalised
@@ -1342,8 +1422,8 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
                 {
                     const size_t idx = static_cast<size_t>(ikin) * nBeamTypes + ibeam;
                     if (idx < meta_nproc_kn_beam.size()) {
-                        meta_nproc_kn_beam.at(idx) = N_proc;
-                        meta_nbeam_kn_beam.at(idx) = N_beam;
+                        meta_nproc_kn_beam.at(idx) = N_norm;
+                        meta_nbeam_kn_beam.at(idx) = N_beam - (Long64_t)dup_entries.size();
                     }
                 }
                 if (N_proc < N_beam) {
@@ -1357,6 +1437,7 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
                 }
 
                 for (Long64_t jev = 0; jev < N_proc; jev++) {
+                    if (dup_entries.count(jev)) continue;   // second copy of a Pythia event (not in N_norm)
                     if (jev % 10000 == 0)
                         std::cout << "  event " << jev << " / " << N_proc << std::endl;
                     // A file that cannot be (re)opened mid-loop makes LoadTree < 0 and GetEntry return 0 (not -1):
@@ -1376,7 +1457,7 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
                         cur_cfg_b    = cfg_list.at(ic).second;
                         cur_w_vtxz   = fullsim_file_wz_kn_beam.at(ikin).at(ibeam).at(tn);
                         cur_w_b      = fullsim_file_wb_kn_beam.at(ikin).at(ibeam).at(tn);
-                        fullsim_weight_factor = ami_w * nom_ratio / static_cast<double>(N_proc) * cur_w_vtxz * cur_w_b;
+                        fullsim_weight_factor = ami_w * nom_ratio / static_cast<double>(N_norm) * cur_w_vtxz * cur_w_b;
                     }
                     int nb = ch->GetEntry(jev);
                     // A READ ERROR (nb < 0) is fatal: the event would be skipped while still counted in
