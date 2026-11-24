@@ -224,6 +224,9 @@ QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconf
   and/or the MC IP resolution differs. Possible follow-up: MC prompt (resonance) muons vs data J/ψ-window muons.
 
 ## Remaining Work
+- **USER RULE 2026-11-24:** a reused HIJING event enters the vertex-z / N_trk^{HI Tight} / FCal distributions (and the derived weights) once
+  PER OVERLAID EVENT, i.e. as often as it is used in the efficiencies; never deduplicate HIJING events. (The filler already does this.)
+- OPEN → USER: Pythia-event duplicates in pTH70_125 pp / pn (2026-11-24 audit below): remove one copy in the NTP, or have production redo them.
 - Rerun steps 3–4 as more datasets are farmed: `NTupleProcessingCode/submit_pythia_fullsim_overlay_full_sample_condor.sh`, then
   hadd (drop `_kin<k>`), then the two macros (defaults = the hadded files). Input selection is automatic (merging-record.txt).
 - When the production is complete: set `allow_missing_slices = false` in the run script for any non-QA use.
@@ -296,7 +299,7 @@ Plan: (1) look for hidden requirements / statistics loss in the event_geometry M
   Consequence: plotted error bars are far too small, and more merges of the same configs do NOT reduce the scatter of event-geometry
   quantities; only the 5 z points × 3 b (7 450 HIJING events in total) do. N_trk / FCal weights derived bin-by-bin would fit these spikes.
   Occupancy-dependent quantities (trigger, reco ε vs centrality) have correlated statistics beyond their quoted errors (size not measured).
-  OPEN → USER / production: report the missing HIJING sampling.
+  USER 2026-11-24: HIJING-event reuse is ACCEPTED (usual in heavy-ion MC); reuse of PYTHIA input events is NOT allowed (next entry).
 - Vertex z: `fill_event_geometry.cxx` + `h_vtxz` (vtx_z[0], 0.1 mm bins; rerun bit-identical for h_fcal/h_ntrk/h_cnt, hists in
   `event_geometry/hists/vtxz_20261124/`), `plot_vtxz_data_vs_overlay.cxx` → `event_geometry/vtxz_data_vs_overlay.png`.
   Data: mean −5.62, rms 47.68 mm, Gaussian fit μ −5.56, σ 48.43 → the model N(−4.8, 47.4) is good. MC (11-12 NTP): mean −26.2, rms 22.2
@@ -306,3 +309,15 @@ Plan: (1) look for hidden requirements / statistics loss in the event_geometry M
   0.08/0.31/0.50/0.69/0.92 quantiles and f_z are the probabilities BETWEEN them (0.08 tail, 0.23, 0.38 = the whole [−28.5, 18.9], ...), assigned
   to the points; the outermost 8 % each side sit at ±1.4σ, and each interior interval is pulled toward the centre. Midpoint-cell Gaussian
   masses: 0.171/0.231/0.197/0.231/0.171. f_z NOT changed (user decision); to be settled with the new z weight.
+
+### 2026-11-24 — Pythia-event duplication audit of the farm (event-level, all 260 recorded datasets, 5 096 940 events)
+Key = (beam, slice) + eventNumber + (pT, η) of the first two truth muons; all events read (= recorded, 0 dataset mismatches).
+- Within one dataset: 0 duplicates. Same muons with a different eventNumber: 0. 22 of 24 (beam, slice): 0 duplicates.
+- **19 985 duplicated Pythia events (0.39 % of the farm), only pTH70_125 pp (9 986 of 220 000 = 4.5 %) and pn (9 999 of 165 000 = 6.1 %)**, 4 dataset pairs,
+  5000 events = one shared EVNT file each (same z, different b): pp 72752/72832 (tid53149337 / 53149733, z −71.2, b 5–9 / 9–12), pp 72850/72865
+  (53160782 / 53181157, z −4.8, b 0–5 / 5–9), pn 72752/72832 (53149322 / 53149691, z −71.2, b 5–9 / 9–12), pn 72838/72847 (53158406 / 53158646, z −28.5,
+  b 0–5 / 5–9). = skim doc R1 (metadata), now confirmed in the NTUPs. (4999 / 4986 matches in two pairs, remainder not matched by the fingerprint.)
+- The other 4 R1 overlaps between valid requests were not both farmed on 11-18 (pp 72886/72887, 72889/72897; pn 72865/72866, 72869/72886)
+  → up to 40 000 duplicates when complete.
+- Effect: each dataset is normalized by its own N, so no normalization bias; the copies are correlated (statistical errors at high pair pT slightly underestimated).
+  Nothing removed (user decision).
