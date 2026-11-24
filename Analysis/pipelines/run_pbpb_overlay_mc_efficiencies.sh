@@ -20,12 +20,14 @@
 #   drfit    FULL (D18, user 2026-11-23): plot_mc_trig_eff per class (Step 1-4 measurement plots), merge_pbpb_dr_ctr_hists (Step-3/4
 #            histograms of the merged centrality units 0-10 / 20-80 / 0-80 %), fit_dr_corrections Steps 3 + 4 x expo_enh, polyu_enh_rp05
 #            on the barrel / endcap |eta^pair| cells (nocorr_2eta): OPPOSITE sign in every centrality unit, SAME sign in 0-80 % (+ the
-#            pair-pT-integrated nocorr_2eta_ptint, both signs, 0-80 %) for the same-sign study; plots plot_pbpb_dr_fits_d18 (os + ss).
+#            pair-pT-integrated nocorr_2eta_ptint, both signs, 0-80 %) for the same-sign study; plots plot_pbpb_dr_fits_d18 (os + ss, with
+#            the D20 applied status per cell; ss_applied = the same-sign correction after joint S3/S4 rejection, expo_enh, D20 (iv)).
 #            TEST: run_dr_correction_fits.sh Step 3 (expo, polyu_fixedRp, interp) x SS, OS x nocorr / nocorr_9eta + Step-4 fits
 #            (interp both modes, expo nocorr; OS + SS) and their plots (Step 4: view dr0_2 only)
-#   closure  [FULL only] FillPbPbMCTrigEffClosure (union eps_single (eps1+eps2) - eps1 eps2 eps_cross, the 3 Step-3/Step-4 form
-#            combinations, D18 dR cells) per centrality, plot_pbpb_mc_trig_eff_closure (vs centrality) and
-#            plot_pbpb_mc_trig_eff_closure_views (pp-layout views, pT < 74 GeV) per centrality
+#   closure  [FULL only] FillPbPbMCTrigEffClosure (union eps_single (eps1+eps2) - eps1 eps2 eps_cross on the D20 cells: series no-dR,
+#            expo/expo option A, expo/expo option B, rp05/rp05 option A) per centrality, plot_pbpb_mc_trig_eff_closure (vs centrality,
+#            3 pair-pT ranges) and plot_pbpb_mc_trig_eff_closure_views (pp-layout views, full pT range) per centrality, all under
+#            mc_based/opposite_sign/closure/ (D20)
 #   recoeff  pair reco eff, 3D cells (FULL: pp fine low-pT pair-pT axis + ln-pT interp, D17; TEST: coarse): migration fill, truth- and reco-binned products + plots, migration plots;
 #            [FULL only] strict + split (MC prior, data-like eta^pair reweighting, D6/D7) closures + plots.
 #            PREREQUISITE of the split closure: the Pb+Pb data rw target (reco_binned/fill_pbpb_data_pair_eta_smoothness.C, 4 years +
@@ -127,10 +129,10 @@ if has trig; then log "== trig"
 fi
 
 if has drfit && ! $IS_TEST; then log "== drfit (FULL, D18)"
-  # the D18 unit lists, from the C++ tables (never retyped here)
+  # the D18/D20 unit lists, from the C++ tables (never retyped here)
   D18Q="$( cd "$M" && root -l -b -q -e '#include "dr_correction_sample_cfg.h"' \
-           -e 'std::cout << "UNITS="; for (int u : DrCorrD18AllUnits()) std::cout << u << " "; std::cout << std::endl;' \
-           -e 'std::cout << "MERGED="; for (int u : DrCorrD18AllUnits()) if (GetDrCorrSampleCtrUnit("overlay", true, 24, u).ctr_members.size() > 1) std::cout << u << " "; std::cout << std::endl;' \
+           -e 'std::cout << "UNITS="; for (int u : DrCorrD20AllUnits()) std::cout << u << " "; std::cout << std::endl;' \
+           -e 'std::cout << "MERGED="; for (int u : DrCorrD20AllUnits()) if (GetDrCorrSampleCtrUnit("overlay", true, 24, u).ctr_members.size() > 1) std::cout << u << " "; std::cout << std::endl;' \
            -e 'std::cout << "INTEG=" << DrCorrD18IntegratedUnit() << std::endl;' 2>&1 || true )"
   D18_UNITS=$(sed -n 's/^UNITS=//p' <<< "$D18Q"); D18_MERGED=$(sed -n 's/^MERGED=//p' <<< "$D18Q"); D18_INT=$(sed -n 's/^INTEG=//p' <<< "$D18Q")
   [[ -n "$D18_UNITS" && -n "$D18_MERGED" && "$D18_INT" =~ ^[0-9]+$ ]] || fail "cannot resolve the D18 centrality units (got '$D18Q')"
@@ -163,6 +165,9 @@ if has drfit && ! $IS_TEST; then log "== drfit (FULL, D18)"
   for st in 3 4; do for m in expo_enh polyu_enh_rp05; do for w in os ss; do
     run "$M" "plot_d18_${st}_${m}_$w" "plot_pbpb_dr_fits_d18.cxx+($st, \"$m\", \"$w\")"
   done; done; done
+  for st in 3 4; do   # D20 (iv): the same-sign correction as applied (nominal form only)
+    run "$M" "plot_d20_ss_applied_$st" "plot_pbpb_dr_fits_d18.cxx+($st, \"expo_enh\", \"ss_applied\")"
+  done
 fi
 
 if has drfit && $IS_TEST; then log "== drfit (TEST, legacy methods)"
@@ -197,9 +202,9 @@ if has closure; then
   else log "== closure"
     for k in $CTR_BINS; do
       T=$(ctr_tag $k); check_tag $k "$T"
-      # D18 (user 2026-11-23): form comparison on the D18 dR cells (barrel / endcap, centrality units per pair-pT bin)
-      run "$R" "closure_formcmp_$k" "FillPbPbMCTrigEffClosure.cxx+($k, true, \"nocorr_2eta\")"
-      fresh "$(fullsim_closure_file "$SD" "$LBL$T" "" "_union_formcmp_nocorr_2eta")"
+      # D20 (user 2026-11-24): options A / B on the D20 dR cells (barrel / endcap, centrality units per (pair pT, |eta|) cell)
+      run "$R" "closure_d20_$k" "FillPbPbMCTrigEffClosure.cxx+($k, true, \"nocorr_2eta\")"
+      fresh "$(fullsim_closure_file "$SD" "$LBL$T" "" "_union_d20_nocorr_2eta")"
       run "$M" "closure_views_$k" "plot_pbpb_mc_trig_eff_closure_views.cxx+($k)"
     done
     if [[ "$CTR_BINS" == "0 1 2 3 4 5" ]]; then

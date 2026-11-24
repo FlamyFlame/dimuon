@@ -32,7 +32,7 @@
 #include "../../../Utilities/Mu4EffLowPtStitch.h"
 #include "../../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 #include "../../../MuonObjectsParamsAndHelpers/PbPbBaseClass.h"   // centrality bin edges (ctr_bin)
-#include "../../../MuonObjectsParamsAndHelpers/ParamsSet.h"       // pair_pt_coarse_bins (D18 rule text)
+#include "../../../MuonObjectsParamsAndHelpers/ParamsSet.h"       // pair_pt_coarse_bins, pair_eta_fiducial_max (D20 rule text)
 #include <TString.h>
 
 struct DrCorrSample {
@@ -611,55 +611,102 @@ inline std::string DrCorrFitFile(const DrCorrSample& s, bool use_tight_wp, int s
 }
 
 // ---------------------------------------------------------------------------------------------
-// D18 (user 2026-11-23, pbpb_overlay_full_efficiencies.md): THE CENTRALITY UNIT EACH PAIR-pT BIN IS FITTED IN (Pb+Pb overlay
-// FULL, opposite sign, plateau mode "nocorr_2eta"). Statistics run out with pair pT (user observation 4), so the centrality
-// cells coarsen with it. Named by coarse pair-pT bin INDEX (1-based, ParamsSet::pair_pt_coarse_bins, N_COARSE_PAIR_PT_BINS = 8)
-// and by unit index (GetDrCorrSampleCtrUnit); the physical pair-pT ranges are composed from the axis by DrCorrD18CellText()
-// and printed by PbPbDrCorrD18Evaluator::Load (never retyped here):
-//   coarse pair-pT bins 1-4 : each default centrality class
-//   coarse pair-pT bin  5   : the merged units 0-10 %, 10-20 % (a class), 20-80 %
-//   coarse pair-pT bins 6-8 : 0-80 % (centrality-integrated)
-// Each entry's units must PARTITION the default classes (checked in DrCorrD18CtrUnit).
-struct DrCorrD18PtRule { int pt_bin_first, pt_bin_last; std::vector<int> units; };
-inline const std::vector<DrCorrD18PtRule>& DrCorrD18PtRules()
+// D20 (user 2026-11-24, pbpb_overlay_full_efficiencies.md D20; supersedes the D18 per-pT-bin units): THE CENTRALITY UNIT EACH
+// (pair-pT bin, |eta^pair| cell) IS SERVED BY (Pb+Pb overlay FULL, OPPOSITE sign, plateau mode "nocorr_2eta", Steps 3 AND 4 alike).
+// Statistics run out with pair pT, so the cells coarsen with it. Named by coarse pair-pT bin INDEX (1-based,
+// ParamsSet::pair_pt_coarse_bins, N_COARSE_PAIR_PT_BINS = 8), |eta^pair| cell INDEX (1 = barrel, 2 = endcap: the fold at
+// DrCorrD18EtaBoundaries) and unit index (GetDrCorrSampleCtrUnit); the physical ranges are composed from the axes by
+// DrCorrD20CellText() and printed by PbPbDrCorrD20Evaluator::Load (never retyped here):
+//   bins 1-4, both cells : each default centrality class (+ the D20 (iii) neighbour-mean backup of an isolated rejected class)
+//   bin  5, barrel       : the units 0-10 %, 10-20 % (a class), 20-80 %
+//   bin  5, endcap       : 0-80 % (centrality-integrated)
+//   bin  6, both cells   : 0-80 % -- OPTION A (use the fit) / OPTION B (no dR correction)
+//   bins 7-8, barrel     : 0-80 % -- OPTION A / OPTION B
+//   bins 7-8, endcap     : no dR correction (eps_dR = 1)
+// units empty = no correction; option_dependent = the cell's correction exists in option A only. Each rule's units must
+// PARTITION the default classes (checked in DrCorrD20CtrUnit).
+struct DrCorrD20CellRule { int pt_bin_first, pt_bin_last, eta_cell; std::vector<int> units; bool option_dependent; };
+inline const std::vector<DrCorrD20CellRule>& DrCorrD20CellRules()
 {
     // units: 0..5 = default classes, 6 = 0-10 %, 7 = 20-80 %, 8 = 0-80 % (DrCorrPbPbCtrGroupDefs order)
-    static const std::vector<DrCorrD18PtRule> r = {{1, 4, {0, 1, 2, 3, 4, 5}}, {5, 5, {6, 2, 7}}, {6, 8, {8}}};
+    static const std::vector<DrCorrD20CellRule> r = {
+        {1, 4, 1, {0, 1, 2, 3, 4, 5}, false}, {1, 4, 2, {0, 1, 2, 3, 4, 5}, false},
+        {5, 5, 1, {6, 2, 7}, false},          {5, 5, 2, {8}, false},
+        {6, 6, 1, {8}, true},                 {6, 6, 2, {8}, true},
+        {7, 8, 1, {8}, true},                 {7, 8, 2, {}, false}};
     return r;
 }
-inline constexpr int kDrCorrD18NPtBins = 8;   // the rule above is written for the 8-bin coarse axis; any other axis THROWS
-static_assert(kDrCorrD18NPtBins == ParamsSet::N_COARSE_PAIR_PT_BINS, "D18 rule written for another coarse pair-pT axis");
-// The units serving pair-pT bin `pt_bin` (1-based).
-inline const std::vector<int>& DrCorrD18UnitsForPtBin(int pt_bin)
+inline constexpr int kDrCorrD20NPtBins = 8;    // the rule above is written for the 8-bin coarse axis; any other axis THROWS
+inline constexpr int kDrCorrD20NEtaCells = 2;  // barrel / endcap
+static_assert(kDrCorrD20NPtBins == ParamsSet::N_COARSE_PAIR_PT_BINS, "D20 rule written for another coarse pair-pT axis");
+// The high-pT option of D20 (ii): 'A' = the 0-80 % fit is used, 'B' = no dR correction in the option-dependent cells.
+inline void DrCorrD20CheckOption(char opt)
 {
-    for (const auto& r : DrCorrD18PtRules())
-        if (pt_bin >= r.pt_bin_first && pt_bin <= r.pt_bin_last) return r.units;
-    throw std::runtime_error("DrCorrD18UnitsForPtBin: pair-pT bin " + std::to_string(pt_bin) + " not covered by the D18 rule");
+    if (opt != 'A' && opt != 'B') throw std::runtime_error(std::string("D20: high-pT option must be 'A' or 'B', got '") + opt + "'");
 }
-// The unit whose fit serves a pair in default class `ctr_class` and pair-pT bin `pt_bin`.
-inline int DrCorrD18CtrUnit(int pt_bin, int ctr_class, int overlay_year = 24)
+// The rule of one (pair-pT bin, |eta^pair| cell); exactly one must match.
+inline const DrCorrD20CellRule& DrCorrD20Rule(int pt_bin, int eta_cell)
+{
+    const DrCorrD20CellRule* found = nullptr;
+    for (const auto& r : DrCorrD20CellRules())
+        if (pt_bin >= r.pt_bin_first && pt_bin <= r.pt_bin_last && eta_cell == r.eta_cell) {
+            if (found) throw std::runtime_error("DrCorrD20Rule: overlapping rules");
+            found = &r;
+        }
+    if (!found) throw std::runtime_error("DrCorrD20Rule: (pair-pT bin " + std::to_string(pt_bin) + ", |eta| cell "
+                                         + std::to_string(eta_cell) + ") not covered by the D20 rule");
+    return *found;
+}
+// Is the cell corrected at all under option `opt`?
+inline bool DrCorrD20CellCorrected(int pt_bin, int eta_cell, char opt)
+{
+    DrCorrD20CheckOption(opt);
+    const DrCorrD20CellRule& r = DrCorrD20Rule(pt_bin, eta_cell);
+    return !r.units.empty() && !(r.option_dependent && opt == 'B');
+}
+// The unit whose fit serves a pair of default class `ctr_class` in this cell (independent of the option; -1 = the rule has no unit).
+inline int DrCorrD20CtrUnit(int pt_bin, int eta_cell, int ctr_class, int overlay_year = 24)
 {
     const int nc = DrCorrNCtrClasses(overlay_year);
-    if (ctr_class < 0 || ctr_class >= nc) throw std::runtime_error("DrCorrD18CtrUnit: ctr_class out of range");
+    if (ctr_class < 0 || ctr_class >= nc) throw std::runtime_error("DrCorrD20CtrUnit: ctr_class out of range");
+    const DrCorrD20CellRule& r = DrCorrD20Rule(pt_bin, eta_cell);
+    if (r.units.empty()) return -1;
     int found = -1, n = 0;
     std::vector<int> cover(nc, 0);
-    for (int u : DrCorrD18UnitsForPtBin(pt_bin)) {
+    for (int u : r.units) {
         const DrCorrCtrBin cb = GetDrCorrCtrBin(u, overlay_year, true);
         for (int m : cb.members) { ++cover.at(m); if (m == ctr_class) { found = u; ++n; } }
     }
     for (int k = 0; k < nc; ++k)
         if (cover[k] != 1)
-            throw std::runtime_error("DrCorrD18CtrUnit: the D18 units of pair-pT bin " + std::to_string(pt_bin)
-                                     + " do not partition the centrality classes (class " + std::to_string(k) + " covered "
-                                     + std::to_string(cover[k]) + "x)");
-    if (n != 1) throw std::runtime_error("DrCorrD18CtrUnit: internal inconsistency");
+            throw std::runtime_error("DrCorrD20CtrUnit: the D20 units of (pair-pT bin " + std::to_string(pt_bin) + ", |eta| cell "
+                                     + std::to_string(eta_cell) + ") do not partition the centrality classes (class "
+                                     + std::to_string(k) + " covered " + std::to_string(cover[k]) + "x)");
+    if (n != 1) throw std::runtime_error("DrCorrD20CtrUnit: internal inconsistency");
     return found;
 }
-// Every unit any rule uses (for drivers / plotters).
-inline std::vector<int> DrCorrD18AllUnits()
+// D20 (iii): the neighbour-mean backup exists only where the cell is served by the individual default classes.
+inline bool DrCorrD20PerClassCell(int pt_bin, int eta_cell, int overlay_year = 24)
+{
+    const DrCorrD20CellRule& r = DrCorrD20Rule(pt_bin, eta_cell);
+    const int nc = DrCorrNCtrClasses(overlay_year);
+    if ((int)r.units.size() != nc) return false;
+    for (int k = 0; k < nc; ++k) if (r.units[k] != k) return false;
+    return true;
+}
+// The units of one pair-pT bin over both |eta| cells (plotting); and every unit any rule uses (drivers / plotters).
+inline std::vector<int> DrCorrD20UnitsForPtBin(int pt_bin)
 {
     std::vector<int> u;
-    for (const auto& r : DrCorrD18PtRules())
+    for (int iz = 1; iz <= kDrCorrD20NEtaCells; ++iz)
+        for (int x : DrCorrD20Rule(pt_bin, iz).units) if (std::find(u.begin(), u.end(), x) == u.end()) u.push_back(x);
+    std::sort(u.begin(), u.end());
+    return u;
+}
+inline std::vector<int> DrCorrD20AllUnits()
+{
+    std::vector<int> u;
+    for (const auto& r : DrCorrD20CellRules())
         for (int x : r.units) if (std::find(u.begin(), u.end(), x) == u.end()) u.push_back(x);
     std::sort(u.begin(), u.end());
     return u;
@@ -683,26 +730,38 @@ inline const std::vector<double>& DrCorrD18EtaBoundaries()
     static const std::vector<double> b = {1.0};
     return b;
 }
-// The D18 cell definition in physics words, for figure headers -- composed from the canonical axes and the rule (never retyped).
-inline std::string DrCorrD18CellText()
+// The D20 OS cell definition in physics words, for figure headers -- composed from the canonical axes and the rule (never retyped).
+// Three lines: [0] the cells and the option-independent pair-pT ranges, [1] the option-dependent ranges and the meaning of (A),
+// [2] the neighbour-mean backup. Pair-pT ranges with the same per-cell content are grouped.
+inline std::vector<std::string> DrCorrD20CellText()
 {
     static const ParamsSet pms{};
     const auto& e = pms.pair_pt_coarse_bins;
-    if ((int)e.size() - 1 != kDrCorrD18NPtBins) throw std::runtime_error("DrCorrD18CellText: pair-pT axis != the D18 rule's");
-    std::string t = Form("fitted per (p_{T}^{pair}, |#eta^{pair}| < %.3g / > %.3g) cell, centrality classes", DrCorrD18EtaBoundaries().at(0),
-                         DrCorrD18EtaBoundaries().at(0));
-    for (const auto& r : DrCorrD18PtRules()) {
-        if (r.units.size() == 1) { t += Form("; integrated for p_{T}^{pair} > %.4g GeV", e.at(r.pt_bin_first - 1)); continue; }
-        bool all_classes = true;
-        for (int u : r.units) all_classes = all_classes && GetDrCorrCtrBin(u, 24, true).members.size() == 1;
-        if (all_classes) continue;
-        t += Form("; %.4g < p_{T}^{pair} < %.4g GeV:", e.at(r.pt_bin_first - 1), e.at(r.pt_bin_last));
-        for (size_t i = 0; i < r.units.size(); ++i) {
-            const DrCorrCtrBin cb = GetDrCorrCtrBin(r.units[i], 24, true);
-            t += Form("%s %d-%d%%", i ? "," : "", cb.lo, cb.hi);
-        }
+    if ((int)e.size() - 1 != kDrCorrD20NPtBins) throw std::runtime_error("DrCorrD20CellText: pair-pT axis != the D20 rule's");
+    const double eb = DrCorrD18EtaBoundaries().at(0);
+    const double emax = ParamsSet::pair_eta_fiducial_max;   // the folded axis's top edge (dr_correction_cell_groups.h)
+    auto units = [&](const DrCorrD20CellRule& r) {
+        if (r.units.empty()) return std::string("none");
+        std::string t;
+        for (size_t i = 0; i < r.units.size(); ++i) { const DrCorrCtrBin cb = GetDrCorrCtrBin(r.units[i], 24, true); t += Form("%s%d-%d%%", i ? "/" : "", cb.lo, cb.hi); }
+        return t + (r.option_dependent ? " (A)" : "");
+    };
+    std::string l0 = Form("cells: barrel |#eta^{pair}| < %.3g, endcap %.3g < |#eta^{pair}| < %.3g; own centrality class", eb, eb, emax), l1;
+    int first_pc_hi = -1;
+    for (int ib = 1; ib <= kDrCorrD20NPtBins; ++ib)
+        if (DrCorrD20PerClassCell(ib, 1) && DrCorrD20PerClassCell(ib, 2)) first_pc_hi = ib; else break;
+    if (first_pc_hi > 0) l0 += Form(" below %.4g GeV", e.at(first_pc_hi));
+    for (int ib = first_pc_hi + 1; ib <= kDrCorrD20NPtBins;) {
+        const DrCorrD20CellRule &b = DrCorrD20Rule(ib, 1), &en = DrCorrD20Rule(ib, 2);
+        int last = ib;   // group consecutive bins with the same (barrel, endcap) rules
+        while (last + 1 <= kDrCorrD20NPtBins && &DrCorrD20Rule(last + 1, 1) == &b && &DrCorrD20Rule(last + 1, 2) == &en) ++last;
+        const std::string g = Form("%.4g-%.4g GeV: barrel %s, endcap %s", e.at(ib - 1), e.at(last), units(b).c_str(), units(en).c_str());
+        std::string& l = (b.option_dependent || en.option_dependent) ? l1 : l0;
+        l += (&l == &l0 ? "; " : (l.empty() ? "" : "; ")) + g;
+        ib = last + 1;
     }
-    return t;
+    l1 += ";   (A): option A uses the fit, option B #varepsilon_{#DeltaR} = 1";
+    return {l0, l1, "isolated rejected centrality class (fit rejected, both neighbours accepted): #varepsilon_{#DeltaR} = (f_{lower} + f_{higher centrality neighbour})/2"};
 }
 // The overlay MC's most peripheral default class is filled only by the b 9-12 fm tail (pbpb_overlay_full_efficiencies.md §2):
 // every figure of a centrality range that INCLUDES that class carries "*" and this footnote (one wording, here).

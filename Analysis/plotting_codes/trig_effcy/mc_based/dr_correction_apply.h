@@ -579,71 +579,180 @@ struct DrCorrectionEvaluator {
 };
 
 // =================================================================================================
-// D18 (user 2026-11-23, pbpb_overlay_full_efficiencies.md): the Pb+Pb overlay FULL eps_dR of ONE (step, form) for pairs of ONE
-// default centrality class. Each pair-pT bin is served by the fit of the centrality UNIT the D18 rule assigns to it
-// (DrCorrD18CtrUnit: own class in coarse pair-pT bins 1-4, 0-10 / 10-20 / 20-80 % in bin 5, 0-80 % in bins 6-8), all on the barrel / endcap
-// |eta^pair| cells (mode "nocorr_2eta"). Inside one unit the per-cell rules of DrCorrectionEvaluator apply unchanged (fitted
-// only, a rejected cell -> eps_dR = 1 until the user's Scenario I / II decision).
+// D20 (user 2026-11-24, pbpb_overlay_full_efficiencies.md D20; supersedes the D18 evaluator): the Pb+Pb overlay FULL OPPOSITE-SIGN
+// eps_dR of ONE (step, form, high-pT option) for pairs of ONE default centrality class, on the barrel / endcap |eta^pair| cells
+// (mode "nocorr_2eta"). Per (coarse pair-pT bin, |eta^pair| cell) the D20 rule (DrCorrD20CellRules) decides the SOURCE:
+//   kOwn           the accepted fit of the centrality unit serving the cell (own class < 36.7 GeV, merged unit above);
+//   kNeighbourMean (per-class cells only) the cell's own fit is rejected while BOTH centrality neighbours are accepted:
+//                  eps_dR(dR) = [f_{k-1}(dR) + f_{k+1}(dR)] / 2   (D20 (iii); per step -- the other step is not touched);
+//   kUnity         eps_dR = 1: the rule has no correction (endcap >= 74.2 GeV), option B in an option-dependent cell, or
+//                  (COUNTED + printed, not covered by D20) a rejected fit without the two accepted neighbours.
+// Inside one unit the per-cell acceptance of DrCorrectionEvaluator (fit-only: fit_ok, C usable, GoF) applies unchanged.
 // =================================================================================================
-struct PbPbDrCorrD18Evaluator {
+struct PbPbDrCorrD20Evaluator {
+    enum Kind { kOwn, kNeighbourMean, kUnity };
+    struct Src { Kind kind = kUnity; int unit = -1, lo = -1, hi = -1; std::string why; };
     int ctr_class = -1, step = 3;
-    std::string method, sign;
+    char option = 'A';
+    std::string method, sign = "os";
     std::map<int, std::unique_ptr<DrCorrectionEvaluator>> by_unit;   // unit -> its fits
-    std::vector<int> unit_of_pt_bin;                                  // [pt bin - 1] -> unit
+    std::vector<std::vector<Src>> src;                                // [pt bin - 1][|eta| cell - 1]
     std::unique_ptr<TAxis> pt_axis;
-    std::atomic<long long> n_outside_pt{0};
+    int n_cells_uncovered = 0;                                        // rejected, no D20 backup -> 1 (must be reported)
+    std::atomic<long long> n_outside{0}, n_own{0}, n_mean{0}, n_unity{0};
 
-    void Load(int ctr_class_in, bool use_tight_wp, const std::string& method_in, const std::string& sign_in, int step_in,
-              int overlay_year = 24)
+    DrCorrectionEvaluator* Unit(int u, bool use_tight_wp, int overlay_year)
     {
-        ctr_class = ctr_class_in; step = step_in; method = method_in; sign = sign_in;
+        auto it = by_unit.find(u);
+        if (it != by_unit.end()) return it->second.get();
+        const DrCorrSample cfg = GetDrCorrSampleCtrUnit("overlay", use_tight_wp, overlay_year, u);
+        auto ev = std::make_unique<DrCorrectionEvaluator>();
+        ev->Load(cfg, use_tight_wp, method, sign, DrCorrD18Mode(), step);
+        const TAxis* ax = ev->h_fit_ok->GetXaxis();
+        if (ax->GetNbins() != pt_axis->GetNbins())
+            throw std::runtime_error("PbPbDrCorrD20Evaluator: fit file of unit " + std::to_string(u) + " has another pair-pT axis");
+        for (int i = 1; i <= ax->GetNbins() + 1; ++i)
+            if (std::fabs(ax->GetBinLowEdge(i) - pt_axis->GetBinLowEdge(i)) > 1e-6 * std::fabs(pt_axis->GetBinLowEdge(i)))
+                throw std::runtime_error("PbPbDrCorrD20Evaluator: fit-file pair-pT edges != ParamsSet::pair_pt_coarse_bins");
+        const TAxis* ay = ev->h_fit_ok->GetYaxis();
+        if (ay->GetNbins() != kDrCorrD20NEtaCells || std::fabs(ay->GetBinUpEdge(1) - DrCorrD18EtaBoundaries().at(0)) > 1e-6)
+            throw std::runtime_error("PbPbDrCorrD20Evaluator: unit " + std::to_string(u) + " is not on the barrel / endcap cells");
+        if (!by_unit.empty()) {   // every unit on the same |eta^pair| cells
+            const TAxis* ay0 = by_unit.begin()->second->h_fit_ok->GetYaxis();
+            for (int i = 1; i <= ay->GetNbins() + 1; ++i)
+                if (std::fabs(ay->GetBinLowEdge(i) - ay0->GetBinLowEdge(i)) > 1e-6)
+                    throw std::runtime_error("PbPbDrCorrD20Evaluator: unit " + std::to_string(u) + " has another |eta^pair| cell axis");
+        }
+        DrCorrectionEvaluator* p = ev.get();
+        by_unit[u] = std::move(ev);
+        return p;
+    }
+    bool Accepted(int u, int ib, int iz) const { return by_unit.at(u)->cells.at(ib - 1).at(iz - 1).fit != nullptr; }
+
+    void Load(int ctr_class_in, bool use_tight_wp, const std::string& method_in, int step_in, char option_in, int overlay_year = 24)
+    {
+        DrCorrD20CheckOption(option_in);
+        ctr_class = ctr_class_in; step = step_in; method = method_in; option = option_in;
         static const ParamsSet pms{};
         const auto& e = pms.pair_pt_coarse_bins;
-        if ((int)e.size() - 1 != kDrCorrD18NPtBins)
-            throw std::runtime_error("PbPbDrCorrD18Evaluator: the D18 rule is written for " + std::to_string(kDrCorrD18NPtBins)
+        if ((int)e.size() - 1 != kDrCorrD20NPtBins)
+            throw std::runtime_error("PbPbDrCorrD20Evaluator: the D20 rule is written for " + std::to_string(kDrCorrD20NPtBins)
                                      + " coarse pair-pT bins, ParamsSet::pair_pt_coarse_bins has " + std::to_string((int)e.size() - 1));
         pt_axis.reset(new TAxis((int)e.size() - 1, e.data()));
-        unit_of_pt_bin.assign(kDrCorrD18NPtBins, -1);
-        for (int b = 1; b <= kDrCorrD18NPtBins; ++b) {
-            const int u = DrCorrD18CtrUnit(b, ctr_class, overlay_year);
-            unit_of_pt_bin[b - 1] = u;
-            if (by_unit.count(u)) continue;
-            const DrCorrSample cfg = GetDrCorrSampleCtrUnit("overlay", use_tight_wp, overlay_year, u);
-            auto ev = std::make_unique<DrCorrectionEvaluator>();
-            ev->Load(cfg, use_tight_wp, method, sign, DrCorrD18Mode(), step);
-            const TAxis* ax = ev->h_fit_ok->GetXaxis();
-            if (ax->GetNbins() != pt_axis->GetNbins())
-                throw std::runtime_error("PbPbDrCorrD18Evaluator: fit file of unit " + std::to_string(u) + " has another pair-pT axis");
-            for (int i = 1; i <= ax->GetNbins() + 1; ++i)
-                if (std::fabs(ax->GetBinLowEdge(i) - pt_axis->GetBinLowEdge(i)) > 1e-6 * std::fabs(pt_axis->GetBinLowEdge(i)))
-                    throw std::runtime_error("PbPbDrCorrD18Evaluator: fit-file pair-pT edges != ParamsSet::pair_pt_coarse_bins");
-            if (!by_unit.empty()) {   // every unit on the same |eta^pair| cells
-                const TAxis* ay0 = by_unit.begin()->second->h_fit_ok->GetYaxis();
-                const TAxis* ay  = ev->h_fit_ok->GetYaxis();
-                bool same = ay->GetNbins() == ay0->GetNbins();
-                for (int i = 1; same && i <= ay->GetNbins() + 1; ++i) same = std::fabs(ay->GetBinLowEdge(i) - ay0->GetBinLowEdge(i)) < 1e-6;
-                if (!same) throw std::runtime_error("PbPbDrCorrD18Evaluator: unit " + std::to_string(u) + " has another |eta^pair| cell axis");
+        const int nc = DrCorrNCtrClasses(overlay_year);
+        src.assign(kDrCorrD20NPtBins, std::vector<Src>(kDrCorrD20NEtaCells));
+        for (int ib = 1; ib <= kDrCorrD20NPtBins; ++ib)
+            for (int iz = 1; iz <= kDrCorrD20NEtaCells; ++iz) {
+                Src& s = src[ib - 1][iz - 1];
+                if (!DrCorrD20CellCorrected(ib, iz, option)) {
+                    s.kind = kUnity;
+                    s.why = DrCorrD20Rule(ib, iz).units.empty() ? "no correction (D20)" : "option B: no correction";
+                    continue;
+                }
+                const int u = DrCorrD20CtrUnit(ib, iz, ctr_class, overlay_year);
+                Unit(u, use_tight_wp, overlay_year);
+                s.unit = u;
+                if (Accepted(u, ib, iz)) { s.kind = kOwn; continue; }
+                const int k = ctr_class;
+                if (DrCorrD20PerClassCell(ib, iz, overlay_year) && k > 0 && k < nc - 1) {
+                    Unit(k - 1, use_tight_wp, overlay_year); Unit(k + 1, use_tight_wp, overlay_year);
+                    if (Accepted(k - 1, ib, iz) && Accepted(k + 1, ib, iz)) {
+                        s.kind = kNeighbourMean; s.lo = k - 1; s.hi = k + 1;
+                        s.why = "fit rejected -> (f_lower + f_higher neighbour)/2";
+                        continue;
+                    }
+                }
+                s.kind = kUnity; ++n_cells_uncovered;
+                s.why = "fit rejected, NO D20 backup (edge class or a neighbour also rejected / merged unit)";
             }
-            std::cout << "  D18 [step " << step << " / " << method << " / class " << ctr_class << "]: unit " << u << " = "
-                      << cfg.ctr_lo << "-" << cfg.ctr_hi << " %" << std::endl;
-            by_unit[u] = std::move(ev);
-        }
-        for (int b = 1; b <= kDrCorrD18NPtBins; ++b)
-            std::cout << Form("    pair pT [%.4g, %.4g) GeV -> unit %d", e[b - 1], e[b], unit_of_pt_bin[b - 1]) << std::endl;
+        std::cout << "PbPbDrCorrD20Evaluator [step " << step << " / " << method << " / option " << option << " / class " << ctr_class << "]:\n";
+        for (int ib = 1; ib <= kDrCorrD20NPtBins; ++ib)
+            for (int iz = 1; iz <= kDrCorrD20NEtaCells; ++iz) {
+                const Src& s = src[ib - 1][iz - 1];
+                std::cout << Form("    pair pT [%.4g, %.4g) GeV, |eta| cell %d: ", e[ib - 1], e[ib], iz)
+                          << (s.kind == kOwn ? Form("fit of unit %d", s.unit)
+                              : s.kind == kNeighbourMean ? Form("BACKUP mean of units %d and %d", s.lo, s.hi) : "eps_dR = 1")
+                          << (s.why.empty() ? "" : "  (" + s.why + ")") << std::endl;
+            }
+        if (n_cells_uncovered > 0)
+            std::cout << "  ** PbPbDrCorrD20Evaluator: " << n_cells_uncovered << " cell(s) with a rejected fit and NO D20 backup -> eps_dR = 1"
+                      << " (Scenario II / edge class: USER decision)" << std::endl;
     }
+    // 'F' own fit, 'M' neighbour mean, '1' eps_dR = 1 (closure census + plotter)
+    char Code(int ib, int iz) const
+    {
+        const Kind k = src.at(ib - 1).at(iz - 1).kind;
+        return k == kOwn ? 'F' : k == kNeighbourMean ? 'M' : '1';
+    }
+    const Src& Source(int ib, int iz) const { return src.at(ib - 1).at(iz - 1); }
     // the (pT x |eta^pair|) cell grid every unit shares (for the consumers' axis checks)
-    const TH2D* CellGrid() const { return by_unit.begin()->second->h_fit_ok.get(); }
+    const TH2D* CellGrid() const
+    {
+        if (by_unit.empty()) throw std::runtime_error("PbPbDrCorrD20Evaluator: no unit loaded");
+        return by_unit.begin()->second->h_fit_ok.get();
+    }
     double Eval(double dr, double pair_pt, double pair_eta)
     {
         const int ib = pt_axis->FindBin(pair_pt);
-        if (ib < 1 || ib > pt_axis->GetNbins()) { ++n_outside_pt; return 1.0; }
-        return by_unit.at(unit_of_pt_bin[ib - 1])->Eval(dr, pair_pt, pair_eta);
+        const int iz = CellGrid()->GetYaxis()->FindBin(std::fabs(pair_eta));
+        if (ib < 1 || ib > kDrCorrD20NPtBins || iz < 1 || iz > kDrCorrD20NEtaCells) { ++n_outside; return 1.0; }
+        const Src& s = src[ib - 1][iz - 1];
+        if (s.kind == kOwn) { ++n_own; return by_unit.at(s.unit)->Eval(dr, pair_pt, pair_eta); }
+        if (s.kind == kNeighbourMean) {
+            ++n_mean;
+            return 0.5 * (by_unit.at(s.lo)->Eval(dr, pair_pt, pair_eta) + by_unit.at(s.hi)->Eval(dr, pair_pt, pair_eta));
+        }
+        ++n_unity;
+        return 1.0;
     }
     void PrintStats() const
     {
-        std::cout << "PbPbDrCorrD18Evaluator [step " << step << " / " << method << " / class " << ctr_class << "]: "
-                  << n_outside_pt.load() << " pairs outside the pair-pT axis (must be 0)" << std::endl;
+        std::cout << "PbPbDrCorrD20Evaluator [step " << step << " / " << method << " / option " << option << " / class " << ctr_class
+                  << "]: own fit " << n_own.load() << ", neighbour mean " << n_mean.load() << ", eps_dR = 1 " << n_unity.load() << ", "
+                  << n_outside.load() << " outside the cell grid (must be 0)" << std::endl;
         for (const auto& kv : by_unit) { std::cout << "   unit " << kv.first << ": "; kv.second->PrintStats(); }
+    }
+};
+
+// =================================================================================================
+// D20 (iv) (user 2026-11-24): the Pb+Pb SAME-SIGN eps_dR for the data application -- PRELIMINARY / HIGHLY UNRELIABLE (few high-weight
+// pairs dominate the SS fits; restudy needed). The 0-80 % (DrCorrD18IntegratedUnit) per-(coarse pair pT, barrel/endcap) SS fits of
+// one form, with JOINT cell rejection: a cell is corrected only if BOTH its Step-3 AND its Step-4 SS fit are accepted; otherwise
+// eps_dR = 1 for both steps in that cell. Every centrality class uses the same 0-80 % values.
+// =================================================================================================
+struct PbPbDrCorrSSD20Evaluator {
+    std::string method;
+    std::unique_ptr<DrCorrectionEvaluator> s3, s4;
+    std::vector<std::vector<bool>> applied;   // [pt bin - 1][|eta| cell - 1]
+    std::vector<std::vector<std::pair<bool, bool>>> accepted34;   // the two steps' own acceptance (S3, S4)
+    void Load(bool use_tight_wp, const std::string& method_in, int overlay_year = 24)
+    {
+        method = method_in;
+        const DrCorrSample cfg = GetDrCorrSampleCtrUnit("overlay", use_tight_wp, overlay_year, DrCorrD18IntegratedUnit(overlay_year));
+        s3 = std::make_unique<DrCorrectionEvaluator>(); s3->Load(cfg, use_tight_wp, method, "ss", DrCorrD18Mode(), 3);
+        s4 = std::make_unique<DrCorrectionEvaluator>(); s4->Load(cfg, use_tight_wp, method, "ss", DrCorrD18Mode(), 4);
+        const int npt = s3->h_fit_ok->GetNbinsX(), net = s3->h_fit_ok->GetNbinsY();
+        if (npt != s4->h_fit_ok->GetNbinsX() || net != s4->h_fit_ok->GetNbinsY() || net != kDrCorrD20NEtaCells)
+            throw std::runtime_error("PbPbDrCorrSSD20Evaluator: Step-3 / Step-4 SS cell grids differ or are not barrel / endcap");
+        applied.assign(npt, std::vector<bool>(net, false));
+        accepted34.assign(npt, std::vector<std::pair<bool, bool>>(net, {false, false}));
+        std::cout << "PbPbDrCorrSSD20Evaluator [" << method << ", SS, 0-80 %, joint S3/S4 rejection]:" << std::endl;
+        for (int ib = 1; ib <= npt; ++ib)
+            for (int iz = 1; iz <= net; ++iz) {
+                const bool a3 = s3->cells[ib - 1][iz - 1].fit != nullptr, a4 = s4->cells[ib - 1][iz - 1].fit != nullptr;
+                applied[ib - 1][iz - 1] = a3 && a4;
+                accepted34[ib - 1][iz - 1] = {a3, a4};
+                std::cout << Form("    pair pT bin %d, |eta| cell %d: S3 %s, S4 %s -> %s", ib, iz, a3 ? "accepted" : "rejected",
+                                  a4 ? "accepted" : "rejected", a3 && a4 ? "applied" : "eps_dR = 1 (both steps)") << std::endl;
+            }
+    }
+    bool Applied(int ib, int iz) const { return applied.at(ib - 1).at(iz - 1); }
+    double Eval(int step, double dr, double pair_pt, double pair_eta)
+    {
+        if (step != 3 && step != 4) throw std::runtime_error("PbPbDrCorrSSD20Evaluator: step must be 3 or 4");
+        const int ib = s3->h_fit_ok->GetXaxis()->FindBin(pair_pt), iz = s3->h_fit_ok->GetYaxis()->FindBin(std::fabs(pair_eta));
+        if (ib < 1 || ib > (int)applied.size() || iz < 1 || iz > kDrCorrD20NEtaCells || !applied[ib - 1][iz - 1]) return 1.0;
+        return (step == 3 ? s3 : s4)->Eval(dr, pair_pt, pair_eta);
     }
 };
 
