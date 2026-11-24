@@ -618,7 +618,7 @@ def lgd(args):
 
 
 SITE_ERRORS = {1104: 'User work directory too large', 1150: 'Looping job killed by pilot',
-               1235: 'Payload exceeded maximum allowed memory'}
+               1235: 'Payload exceeded maximum allowed memory', 1151: 'Stage-in timeout', 1324: 'Storage service not available'}
 MAX_FAILED_ATTEMPTS = 3
 MAX_RETRIES = 2
 RETRY_LOG = os.path.join(BK_DIR, 'skim_retries.tsv')    # skim_tid, merge_tid, date, excluded sites
@@ -838,7 +838,9 @@ def autofix(args):
             continue
         from pandaclient import Client
         st, out = Client.retryTask(int(r['skim_tid']), newParams={'excludedSite': bad_sites} if bad_sites else None)
-        ok = st == 0 and isinstance(out, tuple) and out[0] == 0
+        # 0 = ok; 3 = 'reactivation accepted ... will be re-executed' (53702481, 2026-11-24), with the server's own text
+        ok = st == 0 and isinstance(out, (tuple, list)) and (out[0] == 0 or (out[0] == 3 and 'accepted' in str(out[1])
+                                                                             and 'not accepted' not in str(out[1])))
         if not ok:
             other.append(f"{r['merge_tid']} (retry of skim {r['skim_tid']} refused: {out})")
             continue

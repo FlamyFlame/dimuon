@@ -500,5 +500,8 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 
 ## Latest Stage
 
-2026-11-24 16:30 EST: submission of 55 new READY merges running, then the watcher (harness-owned, AUTO_SUBMIT=1, 30 min).
-Next: 27 complete skims → LGD + farm; 53181120 retried; 53198256 staged; rerun `overlay_full_farm_audit.py` when the watcher exits.
+2026-11-24 16:15 EST: all 55 submitted; watcher iter 1: 262 available_ok, 26 new LGD rules replicating; 53198256 input staged (rule
+23160a32…, hold). Retry of 53702481 accepted (code 3, was misread as refused; fixed) but went `exhausted` at once → full re-skim v3
+by autofix (1151/1324 added to SITE_ERRORS); its partial v2 LGD rule 80cc119a… (never farmed) = later cleanup (ask user).
+Watcher restarted (harness-owned, AUTO_SUBMIT=1). Proxy ends 2026-11-28 15:05 EST. When it exits: rerun
+`overlay_full_farm_audit.py`, log, commit.
