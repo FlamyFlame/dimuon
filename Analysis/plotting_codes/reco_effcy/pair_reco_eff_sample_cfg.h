@@ -29,6 +29,11 @@
 //              leg (T, R, M), so the closure against its `_ctr<lo>_<hi>` 3D legs is exact.
 //              No muon SF exists for the overlay -> with_sf = false only.
 //
+// TRUTH eta^pair REWEIGHTING (pp_full only; docs/tracking/pp_reco_eff_pair_eta_reweighting.md D10): env
+//   PAIR_RECO_EFF_RW = "" (unset: no reweighting) | "rw_smooth" | "rw_interp" -> every pair of T, R, TR, M weighted by
+//   Utilities/PairEtaReweightEvaluator (truth pT group, truth eta^pair); products carry the suffix _<version>, plots go to
+//   .../signal_region/all_os/<version>/<view>/. One switch for the filler, builder and plotters, so they cannot disagree.
+//
 // Test overrides (both default empty = the canonical sample layout):
 //   out_dir    ROOT products go to <out_dir>/reco_eff/, plots to <out_dir>/plots/ (never into the
 //              sample directory) -- for test runs.
@@ -82,6 +87,7 @@ struct PairRecoEffSample {
     std::vector<double> pt_edges;
     std::string pt_binning_name;      // "pair_pt_reco_effcy_bins" | "pair_pt_coarse_bins"
     std::string ctr_tag_plot_suffix;  // "" | "_ptcoarse" (FULL overlay opt-in coarse pT axis: plot root reco_eff_pair_ptcoarse/)
+    std::string rw_version;           // "" | "rw_smooth" | "rw_interp" (env PAIR_RECO_EFF_RW, pp_full only)
 
     std::string MigrationFile() const  { return reco_dir + "pair_bin_migration_" + product_label + ".root"; }
     std::string RecoBinnedFile() const { return reco_dir + "pair_reco_eff_reco_binned_" + product_label + ".root"; }
@@ -91,9 +97,10 @@ struct PairRecoEffSample {
     {
         if (view != "truth_binned" && view != "reco_binned" && view != "bin_migration")
             throw std::runtime_error("PairRecoEffSample::PlotDir: unknown view " + view);
-        if (!is_overlay)   // the pp24 layout, unchanged
+        if (!is_overlay)   // the pp24 layout (reweighted: all_os/<version>/<view>/)
             return plots_root + "pp24_reco_effcy_plots/" + wp + "/"
-                 + (view == "truth_binned" ? std::string("applied/") : "signal_region/all_os/" + view + "/");
+                 + (view == "truth_binned" ? std::string("applied/")
+                                           : "signal_region/all_os/" + (rw_version.empty() ? "" : rw_version + "/") + view + "/");
         return plots_root + "reco_eff_pair" + ctr_tag_plot_suffix + "/" + wp + "/" + ctr_tag.substr(1) + "/" + view + "/";
     }
 };
@@ -175,6 +182,22 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
         s.pt_edges = fine ? pms.pair_pt_reco_effcy_bins : pms.pair_pt_coarse_bins;
         s.pt_binning_name = fine ? "pair_pt_reco_effcy_bins" : "pair_pt_coarse_bins";
     }
+    {   // truth eta^pair reweighting switch (pp_full only)
+        const char* rw_env = gSystem->Getenv("PAIR_RECO_EFF_RW");
+        const std::string rwv = rw_env ? rw_env : "";
+        if (!rwv.empty() && rwv != "rw_smooth" && rwv != "rw_interp")
+            throw std::runtime_error("GetPairRecoEffSample: PAIR_RECO_EFF_RW must be unset, rw_smooth or rw_interp, got '" + rwv + "'");
+        if (!rwv.empty() && key != "pp_full")
+            throw std::runtime_error("GetPairRecoEffSample: PAIR_RECO_EFF_RW applies to pp_full only (Pb+Pb reweighting waits for "
+                                     "its trigger-efficiency procedure), not '" + key + "'");
+        s.rw_version = rwv;
+        if (!rwv.empty()) {
+            s.product_label += "_" + rwv;
+            s.text_reco_binned += rwv == "rw_smooth" ? ", #eta^{pair}-reweighted (smooth)" : ", #eta^{pair}-reweighted (interp.)";
+            s.text_bin_migration += rwv == "rw_smooth" ? ", #eta^{pair}-rew. (smooth)" : ", #eta^{pair}-rew. (interp.)";
+            s.text_table += " [truth eta^pair reweighted: " + rwv + "]";
+        }
+    }
     const std::string od = (!out_dir.empty() && out_dir.back() != '/') ? out_dir + "/" : out_dir;
     s.reco_dir = od.empty() ? FullSimRecoEffDir(s.sample_dir) : od + "reco_eff/";
     s.plots_root = od.empty() ? FullSimPlotsDir(s.sample_dir) : od + "plots/";
@@ -182,7 +205,7 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
     if (!out_dir.empty() && out_dir.find("/usatlasdata/") != std::string::npos)
         throw std::runtime_error("GetPairRecoEffSample: out_dir is a TEST override and must not point into usatlasdata");
     // The truth-binned product is READ by the crossx stage through DrCorrPairRecoEffFile: one name.
-    if (!s.is_overlay && out_dir.empty() && s.TruthBinnedFile() != DrCorrPairRecoEffFile(GetDrCorrSample(key, true)))
+    if (!s.is_overlay && out_dir.empty() && s.rw_version.empty() && s.TruthBinnedFile() != DrCorrPairRecoEffFile(GetDrCorrSample(key, true)))
         throw std::runtime_error("GetPairRecoEffSample: truth-binned file name differs from DrCorrPairRecoEffFile");
     return s;
 }

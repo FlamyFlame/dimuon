@@ -5,8 +5,10 @@
 // m_mumu), docs/tracking/pair_reco_eff_bin_by_bin_reco_binned.md Physics Procedure §2, §3a:
 //
 //   eps^reco_j = N[R_j] / N[T_j]   (numerator binned in RECO, denominator in TRUTH, same axes;
-//                                   N[R_j] = sum_i M_ij: truth in T, out-of-T feed-in EXCLUDED
-//                                   (template-fit fake, user decision D7 2026-10-13); NOT capped)
+//                                   N[R_j] = R^all_j: truth ANYWHERE incl. out-of-T migration-in, corrected by the
+//                                   1/eps weight (user decision D11 2026-11-23, REVERTS D7); NOT capped)
+//   Truth eta^pair REWEIGHTING (pp_full, env PAIR_RECO_EFF_RW = rw_smooth | rw_interp; pp_reco_eff_pair_eta_reweighting.md
+//   D10): read from the migration file filled with the same switch (TNamed "reweight" checked); products _<version>.
 //
 // Input : reco_eff/pair_bin_migration_pp24_full.root (fill_pp24_fullsim_pair_bin_migration.C), built
 //         from the ntuple-processing output with the RDF class's expression builders. Its cell
@@ -23,7 +25,7 @@
 //   overlay FULL: pair_pt_reco_effcy_bins (D17); overlay_test / opt-in _ptcoarse: pair_pt_coarse_bins), TNamed "pair_pt_binning"; must equal the migration file's.
 //   pp_full AND the FULL overlay on its fine axis (D17) (docs/tracking/pair_reco_eff_fine_low_pt_interp.md D2/D3): pair-pT interpolation nodes
 //   h_lnpt_node_<wp> (TH3D) / h_lnpt_node_<wp>_minv_integrated (TH2D) = sum_R w ln(reco pT) / N[R] per cell (R = the
-//   numerator population sum_i M_ij) + the PairRecoEffRecoBinnedDefinition::InterpKey marker -> the evaluator
+//   D11 numerator population R^all, h_cell_minv_Rlnpt_<wp>) + the PairRecoEffRecoBinnedDefinition::InterpKey marker -> the evaluator
 //   interpolates in ln pT. The eps cell values are unchanged by this.
 //
 // SF mode (with_sf = true; docs/tracking/crossx_raa_reco_binned_propagation_20261013.md §2, §3b):
@@ -32,9 +34,9 @@
 //          by w*SF_1*SF_2, T unweighted; output reco_eff/pair_reco_eff_reco_binned_sf_pp24_full.root with the
 //          same keys and the ValueSF marker. Value = N^SF[R]/N[T] (exact); error = the MC-only A/B/D RELATIVE
 //          error carried over (see the RatioOverCells lambda below).
-//   BLOCKED since D7 (2026-10-13): the SF product is the crossx input and still carries the out-of-T feed-in
-//   (ValueSF); rebuilding it with the D7 numerator is the crossx propagation step (user: not before the pbpb26
-//   ntuple rerun), which must update ValueSF together with it. with_sf = true THROWS until then.
+//   BLOCKED (user D12 2026-11-23): the SF product is the crossx input; it already carries the out-of-T migration-in
+//   (ValueSF = the D11 numerator) but is still on the coarse pT axis without the truth eta^pair reweighting; it is
+//   rebuilt at the crossx propagation (SF period chosen then). with_sf = true THROWS until then.
 //
 // Sample: BuildPairRecoEffRecoBinned(const PairRecoEffSample&, bool with_sf) is the shared core
 // (../pair_reco_eff_sample_cfg.h); the pp24 entry point below runs it on "pp_full" with the unchanged
@@ -66,6 +68,7 @@
 #include "../../../Utilities/PairRecoEffRecoBinnedEvaluator.h"
 #include "reco_binned_cells.h"
 #include "../pair_reco_eff_sample_cfg.h"
+#include "../../../Utilities/PairEtaReweightEvaluator.h"
 
 
 void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
@@ -73,10 +76,9 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
     if (with_sf && S.is_overlay)
         throw std::runtime_error("BuildPairRecoEffRecoBinned: no muon SF exists for the HIJING overlay -- with_sf = false only");
     if (with_sf)
-        throw std::runtime_error("build_pp24_fullsim_pair_reco_eff_reco_binned: the SF product (crossx input) is NOT rebuilt "
-                                 "under the D7 numerator before the crossx propagation (user 2026-10-13); update "
-                                 "PairRecoEffRecoBinnedDefinition::ValueSF together with it -- "
-                                 "docs/tracking/pair_reco_eff_bin_by_bin_reco_binned.md D7");
+        throw std::runtime_error("build_pp24_fullsim_pair_reco_eff_reco_binned: the SF product (crossx input) is rebuilt only at "
+                                 "the crossx propagation (fine pT axis, eta^pair reweighting, SF period: user D12 2026-11-23) -- "
+                                 "docs/tracking/pp_reco_eff_pair_eta_reweighting.md D12");
     using EV = PairRecoEffRecoBinnedEvaluator;
     const std::vector<double> ept = S.pt_edges, eeta = EV::EtaEdges(), em = EV::MinvEdges();
     // D3: interpolation for the pp24 MC-only product; the FULL overlay gets the SAME procedure (fine axis + ln-pT
@@ -137,7 +139,15 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
         EV::CheckAxis(axis_of("h_pair_eta_T"), eeta, "pair-eta", in_path);
         EV::CheckAxis(axis_of("h_minv_T"),     em,   "m_mumu",   in_path);
     }
-    {   // re-close against the CURRENT RDF-class hist file
+    {   // the migration file's truth eta^pair weighting must be the sample's (absent = written before 2026-11-23 = none)
+        auto* tr = dynamic_cast<TNamed*>(fin->Get("reweight"));
+        const std::string got = tr ? std::string(tr->GetTitle()) : "none";
+        const std::string want = S.rw_version.empty() ? "none" : S.rw_version + " " + PairEtaReweightFile(S.rw_version, true);
+        if (!with_sf && got != want)
+            throw std::runtime_error("migration file reweight '" + got + "' != requested '" + want + "' -- refill it");
+        if (!with_sf && !tr) throw std::runtime_error("migration file has no 'reweight' TNamed (pre-D11 file) -- refill it");
+    }
+    if (S.rw_version.empty()) {   // re-close against the CURRENT RDF-class hist file (unweighted legs: only without reweighting)
         std::unique_ptr<TFile> fh(TFile::Open(hist_path.c_str(), "READ"));
         if (!fh || fh->IsZombie()) throw std::runtime_error("cannot open " + hist_path);
         const std::string b3 = "h_truth_minv_effcy_vs_truth_pair_eta_coarse_vs_truth_pair_pt_coarse_op" + S.ctr_tag;
@@ -183,16 +193,16 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
             return r;
         };
         TH3D* heps = make3("h_eps_reco_binned_" + wp, "#varepsilon^{reco}_{j} = N[R_{j}]/N[T_{j}]" + ax3);
-        TH3D* hNR  = make3("h_NR_" + wp, "N[R_{j}] (reco cell, truth in T)" + ax3);
-        TH3D* hNF  = make3("h_NF_" + wp, "N[F_{j}] (reco cell, truth outside T: template-fit fake)" + ax3);
+        TH3D* hNR  = make3("h_NR_" + wp, "N[R_{j}] (reco cell, truth anywhere, D11)" + ax3);
+        TH3D* hNF  = make3("h_NF_" + wp, "N[F_{j}] (reco cell, truth outside T: migration-in part of N[R_{j}])" + ax3);
         TH3D* hNA  = make3("h_NA_" + wp, "M_{jj} = N[T_{j} #wedge R_{j}]" + ax3);
         TH3D* hNT  = make3("h_NT", "N[T_{j}] (truth cell)" + ax3);
         TH2D* h2   = make2("h_eps_reco_binned_" + wp + "_minv_integrated", ";p_{T}^{pair} [GeV];#eta^{pair}");
         TH3D* hU   = make3("h_lnpt_node_" + wp, "pair-p_{T} interpolation node <ln p_{T}^{reco}>_{R_{j}}" + ax3);
         TH2D* hU2  = make2("h_lnpt_node_" + wp + "_minv_integrated", ";p_{T}^{pair} [GeV];#eta^{pair}");
-        TH1D* hLn  = write_nodes ? dynamic_cast<TH1D*>(fin->Get(("h_cell_minv_TRlnpt_" + wp).c_str())) : nullptr;
+        TH1D* hLn  = write_nodes ? dynamic_cast<TH1D*>(fin->Get(("h_cell_minv_Rlnpt_" + wp).c_str())) : nullptr;
         if (write_nodes && (!hLn || hLn->GetNbinsX() != npt * neta * nm))
-            throw std::runtime_error("missing/mis-sized h_cell_minv_TRlnpt_" + wp + " in " + in_path + " -- refill the migration file");
+            throw std::runtime_error("missing/mis-sized h_cell_minv_Rlnpt_" + wp + " in " + in_path + " -- refill the migration file");
         int n_gt1 = 0, n_meas = 0, n_unmeas_T = 0, n_unmeas_R = 0;
         double max_eps = 0, min_eps = 1e9;
         for (int i = 0; i < npt; ++i)
@@ -216,7 +226,7 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
                 }
                 const CellRatio r2 = RatioOverCells(C, CellsIn(C, i, i, j, j, 0, nm - 1));
                 if (r2.measured) { h2->SetBinContent(i + 1, j + 1, r2.eps); h2->SetBinError(i + 1, j + 1, r2.err); }
-                if (write_nodes) {   // node = sum_R w ln pT / N[R] (R = sum_i M_ij), 3D and m-integrated
+                if (write_nodes) {   // node = sum_R w ln pT / N[R] (R = R^all, D11; h_cell_minv_Rlnpt), 3D and m-integrated
                     double sl = 0, sr = 0;
                     for (int k = 0; k < nm; ++k) {
                         const int c = C.Cell(i, j, k);
@@ -246,14 +256,15 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
 
         std::cout << Form("[%s] cells measured %d/%d (N[T]=0: %d, N[R]=0 with N[T]>0: %d); eps>1: %d 3D cells, %d 2D cells; "
                           "3D eps range [%.4f, %.4f]; inclusive eps^reco = %.5f +- %.5f (N[R]=%.5g, N[T]=%.5g, A=%.5g, "
-                          "out-of-T feed-in N[F]=%.5g = %.3f %% of R+F); R outside axes: %.3g %% of R\n",
+                          "out-of-T migration-in N[F]=%.5g = %.3f %% of R); R(in T) outside axes: %.3g %% of R(in T)\n",
                           wp.c_str(), n_meas, npt * neta * nm, n_unmeas_T, n_unmeas_R, n_gt1, n2_gt1, min_eps, max_eps,
-                          ri.eps, ri.err, ri.nR, ri.nT, ri.nA, ri.nF, 100.0 * ri.nF / (ri.nR + ri.nF), 100.0 * r_out / r_tot);
+                          ri.eps, ri.err, ri.nR, ri.nT, ri.nA, ri.nF, 100.0 * ri.nF / ri.nR, 100.0 * r_out / r_tot);
     }
     TNamed(PairRecoEffRecoBinnedDefinition::Key(),
            with_sf ? PairRecoEffRecoBinnedDefinition::ValueSF() : PairRecoEffRecoBinnedDefinition::Value()).Write();
     TNamed("input", in_path.c_str()).Write();
     TNamed("pair_pt_binning", S.pt_binning_name.c_str()).Write();
+    TNamed("reweight", S.rw_version.empty() ? "none" : (S.rw_version + " " + PairEtaReweightFile(S.rw_version, true)).c_str()).Write();
     if (write_nodes) TNamed(PairRecoEffRecoBinnedDefinition::InterpKey(), PairRecoEffRecoBinnedDefinition::InterpValue()).Write();
     if (S.is_overlay)
         TNamed("centrality", Form("FCal centrality %d-%d %%: avg_centrality in [%d, %d)",

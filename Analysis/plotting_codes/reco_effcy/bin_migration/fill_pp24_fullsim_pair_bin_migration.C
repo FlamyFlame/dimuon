@@ -27,8 +27,12 @@
 //   h_<x>_R_<wp>       N[R]        vs reco x  (truth anywhere)
 //   h_<x>_Rout_<wp>    N[R and !T] vs reco x  (feed-in from outside the measured range)
 // 3D cells are flattened as (i_pt * N_eta + i_eta) * N_z + i_z, 0-based.
-//   h_cell_minv_TRlnpt_<wp>  sum w * ln(RECO pair pT) of T and R pairs vs RECO cell_minv (= the numerator population
-//                            N[R_j] = sum_i M_ij): / N[R_j] = the pair-pT interpolation node of the reco-binned eps
+//   h_cell_minv_TRlnpt_<wp>  sum w * ln(RECO pair pT) of T and R pairs vs RECO cell_minv (pre-D11 node population, kept)
+//   h_cell_minv_Rlnpt_<wp>   sum w * ln(RECO pair pT) of ALL R pairs vs RECO cell_minv (= the D11 numerator population
+//                            N[R_j] = R^all_j, truth anywhere): / N[R_j] = the pair-pT interpolation node of the reco-binned eps
+// WEIGHT w = `weight` x (PAIR_RECO_EFF_RW set, pp_full only) the truth eta^pair weight of Utilities/PairEtaReweightEvaluator.h
+//   at the pair's TRUTH pT and eta^pair (docs/tracking/pp_reco_eff_pair_eta_reweighting.md D10); every leg (T, R, TR, M, nodes).
+//   The closure against the (unweighted) RDF-class legs is run only without reweighting.
 // TNamed "pair_pt_binning" = PairRecoEffSample::pt_binning_name.
 //
 // Closure: N[T] and N[T and R] in cell_dr / cell_minv (summed onto the coarse pT axis) are compared with the RDF-class 3D
@@ -67,6 +71,7 @@
 #include "../../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 #include "../../../RDFBasedHistFilling/RDFBasedHistFillingPythia.h"
 #include "../pair_reco_eff_sample_cfg.h"
+#include "../../../Utilities/PairEtaReweightEvaluator.h"
 
 namespace {
 
@@ -130,7 +135,7 @@ void FillPairBinMigration(const PairRecoEffSample& S)
                                 + " && " + ParamsSet::SignalPairPtCutExpr("pair_pt") + " && "
                                 + RDFBasedHistFillingPythiaFullsim::RecoGapCutExpr() + ") : false";
 
-    auto df = df0
+    ROOT::RDF::RNode df = df0
         .Define("pass_signal_truth", sig_truth)
         .Define("pass_signal_reco",  sig_reco)
         .Define("t_pt",   [bpt](float v)  { return bpt(v);  }, {"truth_pair_pt"})
@@ -149,7 +154,18 @@ void FillPairBinMigration(const PairRecoEffSample& S)
         // index columns as doubles (+0.5 -> bin centre) for the cell histograms
         .Define("t_cell_minv_d", "t_cell_minv + 0.5").Define("r_cell_minv_d", "r_cell_minv + 0.5")
         .Define("t_cell_dr_d",   "t_cell_dr + 0.5").Define("r_cell_dr_d",   "r_cell_dr + 0.5")
-        .Define("w_lnpt_reco", "weight * std::log(double(pair_pt))");   // interpolation-node sums (reco pT)
+        ;
+    // per-pair analysis weight: MC weight x (optional) truth eta^pair reweighting
+    std::shared_ptr<PairEtaReweightEvaluator> rwev;
+    if (!S.rw_version.empty()) {
+        rwev = std::make_shared<PairEtaReweightEvaluator>();
+        rwev->Load(PairEtaReweightFile(S.rw_version, true), S.rw_version);   // Tight-derived weights for BOTH WPs (D10; no Medium weight exists)
+        df = df.Define("w_ana", [rwev](double w, float pt, float eta) { return w * rwev->Eval(pt, eta); },
+                       {"weight", "truth_pair_pt", "truth_pair_eta"});
+    } else {
+        df = df.Define("w_ana", "double(weight)");
+    }
+    df = df.Define("w_lnpt_reco", "w_ana * std::log(double(pair_pt))");   // interpolation-node sums (reco pT)
 
     struct Var {
         std::string key, tcol, rcol;
@@ -179,7 +195,7 @@ void FillPairBinMigration(const PairRecoEffSample& S)
     std::vector<ROOT::RDF::RResultPtr<TH2D>> h2;
     auto dT = df.Filter("inT");
     for (const auto& v : vars)
-        h1.push_back(dT.Histo1D(model1(v, "h_" + v.key + "_T"), v.tcol, "weight"));
+        h1.push_back(dT.Histo1D(model1(v, "h_" + v.key + "_T"), v.tcol, "w_ana"));
     for (const std::string wp : {"tight", "medium"}) {
         // R = the APPLIED eps_reco reco selection, nothing more: a reco value outside an axis
         // (reco pair pT > top edge; reco dR > top edge is possible in principle) lands in the overflow (cell index -1 -> underflow)
@@ -188,12 +204,13 @@ void FillPairBinMigration(const PairRecoEffSample& S)
         auto dTR = dR.Filter("inT");
         auto dRo = dR.Filter("!inT");
         for (const auto& v : vars) {
-            h1.push_back(dTR.Histo1D(model1(v, "h_" + v.key + "_TR_" + wp), v.tcol, "weight"));
-            h2.push_back(dTR.Histo2D(model2(v, "h_" + v.key + "_M_" + wp), v.tcol, v.rcol, "weight"));
-            h1.push_back(dR.Histo1D(model1(v, "h_" + v.key + "_R_" + wp), v.rcol, "weight"));
-            h1.push_back(dRo.Histo1D(model1(v, "h_" + v.key + "_Rout_" + wp), v.rcol, "weight"));
+            h1.push_back(dTR.Histo1D(model1(v, "h_" + v.key + "_TR_" + wp), v.tcol, "w_ana"));
+            h2.push_back(dTR.Histo2D(model2(v, "h_" + v.key + "_M_" + wp), v.tcol, v.rcol, "w_ana"));
+            h1.push_back(dR.Histo1D(model1(v, "h_" + v.key + "_R_" + wp), v.rcol, "w_ana"));
+            h1.push_back(dRo.Histo1D(model1(v, "h_" + v.key + "_Rout_" + wp), v.rcol, "w_ana"));
         }
         h1.push_back(dTR.Histo1D(model1(vars[4], "h_cell_minv_TRlnpt_" + wp), "r_cell_minv_d", "w_lnpt_reco"));
+        h1.push_back(dR.Histo1D(model1(vars[4], "h_cell_minv_Rlnpt_" + wp), "r_cell_minv_d", "w_lnpt_reco"));   // D11 nodes
     }
     // Bookkeeping: T pairs outside the dR axis (must be 0: dR is kinematically bounded) and
     // Tight-selected reco pairs outside the (pT, eta, m) axes.
@@ -214,6 +231,7 @@ void FillPairBinMigration(const PairRecoEffSample& S)
            "pairs (_op); docs/tracking/pair_bin_migration_bin_by_bin_feasibility.md").Write();
     TNamed("input", in_file.c_str()).Write();
     TNamed("pair_pt_binning", S.pt_binning_name.c_str()).Write();
+    TNamed("reweight", S.rw_version.empty() ? "none" : (S.rw_version + " " + PairEtaReweightFile(S.rw_version, true)).c_str()).Write();
     if (S.is_overlay)
         TNamed("centrality", Form("FCal centrality %d-%d %%: avg_centrality in [%d, %d) on every leg (T, R, M)",
                                   S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
@@ -224,7 +242,9 @@ void FillPairBinMigration(const PairRecoEffSample& S)
               << "[info] Tight R pairs outside the (pT, eta, m) axes: " << 100.0 * *n_R_axisout / *n_R_sel << " %\n";
     if (*n_T_dr_out != 0.0) throw std::runtime_error("T pairs outside the dR axis -- dR axis does not cover T");
 
-    // ---- closure against the RDF-class 3D eps_reco legs ----
+    if (rwev) rwev->PrintStats();
+    // ---- closure against the RDF-class 3D eps_reco legs (unweighted -> only without reweighting) ----
+    if (!S.rw_version.empty()) { std::cout << "[closure] skipped: reweighted (" << S.rw_version << ") vs unweighted RDF legs\n[done] " << out_file << "\n"; return; }
     TFile fh(hist_file.c_str(), "READ");
     TFile fm(out_file.c_str(), "READ");
     auto get = [&](const std::string& n) {
