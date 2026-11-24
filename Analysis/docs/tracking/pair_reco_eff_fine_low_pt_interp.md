@@ -53,6 +53,10 @@ and ε^reco(pT; η, m) = linear interpolation in ln pT between the nodes (u_i, �
   overlay production (~10 M events) exists, move the overlay reco eff to the fine pT bins (likely the same binning as pp
   for consistency, unless the low-pT statistics really suffer) — also in `placeholders.md`.
 
+- D5 (USER 2026-11-23, `pp_reco_eff_pair_eta_reweighting.md` D10/D11/D13): numerator → R^all (D7 reverted, node population =
+  all reco pairs, `h_cell_minv_Rlnpt_<wp>`); products also in truth η^pair-reweighted versions `_rw_smooth`, `_rw_interp`
+  (env PAIR_RECO_EFF_RW); closures = strict + split per version (`closure/<version>/{strict,split}/`), the old split-nominal /
+  split-reweighted / comparison / pt_fine_interp sets retired (backed up).
 ## Implementation Plan
 | # | Step | § | Review | Status |
 |---|---|---|---|---|

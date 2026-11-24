@@ -112,6 +112,10 @@ merged range (fine gap-hole bins have N[R_k] ≈ 0 per bin). Evaluated from the 
 - D5 prior-dependence / closure test of C_j (Remaining Work of the feasibility doc) — NOT requested now;
   listed in Remaining Work.
 
+- **D7 SUPERSEDED 2026-11-23 (user; `pp_reco_eff_pair_eta_reweighting.md` D11):** the numerator again includes the out-of-T
+  migration-in (N[R_j] = R^all_j, = the pre-D7 option (b) / D3): migration-in pairs have a signal-like shape, so the template fit
+  cannot remove them; the 1/ε weight corrects them. pp + Pb+Pb overlay, coarse and fine+interp procedures. D7 products backed up
+  in `reco_eff/backup/norw_d7_20261123/`.
 ## Implementation Plan
 | # | Step | Physics § | Review | Status |
 |---|---|---|---|---|

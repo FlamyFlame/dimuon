@@ -236,6 +236,14 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   NOTE for data application: any backup used for a statistics-limited cell must be REVERTED to that cell's own fit once the additional
   overlay statistics (in production) arrive and the ΔR fits are redone.
 
+- **D19 — DECISION (USER 2026-11-23, pp_reco_eff_pair_eta_reweighting.md D11): D7 REVERTED for the FULL overlay reco efficiency
+  too.** ε^reco numerator = R^all_j (reco cell, reco selection, truth-matched, truth ANYWHERE incl. out-of-T migration-in); the
+  1/ε weight corrects the migration-in (signal-like shape, a template fit cannot separate it). Code: shared
+  `reco_binned_cells.h` (RatioOverCells), builder nodes from the new `h_cell_minv_Rlnpt_<wp>` (migration filler), evaluator
+  marker (D11 text), `fill_overlay_fullsim_reco_eff_split_closure.C` inR. **NOT rerun** (user): the Pb+Pb reco efficiency will also
+  get a truth η^pair reweighting, which needs the finalized Pb+Pb trigger-efficiency procedure. Existing overlay reco-eff products
+  carry the D7 marker → the evaluator REFUSES them and the builder needs a migration refill (no `h_cell_minv_Rlnpt`) — by design.
+  The legacy TEST-sample results are not touched.
 ## Implementation Plan
 | # | Step | § | Review | Status |
 |---|---|---|---|---|

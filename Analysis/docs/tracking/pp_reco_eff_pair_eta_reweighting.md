@@ -16,31 +16,33 @@ smoothing with the weight in the ratio panel). **Do NOT re-derive pp ε^reco unt
 ε^reco_j = N[R_j]/N[T_j] in a cell j averages ε(η^pair) over the cell with the MC truth η^pair shape inside it. Inside the gap cells ε
 changes by ×2 (F8), so a data/MC shape difference inside a cell biases ε_j by up to ~6 % (F4/F8). Reweighting the MC truth η^pair
 shape to the data shape makes the within-cell average the data one.
-### 2. Top-level equation
-ε^reco_j = Σ_{R_j} w(pT^t, η^t) · weight · SF1SF2 / Σ_{T_j} w(pT^t, η^t) · weight        (both sums in TRUTH coords of w)
-w(pT^t, η^t) = N_g · S_g(|η^t|), where g = coarse truth pair-pT group of pT^t, S_g = the SMOOTHED data/MC ratio of the reco-level
-η^pair distributions, N_g = normalization with Σ_{T∈g} w·weight = Σ_{T∈g} weight (the pT spectrum is not changed).
+### 2. Top-level equation (approved 2026-11-23, D6–D13)
+ε^reco_j = Σ_{R_j} w · weight / Σ_{T_j} w · weight, with
+- T_j = truth OS pair in the truth signal region, TRUTH (pT, η^pair, m) in cell j;
+- R_j = both muons reco-matched + WP + reco signal selection incl. gap cuts, RECO kinematics in cell j, truth ANYWHERE
+  (incl. out-of-T migration-in; D11 reverts D7 — the 1/ε weight corrects the migration-in);
+- w = w(pT^t, η^t) = N_g · S_g(η^t), g = truth pair-pT group (pair_pt_coarse_bins, bins ≥ 4 merged), η^t = SIGNED truth η^pair
+  (no ±η fold, D6), N_g from Σ_{T∈g} w·weight = Σ_{T∈g} weight; truth outside the grid clamped to the nearest group / edge (D10).
+- pT axis pair_pt_reco_effcy_bins + ln-pT interpolation (nodes = R-weighted mean ln reco pT, R = the D11 population).
 ### 3. Steps
-(a) **Data target** D_g(η): pp24 2mu4 data, crossx selection (OS, Tight, signal window, pair pT, gap cuts on both muons,
-    |η^pair| < 2.2), weight × lumi × **w_trig** = the crossx's own `AddPairEfficiencyWeightColumns` hybrid weight with the CURRENT
-    pp procedure (region A: ε_1 ε_2 ε_ΔR, 0.1 q·η single-muon fits, D43 form, fit only D45, ε_ΔR = f (no 1/C), 9 signed η^pair
-    cells D50, D49 screen skip, D47 polynomial cells; region B ≥ 74.24 GeV: single-value pair ε × SF1SF2). Reco η^pair on the 0.1
-    axis `pair_eta_measured_bins`. No reco-efficiency weight.
-(b) **MC reference** M_g(η): pp24 Pythia fullsim FULL, the RECO-SEEDED ntuple-processing output (`..._reco_seeded_full.root`,
-    `muon_pair_tree_sign2` = reco OS), ALL reco OS pairs passing the SAME crossx reco selection (= template-fit `reco_sel`), incl.
-    unmatched / out-of-T pairs (USER 2026-11-23: like-for-like with data), weight × SF1SF2 with **SF_2024** (`Utilities/MuonRecoSFMap.h`,
-    USER 2026-11-23; working assumption F15). No trigger (data is trigger-corrected).
-(c) **pT groups**: canonical `pair_pt_coarse_bins`, bins ≥ index 4 merged (> 36.7 GeV one group, user), RECO pair pT for (a)/(b),
-    TRUTH pair pT when w is applied.
-(d) **Shapes**: D_g and M_g each normalized to unit area per group; r_g(η) = D_g/M_g; σ_r/r = sqrt(1/N_eff^D + 1/N_eff^M),
-    N_eff = (Σw)²/Σw².
-(e) **Min statistics** and (f) **smoothing**: see Design Decisions (PROPOSALS, awaiting the user).
-(g) **Application** (after approval, not now): w evaluated per pair at the pair's truth pT group and truth η^pair, in num AND den.
+(a) **Data target** D_g(η): pp24 2mu4 data, crossx selection, weight × lumi × w_trig (the crossx's own hybrid trigger weight, current
+    procedure D43–D51), reco η^pair on the 0.1 axis `pair_eta_measured_bins`, no reco-efficiency weight.
+(b) **MC reference** M_g(η): reco-seeded ntuple-processing output, all reco OS pairs passing the same reco selection, weight × SF1SF2
+    (SF_2024, D1/D2). No trigger.
+(c) **Ratio** r_g = D_g/M_g (unit area each), σ_r/r = sqrt(1/N_eff^D + 1/N_eff^M).
+(d) **Classes**: MC acceptance A = M_g/T_g per 0.1 bin ÷ its 75th percentile; GAP bin if A < 0.8, else PLATEAU; contiguous = region.
+(e) **Min statistics**: merge inside a region only, until σ_r/r ≤ 10 % (never across a region boundary, never w = 1).
+(f) **Weight versions**: rw_smooth — gap bins = merged raw ratio (unsmoothed, the narrow structure is physical, D6); plateaus split at
+    adjacent merged points > 2σ apart (D8/D9), each piece pol0/pol1 (lowest order with p > 0.05). rw_interp — groups with upper
+    edge ≤ 25.85 GeV: linear interpolation of the raw merged points in η^pair (constant beyond the end points); above: rw_smooth (D10).
+    Stored in the `Utilities/PairEtaReweightEvaluator.h` format; the Tight-derived weight is used for both WPs (no Medium weight).
+(g) **Application**: w at the pair's truth pT group and truth η^pair, in EVERY leg (T, R, TR, M, nodes) of the ε derivation.
+(h) **Closures** (D13): strict (ε and closure on the same full sample) and split (ε from half 0, closure on half 1); prior nom = no
+    weights anywhere, prior rw = the version's w in ε numerator, denominator and the closure sample.
 ### 4. Negative constraints
-- Do NOT rerun ε^reco / crossx / R_AA in this doc's current stage. Pb+Pb untouched.
-- The MC reference is RECO level (compared to reco-level data); w is applied in TRUTH coordinates. Never compare data to MC truth.
-- No reco-efficiency weight in the data target (it is what is being re-derived).
-- Never set w = 1 in a low-statistics bin (creates a step); never re-invent the pT/η^pair axes (read from ParamsSet / CommonEffcyConfig).
+- The SF-corrected crossx product ε^{reco,SF} is NOT rebuilt here (D12): crossx propagation step.
+- Pb+Pb: D11 in code only, no rerun; no Pb+Pb reweighting until its trigger-efficiency procedure is final.
+- Never compare data to MC truth; never set w = 1 in a low-statistics bin; never fold ±η^pair; never re-invent the pT / η^pair axes.
 
 ## Design Decisions
 - D1 (USER 2026-11-23) MC reference carries SF1SF2 with SF_2024 (otherwise the SF η-shape leaks into w and is double-counted with ε^{reco,SF}).
@@ -79,6 +81,21 @@ w(pT^t, η^t) = N_g · S_g(|η^t|), where g = coarse truth pair-pT group of pT^t
 - D8 (USER 2026-11-23, round 3) plateau BREAKPOINTS: adjacent merged plateau points with |Δr| > 2.5σ (σ = quadrature sum) are
   real structure → the plateau is split there and each piece smoothed separately (pol0/pol1; a 1-point piece = its ratio).
 
+- D9 (USER 2026-11-23, round 4) breakpoint threshold 2.5σ → 2.0σ; before-smoothing plot dropped (the after plot carries the raw points).
+- D10 (USER 2026-11-23) procedure APPROVED for the pp ε^reco re-derivation, in TWO weight versions: `rw_smooth` = the D7/D8/D9 weight
+  (gap bins raw, plateaus pol≤1 with 2σ breakpoints) in every pT group; `rw_interp` = 9–25.8 GeV: LINEAR INTERPOLATION in η^pair of
+  the raw (min-stat merged) data/MC points between their centres (constant beyond the outermost centres), > 25.8 GeV: rw_smooth.
+  Weight at the pair's TRUTH pT group / truth η^pair; truth outside the grid (pT < 9 / > 150, |η| > 2.2) CLAMPED to the nearest group /
+  edge (user). No-reweighting results BACKED UP (not overwritten) for the comparison.
+- D11 (USER 2026-11-23) **D7 REVERTED** (pp AND Pb+Pb full overlay, coarse AND fine+interp procedures): ε^reco numerator =
+  N[R^all_j] = reco cell j ∧ reco signal selection ∧ truth-matched, truth ANYWHERE (incl. out-of-T feed-in) — the 1/ε weight
+  corrects the migration-in. Reason (user): migration-in pairs have a signal-like shape, a template fit cannot separate them.
+  Pb+Pb: code + docs only, NO rerun (its reweighting waits for the Pb+Pb trigger-efficiency procedure).
+- D12 (USER 2026-11-23) ε^{reco,SF} (crossx) product NOT rebuilt now: moved to fine pT / reweighting / migration-in, and its SF period
+  chosen, at the crossx propagation.
+- D13 (USER 2026-11-23) closures = STRICT (full sample, reweighted) + SPLIT (half A ε, half B, both reweighted) only; the old
+  split-nominal / split-reweighted / comparison / procedures closure sets retired (cleanup).
+
 ## Progress Log
 (append-only)
 - 2026-11-23 step 1 DONE: `fill_pp24_data_pair_eta_reweight_target.C` → `dimuon_data/pp_2024/pair_eta_reweight/pair_eta_reweight_target_pp24_2mu4.root`
@@ -92,36 +109,81 @@ w(pT^t, η^t) = N_g · S_g(|η^t|), where g = coarse truth pair-pT group of pT^t
   pair_eta_reweight_{before,after}_smoothing_tightWP.png`, `pair_eta_reweight_report_tightWP.txt`; F-test comparison `_ftest`.
   ε impact = scratch diagnostic `eps_impact.C` (session scratchpad; not a product). Reviews (/review-analysis-code, /review-plot)
   DEFERRED until the user fixes the procedure (the plots will change with the decisions).
+- 2026-11-23 round 4 DONE (steps 1–6 of the plan):
+  (1) `build_pp24_pair_eta_reweight.cxx`: 2σ breakpoints (5/4/4/7/1 per group), before-plot dropped, writes BOTH versions in the
+      format of NEW `Utilities/PairEtaReweightEvaluator.h` (`reco_eff/pair_eta_reweight/pair_eta_reweight_weights_pp24_full_tightWP_{rw_smooth,rw_interp}.root`;
+      per group "bin_linear" p0/p1 per fine bin or "graph" points; N_g included); plots read back through the evaluator
+      `.../reco_binned/pair_eta_reweight/pair_eta_reweight_tightWP_{rw_smooth,rw_interp}.png`. N_g smooth 0.9919/0.9891/0.9897/0.9973/1.0086.
+  (2) Backup: `reco_eff/backup/norw_d7_20261123/` (migration, MC-only product, 4 closure ROOT files) + plots
+      `plots/pp24_reco_effcy_plots/backup_norw_d7_20261123/{tight,medium}/signal_region/all_os/{reco_binned,bin_migration}/`.
+  (3) D11 code: `reco_binned_cells.h` (N[R] = R^all, N[F] = info), evaluator Value() marker, builder (nodes h_cell_minv_Rlnpt,
+      reweight TNamed check, RDF re-closure only unweighted), migration filler (w_ana, Rlnpt, reweight TNamed), sample cfg (env
+      PAIR_RECO_EFF_RW, pp_full only: product suffix + plots all_os/<version>/), overlay closure filler inR, plotter texts.
+  (4)/(5) pp reruns (Tight + Medium plots): no-rw D11 `pair_reco_eff_reco_binned_pp24_full.root` (overwrites the D7 one), `_rw_smooth`,
+      `_rw_interp` (+ migration files). Inclusive Tight ε: D7 0.58410 → D11 0.59194 (out-of-T 1.325 % of R) → rw_smooth 0.58647 /
+      rw_interp 0.58650. RDF-leg closure exact (no-rw). Clamped truth: pT 242, |η| 65 of 890 603 evaluations.
+  (6) Closures (`fill_pp24_fullsim_reco_eff_split_closure.C`, now prior nom = no weights anywhere, prior rw = weights in ε num/den
+      AND the closure sample; arg rw_version): `reco_eff/closure/..._ptfine_{rw_smooth,rw_interp}.root` (split) and
+      `..._strict_same_sample_ptfine_*` ; plots `.../reco_binned/closure/{rw_smooth,rw_interp,norw}/{strict,split}/(procedures/)`.
+      Old closure plot sets + 4 old ROOT files deleted after backup (user: cleanup).
+  Reviews: pending at the time of writing (see Latest Stage).
+
 ## Results & Observations
-- R6 (D8, 2.5σ breakpoints) 3 / 2 / 3 / 3 / 0 breakpoints per pT group (11 total; ≈110 adjacent plateau pairs, expected false
+- R7 (2026-11-23) ε^reco ratios (Tight, m-integrated (pT_fine, coarse η^pair) cells, cols η^pair −2.2…2.2):
+  D11/D7: +0.7…+4.3 % (largest at 9–9.83 GeV and the |η^pair| > 1.5 cells; up to +12 % in sparse 105–150 GeV cells).
+  rw_smooth/norw: central cell 0.988 (9–12.8 GeV) → 0.972–0.965 (12.8–18.2) → 0.964–0.963 (18.2–25.8), ≈1.00 above; [−1.5,−1]
+  0.990–0.994 (0.966 at 25.85–36.74), [1,1.5] 0.993–0.997 (+1.8–2.5 % above 36.7 GeV); edge cells +0.4…+1.6 %; others ≤ 0.4 %.
+  rw_interp/norw = rw_smooth within ≤ 0.4 % (identical above 25.85 GeV by construction).
+- R7b (reviewer 2026-11-23, iteration 1) STEP at the 25.85 GeV pT-GROUP boundary: central η^pair cell rw/norw 0.963 (21.68–25.85)
+  → 0.999 (25.85–36.74); rw ε 0.5447 → 0.5959 (+9.4 % vs +5.4 % unweighted, ~8× the cell stat error); smaller steps in [−1.5,−1]
+  (0.991 → 0.966 → 0.986) and [1,1.5] at 36.74 GeV. Cause: w is piecewise constant in truth pT groups and the crack weight changes
+  between groups — w(η = −0.05) = 1.150 / 1.147 / 1.325 (groups 0–2; raw points 1.16–1.34 ± 0.04–0.12) vs 0.997 in group 3 (merged
+  [−0.1,0.2) 1.000 ± 0.058; + single [0.2,0.3) bin 1.171): ~2.4σ of the weight's own statistics, not propagated into ε.
+  OPEN → USER: continuity of w across pT groups (e.g. ln-pT interpolation between groups) and/or a weight-statistics systematic
+  (bootstrap of D and M → w → ε).
+- R8 closures (Tight): strict — cell-wise procedures exactly 1 in cell-aligned views, interpolated ≤ ~1 % below 74 GeV (as before);
+  split — eta | pT within ~2 % below 37 GeV except 25.85–36.74 GeV central cell +5 % (same as before reweighting, all procedures).
+- [SUPERSEDED by D9–D11 — history] R6 (D8, 2.5σ breakpoints) 3 / 2 / 3 / 3 / 0 breakpoints per pT group (11 total; ≈110 adjacent plateau pairs, expected false
   ≈ 1.4 at p = 0.0124). Captured: 9–12.8 GeV η ≈ −0.5 step (0.937 → 1.010, 2.6σ), +0.3/+0.4 and +0.7 steps; 25.8–36.7 GeV
   [−2.2,−2.1) 0.797 vs 1.040 (2.8σ) and [−1.0,−0.9) 0.928 vs 1.126 (2.6σ), +0.2 bin 1.171. NOT captured: 12.8–18.2 GeV η ≈ −0.55
   single low point 0.918 (2.2σ / 1.8σ to its neighbours; plateau [−0.9,−0.3) pol1 still χ²/ndf 12.8/4); 25.8–36.7 GeV [−2.0,−1.9)
   0.840 vs 1.040 at 2.50σ (just below). No adjacent plateau pair exceeds 3σ.
-- R4 (v2, D7) classification A/A_75%: plateaus 0.82–1.09; gap bins 0.03–0.67 (crack, transition), forward edge bin 2.1–2.2
+- [SUPERSEDED by D9–D11 — history] R4 (v2, D7) classification A/A_75%: plateaus 0.82–1.09; gap bins 0.03–0.67 (crack, transition), forward edge bin 2.1–2.2
   0.72–0.85 (gap at every pT group except 25.8–36.7 GeV, where it is plateau). Merged points 44/44, 44, 44, 40, 29 per group.
   Plateau linear fits at 9–18 GeV in the barrel plateaus are poor (χ²/ndf 15.8/4, 12.8/4, 15.6/4): ±4–6 % bin-to-bin scatter at
   2 % errors, i.e. residual fine structure also inside the plateaus (not kept by pol≤1). Gap region at 36.7–150 GeV central
   [−0.2,0.1) merged to one point (σ 9 %); [−2.2,−2.1) fails min-stat as a whole (σ 12 %, kept).
-- R5 (v2) ε IMPACT (diagnostic scratch `eps_impact_v2.C`, m-integrated coarse cells, ε_w/ε_1): central cell [−0.5,0.5] 0.983 /
+- [SUPERSEDED by D9–D11 — history] R5 (v2) ε IMPACT (diagnostic scratch `eps_impact_v2.C`, m-integrated coarse cells, ε_w/ε_1): central cell [−0.5,0.5] 0.983 /
   0.966 / 0.962 (9–12.8 / 12.8–18.2 / 18.2–25.8 GeV), ≈1.00 above; [±1.5,±1] 0.979–0.996; edge cells +0.3…+1.4 % (to +4 % at
   105–150 GeV); others ≤ 0.2 %. Same size as the F4/F8 data-like-prior effect — the gap structure is what drives ε.
-- R1 RAW data/MC ratio (σ_r/r ≤ 5 % merged) is dominated by NARROW, SYMMETRIC, detector-located structure, not a broad shape:
+- [SUPERSEDED by D9–D11 — history] R1 RAW data/MC ratio (σ_r/r ≤ 5 % merged) is dominated by NARROW, SYMMETRIC, detector-located structure, not a broad shape:
   |η^pair| < 0.1: 1.17/1.18 (9–18 GeV); 1.0–1.1: 1.13/1.14; 1.2–1.3: 0.94; 2.1–2.2: 0.87/0.86/0.88 (9–26 GeV), 0.84 at 1.8–2.2
   (> 36.7 GeV). χ²/ndf vs any smooth even function 162/19, 150/19, 60/18, 46/16 (≤ 36.7 GeV), 3.3/5 above. The forward deficit
   matches the known 4–9 % low MC trigger closure at |η^pair| > 2, 9–37 GeV (`mu4_fine_q_eta_no_dr_scale.md` R16, OPEN) → likely
   trigger, not truth shape. Odd part (r(+η) vs r(−η)): χ²/ndf 34/22, 25/22, 15/21, 14/19, 12/8 — symmetric within ~stat.
-- R2 SMOOTH w (η⁴, all groups) at |η^pair| = 0 / 0.5 / 1 / 1.5 / 2 / 2.2: 9–12.8: 0.998 1.004 1.015 1.011 0.959 0.917;
+- [SUPERSEDED by D9–D11 — history] R2 SMOOTH w (η⁴, all groups) at |η^pair| = 0 / 0.5 / 1 / 1.5 / 2 / 2.2: 9–12.8: 0.998 1.004 1.015 1.011 0.959 0.917;
   12.8–18.2: 0.978 0.991 1.021 1.030 0.959 0.895; 18.2–25.8: 0.983 0.995 1.021 1.026 0.954 0.891; 25.8–36.7: 1.004 1.011 1.022 1.007
   0.918 0.854; 36.7–150: 1.004 1.018 1.041 1.010 0.840 0.726. N_g = 0.996–1.002.
-- R3 ε IMPACT (diagnostic, m-integrated coarse cells, D7 num, ε_w/ε_1): smooth η⁴: |Δ| ≤ 0.4 % below 36.7 GeV, ≤ 1.5 % at 36.7–74 GeV
+- [SUPERSEDED by D9–D11 — history] R3 ε IMPACT (diagnostic, m-integrated coarse cells, D7 num, ε_w/ε_1): smooth η⁴: |Δ| ≤ 0.4 % below 36.7 GeV, ≤ 1.5 % at 36.7–74 GeV
   (edge cells), ≤ 3 % at 105–150 GeV. RAW merged w: up to 3.1 % (central cell 12.8–18 GeV 0.969; [−1.5,−1] 25.8–36.7 GeV 0.973).
   ⇒ the narrow structures, not a smooth shape difference, carry most of a raw-weight effect on ε. NOTE vs F4/F8 (old prior: no SF,
   D7 MC population, old trigger, raw fine weights): central cell up to 5.8 % there.
 ## Remaining Work
-- User approval of D4/D5. Then: /review-analysis-code (3 macros) + /review-plot; then (after user approval): re-derive pp ε^reco with w (num + den), SF_2024; closure; crossx.
+- OPEN (USER): R7b pT-group boundary step — w continuous in pT? weight-statistics systematic?
+- /review-plot on the regenerated reco-eff result plots (rw_smooth, rw_interp, norw).
+- Crossx propagation (D12): ε^{reco,SF} on the fine axis with reweighting + D11 + chosen SF period; pp crossx + data/MC comparison of
+  the three versions (norw, rw_smooth, rw_interp) — user-driven next step.
+- Pb+Pb: overlay migration refill + rebuild with D11 once its reweighting (trigger procedure) is ready.
 
 ## Latest Stage
+2026-11-23 round 4: steps 1–6 DONE; NEXT = /review-analysis-code (code) + /review-plot (reco-eff result plots), commit; then the user's crossx propagation (D12 SF product).
+2026-11-23 round 4 PLAN: (1) builder: 2σ, drop before-plot, write the rw_interp weight (raw-point linear interp, 9–25.8 GeV);
+(2) back up current MC-only reco-eff products/plots (no-rw, D7) to reco_eff/backup/norw_d7_20261123/ + plot backup; (3) D11 in
+reco_binned_cells.h (numerator R^all) + evaluator/marker + closure filler inR; overlay builder/filler follow the shared header;
+(4) migration filler: optional reweight (weights file + version, clamped) with distinct output suffix; (5) rerun pp: migration +
+product for {norw, rw_smooth, rw_interp} on the fine axis (+ coarse for comparison), plots; (6) closures strict + split for the
+rw versions, cleanup of old closure dirs; (7) /review-analysis-code + /review-plot; docs (this doc, fine-pT doc, reco-binned doc
+D7 superseded, Pb+Pb overlay doc, INDEX); commit.
 2026-11-23 round 3: D8 (2.5σ breakpoints) implemented, plots regenerated (R6); AWAITING user.
 2026-11-23 round 2: v2 (D6/D7) built, plots regenerated (same paths), R4/R5; AWAITING user. v1 (fold + η⁴) superseded (in git 4b2be45).
 2026-11-23: steps 1–3 DONE (proposal D4/D5, R1–R3); step 4 = reported to the user, AWAITING approval / decisions (forward-edge
