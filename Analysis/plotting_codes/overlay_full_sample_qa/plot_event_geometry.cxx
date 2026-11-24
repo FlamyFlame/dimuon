@@ -102,7 +102,7 @@ void plot_event_geometry()
             TH1F* f2 = bot->DrawFrame(v.xmin, 0., v.xmax, 2.5);
             f2->GetYaxis()->SetTitle("data / MC"); f2->GetXaxis()->SetTitle(v.xt);
             for (TAxis* a : {f2->GetXaxis(), f2->GetYaxis()}) { a->SetLabelFont(43); a->SetTitleFont(43); a->SetLabelSize(20); a->SetTitleSize(23); }
-            f2->GetYaxis()->SetNdivisions(505); f2->GetYaxis()->SetTitleOffset(2.3); f2->GetXaxis()->SetTitleOffset(3.0);
+            f2->GetYaxis()->SetNdivisions(505); f2->GetYaxis()->SetTitleOffset(2.3); f2->GetXaxis()->SetTitleOffset(1.2);
             auto* one = new TLine(v.xmin, 1., v.xmax, 1.); one->SetLineStyle(2); one->Draw();
             r->Draw("PE same");
         }
