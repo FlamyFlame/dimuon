@@ -71,6 +71,16 @@ inline std::string DataFileName(MuonWP wp){
 }
 inline std::string DataFile(MuonWP wp){ return std::string(DataDir()) + DataFileName(wp); }
 
+// The pp24 crossx in one pair-reco-efficiency VERSION (docs/tracking/pp_crossx_propagation_202611.md): "norw" = no truth
+// eta^pair reweighting = the unsuffixed file above; "rw_smooth" / "rw_interp" = the reweighted ones. Files since 2026-11-24
+// carry TNamed "pair_reco_eff_version"; consumers of a specific version check it.
+inline std::string DataFileVersion(MuonWP wp, const std::string& version){
+    if (version == "norw") return DataFile(wp);
+    if (version != "rw_smooth" && version != "rw_interp")
+        throw std::runtime_error("McDataComprConfig::DataFileVersion: unknown version '" + version + "'");
+    return std::string(DataDir()) + "histograms_real_pairs_pp_2024_2mu4_nominal" + WPFileSuffix(wp) + "_" + version + ".root";
+}
+
 inline std::string PythiaFileName(bool with_data_resonance_cuts){
     return std::string("histograms_pythia_fullsim_pp24")
          + (with_data_resonance_cuts ? "_with_data_resonance_cuts" : "_no_data_resonance_cuts")

@@ -297,13 +297,14 @@ pushd "$RDF_DIR" >/dev/null
   fail "RDF crossx hist filling failed for PP 2024"
 }
 popd >/dev/null
-rdf_out="$(get_rdf_output)"
+# One output per pair-reco-efficiency version (docs/tracking/pp_crossx_propagation_202611.md): unsuffixed = no reweighting
+# (the R_AA / Stage 6-7 input), _rw_smooth, _rw_interp (Stage 8 version comparison).
+for rdf_out in "$(get_rdf_output)" "${PP_DIR}"/histograms_real_pairs_pp_2024_2mu4_nominal_rw_{smooth,interp}.root; do
 validate_files_or_fail "RDF crossx pp24" "$rdf_out"
 if [[ ! "$rdf_out" -nt "$rdf_stamp" ]]; then
   rm -f "$rdf_stamp"
   fail "RDF crossx output ${rdf_out} is OLDER than this run — the hist filling threw and ROOT swallowed it. Check the log for 'runtime_error'."
 fi
-rm -f "$rdf_stamp"
 # ...and the file must actually CONTAIN the crossx spectrum. A throw mid-event-loop leaves a
 # freshly-RECREATEd near-empty file, which is newer than the stamp and still opens.
 # The probed histogram is the NOMINAL one -- the UNSUFFIXED family, booked on ParamsSet::pT_bins_150
@@ -327,6 +328,8 @@ if (!h) { f->Close(); gSystem->Exit(3); }
 if (h->GetEntries() <= 0) { f->Close(); gSystem->Exit(4); }
 f->Close(); gSystem->Exit(0);
 EOF
+done
+rm -f "$rdf_stamp"
 
 # ------ Stage 6: Crossx plotting ------
 # The NOMINAL pair-pT view (user decision 2026-09-08) is the UNSUFFIXED histogram family, booked
@@ -379,7 +382,7 @@ else
   MC_COMPR_DIR="${ANALYSIS_DIR}/plotting_codes/mc_data_compr"
   log "Running MC-data comparison plots (Pythia pp24 fullsim / POWHEG vs pp data)"
   pushd "$MC_COMPR_DIR" >/dev/null
-  # THREE macros since 2026-08-25 (docs/tracking/mc_data_compr_signal_generic_split.md): the set
+  # FOUR macros (2026-11-24: + pair_pt_eta_views); split since 2026-08-25 (docs/tracking/mc_data_compr_signal_generic_split.md): the set
   # is split into a SIGNAL family (data-like signal-region cuts, so every correction is applied
   # inside the region it was measured in) and a GENERIC family (no signal-region cuts, so the
   # corrections are extrapolated -- see the README in that directory). The signal family is the
@@ -387,6 +390,7 @@ else
   # the signal plots stale after a crossx rerun.
   root -l -b -q 'plot_mc_data_compr_signal.cxx+()'    # -> plots/mc_data_compr/signal/
   root -l -b -q 'plot_mc_data_pair_pt_in_eta.cxx+()'  # -> plots/mc_data_compr/signal/ (was manual-only)
+  root -l -b -q 'plot_mc_data_pair_pt_eta_views.cxx+()'  # -> signal/ (eta^pair in pair-pT bins) + signal/reco_eff_versions/
   root -l -b -q 'plot_mc_data_compr.cxx+()'           # -> plots/mc_data_compr/generic/
   popd >/dev/null
   log "MC-data comparison plots saved to /usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/mc_data_compr/{signal,generic}/"
