@@ -10,7 +10,7 @@
 //   dataYY pbpb_20YY/trig_eff_fit_form_study_0p1_q_eta/single_mu_effcy_pT_fit_<default form>.root, `_ctr<lo>_<hi>` objects
 // Output: plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_centrality_dependence/step1_single_mu4/<sample>/
 //         step1_eff_pt_{muplus,muminus}_q_eta_<group>.png  (one PNG per Mu4FineQEta::SplitGroups chunk)
-// Usage: root -l -b -q 'plot_pbpb_mu4_centrality_shapes.cxx+("mc")'   // or "data23" | "data24" | "data25" | "data26"
+// Usage: root -l -b -q 'plot_pbpb_mu4_centrality_shapes.cxx+("mc")'   // or "data23" | "data24" | "data25" | "data26" | "data24_25_26" (combined baseline)
 #include "../mc_based/plot_mu4_singles_qeta_split.cxx"
 
 namespace PbPbCtrShapes {
@@ -125,15 +125,17 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc")
     gStyle->SetOptStat(0); gStyle->SetOptTitle(0);
     Split::kXhi = 60.0;
     const bool is_mc = (sample == "mc");
+    const bool is_comb = (sample == "data24_25_26");
     int year = 0;
-    if (!is_mc) {
-        if (sample.rfind("data", 0) != 0 || sample.size() != 6) throw std::runtime_error("sample = mc | data23 | data24 | data25 | data26");
+    if (!is_mc && !is_comb) {
+        if (sample.rfind("data", 0) != 0 || sample.size() != 6) throw std::runtime_error("sample = mc | data23 | data24 | data25 | data26 | data24_25_26");
         year = std::stoi(sample.substr(4));
         if (year < 23 || year > 26) throw std::runtime_error("data year must be 23-26");
     }
     TFile* fd = nullptr;
     if (!is_mc) {
-        const std::string dpath = Form("/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pbpb_20%d/trig_eff_fit_form_study_0p1_q_eta/single_mu_effcy_pT_fit_", year)
+        const std::string ydir = is_comb ? "pbpb_2024_2025_2026" : Form("pbpb_20%d", year);
+        const std::string dpath = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/" + ydir + "/trig_eff_fit_form_study_0p1_q_eta/single_mu_effcy_pT_fit_"
                                 + std::string(Mu4FineQEta::DefaultFormName()) + ".root";
         fd = Split::Open(dpath);
         if (!Mu4FineQEta::IsStamped(fd)) throw std::runtime_error("data fit file not Mu4FineQEta-stamped: " + dpath);
@@ -156,7 +158,7 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc")
     for (int k = 1; is_mc && k < kNCtr; ++k)
         if (&Mu4FineQEta::RangesOf(fm[k]) != &qr) throw std::runtime_error("q*eta binning differs between centrality files");
     const std::string sampleTex = is_mc ? "Pythia8 + HIJING overlay MC, P(mu4 | reco #mu)"
-                                        : Form("Pb+Pb 20%d data, P(2mu4 | mu4, #DeltaR > 0.8)", year);
+                                        : "Pb+Pb " + std::string(is_comb ? "2024+25+26" : Form("20%d", year)) + " data, P(2mu4 | mu4, #DeltaR > 0.8)";
     const std::string dir = kOutRoot + sample + "/";
     for (size_t ic = 0; ic < 2; ++ic) {
         std::vector<Unit> all;

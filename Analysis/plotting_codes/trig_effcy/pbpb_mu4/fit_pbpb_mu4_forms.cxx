@@ -25,6 +25,9 @@
 //
 // Inputs:  data  dimuon_data/pbpb_20<yy>/histograms_real_pairs_pbpb_20<yy>_single_mu4_coarse_q_eta_bin_qeta_fid.root
 //                h_pt2nd_vs_q_eta2nd_ctr<lo>_<hi>_sign{1,2}_{2mu4,mu4}_sepr  (num = probe fires mu4, den = tag)
+//          data24_25_26: the three years' histograms summed (raw counts) before the division, from the
+//                ..._qeta_fid_unrebinned_q_eta.root variant (the per-year keys still read the default files, whose 30-50 / 50-80 %
+//                q*eta axes are misaligned with the 0.1 bins: R1 of docs/tracking/pbpb_mu4_year_combined_baseline.md)
 //          MC    the overlay FULL Step-1 hists per centrality (mc_input argument; FillMCTrigEffHists "overlay")
 //                h_mc_pt_vs_q_eta_{num,denom}_{muplus,muminus}
 // Outputs: fits     <out_dir>/single_mu_effcy_pT_fit_<form>.root  (graphs g_<base>, TF1 f_<base>, base carries ctr)
@@ -193,10 +196,12 @@ Audit SlopeAudit(const TF1* f, const TGraph* g)
 }
 
 struct SampleSpec {
-    std::string key;          // data23..data26 | overlay
+    std::string key;          // data23..data26 | data24_25_26 (= combined baseline) | overlay
     bool data = true;
     int year = 24;
+    std::vector<int> years;   // data: the years whose T&P num / den histograms are summed (one year, or the combined baseline)
     std::string out_dir;      // fit files + summaries
+    std::string hist_suffix;  // data: T&P histogram file variant
     std::string plot_sub;     // plot subdirectory (sample)
     std::string leg_pts;      // legend of the points
 };
@@ -206,15 +211,22 @@ SampleSpec GetSample(const std::string& key)
     if (key.rfind("data", 0) == 0 && key.size() == 6) {
         s.data = true; s.year = std::stoi(key.substr(4));
         if (s.year < 23 || s.year > 26) throw std::runtime_error("fit_pbpb_mu4_forms: unknown year " + key);
+        s.years = {s.year};
         s.out_dir = kDA + "dimuon_data/pbpb_20" + key.substr(4) + "/trig_eff_fit_form_study_0p1_q_eta/";
         s.plot_sub = "data_pbpb" + key.substr(4);
         s.leg_pts = "#splitline{Pb+Pb 20" + key.substr(4) + " data,}{P(2mu4 | mu4, #DeltaR > 0.8)}";
+    } else if (key == "data24_25_26") {   // combined baseline (docs/tracking/pbpb_mu4_year_combined_baseline.md)
+        s.data = true; s.years = {24, 25, 26};
+        s.hist_suffix = "_unrebinned_q_eta";   // q*eta axis aligned with the 0.1 bins in EVERY centrality class (R1)
+        s.out_dir = kDA + "dimuon_data/pbpb_2024_2025_2026/trig_eff_fit_form_study_0p1_q_eta/";
+        s.plot_sub = "data_pbpb24_25_26";
+        s.leg_pts = "#splitline{Pb+Pb 2024+2025+2026 data,}{P(2mu4 | mu4, #DeltaR > 0.8)}";
     } else if (key == "overlay") {
         s.data = false; s.year = 24;
         s.out_dir = FullSimMCTrigEffSinglesFitDir(FullSimSampleInputDir(FullSimSampleType::hijing, false, 24)) + "form_study_0p1_q_eta/";
         s.plot_sub = "mc_hijing_overlay_pbpb24_full";
         s.leg_pts = "MC, P(mu4 | reconstructed #mu)";
-    } else throw std::runtime_error("fit_pbpb_mu4_forms: unknown sample " + key + " (data23..data26 | overlay)");
+    } else throw std::runtime_error("fit_pbpb_mu4_forms: unknown sample " + key + " (data23..data26 | data24_25_26 | overlay)");
     return s;
 }
 
@@ -233,7 +245,7 @@ template <class T> T* G(TFile* f, const std::string& n)
 
 }  // namespace PbPbMu4
 
-// sample: data23 | data24 | data25 | data26 | overlay
+// sample: data23 | data24 | data25 | data26 | data24_25_26 | overlay
 // only:   "" = every form, else one form tag
 // plot:   draw the split PNGs (6 per charge x centrality) for the fitted forms
 // mc_input: overlay only -- the Step-1 hist file with "%s" standing for the centrality product suffix
@@ -257,19 +269,30 @@ void fit_pbpb_mu4_forms(const std::string& sample, const std::string& only = "",
 
     // inputs, opened once per centrality
     std::vector<DrCorrCtrBin> cbs;
-    std::vector<TFile*> fin;
+    std::vector<std::vector<TFile*>> fin;   // [centrality][year] (MC: one file)
+    auto sumH = [](const std::vector<TFile*>& fs, const std::string& n) {
+        TH2* h = G<TH2>(fs.at(0), n);
+        if (fs.size() == 1) return h;
+        h = (TH2*)h->Clone((n + "_sum").c_str()); h->SetDirectory(nullptr);
+        for (size_t i = 1; i < fs.size(); ++i)
+            if (!h->Add(G<TH2>(fs[i], n))) throw std::runtime_error("fit_pbpb_mu4_forms: cannot add " + n);
+        return h;
+    };
     for (int ib = 0; ib < nctr; ++ib) {
         cbs.push_back(GetDrCorrCtrBin(ib, 24));
         if (S.data) {
-            if (ib == 0) fin.push_back(OpenR(kDA + "dimuon_data/pbpb_20" + std::to_string(S.year) + "/histograms_real_pairs_pbpb_20"
-                                             + std::to_string(S.year) + "_single_mu4_coarse_q_eta_bin_qeta_fid.root"));
-            else fin.push_back(fin[0]);
+            if (ib == 0) {
+                fin.emplace_back();
+                for (int y : S.years) fin[0].push_back(OpenR(kDA + "dimuon_data/pbpb_20" + std::to_string(y) + "/histograms_real_pairs_pbpb_20"
+                                                            + std::to_string(y) + "_single_mu4_coarse_q_eta_bin_qeta_fid"
+                                                            + S.hist_suffix + ".root"));
+            } else fin.push_back(fin[0]);
         } else {
             const std::string sfx = GetDrCorrSample("overlay", true, 24, ib).ctr_file_suffix;   // the product suffix of that bin
             const std::string p = Form(mc_input.c_str(), sfx.c_str());
             TFile* f = OpenR(p);
             Mu4FineQEta::RequireMCSingleMinPt(f, Mu4FineQEta::kMCMinPt, "fit_pbpb_mu4_forms");
-            fin.push_back(f);
+            fin.push_back({f});
         }
     }
 
@@ -298,10 +321,11 @@ void fit_pbpb_mu4_forms(const std::string& sample, const std::string& only = "",
         for (int ib = 0; ib < nctr; ++ib) {
             const std::string ctr = cbs[ib].tag;   // "_ctr<lo>_<hi>"
             for (int ic = 0; ic < 2; ++ic) {
-                TH2* hn = S.data ? G<TH2>(fin[ib], "h_pt2nd_vs_q_eta2nd" + ctr + "_" + sg[ic] + "_2mu4_sepr")
-                                 : G<TH2>(fin[ib], std::string("h_mc_pt_vs_q_eta_num_") + chg[ic]);
-                TH2* hd = S.data ? G<TH2>(fin[ib], "h_pt2nd_vs_q_eta2nd" + ctr + "_" + sg[ic] + "_mu4_sepr")
-                                 : G<TH2>(fin[ib], std::string("h_mc_pt_vs_q_eta_denom_") + chg[ic]);
+                TH2* hn = S.data ? sumH(fin[ib], "h_pt2nd_vs_q_eta2nd" + ctr + "_" + sg[ic] + "_2mu4_sepr")
+                                 : sumH(fin[ib], std::string("h_mc_pt_vs_q_eta_num_") + chg[ic]);
+                TH2* hd = S.data ? sumH(fin[ib], "h_pt2nd_vs_q_eta2nd" + ctr + "_" + sg[ic] + "_mu4_sepr")
+                                 : sumH(fin[ib], std::string("h_mc_pt_vs_q_eta_denom_") + chg[ic]);
+                if (S.years.size() > 1) for (TH2* h : {hn, hd}) Mu4FineQEta::RequireAlignedQEta(h, "fit_pbpb_mu4_forms");
                 std::vector<Split::Item> all;
                 for (const auto& r : qr) {
                     const std::string base = S.data

@@ -292,6 +292,19 @@ inline std::vector<double> PtEdges(bool for_data)
     return e;
 }
 
+// Every 0.1 q*eta edge of Ranges() must be a bin edge of the histogram's x axis: otherwise Group() counts a straddling
+// bin in BOTH neighbouring ranges (docs/tracking/pbpb_mu4_year_combined_baseline.md R1).
+inline void RequireAlignedQEta(const TH2* h, const std::string& who)
+{
+    const TAxis* a = h->GetXaxis();
+    for (const auto& r : Ranges())
+        for (const double x : {(double)r.first, (double)r.second}) {
+            bool ok = false;
+            for (int i = 1; i <= a->GetNbins() + 1 && !ok; ++i) ok = std::fabs(a->GetBinLowEdge(i) - x) < 1e-5;
+            if (!ok) throw std::runtime_error(who + ": " + h->GetName() + " has no q*eta bin edge at " + std::to_string(x));
+        }
+}
+
 namespace detail {
 // One q*eta range of a (q*eta, pT) histogram, summed into the pT groups. `mean_pt` (optional) gets
 // the content-weighted mean of the filled bin centres per group.
