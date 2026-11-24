@@ -323,7 +323,8 @@ protected:
     void                PrintPairEfficiencyStats();
     // Runs AFTER the RDF event loop has been materialised, which is where the per-pair census of
     // the two MC corrections becomes meaningful.
-    virtual void        HistPostProcessDataExtra() override { PrintPairEfficiencyStats(); }
+    // Also records the applied pair-reco-efficiency product in the output file (provenance TNamed).
+    virtual void        HistPostProcessDataExtra() override;
 
     void                SumSingleMuonTrigEffHistsPP();
     virtual void        SumSingleMuonTrigEffHistsExtra() override{ return SumSingleMuonTrigEffHistsPP();}
@@ -335,6 +336,11 @@ protected:
 public:
 
     int RunYear() const { return run_year; }
+
+    // VERSION of the applied pair reco efficiency: "" = no truth eta^pair reweighting (unsuffixed output, R_AA input; D2),
+    // "rw_smooth" | "rw_interp" = reweighted (output suffix _<version>). docs/tracking/pp_crossx_propagation_202611.md.
+    // Nominal crossx pass only.
+    std::string pair_reco_eff_rw = "";
 
     explicit RDFBasedHistFillingPP(int run_year_input, bool isForSoumya_input = false)
     : RDFBasedHistFillingData (run_year_input, isForSoumya_input){

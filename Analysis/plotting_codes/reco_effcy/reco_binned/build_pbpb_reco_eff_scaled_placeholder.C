@@ -18,7 +18,7 @@
 //                  binned in TRUTH pair pT; eps_Run2 at the TRUTH muon (pT, q*eta) = the Run-2 single-muon
 //                  MC fits via RDFBasedHistFillingData::EvaluateSingleMuonRecoEffPlaceholder (the function the
 //                  crossx used), centrality = the interval's representative value.
-//   eps^{reco,SF}: reco_eff/pair_reco_eff_reco_binned_sf_pp24_full.root (3D, m-integrated 2D, inclusive)
+//   eps^{reco,SF}: reco_eff/backup/sf2022_coarse_20261013/pair_reco_eff_reco_binned_sf_pp24_full.root (archived, frozen) (3D, m-integrated 2D, inclusive)
 //   eps^{nogap}_p: written for reference only (h_eps_nogap_<wp>; the D1 normalisation it served is superseded by D4)
 //
 // Output: reco_eff/pbpb_reco_eff_scaled_placeholder.root (in the pp24 fullsim reco_eff dir, next to its inputs):
@@ -51,8 +51,8 @@ void build_pbpb_reco_eff_scaled_placeholder()
     const std::string sample_dir = FullSimSampleInputDir(FullSimSampleType::pp, /*is_test_sample=*/false);
     const std::string reco_dir   = FullSimRecoEffDir(sample_dir);
     const std::string ntup       = sample_dir + "muon_pairs_pythia_fullsim_pp24_no_data_resonance_cuts_full.root";
-    const std::string sf_prod    = reco_dir + "pair_reco_eff_reco_binned_sf_pp24_full.root";
-    const std::string sf_cells   = reco_dir + "pair_reco_sf_cells_pp24_full.root";
+    const std::string sf_prod    = reco_dir + "backup/sf2022_coarse_20261013/pair_reco_eff_reco_binned_sf_pp24_full.root";
+    const std::string sf_cells   = reco_dir + "backup/sf2022_coarse_20261013/pair_reco_sf_cells_pp24_full.root";
     const std::string out_path   = reco_dir + "pbpb_reco_eff_scaled_placeholder.root";
 
     // ---- E_Run2: eta^pair-averaged Run-2 pair placeholder over T ----
@@ -107,7 +107,7 @@ void build_pbpb_reco_eff_scaled_placeholder()
         std::unique_ptr<TFile> fc(TFile::Open(sf_cells.c_str(), "READ"));
         if (!fp || fp->IsZombie() || !fc || fc->IsZombie()) throw std::runtime_error("cannot open SF product / cells");
         auto* def = dynamic_cast<TNamed*>(fp->Get(PairRecoEffRecoBinnedDefinition::Key()));
-        if (!def || std::string(def->GetTitle()) != PairRecoEffRecoBinnedDefinition::ValueSF())
+        if (!def || std::string(def->GetTitle()) != PairRecoEffRecoBinnedDefinition::ValueSF2022Coarse())
             throw std::runtime_error(sf_prod + " is not the SF-corrected product");
         auto* e3 = dynamic_cast<TH3D*>(fp->Get(("h_eps_reco_binned_" + wp).c_str()));
         auto* e2 = dynamic_cast<TH2D*>(fp->Get(("h_eps_reco_binned_" + wp + "_minv_integrated").c_str()));

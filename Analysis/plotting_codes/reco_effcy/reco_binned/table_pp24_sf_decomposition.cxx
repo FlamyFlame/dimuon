@@ -55,7 +55,7 @@ void table_pp24_sf_decomposition(bool tight_WP = true)
 {
     const std::string wpsuf = WpSuffix(tight_WP);
     if (!tight_WP) throw std::runtime_error("table_pp24_sf_decomposition: Tight only (the MC/data comparison is Tight)");
-    const std::string fdata = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/histograms_real_pairs_pp_2024_2mu4_nominal.root";
+    const std::string fdata = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/backup/histograms_real_pairs_pp_2024_2mu4_nominal_20261013.root";
     const std::string fdec = SmoothnessDataDir() + "pair_eta_sf_decomposition_pp24_2mu4" + wpsuf + ".root";
     const std::string fmc = FullSimSampleInputDir(FullSimSampleType::pp, false)
                           + "histograms_pythia_fullsim_pp24_no_data_resonance_cuts_full.root";

@@ -160,6 +160,9 @@ protected:
 
 void fill_pp24_data_sf_decomposition(bool tight_WP = true)
 {
+    // Study of the 2026-10-13 crossx (SF_2022, coarse cells); RDFBasedHistFillingPP now applies the SF_2024 fine product
+    // (pp_crossx_propagation_202611.md). Refuse before the existing output is recreated.
+    throw std::runtime_error("fill_pp24_data_sf_decomposition: frozen study of the 2026-10-13 crossx; not valid with the current w_reco");
     const std::string out = SmoothnessDataDir() + "pair_eta_sf_decomposition_pp24_2mu4" + WpSuffix(tight_WP) + ".root";
     SfDecompositionPP pp(out);
     pp.trigger_mode = 3;          // 2mu4 crossx, as run_crossx_hist_filling_pp24.sh

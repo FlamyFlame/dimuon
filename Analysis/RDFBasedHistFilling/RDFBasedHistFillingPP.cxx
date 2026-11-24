@@ -62,6 +62,13 @@ void RDFBasedHistFillingPP::SetIOPathsHook(){
     }
 
     input_files.push_back(in_path);
+    if (!pair_reco_eff_rw.empty()) {
+        if (pair_reco_eff_rw != "rw_smooth" && pair_reco_eff_rw != "rw_interp")
+            throw std::runtime_error("RDFBasedHistFillingPP: pair_reco_eff_rw must be empty, rw_smooth or rw_interp, got '" + pair_reco_eff_rw + "'");
+        if (trigger_effcy_calc || low_mass_template_calc)
+            throw std::runtime_error("RDFBasedHistFillingPP: pair_reco_eff_rw applies to the nominal crossx pass only");
+        out_file_suffix += "_" + pair_reco_eff_rw;
+    }
     output_file = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/histograms_real_pairs_pp_2024" + out_file_suffix + ".root";
 }
 
@@ -331,8 +338,9 @@ void RDFBasedHistFillingPP::MakeAndWriteSingleMuonTrigEffPtGraphs(){
 //   eps^{reco,SF}_j, j = RECO (pair pT, eta^pair, m_mumu) cell  -- the pp24-fullsim 3D BIN-BY-BIN pair
 //     reconstruction correction (user 2026-10-09/11, docs/tracking/pair_reco_eff_bin_by_bin_reco_binned.md:
 //     eps_j = N[R_j]/N[T_j], numerator in reco kinematics incl. out-of-T feed-in, no cap), with every MC
-//     R pair weighted by the product of its two single-muon data/MC efficiency SFs (2026-10-13,
-//     docs/tracking/crossx_raa_reco_binned_propagation_20261013.md). Evaluated at the data pair's RECO
+//     R pair weighted by the product of its two single-muon data/MC efficiency SFs (SF_2024, fine pT axis +
+//     ln-pT interpolation, versions norw / rw_smooth / rw_interp: pair_reco_eff_rw; 2026-11-24,
+//     docs/tracking/pp_crossx_propagation_202611.md). Evaluated at the data pair's RECO
 //     (pT, eta^pair, m) -- the binning it is defined in. Utilities/PairRecoEffRecoBinnedEvaluator.h
 //     (SF product). REPLACES the truth-binned eps_reco(pT, eta^pair, dR) of PairRecoEffEvaluator.h.
 //     Like its predecessor (since 2026-09-17) it INCLUDES the detector-gap acceptance:
@@ -351,6 +359,7 @@ static PairTrigEffCrossxEvaluator* s_pair_trig_eff = nullptr;
 static PairRecoEffRecoBinnedEvaluator* s_pair_reco_eff = nullptr;
 
 static int s_pair_eff_loaded_wp = -1;   // -1 = nothing loaded; else the isTight the maps carry
+static std::string s_pair_eff_loaded_rw;   // reweighting version of the loaded reco product
 
 void RDFBasedHistFillingPP::OpenPairEfficiencyInputs()
 {
@@ -367,6 +376,9 @@ void RDFBasedHistFillingPP::OpenPairEfficiencyInputs()
     if (s_pair_eff_loaded_wp >= 0 && s_pair_eff_loaded_wp != (isTight ? 1 : 0))
         throw std::runtime_error("OpenPairEfficiencyInputs: the pair-efficiency maps are already "
                                  "loaded for the OTHER working point. Run one WP per process.");
+    if (s_pair_eff_loaded_wp >= 0 && s_pair_eff_loaded_rw != pair_reco_eff_rw)
+        throw std::runtime_error("OpenPairEfficiencyInputs: the pair reco efficiency is already loaded in another "
+                                 "reweighting version. Run one version per process.");
 
     if (!s_pair_trig_eff) {
         s_pair_trig_eff = new PairTrigEffCrossxEvaluator();
@@ -376,10 +388,12 @@ void RDFBasedHistFillingPP::OpenPairEfficiencyInputs()
         // 3D bin-by-bin, SF-corrected product (build_pp24_fullsim_pair_reco_eff_reco_binned.C(true)); the
         // evaluator refuses any file without the SF definition marker.
         s_pair_reco_eff = new PairRecoEffRecoBinnedEvaluator();
-        s_pair_reco_eff->Load(FullSimRecoEffDir(mc.sample_dir) + "pair_reco_eff_reco_binned_sf_" + mc.mc_label + ".root",
-                              isTight, /*use_sf=*/true);
+        s_pair_reco_eff->Load(FullSimRecoEffDir(mc.sample_dir) + "pair_reco_eff_reco_binned_sf_" + mc.mc_label
+                              + (pair_reco_eff_rw.empty() ? "" : "_" + pair_reco_eff_rw) + ".root",
+                              isTight, /*use_sf=*/true, pair_reco_eff_rw);
     }
     s_pair_eff_loaded_wp = isTight ? 1 : 0;
+    s_pair_eff_loaded_rw = pair_reco_eff_rw;
 }
 
 // The per-pair census of both MC corrections, AFTER the event loop. Neither header hides anything
@@ -389,6 +403,16 @@ void RDFBasedHistFillingPP::PrintPairEfficiencyStats()
 {
     if (s_pair_trig_eff) s_pair_trig_eff->PrintStats();
     if (s_pair_reco_eff) s_pair_reco_eff->PrintStats();
+}
+
+void RDFBasedHistFillingPP::HistPostProcessDataExtra()
+{
+    PrintPairEfficiencyStats();
+    if (s_pair_reco_eff && m_outfile) {
+        m_outfile->cd();
+        TNamed("pair_reco_eff_version", pair_reco_eff_rw.empty() ? "norw" : pair_reco_eff_rw.c_str()).Write("", TObject::kOverwrite);
+        TNamed("pair_reco_eff_product", s_pair_reco_eff->path.c_str()).Write("", TObject::kOverwrite);
+    }
 }
 
 // The ONE definition of the per-pair efficiency weight columns. It used to be written out five

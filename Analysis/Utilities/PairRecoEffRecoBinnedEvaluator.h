@@ -34,8 +34,8 @@
 //         migration-in, corrected by the 1/eps weight). User decision D11 2026-11-23 REVERTS D7 (2026-10-13, which
 //         had excluded the out-of-T pairs as template-fit fakes): migration-in pairs have a signal-like shape that a
 //         template fit cannot separate (docs/tracking/pp_reco_eff_pair_eta_reweighting.md D11).
-//   The SF-corrected product (ValueSF) has always carried the migration-in (= D11); it is still on the coarse
-//   pT axis without the truth eta^pair reweighting (rebuilt at the crossx propagation, D12).
+//   The SF-corrected product (ValueSF, the pp24 crossx input) is on the same fine axis with interpolation nodes since
+//   2026-11-24 (SF_2024; versions none / rw_smooth / rw_interp; docs/tracking/pp_crossx_propagation_202611.md).
 //
 // Numerator and denominator are binned in DIFFERENT kinematics (reco vs truth) on the SAME
 // canonical axes, so this is a ratio of yields, not a binomial efficiency: eps^reco_j > 1 is
@@ -50,7 +50,7 @@
 //     to load;
 //   * all three axes are CHECKED against the canonical source (pair pT: the product's TNamed "pair_pt_binning" =
 //     "pair_pt_reco_effcy_bins" -> ParamsSet::pair_pt_reco_effcy_bins, "pair_pt_coarse_bins" or ABSENT (products
-//     before 2026-10-30, e.g. the SF product) -> ParamsSet::pair_pt_coarse_bins, anything else THROWS;
+//     before 2026-10-30) -> ParamsSet::pair_pt_coarse_bins, anything else THROWS;
 //     CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap, ParamsSet::SignalMinvRecoEffcyBins());
 //     a mismatch THROWS;
 //   * PAIR-pT INTERPOLATION (docs/tracking/pair_reco_eff_fine_low_pt_interp.md §2, D2) iff the product carries the
@@ -58,7 +58,7 @@
 //     h_lnpt_node_<wp>{,_minv_integrated} (N[R]-weighted mean ln reco pair pT per cell): eps is linear in ln pT between
 //     the nodes of the neighbouring pT bins of the SAME (eta^pair, m) cell, each node with its own fallback level
 //     (3D -> 2D -> inclusive; inclusive node = geometric bin centre), constant beyond the first / last node. A product
-//     without the marker (the SF product, overlay) is evaluated cell-wise as before.
+//     without the marker is evaluated cell-wise as before.
 //   * pT / eta^pair / m are CLAMPED into the measured range (counted). With the crossx signal cuts
 //     only reco pT above the top pair-pT edge can occur;
 //   * a cell without a measurement (content <= 0: N[T_j] = 0 or N[R_j] = 0) falls back to the
@@ -75,7 +75,7 @@ inline const char* Value() {
            "docs/tracking/pair_reco_eff_bin_by_bin_reco_binned.md";
 }
 // DATA-CORRECTED variant: every R_j pair weighted by the product of its two single-muon data/MC
-// efficiency scale factors (m_i.eff_sf_<wp>), eps^{reco,SF}_j = sum_{R_j} w SF_1 SF_2 / N[T_j]
+// efficiency scale factors (SF_2024, MuonRecoSFMap), eps^{reco,SF}_j = sum_{R_j} w SF_1 SF_2 / N[T_j]
 // (docs/tracking/crossx_raa_reco_binned_propagation_20261013.md §2). A distinct marker, so the
 // MC-only and the SF-corrected products can never be swapped silently.
 // Pair-pT interpolation marker (see the header comment); its presence switches Eval to interpolation.
@@ -86,6 +86,14 @@ inline const char* InterpValue() {
            "beyond the outermost nodes, floor kMinEff after interpolation; docs/tracking/pair_reco_eff_fine_low_pt_interp.md";
 }
 inline const char* ValueSF() {
+    return "eps^{reco,SF}_j = sum_{R_j} w*SF_1*SF_2 / sum_{T_j} w (SF_i = SF_2024, MuonRecoSFMap at reco pT, eta, phi; pT < 5 GeV "
+           "-> [5,6) GeV map bin), w = MC weight x truth eta^pair weight of TNamed 'reweight' (none = 1) on both legs, "
+           "j = (pair pT, eta^pair, m_mumu) cell; T_j, R_j as the MC-only product (migration-in included D11, no cap); "
+           "docs/tracking/pp_crossx_propagation_202611.md";
+}
+// The 2026-10-13 product (stored SF_2022, coarse pT axis), archived in reco_eff/backup/sf2022_coarse_20261013/: anchor of the
+// frozen Pb+Pb scaled placeholder only (build_pbpb_reco_eff_scaled_placeholder.C).
+inline const char* ValueSF2022Coarse() {
     return "eps^{reco,SF}_j = sum_{R_j} w*SF_1*SF_2 / N[T_j] (SF_i = m_i.eff_sf_<wp>, skim MuonEfficiencyScaleFactors; "
            "pT < 5 GeV (no SF) -> MC-weighted mean filled SF of WP muons in [5,6) GeV at the muon eta (0.1 lookup), D5), "
            "j = (pair pT, eta^pair, m_mumu) cell on the canonical axes; T_j, R_j as the MC-only "
@@ -111,7 +119,7 @@ struct PairRecoEffRecoBinnedEvaluator {
 
     bool with_sf = false;   // true = the SF-corrected product (ValueSF marker)
 
-    void Load(const std::string& file_path, bool use_tight, bool use_sf = false)
+    void Load(const std::string& file_path, bool use_tight, bool use_sf = false, const std::string& want_rw = "")
     {
         wp   = use_tight ? "tight" : "medium";
         path = file_path;
@@ -127,6 +135,18 @@ struct PairRecoEffRecoBinnedEvaluator {
             throw std::runtime_error("PairRecoEffRecoBinnedEvaluator: " + path + " carries "
                 + (def ? "a DIFFERENT" : "NO") + " '" + PairRecoEffRecoBinnedDefinition::Key()
                 + "' marker -- rebuild it");
+
+        if (use_sf) {   // truth eta^pair reweighting version: never swapped silently ("" = none)
+            auto* tr = dynamic_cast<TNamed*>(f->Get("reweight"));
+            const std::string got = tr ? std::string(tr->GetTitle()) : "", got_v = got.substr(0, got.find(' '));
+            if (got_v != (want_rw.empty() ? "none" : want_rw))
+                throw std::runtime_error("PairRecoEffRecoBinnedEvaluator: " + path + " has reweight '" + got + "', expected '"
+                                         + (want_rw.empty() ? "none" : want_rw) + "'");
+        } else if (!want_rw.empty()) {
+            auto* tr = dynamic_cast<TNamed*>(f->Get("reweight"));
+            if (!tr || std::string(tr->GetTitle()).rfind(want_rw + " ", 0) != 0)
+                throw std::runtime_error("PairRecoEffRecoBinnedEvaluator: " + path + " is not the '" + want_rw + "' version");
+        }
 
         const std::string key = "h_eps_reco_binned_" + wp;
         auto* h = dynamic_cast<TH3D*>(f->Get(key.c_str()));
@@ -240,7 +260,7 @@ struct PairRecoEffRecoBinnedEvaluator {
         return va + (vb - va) * (lnx - ua) / (ub - ua);
     }
 
-    // Canonical axes as edge vectors, shared with the builder / plotter. PtEdges() = the COARSE axis (SF product,
+    // Canonical axes as edge vectors, shared with the builder / plotter. PtEdges() = the COARSE axis (archived SF_2022 product,
     // crossx, Pb+Pb placeholder, data panels); PtEdgesRecoEffcy() = the pp24 MC-only product's finer low-pT axis.
     static std::vector<double> PtEdges()  { static const ParamsSet p{}; return p.pair_pt_coarse_bins; }
     static std::vector<double> PtEdgesRecoEffcy() { static const ParamsSet p{}; return p.pair_pt_reco_effcy_bins; }
