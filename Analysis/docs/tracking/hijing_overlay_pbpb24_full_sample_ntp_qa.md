@@ -306,7 +306,7 @@ Plan: (1) look for hidden requirements / statistics loss in the event_geometry M
   Consequence: plotted error bars are far too small, and more merges of the same configs do NOT reduce the scatter of event-geometry
   quantities; only the 5 z points × 3 b (7 450 HIJING events in total) do. N_trk / FCal weights derived bin-by-bin would fit these spikes.
   Occupancy-dependent quantities (trigger, reco ε vs centrality) have correlated statistics beyond their quoted errors (size not measured).
-  USER 2026-11-24: HIJING-event reuse is ACCEPTED (usual in heavy-ion MC); reuse of PYTHIA input events is NOT allowed (next entry).
+  USER 2026-11-24: reuse of the HIJING pool across slices/isospins is ACCEPTED; reuse of PYTHIA input events is NOT allowed (next entry). USER 2026-11-25: using only 1 % of the pool is NOT acceptable → reported (2026-11-25 entry).
 - Vertex z: `fill_event_geometry.cxx` + `h_vtxz` (vtx_z[0], 0.1 mm bins; rerun bit-identical for h_fcal/h_ntrk/h_cnt, hists in
   `event_geometry/hists/vtxz_20261124/`), `plot_vtxz_data_vs_overlay.cxx` → `event_geometry/vtxz_data_vs_overlay.png`.
   Data: mean −5.62, rms 47.68 mm, Gaussian fit μ −5.56, σ 48.43 → the model N(−4.8, 47.4) is good. MC (11-12 NTP): mean −26.2, rms 22.2
@@ -336,3 +336,11 @@ Key = (beam, slice) + eventNumber + (pT, η) of the first two truth muons; all e
 same eventNumber with different muons = kept + WARNING. Mock farm (pn 53149322 + 53149691 + one pp/np/nn dataset, full loop): 5000 dropped, event_tree
 60 000 = 65 000 − 5000, pn N = 25 000, Σw per (beam, b) = rows × σε r/N × w_z w_b. /review-analysis-code PASS it.1 (7 INFO; two made hard errors, wording fixed).
 No production rerun (after the second batch).
+
+### 2026-11-25 — HIJING 1 % usage: USER says NOT acceptable → report to production; direct evidence collected
+(Clarification: reuse of the same HIJING pool across slices/isospins is expected; using only 1 % of the pool is not.) Root cause from the pile
+task configuration (task 53198982, req 72900): nEventsPerJob = 10, `--inputCavernHitsFile` = ONE whole HIJING HITS file (1000 events) per job,
+`--numberOfCavernBkg=1`, `--skipEvents` applies to the Pythia input only, no skip for the cavern input → every job reads HIJING events 1–10 of its
+file. Job logs (runargs.HITtoRDO of jobs 1, 2, 150, 1000) confirm. In the merged NTUP every 10-event block (one pile job) holds 10 distinct HIJING
+events and only 49 disjoint 10-event sets occur (one per HIJING file). Evidence bundle + README: `~/usatlasdata/dimuon_data/hijing_overlay_bkg_reuse_evidence/`.
+Report to production is the user's (draft given in chat).
