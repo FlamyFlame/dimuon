@@ -197,6 +197,16 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 ## Progress Log
 
+### 2026-11-25 05:05 watcher stop (PanDA 503) → transient-safe; production retries the memory-failed merges
+- 304 farmed, 5 984 920 ev. Of the 55 skims of 11-24, ~30 were brokerage-stuck 12 h (input complete at ONE site only: TOKYO,
+  IN2P3-CC, PIC …; none was caused by BAD_SITES) → inputs staged to BNL within ~30 min, 26 re-skimmed as v2.
+- Stop cause: 2 re-skims hit "failed to upload sandbox" (PanDA 503, before any task exists) + one input rule STUCK
+  NO_SOURCES (53181328, only copy at UAM). Fixed: sandbox-upload failures retried (3x, then next pass); STUCK hold waits 72 h.
+- Production RETRIED the R7 merges: 53160646, 53183838, 53183958, 53183974, 53197807, 53197860, 53197915, 53197931 running;
+  new merge tasks 53823815 (72889 pn pTH40_70), 53823761 (72897 pn pTH24_40). It also reopened skimmed partial merges
+  53160711, 53160759, 53181140, 53198144 (farmed, earlier snapshot stays until the CHANGED re-skim swaps it), 53184286 (done
+  again, 36000 ev → re-skim) and 53197997, 53198082 (skims unfinished → KILLED by the new autofix rule).
+
 ### 2026-11-24 re-entry after 6 days without watcher; BigPanDA replaced; skim-failure tally; ip12+ restarted
 - Watcher died with its session 2026-11-18 13:32 (260 available_ok). Of the 29 skims then in flight: 27 `done` complete, 1
   `finished` 34/36 (53702481, merge 53181120: MPPMU 1150 looping jobs), 1 stuck `pending` 20/54 since 11-18 (53714485, merge
@@ -500,8 +510,6 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 
 ## Latest Stage
 
-2026-11-24 16:15 EST: all 55 submitted; watcher iter 1: 262 available_ok, 26 new LGD rules replicating; 53198256 input staged (rule
-23160a32…, hold). Retry of 53702481 accepted (code 3, was misread as refused; fixed) but went `exhausted` at once → full re-skim v3
-by autofix (1151/1324 added to SITE_ERRORS); its partial v2 LGD rule 80cc119a… (never farmed) = later cleanup (ask user).
-Watcher restarted (harness-owned, AUTO_SUBMIT=1). Proxy ends 2026-11-28 15:05 EST. When it exits: rerun
-`overlay_full_farm_audit.py`, log, commit.
+2026-11-25 05:15 EST: watcher restarted (harness-owned, AUTO_SUBMIT=1). Proxy ends 2026-11-28 15:05 EST. When it exits: rerun
+`overlay_full_farm_audit.py` (it will flag farmed merges reopened by production until re-skimmed), log, commit. Cleanup later (ask
+user): LGD rules of superseded partial/CHANGED skims (80cc119a… = 53181120 v2, …).

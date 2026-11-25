@@ -500,11 +500,20 @@ def submit(args):
                '--nFilesPerJob', str(nfpj), '--extOutFile', fname, f'--excludeFile={excl}'] + extra
         if args.dry_run:
             print(f'[{vt}] ' + ' '.join(cmd)); continue
-        o = subprocess.run(cmd, capture_output=True, text=True)
-        log = o.stdout + o.stderr
+        # sandbox upload fails BEFORE any task is created -> safe to repeat (PanDA 503, 2026-11-25); nothing else is
+        # retried (a lost task-insert answer may hide a created task: ORPHAN warning)
+        for attempt in range(3):
+            o = subprocess.run(cmd, capture_output=True, text=True)
+            log = o.stdout + o.stderr
+            transient = 'failed to upload sandbox' in log and 'new jediTaskID' not in log
+            if not transient:
+                break
+            time.sleep(60)
         with open(os.path.join(BK_DIR, f'submit_{vt}.log'), 'a') as f:
             f.write(f"=== {time.strftime('%F %T')} merge {r['merge_tid']}\n{log}\n")
         m = re.search(r'new jediTaskID=(\d+)', log)
+        if not m and transient:
+            print(f"SUBMIT-LATER merge {r['merge_tid']}: sandbox upload unavailable; next pass"); continue
         if not m:
             print(f"SUBMIT FAILED merge {r['merge_tid']} (see submit_{vt}.log)"); continue
         with open(SKIM_STATE, 'a') as f:
@@ -626,6 +635,7 @@ HOLDS = os.path.join(BK_DIR, 'holds.tsv')    # merge_tid, input rule id (BNL LGD
                                               # merge until the input rule is OK, then re-skims it + drops the line
 STUCK_HOURS = 12        # a skim pending this long with a brokerage errordialog is stuck (JEDI re-brokers in minutes)
 BNL_WAIT_HOURS = 72    # brokerage-stuck with the input already at BNL: capped queue, wait this long before NEEDS-HUMAN
+HOLD_STUCK_HOURS = 72
 INPUT_RULE_LIFETIME = 2592000                 # 30 d: staged input AODs clean themselves up
 BROKERAGE_MSGS = ('brokerage failed', 'no candidates')
 
@@ -713,6 +723,12 @@ def release_holds(holds, rows, skim, dry_run):
         st = rule_state(h[1])
         r = by_m.get(m)
         last = skim[m][-1] if m in skim else None
+        # STUCK = source storage unavailable (53181328 at UAM, 2026-11-25): rucio keeps retrying -> wait HOLD_STUCK_HOURS
+        age = (time.time() - time.mktime(time.strptime(h[3], '%Y-%m-%d %H:%M:%S'))) / 3600
+        if st == 'STUCK' and age < HOLD_STUCK_HOURS and r is not None and last is not None:
+            print(f'HOLD merge {m}: input rule {h[1]} STUCK ({age:.0f} h; escalates after {HOLD_STUCK_HOURS} h)'); keep.add(m); continue
+        if r and r['merge_status'] not in READY:
+            print(f"HOLD merge {m}: production reopened the merge ({r['merge_status']})"); keep.add(m); continue
         if st not in ('OK', 'REPLICATING') or r is None or last is None:     # STUCK/SUSPENDED/gone/unreadable
             other.append(f"{m} (hold: input rule {h[1]} {st}{'' if r else ', merge not in bookkeeping'})")
             keep.add(m); continue
@@ -735,7 +751,7 @@ def release_holds(holds, rows, skim, dry_run):
         if len(read_skim_state().get(m, [])) > n0:
             release.append(m)
         else:
-            other.append(f"{m} (re-skim after staging failed)"); keep.add(m)
+            print(f'HOLD merge {m}: re-skim not submitted (see submit log), retried next pass'); keep.add(m)
     if release and not dry_run:
         lines = open(HOLDS).readlines()
         with open(HOLDS, 'w') as f:
@@ -758,6 +774,15 @@ def autofix(args):
                                 # just re-skimmed is reported NEEDS-HUMAN below; happened 2026-11-15 23:42, 53184504)
     rows = [r for r in rows if r['merge_tid'] not in held]
     todo = []
+    # production REOPENED a merge (finished -> running/pending) while its skim is unfinished: the skim would cover an
+    # obsolete snapshot -> kill it; the whole dataset is re-skimmed once READY again (CHANGED path; 53197997, 2026-11-25)
+    for r in rows:
+        if r['stage'].startswith('not_ready') and r['skim_status'] in ('ready', 'pending', 'scouting', 'running'):
+            print(f"KILL skim {r['skim_tid']} (merge {r['merge_tid']} reopened by production: {r['merge_status']})")
+            if not args.dry_run:
+                from pandaclient import Client
+                print('  ', Client.killTask(int(r['skim_tid'])))
+    rows = [r for r in rows if not r['stage'].startswith('not_ready')]     # nothing to fix until READY again
     # brokerage-stuck skims still pending/ready (no failed jobs; the status never turns bad on its own)
     for r in rows:
         if r['skim_status'] not in ('pending', 'ready') or 'CHANGED' in r['stage'] or r['stage'] == 'obsolete':
