@@ -22,7 +22,7 @@
 #            histograms of the merged centrality units 0-10 / 20-80 / 0-80 %), fit_dr_corrections Steps 3 + 4 x expo_enh, polyu_enh_rp05
 #            on the barrel / endcap |eta^pair| cells (nocorr_2eta): OPPOSITE sign in every centrality unit, SAME sign in 0-80 % (+ the
 #            pair-pT-integrated nocorr_2eta_ptint, both signs, 0-80 %) for the same-sign study; plots plot_pbpb_dr_fits_d18 (os + ss, with
-#            the D20 applied status per cell; ss_applied = the same-sign correction after joint S3/S4 rejection, nominal form, D20 (iv)).
+#            the D20 applied status per cell; ss_applied = the same-sign correction after joint S3/S4 rejection, BOTH forms (nominal, form_syst; user 2026-11-25), D20 (iv)).
 #            TEST: run_dr_correction_fits.sh Step 3 (expo, polyu_fixedRp, interp) x SS, OS x nocorr / nocorr_9eta + Step-4 fits
 #            (interp both modes, expo nocorr; OS + SS) and their plots (Step 4: view dr0_2 only)
 #   closure  [FULL only] FillPbPbMCTrigEffClosure (union eps_single (eps1+eps2) - eps1 eps2 eps_cross on the D20 cells: series no-dR,
@@ -166,9 +166,9 @@ if has drfit && ! $IS_TEST; then log "== drfit (FULL, D18)"
   for st in 3 4; do for m in expo_enh polyu_enh_rp05; do for w in os ss; do
     run "$M" "plot_d18_${st}_${m}_$w" "plot_pbpb_dr_fits_d18.cxx+($st, \"$m\", \"$w\")"
   done; done; done
-  for st in 3 4; do   # D20 (iv): the same-sign correction as applied (nominal form only; role token resolved in C++, D22)
-    run "$M" "plot_d20_ss_applied_$st" "plot_pbpb_dr_fits_d18.cxx+($st, \"nominal\", \"ss_applied\")"
-  done
+  for st in 3 4; do for r in nominal form_syst; do   # D20 (iv): the same-sign correction as applied, BOTH forms (user 2026-11-25)
+    run "$M" "plot_d20_ss_applied_${st}_$r" "plot_pbpb_dr_fits_d18.cxx+($st, \"$r\", \"ss_applied\")"
+  done; done
 fi
 
 if has drfit && $IS_TEST; then log "== drfit (TEST, legacy methods)"

@@ -8,8 +8,9 @@
 //     (D22 roles, dr_correction_sample_cfg.h DrCorrPbPbNominalForm: polyu_enh_rp05; form systematic DrCorrPbPbFormSystForm: expo_enh),
 //   "optA_nom"   dR-corrected with the nominal-form fits wherever a fit is available (incl. > 52.23 GeV)
 //   "nodr"       p = eps1 + eps2 - eps1 eps2 (no dR correction at all)
-// D21 (user 2026-11-24): only these two series + the no-trigger baseline are drawn (no "option A / B" wording; the temporary nominal =
-// fits below 52.23 GeV, no correction above, is read off the two series). "optB_nom" / "optA_syst" are in closure_values.txt only.
+//   "optA_syst"  the same with the form-systematic fits (USER 2026-11-25: both forms drawn)
+// D21 (user 2026-11-24): no "option A / B" wording (the temporary nominal = fits below 52.23 GeV, no correction above, is read off the
+// fit and no-dR series). "optB_nom" is in closure_values.txt only.
 // The eta^pair / mass views are shown in coarse pair-pT bins ONLY (the analysis is pair-pT binned; no pT-integrated panel).
 // Plot set <plots>/pbpb_trigger_efficiency/mc_based/opposite_sign/closure/ctr<lo>_<hi>/:
 //   closure_pair_pt_{all_opposite_sign,single_b_signal_cuts}.png  pT dependence, 9 eta^pair panels
@@ -67,9 +68,11 @@ struct Proc {
 struct DrawnSeries { std::string key, s3, s4, opt, legend; Color_t col; Style_t mk; };
 inline const std::vector<DrawnSeries>& Drawn()
 {
-    const std::string nom = DrCorrPbPbNominalForm();
+    const std::string nom = DrCorrPbPbNominalForm(), sys = DrCorrPbPbFormSystForm();
+    // USER 2026-11-25: BOTH forms are drawn (nominal and form systematic; nothing is applied to data yet)
     static const std::vector<DrawnSeries> v = {
         {"optA_nom", nom, nom, "A", "#DeltaR-corrected (" + DrCorrFormShortText(nom) + " fits)", kBlue + 1, 20},
+        {"optA_syst", sys, sys, "A", "#DeltaR-corrected (" + DrCorrFormShortText(sys) + " fits, " + DrCorrPbPbFormRoleText(sys) + ")", kMagenta + 1, 21},
         {"nodr", "", "", "", "no #DeltaR correction", kOrange + 7, 22}};
     return v;
 }
@@ -178,7 +181,7 @@ void Draw(Figure& F, const std::string& sample_text, const std::vector<std::stri
     const int np = (int)F.panels.size(), nk = (int)F.procs.size();
     const int ncol = (int)std::ceil(std::sqrt((double)np));
     const int nrow = (int)std::ceil((double)np / ncol);
-    const double head = 0.175;   // title + legend + 5 definition lines
+    const double head = 0.1915;   // title + legend + 6 definition lines (0.0165 per line)
     const std::string tag = gSystem->BaseName(F.png.c_str());
     TCanvas c(("c_" + tag).c_str(), "", 1800, 1800);
     std::vector<TObject*> keep;
@@ -383,9 +386,13 @@ void plot_pbpb_mc_trig_eff_closure_views(int ctr_bin = 0, bool use_tight_wp = tr
         "w = 1/p,   p = #varepsilon_{#DeltaR}^{single}(#DeltaR) (#varepsilon_{1} + #varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2} #varepsilon_{#DeltaR}^{cross}(#DeltaR),   "
         "#varepsilon = overlay MC single-muon mu4 efficiency of this centrality class (0.1 q#eta bins, fit)",
         "#varepsilon_{#DeltaR}^{cross} = P(both legs mu4 | #DeltaR) / (#varepsilon_{1}#varepsilon_{2}),   #varepsilon_{#DeltaR}^{single} = P(leg mu4 | pair, #DeltaR) / #varepsilon_{leg},   "
-        "f(#DeltaR) for #DeltaR < 1, f(1) above;   " + DrCorrEnhFormEqText(DrCorrPbPbNominalForm()) + ", A #geq 0",
+        "f(#DeltaR) for #DeltaR < 1, f(1) above, A #geq 0",
         cA.at(0),
-        cA.at(1), cA.at(2)};
+        cA.at(1), cA.at(2),
+        // both fit forms on a line of their own (user 2026-11-25: both drawn; review it.1: one line overflowed the canvas)
+        std::string(DrCorrFormShortText(DrCorrPbPbNominalForm())) + " (" + DrCorrPbPbFormRoleText(DrCorrPbPbNominalForm()) + "): "
+        + DrCorrEnhFormEqText(DrCorrPbPbNominalForm()) + ";   " + DrCorrFormShortText(DrCorrPbPbFormSystForm()) + " ("
+        + DrCorrPbPbFormRoleText(DrCorrPbPbFormSystForm()) + "): " + DrCorrEnhFormEqText(DrCorrPbPbFormSystForm())};
     const bool top_ctr = DrCorrCtrHasTopClass(cfg);   // the b < 12 fm class -> "*" + footnote
     const std::string ctr_text = Form("Pythia8 + HIJING overlay, Pb+Pb 2024 conditions, %d-%d%%%s", cfg.ctr_lo, cfg.ctr_hi, top_ctr ? "*" : "");
     if (top_ctr) defs.at(4) += std::string("        ") + DrCorrMCCtrFootnote();

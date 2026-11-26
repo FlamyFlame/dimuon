@@ -308,6 +308,9 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   bias (or a corresponding systematic) above 52.23 GeV if D21 is kept.
 - **D22 — DECISION (USER 2026-11-25): polyu_enh_rp05 is the NOMINAL ΔR-fit form (Steps 3 AND 4, OS AND SS); expo_enh becomes the
   form systematic.** Swaps D20 (i). Not applied to data yet (no consequence outside the MC efficiency chain).
+  USER 2026-11-25 (clarification): the role only labels; BOTH forms are fitted, plotted and compared everywhere — fit plots (OS + SS,
+  unchanged), closure vs centrality (unchanged), the pp-layout closure VIEWS now draw both fit series (optA_nom + optA_syst + no-dR +
+  no-trigger; were nominal only), the SS applied set is produced for both forms (driver loops nominal + form_syst).
 - **D23 — DECISION (USER 2026-11-25): freeze the MC input** to the LGD farm as of 2026-11-25 21:50 EST (`merging-record_frozen_20261125.txt`,
   read-only, 345 merges, 7 071 920 events = 2.39× the 2026-11-12 NTP; 0.34 M still in skim, ~0.5 M b0–12 still in production) and redo
   the MC efficiency analysis. Opt-in NTP parameter `overlay_farm_record` (default = the live record). Caveat: when production retries a
@@ -315,6 +318,22 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   throws (part-count check) instead of reading different events; the frozen result itself stays valid.
 - D24 (USER 2026-11-25): the D23 rerun INCLUDES the reco-eff stage with the D19 code (numerator R^all incl. migration-in, no Pb+Pb
   η^pair reweighting yet = the pp "norw" analogue); the reweighting follows later as planned (supersedes D19's "NOT rerun").
+- **D25 — DECISION (USER 2026-11-25): ip12+ (the REGENERATED b > 12 fm HIJING, skim doc R6) joins the NTuple-processing config set:
+  4 b intervals, uniform weight 1/4 each** (D1 extended; normalized per (beam, slice, b)). Timing (user): code NOW, used from the NEXT
+  frozen-record rerun (no regenerated 12+ dataset is in the 2026-11-25 frozen record; only vertex −71.2 mm has started). The vertex-z and
+  N_trk^{HI Tight} MC weights (other session) are PAUSED (HIJING event-reuse issue) — not part of this. Code: config set "b0to12p" =
+  z × {0–5, 5–9, 9–12, > 12} fm; production set stays "b0to12" until that rerun (switch = FullSimOverlayProductionConfigSet + the shell
+  twin, together); b12pfm datasets with merge tid < 53813025 (the obsolete b = 0 production) THROW in the NTP; a (slice, b) interval with
+  NO farmed beam is FATAL in production (was a warning: it changes the pT-hat mixture of that centrality range; QA via
+  allow_missing_slices). Old b = 0 NTP output `..._cfgset_b12p.root` moved to `<sample>/backup/obsolete_b0_ip12p_ntp/`.
+  SWITCH LIST for b0to12 → b0to12p (code review 2026-11-25; do ALL at the switch): FullSimSampleType.h FullSimOverlayProductionConfigSet
+  + pipelines/fullsim_sample_layout.sh:91 (together); hard-coded b0to12 names / defaults: submit_..._condor.sh default JOBS (its `pair:b12p`
+  QA job now fails until 12+ is farmed), pipeline_pythia_fullsim_overlay.sh:300–331, overlay_full_sample_qa/{fill_event_geometry.cxx:53,
+  build_event_geometry_mc_inputs.py:15,20 (3 BTAGS), plot_overlay_full_qa_mu4_centrality_vs_run2.C:100,121, plot_overlay_full_qa_kinematics.C:
+  69–70,312–320 + "b 0-12 fm" labels, plot_overlay_full_qa_efficiencies.C:160,272,298 (refuse cfg_b = 3)}; labels: dr_correction_sample_cfg.h
+  DrCorrMCCtrFootnote "b < 12 fm only" + DrCorrCtrHasTopClass "*", plot_event_geometry.cxx:7,96 ("1/3 each"), Muon.h:124 comment; comments in
+  FillMCTrigEffHists, FitMCSinglesEffcy, RDFBasedHistFillingPythiaFullsimOverlay, pair_reco_eff_sample_cfg.h, plot_single_muon_reco_effcy,
+  PythiaFullsimRecoEffPlotter, plot_template_fit_category_stacks, PythiaAlgCoreT.h:362. Product names carry `_cfgset_<set>` → no silent mixing.
 ## Implementation Plan
 | # | Step | § | Review | Status |
 |---|---|---|---|---|
@@ -334,6 +353,7 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 | 14 | Rerun (fits unchanged → plots + closure), census of remaining issues → USER (A vs B) | §3d'' | — | DONE (R12); A vs B + remaining issues = USER |
 | 15 | D23 NTP: frozen-record parameter (worktree, clean HEAD), smoke, Condor 5 modes × 6 slices, hadd, sanity | §2 D23, §3a | /review-analysis-code (small) | code DONE (APPROVED it.2); Condor 2975 running |
 | 16 | D22 code: rp05 nominal / expo_enh systematic (closure series, SS applied, plot labels, driver) | §2 D22, §3d | /review-analysis-code | DONE (APPROVED it.1) |
+| 18 | D25 code: config set b0to12p (4 b, 1/4), obsolete-12+ guard, missing-(slice, b) fatal; tests | §2 D25 | /review-analysis-code | IN PROGRESS |
 | 17 | Full chain rerun (trig drfit closure recoeff) on the D23 NTP; census + comparison to 2.95 M | §3b–e | /review-plot | TODO |
 
 ## Progress Log
