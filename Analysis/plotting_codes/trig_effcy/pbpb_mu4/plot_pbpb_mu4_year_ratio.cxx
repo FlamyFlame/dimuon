@@ -16,6 +16,7 @@
 //            centrality/ratio_to_24_25_26_vs_q_eta_ctr_pt<lo>_<hi>.png  one PNG per pT bin of the vs-q*eta rows (fine 4-8 GeV
 //                                                bins + merged >= 8 GeV), 2x2 = years, the 6 crossx centrality classes overlaid;
 //                                                r_Y,c = eps_Y,c / eps_base,c (baseline of the SAME class; USER 2026-11-26)
+//            centrality/ratio_to_24_25_26_2d_ctr_20YY.png  2D ratio per year, one subplot per centrality class (same-class baseline)
 //            centrality/ratio_to_24_25_26_ctr.csv
 //          year_dependence/ratio_to_24_25_26_vs_q_eta_by_charge_20YY.png (plot_pbpb_mu4_year_ratio_by_charge): per year 2x2,
 //                                                mu+ left, mu- right, rows as ratio_to_24_25_26_vs_q_eta.png
@@ -336,6 +337,32 @@ void plot_pbpb_mu4_year_ratio(std::string charge = "both")
             Txt(0.09, 0.885, kEpsTex + std::string(",  colour scale limited to 0.8 to 1.2"), 22);
         }
         c.SaveAs((dir + "ratio_to_24_25_26_2d.png").c_str());
+    }
+    // ---- 2D per centrality class: one PNG per year, the 6 classes as subplots (USER 2026-11-26); same-class baseline
+    {
+        const std::string cdir = dir + "centrality/";
+        gSystem->mkdir(cdir.c_str(), kTRUE);
+        const int ncol = (int)std::ceil(std::sqrt((double)kNCtr)), nrow = (kNCtr + ncol - 1) / ncol;
+        for (int y : kYears) {
+            TCanvas c(Form("c2ctr_%d", y), "", 900 * ncol, 650 * nrow); c.Divide(ncol, nrow, 0.002, 0.002);
+            for (int k = 0; k < kNCtr; ++k) {
+                auto* p = c.cd(k + 1); p->SetMargin(0.09, 0.15, 0.12, 0.14); p->SetLogy(); p->SetTicks(1, 1); p->SetFrameFillColor(kGray + 1);
+                auto* h = new TH2D(Form("h2c_%d_%d", y, k), "", (int)qe.size() - 1, qe.data(), np, pe.data());
+                for (int q = 0; q < nq; ++q) for (int j = 0; j < np; ++j) {
+                    const Rat a = CtrRatio(d, y, k, q, {j}); if (!a.ok) continue;
+                    const int b = h->GetXaxis()->FindBin(0.5 * (qr[q].first + qr[q].second));
+                    h->SetBinContent(b, j + 1, std::min(std::max(a.r, 1 - zr + 1e-4), 1 + zr - 1e-4));   // saturate at the colour-scale ends
+                }
+                h->SetMinimum(1 - zr); h->SetMaximum(1 + zr);
+                h->GetXaxis()->SetTitle("q#upoint#eta"); h->GetYaxis()->SetTitle("p_{T} [GeV]"); h->GetYaxis()->SetMoreLogLabels();
+                h->GetZaxis()->SetTitle("#varepsilon(year, cent.) / #varepsilon(2024+25+26, cent.)");
+                Font(h->GetXaxis(), 1.1); Font(h->GetYaxis(), 1.3); Font(h->GetZaxis(), 1.6);
+                h->Draw("COLZ");
+                Txt(0.09, 0.945, Form("Pb+Pb 20%d / 2024+25+26, %d-%d%%, ", y, GetDrCorrCtrBin(k, 24).lo, GetDrCorrCtrBin(k, 24).hi) + chgTex);
+                Txt(0.09, 0.885, kEpsTex + std::string(",  colour scale limited to 0.8 to 1.2"), 22);
+            }
+            c.SaveAs((cdir + Form("ratio_to_24_25_26_2d_ctr_20%d.png", y)).c_str());
+        }
     }
     // ---- vs q*eta: columns = years, rows = [4, 6) GeV | [6, 8) GeV + merged [8, 60) GeV
     {
