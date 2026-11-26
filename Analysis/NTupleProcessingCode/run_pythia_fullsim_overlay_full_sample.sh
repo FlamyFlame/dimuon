@@ -7,9 +7,10 @@
 # (farmed to LGD + entries verified by SkimCode/scripts/overlay_full_bookkeeping.py lgd) for the configs
 # of the chosen CONFIG SET -- rerun this script to pick up whatever has been farmed since.
 #   SET = b0to12 : 5 vertex z x b {0-5, 5-9, 9-12} fm
-#   SET = b12p   : 5 vertex z x "12+" (generated with b = 0 fm; never combine with b0to12)
-# Weight = sigma*eps(e8599) * r_iso * (1/n_b) / N(beam, slice, b) * w_z  (uniform b weights, n_b = 3 b intervals of the
-# set -- pbpb_overlay_full_efficiencies.md D1, 2026-11-12; w_z = Gaussian vertex-z weight per (beam, slice, b)).
+#   SET = b0to12p: 5 vertex z x b {0-5, 5-9, 9-12, > 12} fm (D25, uniform 1/4; production from the next frozen-record rerun)
+#   SET = b12p   : 5 vertex z x b > 12 fm alone (QA; only the REGENERATED 12+ is read, b = 0 tids throw)
+# Weight = sigma*eps(e8599) * r_iso * (1/n_b) / N(beam, slice, b) * w_z  (uniform b weights, n_b = b intervals of the
+# set: 3 for b0to12, 4 for b0to12p (D25), 1 for b12p -- pbpb_overlay_full_efficiencies.md D1, 2026-11-12; w_z = Gaussian vertex-z weight per (beam, slice, b)).
 # Reads the LGD farm over xrootd (needs a valid grid proxy).
 #
 # Usage: ./run_pythia_fullsim_overlay_full_sample.sh MODE SET [KIN]
@@ -59,10 +60,10 @@ case "$MODE" in
   mc_trig_single_muon_mupt4) FLAGS="py.store_mc_trigger = true; py.output_single_muon_tree = true; py.fullsim_reco_mu_pt_min = 4.0; py.extra_output_suffix = \"_single_muon${OUT_SUFFIX}\";" ;;
   mc_trig_pair)              FLAGS="py.store_mc_trigger = true; py.extra_output_suffix = \"${OUT_SUFFIX}\";" ;;
   reco_seeded)               FLAGS="py.store_reco_seeded_pairs = true; py.extra_output_suffix = \"${OUT_SUFFIX}\";" ;;
-  *) echo "usage: $0 pair|single_muon|mc_trig_single_muon_mupt4|mc_trig_pair|reco_seeded b0to12|b12p [kin]"; exit 1 ;;
+  *) echo "usage: $0 pair|single_muon|mc_trig_single_muon_mupt4|mc_trig_pair|reco_seeded b0to12|b0to12p|b12p [kin]"; exit 1 ;;
 esac
 [ "$MODE" = pair ] && FLAGS="py.extra_output_suffix = \"${OUT_SUFFIX}\";"
-case "$SET" in b0to12|b12p) ;; *) echo "SET must be b0to12 or b12p"; exit 1 ;; esac
+case "$SET" in b0to12|b0to12p|b12p) ;; *) echo "SET must be b0to12, b0to12p or b12p"; exit 1 ;; esac
 
 export ATLAS_LOCAL_ROOT_BASE=/cvmfs/atlas.cern.ch/repo/ATLASLocalRootBase
 source $ATLAS_LOCAL_ROOT_BASE/user/atlasLocalSetup.sh --quiet

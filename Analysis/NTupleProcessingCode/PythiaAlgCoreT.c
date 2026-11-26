@@ -766,6 +766,12 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
                     const std::string cpre = pre + OverlayPbPb24ConfigTag(cfg_list[ic].first, cfg_list[ic].second) + ".tid";
                     for (const auto& [base, r] : farm_rec) {
                         if (base.rfind(cpre, 0) != 0) continue;
+                        if (OverlayPbPb24BTags().at(cfg_list[ic].second) == "b12pfm") {   // b12pfm: only the REGENERATED 12+ (the b = 0 production is obsolete, D25)
+                            const long long tid = std::stoll(base.substr(base.rfind(".tid") + 4));
+                            if (tid < OverlayPbPb24FirstValidIp12pTid())
+                                throw std::runtime_error("InitInputFullsim: " + base + " is the OBSOLETE b = 0 \"12+\" production (merge tid < "
+                                    + std::to_string(OverlayPbPb24FirstValidIp12pTid()) + ")");
+                        }
                         glob_t g;
                         const std::string pat = fullsim_input_dir + base + ".NTUP.part*.root";
                         const int gr = glob(pat.c_str(), 0, nullptr, &g);
@@ -1099,6 +1105,11 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
             if (S_all <= 0.) continue;
             for (int ib : b_def) {
                 if (S_pres[ib] <= 0.) {
+                    // a slice absent from a whole b interval changes the pT-hat mixture of that centrality range (slice-dependent,
+                    // does not cancel): fatal in production (D25), reported for QA (allow_missing_slices)
+                    if (!allow_missing_slices)
+                        throw std::runtime_error("InitInputFullsim: slice " + std::to_string(ikin) + " b " + OverlayPbPb24BTags().at(ib)
+                            + ": NO beam farmed (allow_missing_slices = false)");
                     std::cout << "InitInputFullsim: WARNING slice " << ikin << " b " << OverlayPbPb24BTags().at(ib)
                               << ": NO beam farmed -- this slice is absent from that b interval" << std::endl;
                     continue;

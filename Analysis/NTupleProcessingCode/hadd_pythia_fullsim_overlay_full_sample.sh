@@ -8,7 +8,7 @@
 # the set) * r_iso * w_z, per (beam, slice)), so the slices are disjoint and additive.
 #
 # Usage: ./hadd_pythia_fullsim_overlay_full_sample.sh MODE SET
-#   MODE = pair | single_muon | mc_trig_single_muon_mupt4 | mc_trig_pair | reco_seeded ;  SET = b0to12 | b12p
+#   MODE = pair | single_muon | mc_trig_single_muon_mupt4 | mc_trig_pair | reco_seeded ;  SET = b0to12 | b0to12p | b12p
 #   Merges BOTH the tree file (muon_pairs_*) and the ntuple-processing histogram file (hists_pythia_ntuple_processing_*).
 #   Refuses (exit 1) unless all six slice files exist and are non-empty -- a missing slice would silently drop a
 #   pT-hat slice from every sigma-weighted average. The previous merged file, if any, is moved to
@@ -21,7 +21,7 @@ OUT_SUFFIX="${OUT_SUFFIX:-}"
 SAMPLE_DIR=/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/
 STEM=hijing_overlay_pbpb24_no_data_resonance_cuts   # FullSimSampleLabel(hijing, 24) + cut token
 
-case "$SET" in b0to12|b12p) ;; *) echo "usage: $0 MODE b0to12|b12p"; exit 1 ;; esac
+case "$SET" in b0to12|b0to12p|b12p) ;; *) echo "usage: $0 MODE b0to12|b0to12p|b12p"; exit 1 ;; esac
 # trig = token before _cfgset_ ; post = token(s) after _kin<k> (FullsimAutoSuffix order: cfgset, kin, mupt4; then extra)
 case "$MODE" in
   pair)                      TRIG="";              POST="${OUT_SUFFIX}" ;;
@@ -29,7 +29,7 @@ case "$MODE" in
   mc_trig_single_muon_mupt4) TRIG="_mc_trig";      POST="_mupt4_single_muon${OUT_SUFFIX}" ;;
   mc_trig_pair)              TRIG="_mc_trig";      POST="${OUT_SUFFIX}" ;;
   reco_seeded)               TRIG="_reco_seeded";  POST="${OUT_SUFFIX}" ;;
-  *) echo "usage: $0 pair|single_muon|mc_trig_single_muon_mupt4|mc_trig_pair|reco_seeded b0to12|b12p"; exit 1 ;;
+  *) echo "usage: $0 pair|single_muon|mc_trig_single_muon_mupt4|mc_trig_pair|reco_seeded b0to12|b0to12p|b12p"; exit 1 ;;
 esac
 
 stamp="$(date +%Y%m%d_%H%M%S)"

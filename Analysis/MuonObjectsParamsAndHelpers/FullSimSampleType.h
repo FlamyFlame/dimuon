@@ -212,8 +212,10 @@ inline std::string FullSimOverlayConfigTag(int pbpb_year) {
 
 // PB+PB-2024 FULL-PRODUCTION CONFIGURATION GRID (docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md;
 // request table in hijing_overlay_pbpb24_full_sample_skim.md). 5 pinned vertex z points x 4 HIJING b
-// intervals. The "12+" interval (HITS 860253 ip12p) was generated with b = 0 fm (skim doc R3) -> it is
-// its OWN config set and is never combined with the other three.
+// intervals. The FIRST "12+" production (HITS 860253 ip12p) generated b = 0 fm (skim doc R3; OBSOLETE, removed from the
+// farm). The REGENERATED 12+ (b in [12, 26] fm, skim doc R6) re-uses the cfg tag b12pfm with merge tids
+// >= OverlayPbPb24FirstValidIp12pTid() (the NTP throws on an older b12pfm tid). USER 2026-11-25 (D25,
+// pbpb_overlay_full_efficiencies.md): 12+ joins the analysis config set "b0to12p" (4 b intervals, uniform 1/4 each).
 // Vertex-z weight (user decision 2026-10-29, reconfirmed 2026-11-09): the production is UNIFORM in z;
 // combined plots/products reweight to a Gaussian beam spot (mu = -4.8, sigma = 47.4 mm) with the
 // fractions below, w_z = f_z / (N_z / N_g) per (beam, slice, b) group g, f renormalized over the z
@@ -222,14 +224,19 @@ inline const std::vector<double>&      OverlayPbPb24VtxZmm()   { static const st
 inline const std::vector<std::string>& OverlayPbPb24VtxZTags() { static const std::vector<std::string> v = {"vtxz-71_2mm", "vtxz-28_5mm", "vtxz-4_8mm", "vtxz18_9mm", "vtxz61_6mm"}; return v; }
 inline const std::vector<double>&      OverlayPbPb24VtxZFrac() { static const std::vector<double> v = {0.08, 0.23, 0.38, 0.23, 0.08}; return v; }
 inline const std::vector<std::string>& OverlayPbPb24BTags()    { static const std::vector<std::string> v = {"b0_5fm", "b5_9fm", "b9_12fm", "b12pfm"}; return v; }
-inline const std::vector<std::string>& OverlayPbPb24BLabels()  { static const std::vector<std::string> v = {"b 0-5 fm", "b 5-9 fm", "b 9-12 fm", "\"12+\" (b = 0 fm)"}; return v; }
-// Config set: "b0to12" = the 15 (z, b in {0-5, 5-9, 9-12}) configs; "b12p" = the 5 "12+" (b = 0) configs.
+inline const std::vector<std::string>& OverlayPbPb24BLabels()  { static const std::vector<std::string> v = {"b 0-5 fm", "b 5-9 fm", "b 9-12 fm", "b > 12 fm"}; return v; }
+// First pile task of the regenerated 12+ chains (skim doc R6; = FIRST_REGENERATED_PILE_TID of overlay_full_bookkeeping.py). A
+// b12pfm dataset with a merge tid below it is the obsolete b = 0 production.
+inline long long OverlayPbPb24FirstValidIp12pTid() { return 53813025; }
+// Config set: "b0to12" = the 15 (z, b in {0-5, 5-9, 9-12}) configs; "b0to12p" = the 20 configs incl. b > 12 fm (D25);
+// "b12p" = the 5 b > 12 fm configs alone (QA).
 // Returns (z index, b index) pairs; the config tag is OverlayPbPb24VtxZTags()[iz] + "_" + OverlayPbPb24BTags()[ib].
 inline std::vector<std::pair<int,int>> OverlayPbPb24ConfigSet(const std::string& set_name) {
     std::vector<int> bs;
     if (set_name == "b0to12") bs = {0, 1, 2};
+    else if (set_name == "b0to12p") bs = {0, 1, 2, 3};
     else if (set_name == "b12p") bs = {3};
-    else throw std::runtime_error("OverlayPbPb24ConfigSet: unknown set '" + set_name + "' (b0to12 | b12p)");
+    else throw std::runtime_error("OverlayPbPb24ConfigSet: unknown set '" + set_name + "' (b0to12 | b0to12p | b12p)");
     std::vector<std::pair<int,int>> v;
     for (int ib : bs) for (int iz = 0; iz < (int)OverlayPbPb24VtxZTags().size(); ++iz) v.push_back({iz, ib});
     return v;
@@ -281,9 +288,11 @@ inline std::string FullSimSampleLabel(FullSimSampleType t, int pbpb_year = 24) {
 // HIJING-OVERLAY FULL PRODUCTION AS THE PRODUCTION SAMPLE (user decision D39, 2026-11-11;
 // docs/tracking/mu4_fine_q_eta_no_dr_scale.md D37/D39, hijing_overlay_pbpb24_full_sample_ntp_qa.md).
 //
-// CONFIG SET: every production chain reads config set A = "b0to12" (5 vertex z x b 0-5/5-9/9-12 fm)
-// ONLY. Set B ("12+", generated with b = 0 fm, BAD_CONFIG) is NEVER read by a production chain
-// (QA macros under plotting_codes/overlay_full_sample_qa/ read it explicitly).
+// CONFIG SET: every production chain reads ONE config set. Today "b0to12" (5 vertex z x b 0-5/5-9/9-12 fm; the
+// 2026-11-25 frozen-record pass, D23). USER 2026-11-25 (D25): from the next frozen-record rerun the production set is
+// "b0to12p" (+ b > 12 fm, uniform 1/4) -- switch HERE and in the shell twin pipelines/fullsim_sample_layout.sh
+// (fullsim_overlay_ntp_set_suffix), together. Every product file name carries the set token, so the switch cannot
+// silently mix a 3-interval and a 4-interval product.
 inline const std::string& FullSimOverlayProductionConfigSet() {
     static const std::string s = "b0to12";
     return s;
