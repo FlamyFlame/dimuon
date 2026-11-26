@@ -647,6 +647,43 @@ inline void DrCorrD20CheckOption(char opt)
 // D21 (user 2026-11-24, TEMPORARY -- to be discussed with colleagues; NOT propagated): the nominal high-pT option is B = NO dR
 // correction in the option-dependent cells (pair pT > 52.23 GeV). Every consumer that applies eps_dR to data takes it from here.
 inline constexpr char kDrCorrD20NominalOption = 'B';
+// D22 (user 2026-11-25; swaps the D20 (i) form choice): THE Pb+Pb overlay FULL dR-fit FORM ROLES, Steps 3 AND 4, opposite AND
+// same sign: NOMINAL = polyu_enh_rp05, FORM SYSTEMATIC (temporary) = expo_enh. Every Pb+Pb consumer (closure series, same-sign
+// applied set, figure / table texts, driver) reads the roles here; a future swap = these two lines. Fitting is role-blind (both forms
+// are fitted). pp and the overlay TEST sample do not use these roles.
+inline const char* DrCorrPbPbNominalForm()  { return "polyu_enh_rp05"; }
+inline const char* DrCorrPbPbFormSystForm() { return "expo_enh"; }
+// Short name of a fitted enhancement form, for legends ("<short> fits").
+inline std::string DrCorrFormShortText(const std::string& form)
+{
+    if (form == "expo_enh") return "exp.";
+    if (form == "polyu_enh_rp05") return "poly.";
+    throw std::runtime_error("DrCorrFormShortText: no short name for form '" + form + "'");
+}
+// The fitted function of an enhancement form, for figure headers (form-intrinsic; fit_dr_corrections.cxx MakeMethodCfg is the
+// definition, R_max = 0.3 / R_p = 0.5 its kEnhRmax / kEnhRp05).
+inline std::string DrCorrEnhFormEqText(const std::string& form)
+{
+    if (form == "expo_enh") return "f = C + A exp[#minusln(100) (#DeltaR/R_{e})^{p}], R_{e} #leq 0.3";
+    if (form == "polyu_enh_rp05") return "f = C + u^{2}[A + a_{3}(u#minus1) + a_{4}(u^{2}#minus1)], u = max(0, 1 #minus #DeltaR/0.5)";
+    throw std::runtime_error("DrCorrEnhFormEqText: no equation for form '" + form + "'");
+}
+// The D22 role of a form, in words ("nominal" / "form systematic"); a form without a role THROWS.
+inline std::string DrCorrPbPbFormRoleText(const std::string& form)
+{
+    if (std::string(DrCorrPbPbNominalForm()) == DrCorrPbPbFormSystForm()) throw std::runtime_error("D22: nominal form == form-systematic form");
+    if (form == DrCorrPbPbNominalForm()) return "nominal";
+    if (form == DrCorrPbPbFormSystForm()) return "form systematic";
+    throw std::runtime_error("DrCorrPbPbFormRoleText: form '" + form + "' has no D22 role");
+}
+// A form argument given by ROLE ("nominal" | "form_syst") -> the form name; any other string passes through unchanged (the caller
+// validates it). Lets the driver choose by role without retyping the form.
+inline std::string DrCorrPbPbResolveForm(const std::string& f)
+{
+    if (f == "nominal") return DrCorrPbPbNominalForm();
+    if (f == "form_syst") return DrCorrPbPbFormSystForm();
+    return f;
+}
 // The rule of one (pair-pT bin, |eta^pair| cell); exactly one must match.
 inline const DrCorrD20CellRule& DrCorrD20Rule(int pt_bin, int eta_cell)
 {

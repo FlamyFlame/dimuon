@@ -4,11 +4,12 @@
 // Pb+Pb (HIJING overlay FULL) union-trigger MC closure of the D20 opposite-sign dR procedure (user 2026-11-24,
 // docs/tracking/pbpb_overlay_full_efficiencies.md D20), in the pp layout of pp_trigger_efficiency/mc_based/closure/, one centrality
 // class per call. Input: FillPbPbMCTrigEffClosure.cxx output `_union_d20_nocorr_2eta`. Drawn series (keys of the file):
-//     w = 1/p,  p = eps_dR^single(dR) (eps1 + eps2) - eps1 eps2 eps_dR^cross(dR),  expo_enh / expo_enh on the D20 cells,
-//   "optA_expo"  dR-corrected with the fits wherever a fit is available (incl. > 52.23 GeV)
+//     w = 1/p,  p = eps_dR^single(dR) (eps1 + eps2) - eps1 eps2 eps_dR^cross(dR),  NOMINAL form / NOMINAL form on the D20 cells
+//     (D22 roles, dr_correction_sample_cfg.h DrCorrPbPbNominalForm: polyu_enh_rp05; form systematic DrCorrPbPbFormSystForm: expo_enh),
+//   "optA_nom"   dR-corrected with the nominal-form fits wherever a fit is available (incl. > 52.23 GeV)
 //   "nodr"       p = eps1 + eps2 - eps1 eps2 (no dR correction at all)
 // D21 (user 2026-11-24): only these two series + the no-trigger baseline are drawn (no "option A / B" wording; the temporary nominal =
-// fits below 52.23 GeV, no correction above, is read off the two series). "optB_expo" / "optA_rp05" are in closure_values.txt only.
+// fits below 52.23 GeV, no correction above, is read off the two series). "optB_nom" / "optA_syst" are in closure_values.txt only.
 // The eta^pair / mass views are shown in coarse pair-pT bins ONLY (the analysis is pair-pT binned; no pT-integrated panel).
 // Plot set <plots>/pbpb_trigger_efficiency/mc_based/opposite_sign/closure/ctr<lo>_<hi>/:
 //   closure_pair_pt_{all_opposite_sign,single_b_signal_cuts}.png  pT dependence, 9 eta^pair panels
@@ -66,8 +67,9 @@ struct Proc {
 struct DrawnSeries { std::string key, s3, s4, opt, legend; Color_t col; Style_t mk; };
 inline const std::vector<DrawnSeries>& Drawn()
 {
+    const std::string nom = DrCorrPbPbNominalForm();
     static const std::vector<DrawnSeries> v = {
-        {"optA_expo", "expo_enh", "expo_enh", "A", "#DeltaR-corrected (fits)", kBlue + 1, 20},
+        {"optA_nom", nom, nom, "A", "#DeltaR-corrected (" + DrCorrFormShortText(nom) + " fits)", kBlue + 1, 20},
         {"nodr", "", "", "", "no #DeltaR correction", kOrange + 7, 22}};
     return v;
 }
@@ -381,7 +383,7 @@ void plot_pbpb_mc_trig_eff_closure_views(int ctr_bin = 0, bool use_tight_wp = tr
         "w = 1/p,   p = #varepsilon_{#DeltaR}^{single}(#DeltaR) (#varepsilon_{1} + #varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2} #varepsilon_{#DeltaR}^{cross}(#DeltaR),   "
         "#varepsilon = overlay MC single-muon mu4 efficiency of this centrality class (0.1 q#eta bins, fit)",
         "#varepsilon_{#DeltaR}^{cross} = P(both legs mu4 | #DeltaR) / (#varepsilon_{1}#varepsilon_{2}),   #varepsilon_{#DeltaR}^{single} = P(leg mu4 | pair, #DeltaR) / #varepsilon_{leg},   "
-        "f(#DeltaR) for #DeltaR < 1, f(1) above;   f = C + A exp[#minusln(100) (#DeltaR/R_{e})^{p}], R_{e} #leq 0.3, A #geq 0",
+        "f(#DeltaR) for #DeltaR < 1, f(1) above;   " + DrCorrEnhFormEqText(DrCorrPbPbNominalForm()) + ", A #geq 0",
         cA.at(0),
         cA.at(1), cA.at(2)};
     const bool top_ctr = DrCorrCtrHasTopClass(cfg);   // the b < 12 fm class -> "*" + footnote
@@ -409,8 +411,9 @@ void plot_pbpb_mc_trig_eff_closure_views(int ctr_bin = 0, bool use_tight_wp = tr
     // conditional error sqrt(A - R B)/D
     const std::string txt = od + "closure_values.txt";
     std::ofstream out(txt);
-    out << "# series: nodr = no dR correction; optA_expo = dR-corrected with the expo_enh fits wherever available; optB_expo = D21 temporary\n"
-           "# nominal (expo_enh fits, NO dR correction for pair pT > " << DrCorrD20OptionPtMin() << " GeV); optA_rp05 = polyu_enh_rp05 fits (form systematic)\n";
+    out << "# series: nodr = no dR correction; optA_nom = dR-corrected with the " << DrCorrPbPbNominalForm() << " fits (D22 nominal form) wherever\n"
+           "# available; optB_nom = D21 temporary nominal (" << DrCorrPbPbNominalForm() << " fits, NO dR correction for pair pT > " << DrCorrD20OptionPtMin()
+        << " GeV); optA_syst = " << DrCorrPbPbFormSystForm() << " fits (D22 form systematic)\n";
     auto cval = [&](const char* s, const std::string& k, int b1, int b2, int z1, int z2) -> std::string {
         const double D = Get2(f3.get(), Form("h_closure_%s_den", s))->Integral(b1, b2, z1, z2);
         if (!(D > 0.)) return "      n/a      ";

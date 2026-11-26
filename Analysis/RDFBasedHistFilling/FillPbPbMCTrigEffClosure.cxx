@@ -9,11 +9,12 @@
 // eps_j = the overlay MC single-muon mu4 turn-on of leg j (0.1 q*eta fits, same file Step 3 was inverse-weighted with),
 // eps_dR^cross = Step-3 dR FIT, eps_dR^single = Step-4 dR FIT of THIS centrality bin (raw f, flat f(1) above dR = 1:
 // dr_correction_apply.h). D15 (user 2026-11-16, pbpb_overlay_full_efficiencies.md): FITTED eps_dR only -- no interpolation,
-// no raw-bin fallback, no C / measured-plateau screen. D20 (user 2026-11-24): expo_enh nominal for Steps 3 AND 4; the series are
-// (Step-3 form / Step-4 form / high-pT option of the D20 cells, PbPbDrCorrD20Evaluator):
-//   "optA_expo"  expo_enh / expo_enh / A  (0-80 % fits used in 52.2-74.2 GeV both cells and >= 74.2 GeV barrel)
-//   "optB_expo"  expo_enh / expo_enh / B  (no dR correction there)
-//   "optA_rp05"  polyu_enh_rp05 / polyu_enh_rp05 / A  (the TEMPORARY form systematic)
+// no raw-bin fallback, no C / measured-plateau screen. Forms by D22 ROLE (user 2026-11-25; the forms come from
+// DrCorrPbPbNominalForm / DrCorrPbPbFormSystForm, dr_correction_sample_cfg.h: nominal polyu_enh_rp05, form systematic expo_enh);
+// the series are (Step-3 form / Step-4 form / high-pT option of the D20 cells, PbPbDrCorrD20Evaluator):
+//   "optA_nom"   nominal / nominal / A  (0-80 % fits used in 52.2-74.2 GeV both cells and >= 74.2 GeV barrel)
+//   "optB_nom"   nominal / nominal / B  (no dR correction there)
+//   "optA_syst"  form systematic / form systematic / A  (the TEMPORARY form systematic)
 // plus "nodr" = eps1 + eps2 - eps1 eps2 (no dR correction, reference). The test:
 //       C = Sum_{pairs with m1.passmu4 || m2.passmu4} w / p   /   Sum_{all pairs} w   = 1 ?
 // in (pair pT, eta^pair) on the CROSSX axes (ParamsSet::pT_bins_150 x the 9 pair_eta_proj_ranges_coarse_incl_gap panels)
@@ -74,12 +75,15 @@ inline std::vector<double> RangesToEdges(const QEtaBinning& ranges)
 const char* kPairTree = "muon_pair_tree_sign2";   // opposite sign (the analysis sign)
 const char* kSign = "os";
 // D20 series (Step-3 method, Step-4 method, high-pT option) -> series key. THE list; the plotters read the keys from the file.
+// Keys are form-NEUTRAL (role words); the forms come from the D22 single source (dr_correction_sample_cfg.h).
 struct FormCombo { std::string key, s3, s4; char opt; };
 inline const std::vector<FormCombo>& FormCombos()
 {
-    static const std::vector<FormCombo> v = {{"optA_expo", "expo_enh", "expo_enh", 'A'},
-                                             {"optB_expo", "expo_enh", "expo_enh", 'B'},
-                                             {"optA_rp05", "polyu_enh_rp05", "polyu_enh_rp05", 'A'}};
+    const std::string nom = DrCorrPbPbNominalForm();
+    const std::string sys = DrCorrPbPbFormSystForm();
+    static const std::vector<FormCombo> v = {{"optA_nom", nom, nom, 'A'},
+                                             {"optB_nom", nom, nom, 'B'},
+                                             {"optA_syst", sys, sys, 'A'}};
     return v;
 }
 }  // namespace PbPbClosure

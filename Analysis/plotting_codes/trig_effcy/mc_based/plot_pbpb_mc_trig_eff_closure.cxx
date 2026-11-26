@@ -5,7 +5,8 @@
 //
 // Closure C = Sum_{pairs firing single mu4 (either leg)} w / p  /  Sum_{all pairs} w over a pair-pT range and all eta^pair, per centrality
 // class, conditional (binomial-correct) error. Series (D21, no "option A / B" wording): no dR correction; dR-corrected with the
-// expo_enh fits wherever available; the same with polyu_enh_rp05 (temporary form systematic). Three pair-pT ranges
+// NOMINAL-form fits wherever available; the same with the FORM-SYSTEMATIC form (D22 roles: DrCorrPbPbNominalForm /
+// DrCorrPbPbFormSystForm, dr_correction_sample_cfg.h -- polyu_enh_rp05 nominal, expo_enh temporary systematic). Three pair-pT ranges
 // (ParamsSet::pair_pt_coarse_bins edges): 9-74.24 GeV, 52.2-150 GeV (fits vs none above 52.23 = the D21 question), 9-150 GeV. Left pad: all opposite-sign pairs; right pad: single-b signal region.
 // Output (PNG): <plots>/pbpb_trigger_efficiency/mc_based/opposite_sign/closure/closure_vs_centrality/closure_vs_centrality_pair_pt_<lo>_<hi>.png
 // Usage: root -l -b -q 'plot_pbpb_mc_trig_eff_closure.cxx+'
@@ -56,10 +57,13 @@ std::pair<double, double> Closure(TFile& f, const std::string& ver, const std::s
 struct Series { std::string key, combo, legend; Color_t col; int mk; };
 const std::vector<Series>& AllSeries()
 {
+    const std::string nom = DrCorrPbPbNominalForm();
+    const std::string sys = DrCorrPbPbFormSystForm();
     static const std::vector<Series> v = {
         {"nodr", "", "no #DeltaR correction", kOrange + 7, 22},
-        {"optA_expo", "expo_enh|expo_enh|A", "#DeltaR-corrected, exp. fits", kBlue + 1, 20},
-        {"optA_rp05", "polyu_enh_rp05|polyu_enh_rp05|A", "#DeltaR-corrected, poly. fits (form systematic)", kMagenta + 1, 21}};
+        {"optA_nom", nom + "|" + nom + "|A", "#DeltaR-corrected, " + DrCorrFormShortText(nom) + " fits", kBlue + 1, 20},
+        {"optA_syst", sys + "|" + sys + "|A", "#DeltaR-corrected, " + DrCorrFormShortText(sys) + " fits (" + DrCorrPbPbFormRoleText(sys) + ")",
+         kMagenta + 1, 21}};
     return v;
 }
 // axis-bin version: one line, starred for 50-80 %; the caveat is the corner footnote kCtrFootnote (D3)
@@ -159,8 +163,13 @@ void plot_pbpb_mc_trig_eff_closure()
         h.SetTextSize(0.095);
         h.DrawLatex(0.01, 0.84, "Pythia8 + HIJING overlay, Pb+Pb 2024 conditions, Tight muons, single mu4 (either leg)");
         h.SetTextSize(0.068);
-        h.DrawLatex(0.01, 0.66, "p = #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross};   "
-                                "exp.: f = C + A exp[#minusln(100) (#DeltaR/R_{e})^{p}], R_{e} #leq 0.3;   poly.: f = C + u^{2}[A + a_{3}(u#minus1) + a_{4}(u^{2}#minus1)], u = max(0, 1 #minus #DeltaR/0.5);   A #geq 0");
+        {
+            const std::string nom = DrCorrPbPbNominalForm();
+            const std::string sys = DrCorrPbPbFormSystForm();
+            h.DrawLatex(0.01, 0.66, ("p = #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross};   "
+                                     + DrCorrFormShortText(nom) + ": " + DrCorrEnhFormEqText(nom) + ";   " + DrCorrFormShortText(sys) + ": " + DrCorrEnhFormEqText(sys)
+                                     + ";   A #geq 0").c_str());
+        }
         h.DrawLatex(0.01, 0.50, cA.at(0).c_str());
         h.DrawLatex(0.01, 0.34, (cA.at(1) + ";   " + cA.at(2)).c_str());
         TLegend lg(0.01, 0.0, 0.99, 0.28); lg.SetNColumns(2); lg.SetBorderSize(0); lg.SetFillStyle(0); lg.SetTextFont(42); lg.SetTextSize(0.068);

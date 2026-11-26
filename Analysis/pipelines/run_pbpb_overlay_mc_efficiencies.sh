@@ -12,7 +12,8 @@
 # hijing_overlay_pbpb24_full_ctr<lo>_<hi>, TEST ones hijing_overlay_pbpb<yy>[_ctr<lo>_<hi>] -> they never overwrite each other.
 # PROCEDURE per sample (decided in the C++, not here): FULL = 0.1 q*eta, fermi_expu_wmin0p2_lmax15, CENTRALITY-BINNED free fits, pp D28
 # forward exclusion (D8/D11), dR corrections = the FITTED enhancement forms expo_enh / polyu_enh_rp05 of Steps 3 AND 4, no interpolation,
-# no raw-bin fallback, no C/plateau screen (D15, 2026-11-16); TEST = the legacy procedure (coarse q*eta Fermi + log, expo / polyu_fixedRp /
+# no raw-bin fallback, no C/plateau screen (D15, 2026-11-16); form ROLES (D22, 2026-11-25): nominal polyu_enh_rp05, form systematic
+# expo_enh -- decided in dr_correction_sample_cfg.h (DrCorrPbPbNominalForm / DrCorrPbPbFormSystForm), never here; TEST = the legacy procedure (coarse q*eta Fermi + log, expo / polyu_fixedRp /
 # interp, knots below R_p) -- Mu4FineQEta::UsedForMC / UsesDefaultForm and fit_dr_corrections.cxx decide.
 #
 # Stages (STAGES, default all, in this order):
@@ -21,11 +22,11 @@
 #            histograms of the merged centrality units 0-10 / 20-80 / 0-80 %), fit_dr_corrections Steps 3 + 4 x expo_enh, polyu_enh_rp05
 #            on the barrel / endcap |eta^pair| cells (nocorr_2eta): OPPOSITE sign in every centrality unit, SAME sign in 0-80 % (+ the
 #            pair-pT-integrated nocorr_2eta_ptint, both signs, 0-80 %) for the same-sign study; plots plot_pbpb_dr_fits_d18 (os + ss, with
-#            the D20 applied status per cell; ss_applied = the same-sign correction after joint S3/S4 rejection, expo_enh, D20 (iv)).
+#            the D20 applied status per cell; ss_applied = the same-sign correction after joint S3/S4 rejection, nominal form, D20 (iv)).
 #            TEST: run_dr_correction_fits.sh Step 3 (expo, polyu_fixedRp, interp) x SS, OS x nocorr / nocorr_9eta + Step-4 fits
 #            (interp both modes, expo nocorr; OS + SS) and their plots (Step 4: view dr0_2 only)
 #   closure  [FULL only] FillPbPbMCTrigEffClosure (union eps_single (eps1+eps2) - eps1 eps2 eps_cross on the D20 cells: series no-dR,
-#            expo/expo option A, expo/expo option B, rp05/rp05 option A) per centrality, plot_pbpb_mc_trig_eff_closure (vs centrality,
+#            nominal/nominal option A, nominal/nominal option B, form-syst/form-syst option A; D22 roles) per centrality, plot_pbpb_mc_trig_eff_closure (vs centrality,
 #            3 pair-pT ranges) and plot_pbpb_mc_trig_eff_closure_views (pp-layout views, full pT range) per centrality, all under
 #            mc_based/opposite_sign/closure/ (D20)
 #   recoeff  pair reco eff, 3D cells (FULL: pp fine low-pT pair-pT axis + ln-pT interp, D17; TEST: coarse): migration fill, truth- and reco-binned products + plots, migration plots;
@@ -165,8 +166,8 @@ if has drfit && ! $IS_TEST; then log "== drfit (FULL, D18)"
   for st in 3 4; do for m in expo_enh polyu_enh_rp05; do for w in os ss; do
     run "$M" "plot_d18_${st}_${m}_$w" "plot_pbpb_dr_fits_d18.cxx+($st, \"$m\", \"$w\")"
   done; done; done
-  for st in 3 4; do   # D20 (iv): the same-sign correction as applied (nominal form only)
-    run "$M" "plot_d20_ss_applied_$st" "plot_pbpb_dr_fits_d18.cxx+($st, \"expo_enh\", \"ss_applied\")"
+  for st in 3 4; do   # D20 (iv): the same-sign correction as applied (nominal form only; role token resolved in C++, D22)
+    run "$M" "plot_d20_ss_applied_$st" "plot_pbpb_dr_fits_d18.cxx+($st, \"nominal\", \"ss_applied\")"
   done
 fi
 

@@ -34,6 +34,19 @@ NOT propagated to Pb+Pb yields / crossx / R_AA — the user validates them first
 - Stop-and-ask = ANY physics-results-bending ambiguity (no fixed list; use judgment;
   when unsure whether an ambiguity is blocking, treat it as blocking → AskUserQuestion).
 
+## Autonomy Contract (ACTIVE — re-read on every compaction; session "hijing skim", 2026-11-25)
+- Mandate: run autonomously to DONE; do NOT pause to confirm progress. Finishing a
+  plan, a passing small test, or one pipeline stage is NOT a stopping point.
+- Done = (1) D23: frozen farm record `merging-record_frozen_20261125.txt` (345 merges, 7 071 920 ev, sha1 13de595e…) read by an
+  opt-in NTP parameter; NTP rerun of the 5 production modes on set b0to12 (Condor), hadded, sanity-checked (cfgset_counts == frozen
+  record per config, allow_missing_slices false, duplicates removed as committed b7b041e); (2) D22: polyu_enh_rp05 = nominal ΔR form
+  (Steps 3 + 4, OS + SS), expo_enh = form systematic, in code + closure series + plots, /review-analysis-code; (3) the efficiency chain
+  `run_pbpb_overlay_mc_efficiencies.sh` all stages (trig drfit closure recoeff) rerun on the new NTP, exit 0; plots /review-plot;
+  census of failed cells / closure numbers vs the 2.95 M results; docs (this doc, skim doc, pythia_fullsim_overlay.md), INDEX, commit.
+  NOT: Pb+Pb yields / crossx / R_AA (unchanged negative constraint).
+- Stop-and-ask = ANY physics-results-bending ambiguity (no fixed list; use judgment;
+  when unsure whether an ambiguity is blocking, treat it as blocking → AskUserQuestion).
+
 ## Physics Procedure (AUTHORITATIVE)
 ### 1. Motivation
 Pb+Pb trigger and reconstruction efficiencies depend on the detector occupancy (centrality). The test samples were one
@@ -63,6 +76,10 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   ε_ΔR = 1 (option B); ≥ 74.2 GeV barrel 0–80 % (A) or 1 (B), endcap ε_ΔR = 1. Below 36.7 GeV an isolated rejected class (both
   neighbours accepted) takes ε_ΔR = ½(f_{k−1} + f_{k+1}) per step. SS: the 0–80 % per-pT fits with JOINT S3/S4 cell rejection (→ 1 in
   both steps), preliminary.
+  D22 (USER 2026-11-25; supersedes the D20 (i) form choice): NOMINAL form = polyu_enh_rp05 (Steps 3 + 4, OS + SS); form systematic =
+  expo_enh. The D20 cells / options / backups / SS joint rejection are unchanged (only the form is swapped).
+  D23 (USER 2026-11-25): MC input = the FROZEN farm record `merging-record_frozen_20261125.txt` (345 merges, 7.07 M events; was the
+  live record, 2.95 M at the 2026-11-12 NTP) → every MC efficiency redone on it.
   D21 (USER 2026-11-24, TEMPORARY, to be discussed with colleagues; NOT propagated): nominal = option B, i.e. NO ΔR correction for
   pair pT > 52.23 GeV (`kDrCorrD20NominalOption`).
 - Pair reco: ε^reco_j = N[R_j]/N[T_j] per reco 3D cell (pT, η^pair, m) per centrality class (pp D7 definition).
@@ -289,6 +306,15 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   all 18 (centrality × pT bin) cells, 0.879–0.998 (typically −2 to −6 %), the fits closer to 1 in 16/18 (e.g. 20–30 % 52.23–74.24:
   0.965 ± 0.017 vs 0.999 ± 0.018); exception all-OS 0–5 % 52.23–74.24: fits 1.030 ± 0.011 vs none 0.9925 ± 0.011. → a −2 to −6 %
   bias (or a corresponding systematic) above 52.23 GeV if D21 is kept.
+- **D22 — DECISION (USER 2026-11-25): polyu_enh_rp05 is the NOMINAL ΔR-fit form (Steps 3 AND 4, OS AND SS); expo_enh becomes the
+  form systematic.** Swaps D20 (i). Not applied to data yet (no consequence outside the MC efficiency chain).
+- **D23 — DECISION (USER 2026-11-25): freeze the MC input** to the LGD farm as of 2026-11-25 21:50 EST (`merging-record_frozen_20261125.txt`,
+  read-only, 345 merges, 7 071 920 events = 2.39× the 2026-11-12 NTP; 0.34 M still in skim, ~0.5 M b0–12 still in production) and redo
+  the MC efficiency analysis. Opt-in NTP parameter `overlay_farm_record` (default = the live record). Caveat: when production retries a
+  frozen merge, the skim bookkeeping later SWAPS its farm links (superseded skim removed) → a later rerun from this frozen record then
+  throws (part-count check) instead of reading different events; the frozen result itself stays valid.
+- D24 (USER 2026-11-25): the D23 rerun INCLUDES the reco-eff stage with the D19 code (numerator R^all incl. migration-in, no Pb+Pb
+  η^pair reweighting yet = the pp "norw" analogue); the reweighting follows later as planned (supersedes D19's "NOT rerun").
 ## Implementation Plan
 | # | Step | § | Review | Status |
 |---|---|---|---|---|
@@ -306,8 +332,31 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 | 12 | D20 code: per-(pT, |η|) cell rules + options A/B, neighbour-mean backup, SS joint rejection evaluator, closure series A/B/nodr/rp05-A | §2 D20, §3d | /review-analysis-code | DONE (APPROVED it.1) |
 | 13 | D20 plots: OS fit plots (applied status, magenta backup), SS applied set, closure under opposite_sign/closure/ | §3d', §3d'' | /review-plot | DONE (APPROVED it.3) |
 | 14 | Rerun (fits unchanged → plots + closure), census of remaining issues → USER (A vs B) | §3d'' | — | DONE (R12); A vs B + remaining issues = USER |
+| 15 | D23 NTP: frozen-record parameter (worktree, clean HEAD), smoke, Condor 5 modes × 6 slices, hadd, sanity | §2 D23, §3a | /review-analysis-code (small) | code DONE (APPROVED it.2); Condor 2975 running |
+| 16 | D22 code: rp05 nominal / expo_enh systematic (closure series, SS applied, plot labels, driver) | §2 D22, §3d | /review-analysis-code | DONE (APPROVED it.1) |
+| 17 | Full chain rerun (trig drfit closure recoeff) on the D23 NTP; census + comparison to 2.95 M | §3b–e | /review-plot | TODO |
 
 ## Progress Log
+### 2026-11-25 D22 + D23 code (session "hijing skim"; D22 by a subagent, scratch merged here then deleted)
+- D23: commit 1e86719 (+ worktree branch ntp_frozen_record_20261125 = 29deeba on 839738e): `PythiaAlgCoreT` member
+  `overlay_farm_record` (default "merging-record.txt"), ReadOverlayMergingRecord(dir, fname) (basename only), stamp TNamed
+  "overlay_farm_record" in meta_tree_out (config-set mode); run script `OVERLAY_FARM_RECORD`, Condor submit forwards + checks it.
+  defaf89: `build_event_geometry_mc_inputs.py` reads the stamp (frozen record → no NTP_DAY cut). /review-analysis-code APPROVED it.2
+  (.claude/logs/review-analysis-code-20261125-215023-ntp-frozen-farm-record.md). Smoke (300 ev, pair, kin2): cfgset_counts == frozen
+  record, 58 groups, 1 445 000 ev, 0 mismatches. Production: Condor cluster 2975 (30 jobs: pair, single_muon, mc_trig_single_muon_mupt4,
+  mc_trig_pair, reco_seeded × kin0–5), snapshot from the clean worktree (master's uncommitted pp24-additional NTP edits of another
+  session excluded), logs `<sample>/logs/ntp_frozen20261125/`.
+- D22: `dr_correction_sample_cfg.h` single source DrCorrPbPbNominalForm() = "polyu_enh_rp05", DrCorrPbPbFormSystForm() = "expo_enh"
+  (+ DrCorrFormShortText, DrCorrEnhFormEqText, DrCorrPbPbFormRoleText, DrCorrPbPbResolveForm; `inline const char*`, no static
+  objects); FillPbPbMCTrigEffClosure.cxx series keys form-neutral optA_nom / optB_nom / optA_syst; plot_pbpb_mc_trig_eff_closure{,_views}.cxx
+  keys / legends / equation text / closure_values.txt header derived (views equation had been hard-coded expo_enh);
+  plot_pbpb_dr_fits_d18.cxx form arg accepts "nominal" | "form_syst" (default nominal), role in figure definition line + txt headers;
+  driver ss_applied → "nominal". Form-intrinsic files unchanged (fit_dr_corrections, plot_dr_correction_fits, dr_correction_coarse_dr.h,
+  dr_correction_apply.h evaluators take the form as argument, run_dr_correction_fits.sh fits both). All 7 macros compile; series check
+  PASS. /review-analysis-code APPROVED it.1 (.claude/logs/review-analysis-code-20261125-215410-pbpb-d22-rp05-nominal.md); INFO: after the
+  rerun, `same_sign/<step>/expo_enh/pair_pT_binned_applied_joint_rejection/` is the superseded D20 applied set (nominal now under
+  polyu_enh_rp05/); 0.3 / 0.5 literals in the equation text duplicate kEnhRmax / kEnhRp05. Known artifact (pre-existing, not D22): several
+  ACLiC libs sharing the header in ONE root session → heap error at exit; production runs one lib per process.
 ### 2026-11-12 step 2a (NTP uniform-b weight, code) + step 3 start
 - Coordination: pp session committed its T2 code (e88602d) and runs pp24 chains in the shared checkout for ~1–2 h; agreed: NO
   edits to trig-eff files (FillMCTrigEff*, FitMCSinglesEffcy, Mu4*.h, dr_correction_*, evaluators, plot_mc_trig_eff*) until it
@@ -953,6 +1002,9 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-11-25 22:00 (session "hijing skim") PLAN D22 + D23 (Autonomy Contract above): step 15 NTP from a clean worktree
+(`dimuon_codes_wt_ntpfreeze`, branch ntp_frozen_record_20261125; master has uncommitted pp24-additional NTP edits of another session that
+must not enter this snapshot), smoke test running; step 16 D22 code in the main checkout meanwhile; step 17 after hadd.
 2026-11-24 (session "D18 resume") D21 PLAN: constant kDrCorrD20NominalOption = 'B' + DrCorrD20CellText (no A/B wording) in
 dr_correction_sample_cfg.h; plot_pbpb_mc_trig_eff_closure_views.cxx (series: fits / no ΔR correction; pT panels = coarse bins only;
 closure_values.txt per coarse pT bin), plot_pbpb_mc_trig_eff_closure.cxx (drop option-B series, relabel), plot_pbpb_dr_fits_d18.cxx

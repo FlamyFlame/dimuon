@@ -21,8 +21,10 @@
 //         <...>/mc_based/same_sign/<step fit dir>/<form>/pair_pT_integrated/ctr0_80.png        (mode nocorr_2eta_ptint)
 //         <...>/mc_based/same_sign/<step fit dir>/<form>/pair_pT_binned/pair_pt_<lo>_<hi>/ctr0_80.png  (mode nocorr_2eta)
 //         one y range for both cells (and, in pair_pT_binned, for all pair-pT bins); points beyond it are arrowed and listed.
+// form: expo_enh | polyu_enh_rp05, or by D22 ROLE "nominal" | "form_syst" (DrCorrPbPbResolveForm, dr_correction_sample_cfg.h:
+// nominal polyu_enh_rp05, form systematic expo_enh). The role of the drawn form is stated in every figure's definition line and table.
 // Usage (from plotting_codes/trig_effcy/mc_based/):
-//   root -l -b -q 'plot_pbpb_dr_fits_d18.cxx+(3, "expo_enh", "os")'     // step 3|4, form expo_enh|polyu_enh_rp05, which os|ss|ss_applied
+//   root -l -b -q 'plot_pbpb_dr_fits_d18.cxx+(3, "nominal", "os")'     // step 3|4, form (or role), which os|ss|ss_applied
 // =================================================================================================
 #include "plot_dr_correction_fits.cxx"   // MethodFormulaTex, ParIsFixed, ParAtLimit (one source for the canvas equation)
 #include "dr_correction_apply.h"
@@ -295,13 +297,15 @@ void DrawCanvas(const std::string& png, const std::string& head1, const std::str
 }  // namespace D18Plot
 
 // use_tight_wp: Tight (DEFAULT, nominal) | Medium (the WP systematic; docs/muon_wp_registry.md) -- needs the Medium fits
-void plot_pbpb_dr_fits_d18(int step = 3, std::string form = "expo_enh", std::string which = "os", bool use_tight_wp = true)
+void plot_pbpb_dr_fits_d18(int step = 3, std::string form = "nominal", std::string which = "os", bool use_tight_wp = true)
 {
     using namespace D18Plot;
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0); gStyle->SetOptTitle(0); gStyle->SetEndErrorSize(0);
     if (step != 3 && step != 4) throw std::invalid_argument("step must be 3 or 4");
-    if (form != "expo_enh" && form != "polyu_enh_rp05") throw std::invalid_argument("form must be expo_enh | polyu_enh_rp05 (D15)");
+    form = DrCorrPbPbResolveForm(form);   // D22 role token -> form
+    if (form != "expo_enh" && form != "polyu_enh_rp05") throw std::invalid_argument("form must be expo_enh | polyu_enh_rp05 | nominal | form_syst (D15, D22)");
+    const std::string role = DrCorrPbPbFormRoleText(form);   // D22: "nominal" | "form systematic"
     if (which != "os" && which != "ss" && which != "ss_applied") throw std::invalid_argument("which must be os | ss | ss_applied");
 
     const DrCorrSample c0 = GetDrCorrSampleCtrUnit("overlay", use_tight_wp, 24, 0);
@@ -309,9 +313,10 @@ void plot_pbpb_dr_fits_d18(int step = 3, std::string form = "expo_enh", std::str
     const std::string base = DrCorrD18PlotBase(c0, use_tight_wp) + (which == "os" ? "opposite_sign/" : "same_sign/")
                            + DrCorrFitDir(c0.key, step) + "/" + form + "/";
     const std::string qtex = step == 3 ? c0.eps_dr_text : std::string("#varepsilon_{#DeltaR}^{single}");
-    const std::string def_line = step == 3
+    const std::string def_line = (step == 3
         ? qtex + "(#DeltaR) #equiv P(both muons mu4-matched | #DeltaR) / (#varepsilon_{1}#varepsilon_{2}),   #varepsilon_{i} = #varepsilon^{mu4}(p_{T}^{i}, q^{i}#eta^{i})"
-        : qtex + "(#DeltaR) #equiv P(leg fires the full mu4 chain | leg of a reco pair at #DeltaR) / #varepsilon^{mu4}(p_{T}, q#eta)";
+        : qtex + "(#DeltaR) #equiv P(leg fires the full mu4 chain | leg of a reco pair at #DeltaR) / #varepsilon^{mu4}(p_{T}, q#eta)")
+        + "   [" + role + "]";
     auto eqlines = [&](double rp) {
         auto e = MethodFormulaTex(form, true, form == "expo_enh" ? rp : -1.);
         if (form == "polyu_enh_rp05" && rp > 0.) e.second += Form(",   R_{p} = %.2g", rp);
@@ -333,7 +338,7 @@ void plot_pbpb_dr_fits_d18(int step = 3, std::string form = "expo_enh", std::str
         std::vector<std::unique_ptr<PbPbDrCorrD20Evaluator>> evc;
         for (int k = 0; k < nc; ++k) { evc.push_back(std::make_unique<PbPbDrCorrD20Evaluator>()); evc.back()->Load(k, use_tight_wp, form, step, 'A', 24); }
         std::ofstream tab(base + "fit_acceptance.txt");
-        tab << "# D18 cells + D20 rule, opposite-sign dR fits, step " << step << ", form " << form << " (fit status: A = accepted, f = fit_ok 0 / no fit,"
+        tab << "# D18 cells + D20 rule, opposite-sign dR fits, step " << step << ", form " << form << " (D22 " << role << ") (fit status: A = accepted, f = fit_ok 0 / no fit,"
             << " G = GoF p < 1e-3, C = baseline C unusable; applied (D20 + D21): FIT / BACKUP mean of the two centrality neighbours / NOMINAL none (fit available)"
             << " / NONE)\n# pair pT [GeV] | |eta^pair| | unit (centrality) : fit status | applied\n";
         const int U8 = DrCorrD18IntegratedUnit();
@@ -420,7 +425,7 @@ void plot_pbpb_dr_fits_d18(int step = 3, std::string form = "expo_enh", std::str
         const std::string ab = base + "pair_pT_binned_applied_joint_rejection/";
         gSystem->mkdir(ab.c_str(), kTRUE);
         std::ofstream tab(ab + "applied_summary.txt");
-        tab << "# D20 (iv) same-sign eps_dR as applied (PRELIMINARY), 0-80 %, form " << form << ", step " << step
+        tab << "# D20 (iv) same-sign eps_dR as applied (PRELIMINARY), 0-80 %, form " << form << " (D22 " << role << "), step " << step
             << ": joint rejection (S3 AND S4 accepted -> fits, else 1 for both)\n";
         std::vector<std::vector<Cell>> all;
         double lo = 1e9, hi = -1e9;
@@ -462,7 +467,7 @@ void plot_pbpb_dr_fits_d18(int step = 3, std::string form = "expo_enh", std::str
     std::ofstream tab;
     gSystem->mkdir(base.c_str(), kTRUE);
     tab.open(base + "fit_summary.txt");
-    tab << "# D18 same-sign study, step " << step << ", form " << form << ", centrality-integrated; per cell and sign: status, fitted parameters\n";
+    tab << "# D18 same-sign study, step " << step << ", form " << form << " (D22 " << role << "), centrality-integrated; per cell and sign: status, fitted parameters\n";
     auto summarize = [&](const std::string& ptlab, const std::string& etalab, const std::string& sg, const Cell& c) {
         tab << ptlab << " | " << etalab << " | " << sg << " : " << c.code << " " << c.why;
         if (c.accepted) {
