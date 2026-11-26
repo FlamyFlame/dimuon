@@ -36,7 +36,8 @@
 #   Production chains read config set b0to12 ONLY (FullSimOverlayProductionConfigSet), hadded over the six slices
 #   by hadd_pythia_fullsim_overlay_full_sample.sh MODE SET.
 #   KIN  = pT-hat slice index 0-5 (optional; output suffix _kin<k>, hadd the six afterwards)
-# Env: NEVENTS_MAX (default -1 = all; smoke tests only -- truncated runs are NOT normalized correctly
+# Env: OVERLAY_FARM_RECORD (farm record basename, default the live merging-record.txt; a frozen copy fixes the input),
+#      NEVENTS_MAX (default -1 = all; smoke tests only -- truncated runs are NOT normalized correctly
 #      for an absolute cross-section), OUT_SUFFIX (extra output suffix, default empty),
 #      NTP_LOAD (ROOT load line; default ACLiC ".L PythiaAnalysisClasses.h+"; Condor jobs load the snapshot's
 #      PREBUILT library instead -- concurrent ACLiC recompiles in parallel jobs corrupt the .so, 2026-11-09),
@@ -74,6 +75,7 @@ root -b -l << EOF
 	py.isTestSample            = false;   // FULL production: 4 isospin beams, e8599 nPDF AMI (ami_info_nPDF/)
 	py.overlay_pbpb_year       = 24;
 	py.overlay_config_set      = "${SET}";
+	py.overlay_farm_record     = "${OVERLAY_FARM_RECORD:-merging-record.txt}";
 	py.fullsim_only_kin        = ${KIN};
 	py.fullsim_farm_via_xrootd = true;
 	// false (default) = production; true = QA of an incomplete production (unfarmed (beam, slice) skipped; stamped, hadd refuses)

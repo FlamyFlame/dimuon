@@ -574,10 +574,12 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputTruthExternal_Py
 // Returns ntup base (without ".NTUP.root") -> {number of parts, entries}. A MISMATCH line is fatal:
 // the bookkeeping must resolve it before anything reads the dataset.
 struct OverlayFarmRecord { int nparts; long long entries; };
-inline std::map<std::string, OverlayFarmRecord> ReadOverlayMergingRecord(const std::string& dir) {
+inline std::map<std::string, OverlayFarmRecord> ReadOverlayMergingRecord(const std::string& dir, const std::string& fname) {
     std::map<std::string, OverlayFarmRecord> rec;
-    std::ifstream in(dir + "merging-record.txt");
-    if (!in.good()) throw std::runtime_error("ReadOverlayMergingRecord: cannot open " + dir + "merging-record.txt");
+    if (fname.empty() || fname.find('/') != std::string::npos)
+        throw std::runtime_error("ReadOverlayMergingRecord: record must be a basename inside the sample dir, got '" + fname + "'");
+    std::ifstream in(dir + fname);
+    if (!in.good()) throw std::runtime_error("ReadOverlayMergingRecord: cannot open " + dir + fname);
     std::string line;
     while (std::getline(in, line)) {
         if (line.find_first_not_of(" \t") == std::string::npos) continue;
@@ -671,9 +673,9 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
             throw std::runtime_error("InitInputFullsim: overlay_config_set requires the HIJING overlay FULL "
                                      "production (hijing, isTestSample=false, overlay_pbpb_year=24)");
         cfg_list = OverlayPbPb24ConfigSet(overlay_config_set);
-        farm_rec = ReadOverlayMergingRecord(fullsim_input_dir);
+        farm_rec = ReadOverlayMergingRecord(fullsim_input_dir, overlay_farm_record);
         std::cout << "InitInputFullsim: config set '" << overlay_config_set << "' (" << cfg_list.size()
-                  << " configs); merging-record.txt lists " << farm_rec.size() << " farmed datasets" << std::endl;
+                  << " configs); " << overlay_farm_record << " lists " << farm_rec.size() << " farmed datasets" << std::endl;
         // Report every farmed dataset of the set's configs that is NOT in the record (excluded: not
         // verified yet, or dropped by the bookkeeping) -- exclusion must never be silent.
         fullsim_cfgset_counts.clear();
@@ -1210,6 +1212,8 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitOutputTreesExtra_Pyth
     // provenance: a run that SKIPPED unfarmed (beam, slice) chains (QA only) must be recognisable downstream
     // (hadd_pythia_fullsim_overlay_full_sample.sh refuses such slices unless explicitly allowed; review 2026-11-11)
     meta_tree_out->GetUserInfo()->Add(new TNamed("allow_missing_slices", allow_missing_slices ? "true" : "false"));
+    if (!overlay_config_set.empty())
+        meta_tree_out->GetUserInfo()->Add(new TNamed("overlay_farm_record", overlay_farm_record.c_str()));
     if (truth_external_sigma_eff_nb > 0.) {
         meta_tree_out->Branch("external_sigma_eff_nb", &meta_external_sigma_eff_nb, "external_sigma_eff_nb/D");
         meta_tree_out->GetUserInfo()->Add(new TNamed("external_weight_source", truth_external_weight_source.c_str()));

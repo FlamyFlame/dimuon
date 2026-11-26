@@ -368,6 +368,10 @@ public:
     // over the whole set) * w_z (Gaussian vertex-z weight, FullSimSampleType.h). Output suffix
     // "_cfgset_<name>" is appended automatically. Requires hijing, isTestSample = false, overlay year 24.
     std::string overlay_config_set;
+    // Farm record the config-set input reads (basename inside the sample dir). Default = the LIVE record the skim bookkeeping
+    // appends to; a FROZEN copy (e.g. "merging-record_frozen_20261125.txt", user 2026-11-25) fixes the MC input of an analysis
+    // pass. Stored in meta_tree_out UserInfo "overlay_farm_record".
+    std::string overlay_farm_record = "merging-record.txt";
     // Process ONE pT-hat slice only (-1 = all). Normalization is per (beam, slice), so per-slice outputs
     // are hadd-able. Output suffix "_kin<k>" appended automatically.
     int fullsim_only_kin = -1;

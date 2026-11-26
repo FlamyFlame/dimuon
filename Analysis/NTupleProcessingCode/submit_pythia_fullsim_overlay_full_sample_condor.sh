@@ -15,6 +15,8 @@
 cd "$(dirname "$0")"
 JOBS="${1:-pair:b0to12 single_muon:b0to12 mc_trig_single_muon_mupt4:b0to12 mc_trig_pair:b0to12 reco_seeded:b0to12 pair:b12p}"
 ALLOW_MISSING_SLICES="${ALLOW_MISSING_SLICES:-false}"
+OVERLAY_FARM_RECORD="${OVERLAY_FARM_RECORD:-merging-record.txt}"
+[[ -e /usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/${OVERLAY_FARM_RECORD} ]] || { echo "ERROR: no farm record ${OVERLAY_FARM_RECORD}"; exit 1; }
 case "$ALLOW_MISSING_SLICES" in true|false) ;; *) echo "ALLOW_MISSING_SLICES must be true or false"; exit 1 ;; esac
 TAG="${2:-$(date +%Y%m%d_%H%M%S)}"
 SAMPLE_DIR=/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample
@@ -46,7 +48,7 @@ SUB=${LOGDIR}/ntp.sub
   echo "use_x509userproxy = true"
   echo "x509userproxy = ${PROXY}"
   echo "getenv     = False"
-  echo "environment = \"NTP_LOAD='.L ${SNAP}/Analysis/NTupleProcessingCode/PythiaAnalysisClasses_h.so' ALLOW_MISSING_SLICES=${ALLOW_MISSING_SLICES}\""
+  echo "environment = \"NTP_LOAD='.L ${SNAP}/Analysis/NTupleProcessingCode/PythiaAnalysisClasses_h.so' ALLOW_MISSING_SLICES=${ALLOW_MISSING_SLICES} OVERLAY_FARM_RECORD=${OVERLAY_FARM_RECORD:-merging-record.txt}\""
   echo "request_memory = 6GB"
   echo "queue mode, set, kin from ("
   for j in ${JOBS}; do for k in 0 1 2 3 4 5; do echo "  ${j%%:*}, ${j##*:}, ${k}"; done; done
