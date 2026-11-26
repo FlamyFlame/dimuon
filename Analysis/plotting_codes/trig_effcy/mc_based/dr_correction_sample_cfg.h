@@ -820,7 +820,7 @@ inline std::vector<std::string> DrCorrD20CellText()
         ib = last + 1;
     }
     l1 += Form(";   nominal (temporary): no #DeltaR correction for p_{T}^{pair} > %.4g GeV", DrCorrD20OptionPtMin());
-    return {l0, l1, "isolated rejected centrality class (fit rejected, both neighbours accepted): #varepsilon_{#DeltaR} = (f_{lower} + f_{higher centrality neighbour})/2"};
+    return {l0, l1, "rejected fit (GoF p < 10^{-3} or failed): #varepsilon_{#DeltaR} = (f_{lower} + f_{higher centrality neighbour})/2 if both neighbours are accepted, else 1 in that step only"};
 }
 // The overlay MC's most peripheral default class is filled only by the b 9-12 fm tail (pbpb_overlay_full_efficiencies.md §2):
 // every figure of a centrality range that INCLUDES that class carries "*" and this footnote (one wording, here).

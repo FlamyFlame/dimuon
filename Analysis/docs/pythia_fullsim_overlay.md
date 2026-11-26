@@ -35,10 +35,13 @@ every N (w_z, w_b, σ/N, `cfgset_counts`); they are listed in the output tree `d
 Reused HIJING events are kept (each overlaid event counts). Details: `tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md` §9.
 
 **FULL production (Pb+Pb 2024, since 2026-11-09): NTP config-set mode** — `NTupleProcessingCode/run_pythia_fullsim_overlay_full_sample.sh MODE SET [KIN]`
-(Condor: `submit_pythia_fullsim_overlay_full_sample_condor.sh`, frozen code snapshot, per-slice jobs → hadd). SET = `b0to12` (5 z × b 0–5/5–9/9–12) or
-`b12p` (5 z × "12+", generated with b = 0 fm — never combined with b0to12). Input is DYNAMIC: every dataset recorded in `merging-record.txt` of
-`pythia_fullsim_hijing_overlay_full_sample/` (LGD farm, read over xrootd), with part-count and entry checks; unrecorded farm files are reported
-`EXCLUDED`. Weight = σε(e8599 nPDF)·r_iso(4:6:6:9)/N(beam, slice over the set)·w_z (vertex-z Gaussian weight, placeholder item 12). Centrality =
+(Condor: `submit_pythia_fullsim_overlay_full_sample_condor.sh`, frozen code snapshot, per-slice jobs → hadd). SET = `b0to12` (5 z × b 0–5/5–9/9–12, the
+PRODUCTION set), `b0to12p` (+ the REGENERATED b > 12 fm, 4 intervals 1/4 each; D25, production from the next frozen-record rerun) or `b12p`
+(b > 12 fm alone, QA). b12pfm merge tids < 53813025 = the obsolete b = 0 production → fatal; a (slice, b) interval with no farmed beam →
+fatal in production. Input = every dataset recorded in the farm record of `pythia_fullsim_hijing_overlay_full_sample/` (LGD farm, read over
+xrootd), with part-count and entry checks; unrecorded farm files are reported `EXCLUDED`. The record is the LIVE `merging-record.txt` by default
+or a FROZEN copy via `OVERLAY_FARM_RECORD` / `overlay_farm_record` (2026-11-25 analysis pass: `merging-record_frozen_20261125.txt`, 345 merges,
+7 071 920 events), stamped in `meta_tree_out` UserInfo `overlay_farm_record`. Weight = σε(e8599 nPDF)·r_iso(4:6:6:9)/N(beam, slice over the set)·w_z (vertex-z Gaussian weight, placeholder item 12). Centrality =
 2023 FCal edges (placeholder item 15). Per-muon fields `ev_cfg_vtxz`, `ev_cfg_b`, `ev_beam`, `ev_kin`, `ev_w_vtxz`, `ev_vtx_x/y/z`, `ev_truth_vtx_z`;
 output trees `event_tree` (one row per event) and `cfgset_counts` (events + w_z per kin/beam/config). MODE `mc_trig_single_muon_mupt4` = the
 single-muon MC-trigger tree with the reco good-muon pT threshold at **4.0 GeV** (`fullsim_reco_mu_pt_min`, suffix `_mupt4`; only legal there, every

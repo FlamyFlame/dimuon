@@ -34,7 +34,7 @@ NOT propagated to Pb+Pb yields / crossx / R_AA — the user validates them first
 - Stop-and-ask = ANY physics-results-bending ambiguity (no fixed list; use judgment;
   when unsure whether an ambiguity is blocking, treat it as blocking → AskUserQuestion).
 
-## Autonomy Contract (ACTIVE — re-read on every compaction; session "hijing skim", 2026-11-25)
+## Autonomy Contract (DONE 2026-11-26 — session "hijing skim"; single_muon NTP mode handed to session "hijing reweight zvtx nTrk" by user instruction)
 - Mandate: run autonomously to DONE; do NOT pause to confirm progress. Finishing a
   plan, a passing small test, or one pipeline stage is NOT a stopping point.
 - Done = (1) D23: frozen farm record `merging-record_frozen_20261125.txt` (345 merges, 7 071 920 ev, sha1 13de595e…) read by an
@@ -351,10 +351,10 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 | 12 | D20 code: per-(pT, |η|) cell rules + options A/B, neighbour-mean backup, SS joint rejection evaluator, closure series A/B/nodr/rp05-A | §2 D20, §3d | /review-analysis-code | DONE (APPROVED it.1) |
 | 13 | D20 plots: OS fit plots (applied status, magenta backup), SS applied set, closure under opposite_sign/closure/ | §3d', §3d'' | /review-plot | DONE (APPROVED it.3) |
 | 14 | Rerun (fits unchanged → plots + closure), census of remaining issues → USER (A vs B) | §3d'' | — | DONE (R12); A vs B + remaining issues = USER |
-| 15 | D23 NTP: frozen-record parameter (worktree, clean HEAD), smoke, Condor 5 modes × 6 slices, hadd, sanity | §2 D23, §3a | /review-analysis-code (small) | code DONE (APPROVED it.2); Condor 2975 running |
+| 15 | D23 NTP: frozen-record parameter (worktree, clean HEAD), smoke, Condor 5 modes × 6 slices, hadd, sanity | §2 D23, §3a | /review-analysis-code (small) | DONE (4 modes; single_muon → other session) |
 | 16 | D22 code: rp05 nominal / expo_enh systematic (closure series, SS applied, plot labels, driver) | §2 D22, §3d | /review-analysis-code | DONE (APPROVED it.1) |
-| 18 | D25 code: config set b0to12p (4 b, 1/4), obsolete-12+ guard, missing-(slice, b) fatal; tests | §2 D25 | /review-analysis-code | IN PROGRESS |
-| 17 | Full chain rerun (trig drfit closure recoeff) on the D23 NTP; census + comparison to 2.95 M | §3b–e | /review-plot | TODO |
+| 18 | D25 code: config set b0to12p (4 b, 1/4), obsolete-12+ guard, missing-(slice, b) fatal; tests | §2 D25 | /review-analysis-code | DONE (APPROVED it.2) |
+| 17 | Full chain rerun (trig drfit closure recoeff) on the D23 NTP; census + comparison to 2.95 M | §3b–e | /review-plot | DONE (R13; plot review APPROVED it.2 after C4 investigation) |
 
 ## Progress Log
 ### 2026-11-25 D22 + D23 code (session "hijing skim"; D22 by a subagent, scratch merged here then deleted)
@@ -768,6 +768,39 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   50–80 % 0.455785.
 
 ## Results & Observations
+### R13 — D22/D23 rerun on the frozen 7.07 M-event NTP (2026-11-26; log pipelines/logs_pbpb_overlay_eff/20261126_115720_overlay24, all stages, exit 0)
+- INPUT: OS pairs 3 477 499 (was 1 438 765 = ×2.42), mupt4 muons 11 719 661; 344 config groups = frozen record.
+- NTP MODES (frozen record, all checked 344 groups == record): pair, mc_trig_pair, mc_trig_single_muon_mupt4, reco_seeded (OS 2 142 912,
+  SS 645 281; was 884 503 OS) hadded by this session. single_muon + mupt4 single-muon are being RERUN by session "hijing reweight zvtx nTrk"
+  (user instruction: + event-level ev_ntrk_HItight branch, add-only, same events/weights) — its mupt4 merge will replace the one used here
+  (results unchanged by an added branch).
+- FIT ACCEPTANCE (OS, 60 units per step/form; A / f / G): S3 rp05 54/1/3, S3 expo 56/1/1, S4 rp05 54/1/3, S4 expo 54/1/3. Rejected:
+  rp05 S3 12.8–18.2 barrel 10–20 % (→ backup ½(5–10 + 20–30)), 12.8–18.2 endcap 50–80 % and 18.2–25.8 barrel 50–80 % (edge class → NONE);
+  expo S3 25.8–36.7 barrel 0–5 % (edge → NONE); S4 both forms 36.7–52.2 barrel unit 20–80 % (→ NONE); S4 rp05 12.8–18.2 barrel 10–20 %
+  and 18.2–25.8 barrel 20–30 % (backups); S4 expo 18.2–25.8 barrel 20–30 %, 25.8–36.7 endcap 30–50 % (backups); 105.5–150 endcap 0–80 %
+  fit_ok = 0 both (uncorrected by D20 anyway). vs R12 (2.95 M): expo had 0 cells with one step corrected and the other ε_ΔR = 1; now the
+  GoF rule (p < 1e-3) rejects more cells as the statistical errors shrink.
+- SIGNAL CLOSURE (inclusive η^pair; nodr / rp05 / expo): ≤ 36.7 GeV mostly 0.99–1.01 for both forms, EXCEPT expo 0–5 % 25.85–36.74
+  0.953 (S3 rejected, S4 applied) and rp05 50–80 % 12.79–25.85 1.015–1.020 (S3 rejected, edge). 36.74–52.23: 0–20 % 1.004–1.010;
+  20–30 % 1.038 / 1.037, 30–50 % 1.051 / 1.049, 50–80 % 1.062 / 1.060 (nodr 0.973–0.994) ← the 20–80 % barrel unit with S4 rejected (S3
+  enhancement applied alone → p too small → over-correction). > 52.23 GeV (fits, option A): 0.925–1.019; D21 option B = nodr 0.91–0.97.
+- INVESTIGATION (plot review C4, 2026-11-26; subagent scratch merged, files <scratchpad>/inv_5080/): 50–80 % 18.18–25.85 GeV ENDCAP signal
+  1.024 (poly) / 1.011 (expo) although BOTH fits accepted (census FF). Root cause = PROCEDURE property, no code bug: (i) the MEASURED binned ε_ΔR
+  close the cell (1.0013 signal, 0.9999 all-OS) → inputs fine; (ii) p ≈ 1.85 ε_ΔR^single − 0.86 ε_ΔR^cross is a near-cancellation (no-ΔR
+  closure 0.99–1.00 in every ΔR bin), so independently-fitted 1–3 % shape residuals of S3 and S4 add instead of cancelling; (iii) the measured
+  ε_ΔR step sharply at ΔR ≈ 0.15 (S4 1.05 → 0.98–1.00; S3 1.12 → 0.96–1.02): expo_enh steepness p at its upper limit 8 in every fit dumped,
+  rp05 (R_p = 0.5 fixed) dips too deep at 0.25–0.3; (iv) S4 point ΔR 0.15–0.20 has σ = 0.0086 vs 0.014 neighbours because the leg-covariance
+  term covP − R²covQ (dr_correction_ratio.h:53) came out negative → 2.6× weight in the fit; diagonal-only error moves the signal closure by
+  −1.7 % (poly) / −0.6 % (expo) (rp05 S4 χ² 18.6/5, p ≈ 0.002, just passes p > 1e-3). Swap test (signal): poly both 1.0239, S3 fit + S4
+  measured 1.0120, S3 measured + S4 fit 1.0162; expo 1.0113 / 1.0038 / 1.0103. 20–30 % same cell: fit shift only +0.4–0.5 %; its forward
+  panels 1.016 are ε_ΔR varying with η inside the merged 1.0–2.2 cell (+1 %, measured-ε_ΔR closure 1.012 there, 0.988–0.992 below 1.5).
+- OTHER REVIEW NOTES: forward high-pT cells ≈ 0.65 identical in all series (0–5 % 52–74 GeV η 2.0–2.2: 0.672 ± 0.100; 74–105 η 1.0–1.5:
+  0.644 ± 0.117; 10–20 % all-OS 74–105 η −2.2…−2.0 ≈ 0.55) = single-muon ε / statistics, not ΔR; poly closes +0.3–0.6 % above expo below
+  36.7 GeV in every class (form systematic).
+- → USER (procedure): one-step rejections now produce up to +6 % / −5 % non-closure; options e.g. joint S3/S4 rejection for OS (was
+  rejected in D20 (iii)), a coarser centrality unit / form choice per cell, or a looser GoF threshold; plus the investigation's points: a
+  form able to follow the ΔR ≈ 0.15 step (or a free R_p / wider expo steepness limit), an error floor for the conditional ε_ΔR error (negative
+  leg covariance), a union-level acceptance (closure of the S3+S4 combination per cell) instead of per-step GoF only.
 ### R12 — D20 cells, options A vs B (2026-11-24; log pipelines/logs_pbpb_overlay_eff/20261124_011950_overlay24, STAGES="drfit closure"; fits
 identical to R11 — same inputs, refitted by the driver)
 - APPLIED CENSUS (expo/expo, PbPbDrCorrD20Evaluator; codes S3S4 per pT bin): every class FF in all corrected cells except Step-4 backups
@@ -1022,6 +1055,21 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-11-26 13:45 (session "hijing skim") DONE — D22/D23/D24/D25: frozen-record NTP (4 modes), RDF refill, full chain (log
+20261126_115720_overlay24), R13, plot review APPROVED it.2 (.claude/logs/review-plot-20261126-125934-pbpb-closure-views-both-forms.md).
+WAITING FOR THE USER: R13 "→ USER" (one-step rejections; union-level residual amplification; form able to follow the ΔR ≈ 0.15 step; error
+floor; A vs B). Stale: same_sign/<step>/expo_enh/pair_pT_binned_applied_joint_rejection/ is now the form-SYSTEMATIC set (regenerated), not
+stale. Nothing propagated.
+2026-11-26 12:05 (session "hijing skim") step 15/17: hadded + checked pair, mc_trig_pair, mc_trig_single_muon_mupt4 (each: 344 groups ==
+frozen record, Σ n_events 7 031 920 + 40 000 dropped duplicates (8 shared EVNT files × 5000) = 7 071 920; stamp overlay_farm_record;
+OS pairs 3 477 499 (was 1 438 765), SS 927 979; mupt4 muon_tree 11 719 661); session "hijing reweight zvtx nTrk" notified (consumes pair).
+RDF overlay hist refill DONE (histograms_..._cfgset_b0to12.root, 976/800/800 1D/2D/3D, 0 errors; old → backup/..._bak_20261112_pre_frozen).
+RUNNING: driver STAGES="trig drfit closure recoeff" (harness-owned); single_muon kin0/4 + reco_seeded kin0 retries (cluster 2976) → hadd.
+2026-11-26 08:45 (session "hijing skim") step 15: cluster 2975 done, 24/30 OK; 6 (pair kin3, reco_seeded kin0, single_muon kin0/3/4,
+mupt4 kin0) failed on the runtime AutoDict (vector<vector<int>>) race in the shared snapshot (ld error → null-string exception; ROOT exit 0;
+same as the 2026-11-12 cluster 42) → resubmitted alone with the SAME snapshot (AutoDict now built): cluster 2976; failed logs in
+logs/ntp_frozen20261125/failed_try1/. Next: hadd 5 modes (NEWER_THAN .submit_stamp) → checks → notify session "hijing reweight zvtx nTrk"
+(pair) → RDF overlay hist refill → driver all stages.
 2026-11-25 22:00 (session "hijing skim") PLAN D22 + D23 (Autonomy Contract above): step 15 NTP from a clean worktree
 (`dimuon_codes_wt_ntpfreeze`, branch ntp_frozen_record_20261125; master has uncommitted pp24-additional NTP edits of another session that
 must not enter this snapshot), smoke test running; step 16 D22 code in the main checkout meanwhile; step 17 after hadd.
