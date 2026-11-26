@@ -30,6 +30,12 @@ centrality and pair-pT dependence), but the centrality shape differences at low 
 
 ## Progress Log
 - 2026-11-24 steps 1–3 DONE. Review it.1 FAIL (R1 + plot warnings) → fixed, refilled, refit, replotted.
+- 2026-11-26 (USER) step 4 (review-plot it.1 FAIL: coarse-plot legend over data → moved to top margin; it.2 PASS): views only, numbers unchanged (ratio_to_24_25_26.csv / summary byte-identical in all 3 charge modes before/after).
+  (1) step1 centrality-shape plots moved → `mu4_fine_q_eta/centrality_dependence/<sample>/` (dir + `plot_pbpb_mu4_centrality_shapes.cxx` kOutRoot).
+  (2) `year_dependence/[ch/]ratio_to_24_25_26_vs_pt_coarse_q_eta.png` (+ `_coarse_q_eta.csv`): r vs pT in the 9 η^pair cells on q·η, first cell [−2.4, −2.0).
+  (3) vs-q·η plot 2 × 4: rows 4–6 GeV | 6–8 GeV + ONE merged 8–60 GeV bin (summed counts). (4) `ratio_to_24_25_26_vs_q_eta_by_charge_20YY.png`.
+  (5) USER follow-up: `year_dependence/[ch/]centrality/ratio_to_24_25_26_vs_q_eta_ctr_pt<lo>_<hi>.png` (one per pT bin of (3), 2 × 2 years,
+  6 classes overlaid; r_{Y,c} = ε_{Y,c}/ε_{base,c}, same-class baseline) + `ratio_to_24_25_26_ctr.csv`. Results → R6.
 
 ## Results & Observations
 - R1 (pre-existing bug) misaligned T&P q·η axes of 30–50 / 50–80 %: see Progress Log. The baseline and the ratios use the refill (totals = nominal
@@ -47,12 +53,19 @@ centrality and pair-pT dependence), but the centrality shape differences at low 
 - R4 charge dependence of r (pT > 6 GeV, per (q·η, pT) cell, |q·η centre| < 1.05 = barrel, cells with a mirror partner, χ²/ndf μ+ vs μ−): barrel same q·η 4.3 / 5.1 / 11.4 / 13.0, same η 1.9 / 1.1 / 1.9 / 1.9; endcap same q·η 1.0–1.2.
   → barrel r follows η (fixed detector region), endcap q·η; a charge-summed r(q·η) washes out ±10 % opposite effects → r must be per charge.
 - R5 centrality composition (raw vs centrality-standardized): mean ≤ 0.0012, max 0.0064 (cells with > 1000 muons) → negligible.
+- R6 centrality dependence of r (2026-11-26; χ² of the 6 class ratios about their weighted mean per (year, pT, 0.1 q·η) cell, summed;
+  μ+ + μ−, pT < 6 / ≥ 6 GeV): 2023 1.77 / 1.60, 2024 1.08 / 1.11, 2025 0.98 / 0.99, 2026 0.89 / 1.00 (ndf 880 each; per charge 2023 1.25–1.45,
+  2024–26 0.92–1.10) → for 2024–26 r is centrality-independent within stat.; 2023 mildly centrality-dependent (not in the baseline).
+  Coarse-cell view: 2024–26 deviations from 1 sit below ≈ 6–8 GeV in the outer cells (2024 [−2.4,−2.0) down to 0.56 at 4–4.5 GeV and
+  [2.0, 2.2) to 0.70; 2025/26 up to +8 %), flat above 8 GeV; central cells: pT-flat offsets of ±2–4 %.
+  2023 centrality structure (pT 8–60 GeV): q·η −1.8..−1.5 and 1.3..1.7 → 0–10 % ≈ 0.84–0.88 vs 30–80 % ≈ 0.97. 2025: ±5 % barrel q·η
+  oscillation above 6 GeV, coherent across all classes and both charges (detector-region effect, cf. R4).
 - Outputs: plots/pbpb_trigger_efficiency/mu4_fine_q_eta/year_dependence/{.,muplus,muminus}/, mu4_fine_q_eta/data_pbpb24_25_26/,
-  mc_based/pbpb24_full_centrality_dependence/step1_single_mu4/data24_25_26/.
+  mu4_fine_q_eta/centrality_dependence/data24_25_26/ (was mc_based/pbpb24_full_centrality_dependence/step1_single_mu4/ until 2026-11-26).
 
 ## Remaining Work (USER)
 1. Form of the correction (per charge; 2D or q·η-only above 6 GeV; smoothing vs raw; 2024 forward low pT). 2. Residual high-pT ends of the baseline.
 3. Whether the R1 refill becomes nominal (refit 4 per-year data sets + downstream).
 
 ## Latest Stage
-Awaiting user decisions. Re-review (it.2) PASS.
+2026-11-26 step 4 DONE (/review-plot APPROVED it.2). Awaiting user decisions (Remaining Work; now incl. whether r needs a centrality dimension — R6 says no for 2024–26).

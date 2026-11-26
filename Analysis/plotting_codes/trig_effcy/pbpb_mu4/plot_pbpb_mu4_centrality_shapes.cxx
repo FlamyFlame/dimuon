@@ -8,7 +8,7 @@
 // Inputs (single sources, as plot_pbpb_mu4_mc_vs_data.cxx):
 //   mc     DrCorrSinglesFitFile(overlay FULL, Tight, ctr_bin) = FitMCSinglesEffcy production (free per-centrality fits)
 //   dataYY pbpb_20YY/trig_eff_fit_form_study_0p1_q_eta/single_mu_effcy_pT_fit_<default form>.root, `_ctr<lo>_<hi>` objects
-// Output: plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_centrality_dependence/step1_single_mu4/<sample>/
+// Output: plots/pbpb_trigger_efficiency/mu4_fine_q_eta/centrality_dependence/<sample>/  (was mc_based/pbpb24_full_centrality_dependence/step1_single_mu4/ until 2026-11-26)
 //         step1_eff_pt_{muplus,muminus}_q_eta_<group>.png  (one PNG per Mu4FineQEta::SplitGroups chunk)
 // Usage: root -l -b -q 'plot_pbpb_mu4_centrality_shapes.cxx+("mc")'   // or "data23" | "data24" | "data25" | "data26" | "data24_25_26" (combined baseline)
 #include "../mc_based/plot_mu4_singles_qeta_split.cxx"
@@ -16,8 +16,8 @@
 namespace PbPbCtrShapes {
 using namespace Split;
 
-const std::string kOutRoot = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based/"
-                             "pbpb24_full_centrality_dependence/step1_single_mu4/";
+const std::string kOutRoot = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mu4_fine_q_eta/"
+                             "centrality_dependence/";
 const int kNCtr = 6, kRefCtr = 2;   // crossx classes 0-5,5-10,10-20,20-30,30-50,50-80; reference 10-20 %
 const std::vector<Color_t> kCtrCol = {kRed + 1, kOrange + 7, kGreen + 2, kAzure + 1, kBlue + 2, kViolet + 1};
 const std::vector<Style_t> kCtrMk  = {20, 21, 22, 23, 33, 34};

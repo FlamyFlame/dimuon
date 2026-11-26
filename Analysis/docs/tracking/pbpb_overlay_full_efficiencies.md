@@ -694,7 +694,7 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
 ### 2026-11-16 centrality-shape comparison plots (session "centrality shape comparison"; nothing refitted)
 - Macros: `plotting_codes/trig_effcy/pbpb_mu4/plot_pbpb_mu4_centrality_shapes.cxx("mc"|"data23".."data26")`,
   `plotting_codes/trig_effcy/mc_based/plot_pbpb_dr_fit_centrality_shapes.cxx(step 3|4, "expo_enh"|"polyu_enh_rp05")`.
-- Outputs `plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_centrality_dependence/`: step1_single_mu4/<sample>/ (12 PNGs × 5 samples),
+- Outputs `plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_centrality_dependence/`: step1_single_mu4/<sample>/ (12 PNGs × 5 samples; MOVED 2026-11-26 (user) → `mu4_fine_q_eta/centrality_dependence/<sample>/`),
   step3_cross_term_dr_fit/<form>/ and step4_single_mu4_dr_fit/<form>/ (8 PNGs each, all 3 |η^pair| cells). Per subplot: the 6 classes' fits AS
   APPLIED (Step 1 AppliedFit; ΔR DrCorrectionEvaluator::Eval, ε_ΔR = 1 dotted without accepted fit, rejected stored fits dashed), measured points of
   0–5 / 10–20 / 50–80 %, ratio pad to 10–20 %; R_max / R_p from the fit provenance. Census per (step, form): rejected stored fits 5 / 4 / 8 / 7 (S3 expo,
@@ -1117,7 +1117,7 @@ classes overlaid in every subplot + ratio pad ε(ctr)/ε(10–20 %) (flat ratio 
 (b) Steps 3 + 4 ΔR fits (overlay FULL, OS, nocorr = 3 |η^pair| cells, both D15 forms expo_enh / polyu_enh_rp05, D16 products): one PNG per
     (step, form, pair-pT bin), subplot per |η^pair| cell; accepted fits solid, rejected (DrCorrectionEvaluator: fit_ok 0 / GoF / C) dashed
     = ε_ΔR = 1 applied. Macro plotting_codes/trig_effcy/mc_based/plot_pbpb_dr_fit_centrality_shapes.cxx.
-Output plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_centrality_dependence/{step1_single_mu4/<sample>/, step3_cross_term_dr_fit/<form>/,
+Output plots/pbpb_trigger_efficiency/mc_based/pbpb24_full_centrality_dependence/{step1_single_mu4/<sample>/ (since 2026-11-26: mu4_fine_q_eta/centrality_dependence/<sample>/), step3_cross_term_dr_fit/<form>/,
 step4_single_mu4_dr_fit/<form>/}. Efficiency-result plots → /review-plot.
 
 2026-11-16 ~13:00 (D16) steps 1+2 DONE (R10). WAITING FOR THE USER: (a) joint per-cell rejection (both steps → 1 if either fit rejected)?
