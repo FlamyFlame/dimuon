@@ -16,10 +16,10 @@ cd "$(dirname "$0")"
 JOBS="${1:-pair:b0to12 single_muon:b0to12 mc_trig_single_muon_mupt4:b0to12 mc_trig_pair:b0to12 reco_seeded:b0to12 pair:b12p}"
 ALLOW_MISSING_SLICES="${ALLOW_MISSING_SLICES:-false}"
 OVERLAY_FARM_RECORD="${OVERLAY_FARM_RECORD:-merging-record.txt}"
-[[ -e /usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/${OVERLAY_FARM_RECORD} ]] || { echo "ERROR: no farm record ${OVERLAY_FARM_RECORD}"; exit 1; }
 case "$ALLOW_MISSING_SLICES" in true|false) ;; *) echo "ALLOW_MISSING_SLICES must be true or false"; exit 1 ;; esac
 TAG="${2:-$(date +%Y%m%d_%H%M%S)}"
 SAMPLE_DIR=/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample
+[[ "${OVERLAY_FARM_RECORD}" != */* && -r "${SAMPLE_DIR}/${OVERLAY_FARM_RECORD}" ]] || { echo "ERROR: farm record must be a readable basename in ${SAMPLE_DIR}: ${OVERLAY_FARM_RECORD}"; exit 1; }
 SNAP=${SAMPLE_DIR}/logs/ntp_code_snapshot_${TAG}
 LOGDIR=${SAMPLE_DIR}/logs/ntp_${TAG}
 mkdir -p ${SNAP} ${LOGDIR}

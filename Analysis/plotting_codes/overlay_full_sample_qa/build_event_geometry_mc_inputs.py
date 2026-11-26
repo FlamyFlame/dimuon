@@ -13,7 +13,7 @@ import ROOT
 
 MC_DIR = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/"
 NTP = MC_DIR + "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12.root"
-NTP_DAY = "2026-11-12"
+NTP_DAY = "2026-11-12"   # LIVE-record NTPs only: the 2026-11-12 pass read the live record as of that day
 KIN_LO = [8, 14, 24, 40, 70, 125]                                      # PythiaAlgCoreT kinRanges
 BEAMS = ["pp", "pn", "np", "nn"]                                         # PythiaAlgCoreT beam_names
 ZTAGS = ["vtxz-71_2mm", "vtxz-28_5mm", "vtxz-4_8mm", "vtxz18_9mm", "vtxz61_6mm"]   # FullSimSampleType.h
@@ -32,11 +32,15 @@ if td:
     for r in td:
         k = (r.kin, r.beam, r.cfg_vtxz, r.cfg_b)
         dropped[k] = dropped.get(k, 0) + 1
+# which farm record the NTP read (stamp since 2026-11-25, D23): a FROZEN record is the exact input list -> no date filter
+ui = f.Get("meta_tree_out").GetUserInfo().FindObject("overlay_farm_record")
+RECORD = ui.GetTitle() if ui else "merging-record.txt"
+DAY_CUT = NTP_DAY if RECORD == "merging-record.txt" else "9999-99-99"
 f.Close()
 
 rx = re.compile(r"^Pythia_5p36TeV_(pp|pn|np|nn)_hQCD_DiMu_pTH(\d+)_(\d+)\.FullSimHIJINGOverlayPbPb24\.(vtxz[-0-9_]+mm)_(b[0-9p_]+fm)\.tid(\d+)$")
 rec = {}
-for line in open(MC_DIR + "merging-record.txt"):
+for line in open(MC_DIR + RECORD):
     if not line.strip():
         continue
     cols = [c.strip() for c in line.split("|")]
@@ -52,7 +56,7 @@ for line in open(MC_DIR + "merging-record.txt"):
 
 out, nfiles, nskip_new = [], 0, 0
 for key, n in sorted(nev.items()):
-    sel = [r for r in rec.get(key, []) if r[1] <= NTP_DAY]
+    sel = [r for r in rec.get(key, []) if r[1] <= DAY_CUT]
     nskip_new += len(rec.get(key, [])) - len(sel)
     tot = sum(r[2] for r in sel)
     if tot - dropped.get(key, 0) != n:
@@ -65,6 +69,6 @@ for key, n in sorted(nev.items()):
             out.append(f"{XRD}{tgt} {key[0]} {key[1]} {key[2]} {key[3]}")
             nfiles += 1
 extra = sorted(set(rec) - set(nev))
-print(f"{len(nev)} NTP groups, {nfiles} files; record tids after {NTP_DAY} skipped: {nskip_new}; "
+print(f"record {RECORD}; {len(nev)} NTP groups, {nfiles} files; record tids after {DAY_CUT} skipped: {nskip_new}; "
       f"record groups not in the NTP (skipped): {len(extra)}")
 open(sys.argv[1], "w").write("\n".join(out) + "\n")
