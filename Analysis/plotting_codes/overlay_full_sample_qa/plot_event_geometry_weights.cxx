@@ -9,6 +9,9 @@
 //                            (canonical FCal_ET_Bins_PbPb2024, by the 0.02 TeV FCal bin centre of the stored 2D histogram), MC in FCal
 //                            classes (new w_z) and MC in OCCUPANCY-matched classes (new w_z x w(N_trk); occ_ntrk_edges, D13)
 //   ntrk_vs_fcal_profile.png : <N_trk> vs FCal, error bar = standard deviation (TProfile "s"), data vs MC (new w_z); ratio of means
+//   vtxz_weight_illustration.png : how the 5 discrete MC vertex points represent the continuous data z distribution (D7):
+//                            top = data dN/dz split into the 5 linear-interpolation ("hat") components p(z) phi_i(z) (their areas = F_i);
+//                            middle = the hat functions phi_i(z); bottom = event fraction per point: target F_i, MC production w_z, MC new w_z
 // Normalization: N_trk panels -- each sample divided by its weighted number of events in OCCUPANCY 0-50 % (N_trk >= threshold, D13);
 // FCal panel -- by the weighted number of events with FCal >= FCal_ET_Bins_PbPb2024[49] (dashed line).
 // Usage: root -l -b -q 'plot_event_geometry_weights.cxx+("frozen20261125")'
@@ -297,5 +300,78 @@ void plot_event_geometry_weights(std::string tag = "frozen20261125", std::string
         r->SetMarkerStyle(20); r->SetMarkerSize(0.7); r->Draw("PE same");
         auto* one = new TLine(0., 1., 5.6, 1.); one->SetLineStyle(2); one->Draw();
         c.SaveAs((outdir + "ntrk_vs_fcal_profile.png").c_str());
+    }
+
+    // ================= 6. vertex-z weight illustration (discrete MC points <-> continuous data) =================
+    {
+        auto* F = Get<TVectorD>(f, "vtxz_hat_fractions"); auto* Z = Get<TVectorD>(f, "vtxz_points_mm");
+        const int nz = F->GetNrows();
+        auto* d0 = Get<TH1D>(f, "validation/data_vtxz");
+        auto* d = (TH1D*)d0->Clone("d6"); d->Rebin(20); d->Scale(1. / d0->Integral(1, d0->GetNbinsX()), "width");   // 2 mm bins, density
+        auto Phi = [&](int i, double z) {   // piecewise-linear hat on the 5 points, flat beyond the outer points
+            if (z <= (*Z)[0]) return i == 0 ? 1. : 0.;
+            if (z >= (*Z)[nz - 1]) return i == nz - 1 ? 1. : 0.;
+            int j = 0; while (z > (*Z)[j + 1]) ++j;
+            const double t = (z - (*Z)[j]) / ((*Z)[j + 1] - (*Z)[j]);
+            return i == j ? 1. - t : (i == j + 1 ? t : 0.);
+        };
+        const int col[5] = {kAzure + 1, kGreen + 2, kOrange + 7, kMagenta + 1, kRed + 1};
+        std::vector<TH1D*> comp;
+        for (int i = 0; i < nz; ++i) {
+            auto* h = (TH1D*)d->Clone(Form("comp6_%d", i));
+            for (int b = 1; b <= h->GetNbinsX(); ++b) { h->SetBinContent(b, d->GetBinContent(b) * Phi(i, h->GetBinCenter(b))); h->SetBinError(b, 0.); }
+            h->SetLineColor(col[i % 5]); h->SetFillColorAlpha(col[i % 5], 0.30); h->SetLineWidth(2);
+            comp.push_back(h);
+        }
+        TCanvas c("c6", "", 1000, 1200);
+        auto* pa = new TPad("pa6", "", 0., 0.52, 1., 1.0);  pa->SetMargin(0.13, 0.03, 0.02, 0.05);
+        auto* pb = new TPad("pb6", "", 0., 0.33, 1., 0.52); pb->SetMargin(0.13, 0.03, 0.02, 0.02);
+        auto* pc = new TPad("pc6", "", 0., 0.0, 1., 0.33);  pc->SetMargin(0.13, 0.03, 0.22, 0.02);
+        for (TPad* q : {pa, pb, pc}) { q->SetTicks(1, 1); c.cd(); q->Draw(); }
+        const double x0 = -200., x1 = 200.;
+        // --- top: data and its hat components
+        pa->cd();
+        const double ymax = 1.75 * d->GetBinContent(d->GetMaximumBin());
+        TH1F* fa = pa->DrawFrame(x0, 0., x1, ymax); Fmt(fa); fa->GetXaxis()->SetLabelSize(0);
+        fa->GetYaxis()->SetTitle("(1/N) dN/dz_{vtx} [mm^{-1}]"); fa->GetYaxis()->SetTitleOffset(1.7);
+        for (auto* h : comp) h->Draw("hist same");
+        d->SetMarkerStyle(20); d->SetMarkerSize(0.5); d->SetLineColor(kBlack); d->Draw("P same");
+        for (int i = 0; i < nz; ++i) { auto* l = new TLine((*Z)[i], 0., (*Z)[i], ymax * 0.62); l->SetLineStyle(2); l->SetLineColor(col[i % 5]); l->Draw(); }
+        tx.DrawLatex(0.16, 0.89, sel);
+        auto* lzl = new TLine(); lzl->SetLineStyle(2); lzl->SetLineColor(kGray + 2);   // swatch only; the point lines carry their component colour
+        auto* la = Leg(0.16, 0.70, 0.62, 0.86); la->AddEntry(d, "Pb+Pb 2024 data, event selection", "P");
+        la->AddEntry(comp[0], "data #times #phi_{i}(z)", "F"); la->AddEntry(lzl, "MC vertex points z_{i}", "L"); la->Draw();
+        // --- middle: hat functions
+        pb->cd();
+        TH1F* fb = pb->DrawFrame(x0, 0., x1, 1.25); Fmt(fb); fb->GetXaxis()->SetLabelSize(0); fb->GetYaxis()->SetNdivisions(503);
+        fb->GetYaxis()->SetTitle("#phi_{i}(z)"); fb->GetYaxis()->SetTitleOffset(1.7);
+        for (int i = 0; i < nz; ++i) {
+            auto* g = new TGraph();
+            for (double z = x0; z <= x1 + 1e-9; z += 0.5) g->SetPoint(g->GetN(), z, Phi(i, z));
+            g->SetLineColor(col[i % 5]); g->SetLineWidth(2); g->Draw("L same");
+        }
+        // --- bottom: fractions per point
+        pc->cd();
+        auto* m0 = Get<TH1D>(f, "validation/mc_vtxz_ntp"); auto* m1 = Get<TH1D>(f, "validation/mc_vtxz_wz");
+        TH1F* fc = pc->DrawFrame(x0, 0., x1, 0.62); Fmt(fc); fc->GetYaxis()->SetNdivisions(505);
+        fc->GetXaxis()->SetTitle("z_{vtx} [mm]"); fc->GetXaxis()->SetTitleOffset(1.0);
+        fc->GetYaxis()->SetTitle("fraction of events"); fc->GetYaxis()->SetTitleOffset(1.7);
+        auto* gF = new TGraph(); auto* g0 = new TGraphErrors(); auto* g1 = new TGraphErrors();
+        for (int i = 0; i < nz; ++i) {
+            const int lo = m0->FindBin((*Z)[i] - 0.5), hi = m0->FindBin((*Z)[i] + 0.5);
+            double e0, e1;
+            const double f0 = m0->IntegralAndError(lo, hi, e0) / m0->Integral(), f1 = m1->IntegralAndError(lo, hi, e1) / m1->Integral();
+            gF->SetPoint(i, (*Z)[i], (*F)[i]);
+            g0->SetPoint(i, (*Z)[i] - 2.5, f0); g0->SetPointError(i, 0., e0 / m0->Integral());
+            g1->SetPoint(i, (*Z)[i] + 2.5, f1); g1->SetPointError(i, 0., e1 / m1->Integral());
+        }
+        for (int i = 0; i < nz; ++i) { auto* l = new TLine((*Z)[i] - 6., (*F)[i], (*Z)[i] + 6., (*F)[i]); l->SetLineWidth(3); l->SetLineColor(kBlack); l->Draw(); }
+        g0->SetMarkerStyle(24); g0->SetMarkerColor(kGray + 2); g0->SetLineColor(kGray + 2); g0->SetMarkerSize(1.2); g0->Draw("P same");
+        g1->SetMarkerStyle(20); g1->SetMarkerColor(kBlack); g1->SetLineColor(kBlack); g1->SetMarkerSize(1.0); g1->Draw("P same");
+        gF->SetLineWidth(3); gF->SetLineColor(kBlack);
+        auto* lc = Leg(0.16, 0.78, 0.96, 0.97); lc->SetNColumns(3);
+        lc->AddEntry(gF, "target F_{i} (area of data #times #phi_{i})", "L"); lc->AddEntry(g0, "overlay MC, production w_{z}", "P");
+        lc->AddEntry(g1, "overlay MC, new w_{z}", "P"); lc->Draw();
+        c.SaveAs((outdir + "vtxz_weight_illustration.png").c_str());
     }
 }

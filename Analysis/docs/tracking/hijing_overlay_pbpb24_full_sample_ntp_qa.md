@@ -487,3 +487,6 @@ re-derived whenever newly farmed datasets change the per-z proportions (note in 
   0.8 % — adequate if efficiencies are ~linear in occupancy within a class.
 - **Caveat:** the N_trk weight is DISCONTINUOUS at the D9 domain edge (N_trk 315 → 316: w 1 → 0.126) — the MC (b 9–12 fm pile-up) over-populates the
   peripheral end of 0–50 % while 50–80 % is uncorrected by decision; resolves with the 0–80 % domain once the b > 12 fm set exists.
+- 2026-11-27: NEW `weights_frozen20261125/vtxz_weight_illustration.png` (user request: "how we go from discrete to continuous"): data dN/dz split into the
+  linear-interpolation components data × φ_i(z) (areas = F_i), the hat functions φ_i(z), and the per-point fractions (target F_i, MC production w_z, MC new
+  w_z). /review-plot APPROVED it.3.
