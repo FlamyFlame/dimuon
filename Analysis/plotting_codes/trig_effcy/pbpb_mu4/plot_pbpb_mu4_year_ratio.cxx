@@ -18,8 +18,9 @@
 //                                                r_Y,c = eps_Y,c / eps_base,c (baseline of the SAME class; USER 2026-11-26)
 //            centrality/ratio_to_24_25_26_2d_ctr_20YY.png  2D ratio per year, one subplot per centrality class (same-class baseline)
 //            centrality/ratio_to_24_25_26_ctr.csv
-//          year_dependence/ratio_to_24_25_26_vs_q_eta_by_charge_20YY.png (plot_pbpb_mu4_year_ratio_by_charge): per year 2x2,
-//                                                mu+ left, mu- right, rows as ratio_to_24_25_26_vs_q_eta.png
+//          year_dependence/ratio_to_24_25_26_vs_q_eta_by_charge_20YY.png (plot_pbpb_mu4_year_ratio_by_charge): per year 3x2:
+//                                                rows mu+ / mu- / flat R(mu+)/R(mu-) (R = year/baseline of that charge), columns = the two pT rows
+//                                                of ratio_to_24_25_26_vs_q_eta.png (4-6 GeV left; 6-8 GeV + merged >= 8 GeV right)
 // Usage: root -l -b -q 'plot_pbpb_mu4_year_ratio.cxx+("both")'    // or "muplus" | "muminus"
 //        root -l -b -q -e '.L plot_pbpb_mu4_year_ratio.cxx+' -e 'plot_pbpb_mu4_year_ratio_by_charge()'
 #include "../mc_based/plot_mu4_singles_qeta_split.cxx"
@@ -228,6 +229,53 @@ std::vector<Coarse> CoarseQEtaCells()
     }
     return out;
 }
+// by-charge layout: rows = mu+, mu-, mu+/mu-; columns = pT rows of QEtaRows. Ratio panel: R+/R- (R = year / baseline of that charge),
+// mu+ and mu- are disjoint muon samples -> errors in quadrature.
+Rat ChargeRatio(const Rat& a, const Rat& b)
+{
+    Rat q;
+    if (!a.ok || !b.ok || a.r <= 0 || b.r <= 0) return q;
+    q.ok = true; q.r = a.r / b.r; q.e = q.r * std::sqrt(std::pow(a.e / a.r, 2) + std::pow(b.e / b.r, 2));
+    return q;
+}
+// kind 0 = mu+, 1 = mu-, 2 = mu+/mu-; pad height hpx in pixels fixes the margins (header 140 px, or 50 px without legend).
+void DrawChargePanel(TVirtualPad* p, const Data& dp, const Data& dm, int kind, int y, const std::vector<Series>& row, double lo, double hi, double hpx)
+{
+    const auto& qr = Mu4FineQEta::Ranges();
+    const std::vector<double> qe = QEtaEdges();
+    const bool last = kind == 2;
+    p->SetMargin(0.11, 0.02, (last ? 75. : 38.) / hpx, (last ? 55. : 140.) / hpx); p->SetTicks(1, 1);
+    TH1F* fr = p->DrawFrame(qe.front(), lo, qe.back(), hi);
+    fr->GetYaxis()->SetTitle(last ? "R(#mu^{+}) / R(#mu^{-})" : "#varepsilon(year) / #varepsilon(2024+25+26)");
+    if (last) fr->GetXaxis()->SetTitle("q#upoint#eta");
+    Font(fr->GetXaxis(), 1.2); Font(fr->GetYaxis(), last ? 1.5 : 1.5);
+    if (last) fr->GetYaxis()->SetNdivisions(505);
+    auto* l1 = new TLine(qe.front(), 1., qe.back(), 1.); l1->SetLineStyle(2); l1->SetLineColor(kGray + 2); l1->Draw();
+    TLegend* leg = nullptr;
+    if (!last) { leg = new TLegend(0.11, 0.78, 0.98, 0.89); leg->SetNColumns(2); leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetTextFont(43); leg->SetTextSize(21); }
+    const int m = (int)row.size();
+    if (m > (int)kCol.size()) throw std::runtime_error("plot_pbpb_mu4_year_ratio: more series than colours");
+    for (int j = 0; j < m; ++j) {
+        auto* g = new TGraphAsymmErrors();
+        for (int q = 0; q < dp.nq; ++q) {
+            const Rat a = kind == 0 ? CellRatio(dp, y, {q}, row[j].ps) : kind == 1 ? CellRatio(dm, y, {q}, row[j].ps)
+                        : ChargeRatio(CellRatio(dp, y, {q}, row[j].ps), CellRatio(dm, y, {q}, row[j].ps));
+            if (!a.ok) continue;
+            const double w = qr[q].second - qr[q].first, x = 0.5 * (qr[q].first + qr[q].second) + w * 0.18 * (j - 0.5 * (m - 1));
+            const int n = g->GetN(); g->SetPoint(n, x, a.r); g->SetPointError(n, 0, 0, a.e, a.e);
+        }
+        g->SetMarkerColor(kCol[j]); g->SetLineColor(kCol[j]); g->SetMarkerStyle(kMk[j]); g->SetMarkerSize(kMk[j] == 33 ? 1.2 : 0.8);
+        g->Draw("PZ same");
+        if (leg) leg->AddEntry(g, row[j].label.c_str(), "PE");
+    }
+    if (leg) leg->Draw();
+    const std::string chg = kind == 0 ? "#mu^{+}" : kind == 1 ? "#mu^{-}" : "#mu^{+} / #mu^{-}";
+    if (last) Txt(0.11, 0.90, Form("Pb+Pb 20%d / 2024+25+26, 0-80%%, ", y) + chg, 22);
+    else {
+        Txt(0.11, 1. - 22. / hpx, Form("Pb+Pb 20%d / 2024+25+26, 0-80%%, ", y) + chg);
+        Txt(0.11, 1. - 58. / hpx, kEpsTex, 22);
+    }
+}
 }  // namespace YearRatio
 
 void plot_pbpb_mu4_year_ratio_by_charge()
@@ -236,14 +284,27 @@ void plot_pbpb_mu4_year_ratio_by_charge()
     gROOT->SetBatch(kTRUE); gStyle->SetOptStat(0); gStyle->SetOptTitle(0);
     Split::RequireDataArea(kOut); gSystem->mkdir(kOut.c_str(), kTRUE);
     const Data dp = Load("muplus"), dm = Load("muminus");
-    const auto rows = QEtaRows(dp.pe);
+    const auto cols = QEtaRows(dp.pe);   // 2 pT groups -> left / right
+    const double W = 1700, H = 1500;
+    const double fr[3] = {0.375, 0.375, 0.25};
+    const double yb[3] = {1. - fr[0], 1. - fr[0] - fr[1], 0.};
     for (int y : kYears) {
-        TCanvas c(Form("cc%d", y), "", 1600, 1120); c.Divide(2, (int)rows.size(), 0.001, 0.001);
-        for (size_t ir = 0; ir < rows.size(); ++ir) {
-            double lo = 0.85, hi = 1.15;   // common y range of mu+ and mu- within a row
-            YRange(dp, y, rows[ir], lo, hi); YRange(dm, y, rows[ir], lo, hi);
-            DrawQEtaPanel(c.cd(2 * ir + 1), dp, y, rows[ir], lo, hi);
-            DrawQEtaPanel(c.cd(2 * ir + 2), dm, y, rows[ir], lo, hi);
+        TCanvas c(Form("cc%d", y), "", (int)W, (int)H);
+        for (size_t ic = 0; ic < cols.size(); ++ic) {
+            double lo = 0.85, hi = 1.15;   // common y range of mu+ and mu- within a column
+            YRange(dp, y, cols[ic], lo, hi); YRange(dm, y, cols[ic], lo, hi);
+            double rlo = 0.95, rhi = 1.05;   // flat ratio row
+            for (const auto& s : cols[ic]) for (int q = 0; q < dp.nq; ++q) {
+                const Rat a = ChargeRatio(CellRatio(dp, y, {q}, s.ps), CellRatio(dm, y, {q}, s.ps));
+                if (a.ok) { rlo = std::min(rlo, a.r - a.e - 0.02); rhi = std::max(rhi, a.r + a.e + 0.02); }
+            }
+            for (int k = 0; k < 3; ++k) {
+                const double x0 = ic * 0.5, x1 = x0 + 0.5;
+                auto* pad = new TPad(Form("p%d_%zu_%d", y, ic, k), "", x0, yb[k], x1, yb[k] + fr[k]);
+                pad->Draw(); pad->cd();
+                DrawChargePanel(pad, dp, dm, k, y, cols[ic], k == 2 ? rlo : lo, k == 2 ? rhi : hi, fr[k] * H);
+                c.cd();
+            }
         }
         c.SaveAs((kOut + Form("ratio_to_24_25_26_vs_q_eta_by_charge_20%d.png", y)).c_str());
     }
