@@ -774,6 +774,9 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   SS 645 281; was 884 503 OS) hadded by this session. single_muon + mupt4 single-muon are being RERUN by session "hijing reweight zvtx nTrk"
   (user instruction: + event-level ev_ntrk_HItight branch, add-only, same events/weights) — its mupt4 merge will replace the one used here
   (results unchanged by an added branch).
+  DONE 2026-11-27 (cluster 2977, worktree HEAD + ev_ntrk_HItight only; old merges → backup/*.bak_20261127_001736.root): mupt4 merge verified
+  identical to the one used here (entries 11 719 661, Σ ev_weight 141.837534, cfgset_counts 344 rows / 7 031 920) + the new branch;
+  single_muon 10 871 804 muons, Σ ev_weight 115.218252, same frozen record.
 - FIT ACCEPTANCE (OS, 60 units per step/form; A / f / G): S3 rp05 54/1/3, S3 expo 56/1/1, S4 rp05 54/1/3, S4 expo 54/1/3. Rejected:
   rp05 S3 12.8–18.2 barrel 10–20 % (→ backup ½(5–10 + 20–30)), 12.8–18.2 endcap 50–80 % and 18.2–25.8 barrel 50–80 % (edge class → NONE);
   expo S3 25.8–36.7 barrel 0–5 % (edge → NONE); S4 both forms 36.7–52.2 barrel unit 20–80 % (→ NONE); S4 rp05 12.8–18.2 barrel 10–20 %
