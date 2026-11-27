@@ -98,6 +98,10 @@ Meta ReadMeta(const std::string& file, int kn)
     TTree* t = dynamic_cast<TTree*>(f->Get("meta_tree_out"));
     const std::string bp = "nproc_kin" + std::to_string(kn) + "_beam0";
     const std::string bb = "nbeam_kin" + std::to_string(kn) + "_beam0";
+    // the reference of this sizing study is the BASE full sample; a pair file that already holds the requested
+    // additional samples would double count them (use the backed-up or a "_baseonly" file)
+    if (t && t->GetUserInfo()->FindObject("pp24_full_samples"))
+        throw std::runtime_error("mc_request_stats_boost: " + file + " already contains the additional pp24 samples");
     if (!t || t->GetEntries() < 1 || !t->GetBranch(bp.c_str()) || !t->GetBranch(bb.c_str()))
         throw std::runtime_error("mc_request_stats_boost: no usable meta_tree_out (" + bp + ") in "
                                  + file + " -- refusing: the per-event rate needs N_proc.");

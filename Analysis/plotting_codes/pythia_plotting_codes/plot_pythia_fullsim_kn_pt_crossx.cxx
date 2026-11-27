@@ -452,7 +452,7 @@ void plot_stat_error_forecast(int nbins_arg, double xmax_arg, const std::string&
         for (int ikn = 0; ikn < nkn; ikn++) {
             auto* h = herr[ikn];
             h->GetXaxis()->SetTitle(xtitle.c_str());
-            h->GetYaxis()->SetTitle("Full-sample rel. stat. error 1/#sqrt{N_{full}}");
+            h->GetYaxis()->SetTitle("Full-sample rel. stat. error 1/#sqrt{N_{eff}}");
             h->GetXaxis()->SetRangeUser(xmin, xmax);
             h->GetYaxis()->SetRangeUser(ymin_err * 0.3, ymax_err * 5.);
             h->GetXaxis()->SetTitleSize(0.05);

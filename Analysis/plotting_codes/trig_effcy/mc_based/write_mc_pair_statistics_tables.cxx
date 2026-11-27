@@ -213,11 +213,13 @@ void write_mc_pair_statistics_tables(const std::string& sample = "pp_full",
         os << "#\n";
         if (quantity == "counts") {
             os << "# QUANTITY: counts = raw number of reconstructed muon pairs, UNWEIGHTED and\n";
-            os << "#   DIMENSIONLESS. This is the statistical sample size of the cell -- it is NOT\n";
-            os << "#   a yield: the MC pT-hat slices are mixed with very different weights.\n";
+            os << "#   DIMENSIONLESS. It is NOT a yield and NOT the effective sample size: the MC\n";
+            os << "#   pT-hat slices and samples are mixed with very different event weights\n";
+            os << "#   (precision: N_eff = (sum w)^2 / sum w^2, from the crossx table columns).\n";
         } else {
             os << "# QUANTITY: crossx = sum over the pairs of the cell of the per-pair MC weight\n";
-            os << "#   w = sigma_slice * eps_filt * r_isospin / N_slice, i.e. the CROSS SECTION of\n";
+            os << "#   w = sigma_slice * eps_filt * r_isospin / N_slice (pp24 FULL with additional\n";
+            os << "#   samples: w = 1 / sum_i L_i Theta_i, event by event), i.e. the CROSS SECTION of\n";
             os << "#   the cell. UNITS: **nb** (nanobarn). The AMI cross sections this weight is\n";
             os << "#   built from are in nb, NOT pb (Analysis/docs/ami_weights.md); to compare with\n";
             os << "#   pp data, whose luminosity is in pb^-1, MULTIPLY THESE NUMBERS BY 1000.\n";

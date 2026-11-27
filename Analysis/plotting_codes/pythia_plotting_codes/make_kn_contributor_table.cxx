@@ -85,7 +85,10 @@ void make_kn_contributor_table(bool is_test_sample = true) {
     const std::array<std::string, nkn> kn_names = {
         "8-14", "14-24", "24-40", "40-70", "70-125", "125-300"
     };
-    const std::array<double, nkn> scale_factors = {51., 90., 60., 30., 8., 1.};
+    // TEST -> FULL statistics forecast; the FULL sample's own errors are real (factor 1)
+    const std::array<double, nkn> scale_factors = is_test_sample
+        ? std::array<double, nkn>{51., 90., 60., 30., 8., 1.}
+        : std::array<double, nkn>{1., 1., 1., 1., 1., 1.};
 
     // Two binnings
     const std::array<int,    2> nbins_arr = {20, 25};
