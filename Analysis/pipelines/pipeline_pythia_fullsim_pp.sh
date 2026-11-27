@@ -177,6 +177,12 @@ if [[ "$SAMPLE" == "full" ]]; then
           A missing slice BIASES the cross-section-weighted combination (it is not merely a
           statistics loss). Wait for the grid tasks + SkimCode/scripts/fullsim_pp24_full_to_lgd.sh."
     fi
+    # additional high-pT / same-sign samples (FullSimSampleType.h PP24AdditionalSamples)
+    for s in pTH24_40_SS_m10 pTH40_70_SS_m10_pT20 pTH70_125_m10_pT45 pTH70_125_SS_m10_pT20 \
+             pTH125_300_m10_pT45 pTH125_300_SS_m10_pT20 pTH125_300_SS_m10_pT50; do
+        ls "${SAMPLE_DIR}/Pythia_5p36TeV_pp_hQCD_DiMu_${s}.FullSimPP24.NTUP.part"*.root >/dev/null 2>&1 \
+            || fail "additional sample ${s} not in the farm (SkimCode/scripts/fullsim_pp24_additional_to_lgd.sh)"
+    done
     # AMI weights = the PYTHIA EVGEN's (the proton-PDF "_pdf" production for the pp24 FULL sample),
     # read from the evgen's ami_info_PDF/ -- never from a copy in the sample dir (FullSimSampleType.h).
     AMI_DIR_PDF="/usatlas/u/yuhanguo/usatlasdata/pythia_truth_full_sample/pythia_5p36TeV/ami_info_PDF"

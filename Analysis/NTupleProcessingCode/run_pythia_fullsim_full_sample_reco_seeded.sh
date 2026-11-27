@@ -23,7 +23,7 @@ source $ATLAS_LOCAL_ROOT_BASE/user/atlasLocalSetup.sh --quiet
 lsetup "views LCG_107a_ATLAS_2 x86_64-el9-gcc13-opt"
 
 # xrootd reads need a grid proxy for the whole run (a mid-run expiry is now a fatal read error)
-if ! voms-proxy-info -exists -valid 12:00 >/dev/null 2>&1; then
+if ! openssl x509 -checkend 43200 -noout -in "${X509_USER_PROXY:-/tmp/x509up_u$(id -u)}" >/dev/null 2>&1; then
     echo "ERROR: no grid proxy valid for >= 12 h (voms-proxy-init -voms atlas -valid 96:00)"; exit 1
 fi
 

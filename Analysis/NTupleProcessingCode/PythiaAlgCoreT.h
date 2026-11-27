@@ -132,15 +132,9 @@ protected:
     std::vector<long> nentries_per_kin;
     TTree* meta_tree_out = nullptr;
     // ---- FULLSIM event bookkeeping written to meta_tree_out (added 2026-09-09) ----
-    // WHY: fullsim_weight_factor is normalised to N_beam (ProcessDataHook), but the event
-    // loop runs over N_proc = min(N_beam, nevents_max). A run truncated by nevents_max
-    // therefore writes N_proc events' worth of pairs carrying an N_beam normalisation, i.e.
-    // an absolute cross-section low by exactly N_proc/N_beam. Every other handle on the
-    // denominator -- the weight itself, the NTUP chain entry count, and AMI totalEvents --
-    // returns N_beam and they all AGREE with each other, so nothing could detect it. This is
-    // reachable: the pipeline smoke test passes NEVENTS_MAX through the same run script while
-    // the output suffix stays "_full", so a truncated file can land on the nominal path.
-    // Recording both numbers makes the discrepancy visible to any consumer.
+    // WHY: the event loop runs over N_proc = min(N_beam, nevents_max) (per sample when additional samples are
+    // chained) and the weight is normalised to the PROCESSED events; a truncated run on a nominal path is
+    // recognisable only because the file records both numbers.
     // Flat index [ikin * nBeamTypes + ibeam]; sized once in InitOutputTreesExtra_PythiaCore
     // and never resized after, so the Branch() addresses stay valid.
     std::vector<Long64_t> meta_nproc_kn_beam;   // events actually looped over
@@ -380,8 +374,29 @@ public:
     // starts at 4 GeV like data (mu4_fine_q_eta_no_dr_scale.md D15). Output suffix "_mupt4".
     double fullsim_reco_mu_pt_min = 4.5;
 
+    // pp24 FULL sample: chain the additional high-pT / same-sign samples (FullSimSampleType.h PP24AdditionalSamples)
+    // onto their pT-hat slice and weight every event with w = 1/sum_i L_i Theta_i (no double counting; see
+    // docs/tracking/pp24_fullsim_additional_highpt_ss_samples.md). Default ON; OFF = base sample only, output suffix
+    // "_baseonly". No effect on any other sample.
+    bool fullsim_use_additional_samples = true;
+    bool IsPP24Full() const {
+        return is_fullsim && !is_fullsim_overlay && fullsim_sample_type == FullSimSampleType::pp && !isTestSample;
+    }
+    bool UseAdditionalSamples() const { return fullsim_use_additional_samples && IsPP24Full(); }
+    // One entry per sample of a slice, chain order, [0] = base sample (filter theta = 1 for every event).
+    struct FullsimSample {
+        std::string name; int dsid; bool base; bool same_sign; double pair_pt_min;
+        double sigma_eff;                  // sigma * genFiltEff [nb], own AMI
+        Long64_t first = 0, n = 0;         // entry range [first, first + n) in the slice chain
+        Long64_t n_proc = 0; double lumi = 0.;   // events processed; L = n_proc / sigma_eff [1/nb]
+        Long64_t n_fail_own = 0;           // additional sample: events failing their own emulated filter
+        Long64_t n_pass = 0;               // BASE-sample events passing this filter (normalization closure)
+    };
+    std::vector<std::vector<FullsimSample>> fullsim_samples_kn;   // [ikin]; empty unless UseAdditionalSamples()
+
     std::string FullsimAutoSuffix() const {
         std::string x;
+        if (IsPP24Full() && !fullsim_use_additional_samples) x += "_baseonly";
         if (!overlay_config_set.empty()) x += "_cfgset_" + overlay_config_set;
         if (fullsim_only_kin >= 0)       x += "_kin" + std::to_string(fullsim_only_kin);
         if (fullsim_reco_mu_pt_min != 4.5) {
@@ -527,6 +542,13 @@ public:
     void ProcessDataHook();
     void PerformTruthPairAnalysisHook() {
         (CallPerformTruthPairAnalysis<Extras>(), ...);
+    }
+    // Does the current event pass an additional-sample generator filter (FullSimSampleType.h PP24AdditionalSample)?
+    // Evaluated by PythiaFullSimExtras on truth_muon_*; throws if no Extras provides it.
+    bool PassGeneratorPairFilterHook(bool same_sign, double pair_pt_min) {
+        if constexpr (requires { self().PassGeneratorPairFilter(same_sign, pair_pt_min); })
+            return self().PassGeneratorPairFilter(same_sign, pair_pt_min);
+        throw std::runtime_error("PassGeneratorPairFilterHook: no truth-muon branches in this class");
     }
     void ProcessEventFullsimHook(int ev_num) {
         (CallProcessEventFullsim<Extras>(ev_num), ...);

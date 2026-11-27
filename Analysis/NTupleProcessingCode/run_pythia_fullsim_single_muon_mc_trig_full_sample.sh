@@ -35,18 +35,24 @@ export ATLAS_LOCAL_ROOT_BASE=/cvmfs/atlas.cern.ch/repo/ATLASLocalRootBase
 source $ATLAS_LOCAL_ROOT_BASE/user/atlasLocalSetup.sh --quiet
 lsetup "views LCG_107a_ATLAS_2 x86_64-el9-gcc13-opt"
 
+# xrootd reads need a grid proxy for the whole run
+if ! openssl x509 -checkend 43200 -noout -in "${X509_USER_PROXY:-/tmp/x509up_u$(id -u)}" >/dev/null 2>&1; then
+    echo "ERROR: no grid proxy valid for >= 12 h (voms-proxy-init -voms atlas -valid 96:00)"; exit 1
+fi
+
 root -b -l << ROOTEOF
 	.L PythiaAnalysisClasses.h+
 
 	PythiaFullSimAnalysis py(0);
 	// isTestSample stays FALSE (default) = the FULL production. Do NOT set it true.
 	py.fullsim_input_dir_override = "${FARM_DIR}";
+	py.fullsim_farm_via_xrootd    = true;   // NFS reads of LGD hang; needs a grid proxy
 	py.expected_ami_dsids         = {803015, 803016, 803017, 803018, 803019, 803020};
 	py.fill_kn_trees_fullsim      = true;
 	py.store_mc_trigger           = true;
 	py.output_single_muon_tree    = true;
 	py.extra_output_suffix        = "_single_muon_full";
 	py.nevents_max                = ${NEVENTS_MAX};
-	py.Run();
+	try { py.Run(); } catch (const std::exception& e) { std::cerr << "FATAL: " << e.what() << std::endl; gSystem->Exit(1); }
 	.q;
 ROOTEOF

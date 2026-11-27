@@ -131,6 +131,9 @@ protected:
     // on the singles turn-on. (mc_trigger_efficiency.md round-5 change #1: this REVERTS the
     // 2026-07-14 reco-seeded ProcessEventFullsimMCTrig / IsRealRecoMuon, now deleted.)
     void ProcessEventFullsim(int ev_num);
+    // Generator pair filter of the additional pp24 samples (xAODDiLeptonMassFilter, definition in FullSimSampleType.h),
+    // emulated on the status-1 truth muons (truth_muon_*; no Geant4 secondaries there, verified 2026-11-24).
+    bool PassGeneratorPairFilter(bool same_sign, double pair_pt_min) const;
     // RECO-seeded overlay pairs with per-muon provenance (store_reco_seeded_pairs; see
     // PythiaAlgCoreT.h). Called from ProcessEventFullsim; the nominal path is untouched.
     void ProcessEventRecoSeeded(int ev_num);

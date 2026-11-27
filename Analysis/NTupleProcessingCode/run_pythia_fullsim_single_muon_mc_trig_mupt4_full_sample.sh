@@ -39,6 +39,11 @@ export ATLAS_LOCAL_ROOT_BASE=/cvmfs/atlas.cern.ch/repo/ATLASLocalRootBase
 source $ATLAS_LOCAL_ROOT_BASE/user/atlasLocalSetup.sh --quiet
 lsetup "views LCG_107a_ATLAS_2 x86_64-el9-gcc13-opt"
 
+# xrootd reads need a grid proxy for the whole run
+if ! openssl x509 -checkend 43200 -noout -in "${X509_USER_PROXY:-/tmp/x509up_u$(id -u)}" >/dev/null 2>&1; then
+    echo "ERROR: no grid proxy valid for >= 12 h (voms-proxy-init -voms atlas -valid 96:00)"; exit 1
+fi
+
 root -b -l << ROOTEOF
 	.L PythiaAnalysisClasses.h+
 
@@ -55,6 +60,6 @@ root -b -l << ROOTEOF
 	py.fullsim_reco_mu_pt_min     = 4.0;   // mu4 trig-eff mode -> "_mupt4"
 	py.extra_output_suffix        = "_single_muon_full";
 	py.nevents_max                = ${NEVENTS_MAX};
-	py.Run();
+	try { py.Run(); } catch (const std::exception& e) { std::cerr << "FATAL: " << e.what() << std::endl; gSystem->Exit(1); }
 	.q;
 ROOTEOF

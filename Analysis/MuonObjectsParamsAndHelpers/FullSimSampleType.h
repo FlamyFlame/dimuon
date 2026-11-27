@@ -192,6 +192,37 @@ inline std::vector<int> PythiaEvgenDsids(PythiaEvgen e) {
     return v;
 }
 
+// ADDITIONAL SAMPLES OF THE pp24 FULL SAMPLE (docs/tracking/pp24_fullsim_additional_highpt_ss_samples.md).
+// Same process as the base FULL sample (PythiaEvgen::PDF) with a tighter generator filter: at least one pair of
+// final-state truth muons (pT >= 3.7 GeV, |eta| <= 2.5 each) with 0 < m < 10 GeV, pair pT > pair_pt_min and, if
+// same_sign, equal charges (xAODDiLeptonMassFilter). They overlap the base sample and each other, so they are
+// combined event by event: w = 1 / sum_i L_i Theta_i, L_i = N_i/(sigma_i eps_i) (PythiaAlgCoreT). Evgen tag e8631;
+// each sample has its OWN AMI file (ami_info_PDF_e8631_filtered/, keyed by slice + filter) and DSID.
+struct PP24AdditionalSample {
+    int dsid; int pth_lo; int pth_hi; std::string filter; bool same_sign; double pair_pt_min;   // pair_pt_min [GeV]; < 0 = none
+    std::string NtupPattern() const {
+        return "Pythia_5p36TeV_pp_hQCD_DiMu_pTH" + std::to_string(pth_lo) + "_" + std::to_string(pth_hi) + "_" + filter
+             + ".FullSimPP24.NTUP.part*.root";
+    }
+    std::string AmiFileName() const {
+        return "ami_info_mc23_5p36TeV_Py8EG_A14_pp_hQCD_DiMu_pTH" + std::to_string(pth_lo) + "_" + std::to_string(pth_hi)
+             + "_pdf_" + filter + ".txt";
+    }
+};
+inline const std::vector<PP24AdditionalSample>& PP24AdditionalSamples() {
+    static const std::vector<PP24AdditionalSample> v = {
+        {803342,  24,  40, "SS_m10",      true,  -1.},
+        {803340,  40,  70, "SS_m10_pT20", true,  20.},
+        {803341,  70, 125, "m10_pT45",    false, 45.},
+        {803336,  70, 125, "SS_m10_pT20", true,  20.},
+        {803338, 125, 300, "m10_pT45",    false, 45.},
+        {803339, 125, 300, "SS_m10_pT20", true,  20.},
+        {803337, 125, 300, "SS_m10_pT50", true,  50.}};
+    return v;
+}
+inline std::string PP24AdditionalAmiDir()  { return PythiaTruthSampleDir() + "ami_info_PDF_e8631_filtered/"; }
+inline std::string PP24AdditionalEvgenTag() { return "e8631"; }
+
 // HIJING-OVERLAY PRODUCTION CONFIGURATION TAG (user decision 2026-09-17). Every overlay
 // dataset is one point of a (vertex z, impact-parameter interval) grid on top of the
 // (isospin beam, pT-hat slice) grid already spelled out in the sample name, so the NTUP

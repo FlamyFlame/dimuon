@@ -161,6 +161,25 @@ void PythiaFullSimExtras<PairT, MuonT, Derived>::InitInputExtra(){
 }
 
 template <class PairT, class MuonT, class Derived>
+bool PythiaFullSimExtras<PairT, MuonT, Derived>::PassGeneratorPairFilter(bool same_sign, double pair_pt_min) const {
+    std::vector<std::pair<TLorentzVector, int>> mu;   // filter muons: pT >= 3.7 GeV, |eta| <= 2.5
+    for (size_t i = 0; i < truth_muon_pt->size(); ++i) {
+        const double pt = fabs(truth_muon_pt->at(i));   // MeV
+        if (pt < 3700. || fabs(truth_muon_eta->at(i)) > 2.5) continue;
+        TLorentzVector p;
+        p.SetPtEtaPhiM(pt / 1000., truth_muon_eta->at(i), truth_muon_phi->at(i), 0.1056584);
+        mu.emplace_back(p, truth_muon_ch->at(i));
+    }
+    for (size_t i = 0; i < mu.size(); ++i)
+        for (size_t j = i + 1; j < mu.size(); ++j) {
+            if (same_sign && mu[i].second != mu[j].second) continue;
+            const TLorentzVector p = mu[i].first + mu[j].first;
+            if (p.M() > 0. && p.M() < 10. && p.Pt() > pair_pt_min) return true;
+        }
+    return false;
+}
+
+template <class PairT, class MuonT, class Derived>
 void PythiaFullSimExtras<PairT, MuonT, Derived>::FinalizeExtra(){
     auto pct = [](long long a, long long b){ return b > 0 ? 100.0 * a / b : 0.0; };
 

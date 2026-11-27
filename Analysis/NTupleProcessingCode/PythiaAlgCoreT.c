@@ -648,6 +648,41 @@ inline std::vector<std::pair<Long64_t, Long64_t>> FindPythiaDuplicates(const std
     return dup;
 }
 
+// Entries of one pp24 FULL sample as verified by the farm bookkeeping: last line of <dir>/merging-record.txt
+// starting with `ntup_pattern` ("<pattern> | RSE | date | N entries ..."). -1 = not recorded.
+inline Long64_t PP24FullRecordedEntries(const std::string& dir, const std::string& ntup_pattern) {
+    std::ifstream f(dir + "merging-record.txt");
+    std::string line; Long64_t n = -1;
+    while (std::getline(f, line)) {
+        if (line.rfind(ntup_pattern + " |", 0) != 0) continue;
+        const size_t p = line.rfind("| ");
+        std::istringstream(line.substr(p + 2)) >> n;
+    }
+    return n;
+}
+
+// sigma * genFiltEff [nb] of an additional pp24 sample from its OWN AMI file; DSID and e-tag are checked.
+inline double ReadPP24AdditionalAmi(const PP24AdditionalSample& s) {
+    const std::string path = PP24AdditionalAmiDir() + s.AmiFileName();
+    std::ifstream ami(path);
+    if (!ami.good()) throw std::runtime_error("PP24AdditionalSamples: missing AMI file " + path);
+    double sigma = 0., eff = 0.; int dsid = -1; std::string etag, line;
+    while (std::getline(ami, line)) {
+        const size_t c = line.find(':');
+        if (c == std::string::npos) continue;
+        std::string key; std::istringstream(line.substr(0, c)) >> key;
+        std::istringstream val(line.substr(c + 1));
+        if      (key == "crossSection")  val >> sigma;
+        else if (key == "genFiltEff")    val >> eff;
+        else if (key == "datasetNumber") val >> dsid;
+        else if (key == "version")       val >> etag;
+    }
+    if (dsid != s.dsid || etag != PP24AdditionalEvgenTag() || !(sigma > 0.) || !(eff > 0.))
+        throw std::runtime_error("PP24AdditionalSamples: AMI PROVENANCE MISMATCH in " + path + ": datasetNumber="
+            + std::to_string(dsid) + " version=" + etag + ", expected " + std::to_string(s.dsid) + " " + PP24AdditionalEvgenTag());
+    return sigma * eff;
+}
+
 template <class PairT, class MuonT, class Derived, class... Extras>
 void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCore() {
     // kn_batch is unused for fullsim (all ranges processed together)
@@ -695,6 +730,7 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
             }
         }
     }
+    fullsim_samples_kn.assign(nKinRanges, {});
     fullsim_file_cfg_kn_beam.assign(nKinRanges, std::vector<std::vector<int>>(nBeamTypes));
     fullsim_dropped_duplicates.clear();
     fullsim_dup_entries_kn_beam.assign(nKinRanges, std::vector<std::set<Long64_t>>(nBeamTypes));
@@ -842,6 +878,57 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
                 else
                     std::cout << "InitInputFullsim: no input (skip): " << fparts << std::endl;
                 continue;
+            }
+            // chained == recorded entries, for the base and every additional sample: a file that cannot be opened
+            // counts as 0 entries in GetEntries(), silently changing L_i between runs
+            auto check_record = [&](const std::string& pattern, Long64_t n) {
+                const Long64_t rec = PP24FullRecordedEntries(fullsim_input_dir, pattern);
+                if (rec == n || (rec < 0 && allow_missing_slices)) return;
+                throw std::runtime_error("InitInputFullsim: " + pattern + ": chained " + std::to_string(n)
+                    + " entries, merging-record.txt says " + std::to_string(rec) + " (unreadable file / proxy / stale farm?)");
+            };
+            if (IsPP24Full() && ibeam == 0) check_record(fparts.substr(fullsim_input_dir.size()), ch->GetEntries());
+            // ---- additional samples of this slice (pp24 FULL only): chained AFTER the base files ----
+            if (UseAdditionalSamples() && ibeam == 0) {
+                auto& smp = fullsim_samples_kn[ikin];
+                smp.push_back({"base", -1, true, false, -1., 0.});
+                smp.back().n = ch->GetEntries();
+                for (const auto& a : PP24AdditionalSamples()) {
+                    if (a.pth_lo != kin_lo || a.pth_hi != kin_hi) continue;
+                    const std::string pat = fullsim_input_dir + a.NtupPattern();
+                    glob_t g;
+                    const int gr = glob(pat.c_str(), 0, nullptr, &g);
+                    if (gr != 0) {
+                        if (!allow_missing_slices)
+                            throw std::runtime_error("InitInputFullsim: additional sample " + std::to_string(a.dsid)
+                                + " has no files (" + pat + "); fullsim_use_additional_samples=false for a base-only run");
+                        std::cout << "InitInputFullsim: WARNING additional sample missing, skipped: " << pat << std::endl;
+                        continue;
+                    }
+                    const Long64_t first = ch->GetEntries();
+                    for (size_t k = 0; k < g.gl_pathc; ++k) {
+                        std::string path = g.gl_pathv[k];
+                        if (fullsim_farm_via_xrootd) {
+                            char buf[4096];
+                            const ssize_t len = readlink(g.gl_pathv[k], buf, sizeof(buf) - 1);
+                            const std::string target(buf, len > 0 ? len : 0);
+                            if (target.rfind("/pnfs/", 0) != 0) { globfree(&g); throw std::runtime_error("fullsim_farm_via_xrootd: symlink target is not /pnfs: " + path); }
+                            path = "root://dcgftp.usatlas.bnl.gov:1096/" + target;
+                        }
+                        if (ch->Add(path.c_str()) != 1) { globfree(&g); throw std::runtime_error("InitInputFullsim: cannot add " + path); }
+                        ++add_ret;
+                    }
+                    const int nparts = (int)g.gl_pathc;
+                    globfree(&g);
+                    FullsimSample s{a.filter, a.dsid, false, a.same_sign, a.pair_pt_min, ReadPP24AdditionalAmi(a)};
+                    s.first = first;
+                    s.n     = ch->GetEntries() - first;
+                    if (s.n <= 0) throw std::runtime_error("InitInputFullsim: 0 entries in " + pat);
+                    check_record(a.NtupPattern(), s.n);
+                    std::cout << "  additional sample " << a.dsid << " " << a.filter << ": " << s.n << " events, " << nparts
+                              << " files, sigma*eff=" << s.sigma_eff << " nb" << std::endl;
+                    smp.push_back(s);
+                }
             }
             ch->SetMakeClass(1);
             Long64_t nent = ch->GetEntries();
@@ -1029,6 +1116,10 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
                 // must convert nb->pb (x1000). The weight unit CANCELS in reco-eff ratios and
                 // area-normalized fit templates, so most uses are unaffected.
                 ami_weight_kn_beam[ikin][ibeam] = crossSection * genFiltEff;
+                if (UseAdditionalSamples() && ibeam == 0) {   // base sample of the event-by-event combination
+                    fullsim_samples_kn[ikin].at(0).sigma_eff = crossSection * genFiltEff;
+                    fullsim_samples_kn[ikin].at(0).dsid      = datasetNumber;
+                }
                 std::cout << "  AMI: crossSection=" << crossSection << " nb, genFiltEff=" << genFiltEff
                           << " -> ami_weight=" << ami_weight_kn_beam[ikin][ibeam] << " nb" << std::endl;
             }
@@ -1419,6 +1510,22 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
                 // (N_proc == N_beam there) and fixes precisely the truncated case.
                 Long64_t N_proc = (this->nevents_max <= 0) ? N_beam
                                   : std::min<Long64_t>(N_beam, this->nevents_max);
+                // pp24 FULL with additional samples: nevents_max truncates EACH sample (N_proc = their sum) and
+                // every sample enters with L_i of its own processed events.
+                std::vector<FullsimSample>* smp = fullsim_samples_kn.at(ikin).size() > 1 ? &fullsim_samples_kn[ikin] : nullptr;
+                if (smp) {
+                    if (ibeam != 0 || nom_ratio != 1.) throw std::runtime_error("additional samples: pp beam with isospin weight 1 only");
+                    N_proc = 0;
+                    for (auto& s : *smp) {
+                        s.n_proc = (this->nevents_max <= 0) ? s.n : std::min<Long64_t>(s.n, this->nevents_max);
+                        s.lumi   = s.n_proc / s.sigma_eff;
+                        N_proc  += s.n_proc;
+                        std::cout << "  sample " << s.dsid << " " << s.name << ": N=" << s.n_proc << "/" << s.n
+                                  << " sigma*eff=" << s.sigma_eff << " nb, L=" << s.lumi << " /nb" << std::endl;
+                    }
+                }
+
+                else if (UseAdditionalSamples() && fullsim_samples_kn[ikin].size() == 1) fullsim_samples_kn[ikin][0].n_proc = N_proc;
 
                 // fullsim_weight_factor is in **nb** (ami_w is nb; see AMI-read comment above).
                 // N_norm = processed events that are not dropped duplicates (N_proc itself stays the entry-loop bound)
@@ -1429,11 +1536,11 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
                 std::cout << "Fullsim pTH" << kin_lo << "_" << kin_hi
                           << " beam=" << beam_names.at(ibeam)
                           << " N=" << N_norm << "/" << N_beam - (Long64_t)dup_entries.size()
-                          << " w_factor=" << fullsim_weight_factor << std::endl;
+                          << " w_factor=" << (smp ? std::string("event-by-event") : std::string(Form("%g", fullsim_weight_factor))) << std::endl;
 
-                // Record BOTH numbers (see PythiaAlgCoreT.h): the weight above is normalised
-                // to N_beam while this loop covers N_proc, so a consumer can only detect a
-                // truncated run if the file carries them both.
+                // Record BOTH numbers (see PythiaAlgCoreT.h): events processed vs available, so a consumer can
+                // detect a truncated run. With additional samples (pp24 FULL) both are totals over the slice's
+                // samples; the per-sample N, sigma*eff live in meta_tree_out UserInfo "pp24_full_samples".
                 {
                     const size_t idx = static_cast<size_t>(ikin) * nBeamTypes + ibeam;
                     if (idx < meta_nproc_kn_beam.size()) {
@@ -1444,17 +1551,21 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
                 if (N_proc < N_beam) {
                     meta_fullsim_truncated = true;
                     std::cout << "  ##### WARNING: TRUNCATED RUN (nevents_max) -- this chain's"
-                              << " pairs are normalised to N_beam=" << N_beam
-                              << " but only " << N_proc << " events were processed, so any"
-                              << " ABSOLUTE cross-section from this file is low by a factor "
-                              << (static_cast<double>(N_proc) / static_cast<double>(N_beam))
-                              << ". Ratios (reco-eff etc.) are unaffected. #####" << std::endl;
+                              << " events: " << N_proc << " of " << N_beam << " processed; the weight is"
+                              << " normalised to the PROCESSED events (per sample). #####" << std::endl;
                 }
 
-                for (Long64_t jev = 0; jev < N_proc; jev++) {
+                int      is_cur = 0;                              // sample index / counter of the current sample
+                const Long64_t jend = smp ? N_beam : N_proc;
+                for (Long64_t jev = 0; jev < jend; jev++) {
+                    if (smp) {   // per-sample truncation; jev (-> ev_num) is the entry in the slice chain, unique per slice
+                        while (jev >= (*smp)[is_cur].first + (*smp)[is_cur].n) ++is_cur;
+                        const auto& s = (*smp)[is_cur];
+                        if (jev >= s.first + s.n_proc) { jev = s.first + s.n - 1; continue; }
+                    }
                     if (dup_entries.count(jev)) continue;   // second copy of a Pythia event (not in N_norm)
                     if (jev % 10000 == 0)
-                        std::cout << "  event " << jev << " / " << N_proc << std::endl;
+                        std::cout << "  event " << jev << " / " << jend << std::endl;
                     // A file that cannot be (re)opened mid-loop makes LoadTree < 0 and GetEntry return 0 (not -1):
                     // just as fatal as a read error below (its events are in N_beam).
                     if (ch->LoadTree(jev) < 0)
@@ -1482,8 +1593,36 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
                         throw std::runtime_error("InitInputFullsim/loop: read error at entry " + std::to_string(jev)
                             + " of pTH" + std::to_string(ikin) + " beam " + std::to_string(ibeam)
                             + " -- refusing to skip it (N_beam would be wrong)");
+                    if (nb == 0 && smp) throw std::runtime_error("fullsim loop: empty read at entry " + std::to_string(jev)
+                        + " (counted in L_i) -- refusing to skip it");
                     if (nb == 0) continue;
+                    if (smp) {
+                        // w = 1 / sum_i L_i Theta_i (tracking doc §3). Theta_own = 1 by construction (the generator
+                        // filter accepted the event); a failure of the emulation is counted and bounded below.
+                        double L = 0.;
+                        for (int is = 0; is < (int)smp->size(); ++is) {
+                            auto& s = (*smp)[is];
+                            bool pass = s.base || PassGeneratorPairFilterHook(s.same_sign, s.pair_pt_min);
+                            if (is == is_cur && !pass) { ++s.n_fail_own; pass = true; }
+                            if (is_cur == 0 && pass) ++s.n_pass;
+                            if (pass) L += s.lumi;
+                        }
+                        fullsim_weight_factor = 1. / L;
+                    }
                     ProcessEventFullsimHook(static_cast<int>(jev));
+                }
+                if (smp) {
+                    const auto& b = smp->at(0);
+                    for (const auto& s : *smp) {
+                        if (s.base) continue;
+                        const double sig_base = s.n_pass / b.lumi;
+                        std::cout << "  additional sample " << s.dsid << " " << s.name << ": own-filter failures " << s.n_fail_own << "/" << s.n_proc
+                                  << "; sigma(base, in filter)/sigma*eff = " << sig_base / s.sigma_eff << " +- "
+                                  << (s.n_pass > 0 ? sig_base / s.sigma_eff / std::sqrt((double)s.n_pass) : 0.) << std::endl;
+                        if (s.n_fail_own > 2 + 1e-4 * s.n_proc)
+                            throw std::runtime_error("additional sample " + std::to_string(s.dsid) + ": " + std::to_string(s.n_fail_own)
+                                + " events fail their own generator filter -- wrong filter emulation or wrong files");
+                    }
                 }
             }
         }
@@ -1492,6 +1631,15 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
         // getIsPrivate() (InitializeExtra_PythiaCore), so every fullsim pair file carried an
         // EMPTY meta tree and recorded nothing about how many events it had processed.
         if (meta_tree_out) meta_tree_out->Fill();
+        if (meta_tree_out && UseAdditionalSamples()) {   // provenance of the event-by-event combination
+            std::ostringstream os;
+            os << "w = 1/sum_i L_i Theta_i; ";
+            for (int k = 0; k < nKinRanges; ++k)
+                for (const auto& s : fullsim_samples_kn[k])
+                    os << "kin" << k << " DSID=" << s.dsid << " " << s.name << " N=" << (s.n_proc > 0 ? s.n_proc : s.n)
+                       << " sigma_eff_nb=" << s.sigma_eff << " n_base_pass=" << s.n_pass << " n_fail_own=" << s.n_fail_own << "; ";
+            meta_tree_out->GetUserInfo()->Add(new TNamed("pp24_full_samples", os.str().c_str()));
+        }
         if (meta_fullsim_truncated)
             std::cout << "##### NOTE: at least one (kn,beam) chain was truncated by"
                       << " nevents_max; meta_tree_out records N_proc vs N_beam per chain."
