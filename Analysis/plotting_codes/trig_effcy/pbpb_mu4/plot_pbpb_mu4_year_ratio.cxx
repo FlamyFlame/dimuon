@@ -13,7 +13,7 @@
 //                                                first cell widened to the q*eta axis start (-2.4: those muons are in the analysis,
 //                                                no -2.4 gap window; USER 2026-11-26); years overlaid; illustrative
 //            ratio_to_24_25_26.csv, ratio_to_24_25_26_coarse_q_eta.csv, ratio_to_24_25_26_summary.txt
-//            centrality/ratio_to_24_25_26_vs_q_eta_ctr_pt<lo>_<hi>.png  one PNG per pT bin of the vs-q*eta rows (fine 4-8 GeV
+//            centrality/ratio_to_24_25_26_vs_q_eta_ctr_pt<lo>_<hi>.png  (shown as r_c / r_10-20%, USER 2026-11-27) one PNG per pT bin of the vs-q*eta rows (fine 4-8 GeV
 //                                                bins + merged >= 8 GeV), 2x2 = years, the 6 crossx centrality classes overlaid;
 //                                                r_Y,c = eps_Y,c / eps_base,c (baseline of the SAME class; USER 2026-11-26)
 //            centrality/ratio_to_24_25_26_2d_ctr_20YY.png  2D ratio per year, one subplot per centrality class (same-class baseline)
@@ -495,25 +495,33 @@ void plot_pbpb_mu4_year_ratio(std::string charge = "both")
             TCanvas c(Form("cctr_%d", s.ps.front()), "", 1600, 1120); c.Divide(2, 2, 0.001, 0.001);
             for (int iy = 0; iy < (int)kYears.size(); ++iy) {
                 const int y = kYears[iy];
-                double lo = 0.85, hi = 1.15;
+                double lo = 0.9, hi = 1.1;
                 std::vector<std::vector<Rat>> v(kNCtr, std::vector<Rat>(nq));
                 for (int k = 0; k < kNCtr; ++k) for (int q = 0; q < nq; ++q) {
                     Cnt ny, nb; const Rat a = CtrRatio(d, y, k, q, s.ps, &ny, &nb); v[k][q] = a;
                     fprintf(cc, "20%d,%s,%.2f,%.2f,%.4f,%.4f,%.0f,%.0f,%.0f,%.0f,%.5f,%.5f\n", y, GetDrCorrCtrBin(k, 24).tag.c_str(), qr[q].first, qr[q].second,
                             plo, phi, ny.k, ny.n, nb.k, nb.n, a.ok ? a.r : -1, a.ok ? a.e : -1);
-                    if (a.ok) { lo = std::min(lo, a.r - a.e - 0.02); hi = std::max(hi, a.r + a.e + 0.02); }
+                }
+                // double ratio to the reference class 10-20 % of the same year: r_{Y,c} / r_{Y,10-20} (disjoint data: errors in quadrature)
+                int kref = -1; for (int k = 0; k < kNCtr; ++k) if (GetDrCorrCtrBin(k, 24).lo == 10 && GetDrCorrCtrBin(k, 24).hi == 20) kref = k;
+                if (kref < 0) throw std::runtime_error("10-20% class not found");
+                std::vector<std::vector<Rat>> w(kNCtr, std::vector<Rat>(nq));
+                for (int k = 0; k < kNCtr; ++k) for (int q = 0; q < nq; ++q) if (k != kref) {
+                    w[k][q] = ChargeRatio(v[k][q], v[kref][q]);   // generic quotient of two independent ratios
+                    if (w[k][q].ok) { lo = std::min(lo, w[k][q].r - w[k][q].e - 0.02); hi = std::max(hi, w[k][q].r + w[k][q].e + 0.02); }
                 }
                 auto* p = c.cd(iy + 1); p->SetMargin(0.11, 0.02, 0.13, 0.25); p->SetTicks(1, 1);
                 TH1F* fr = p->DrawFrame(qe.front(), lo, qe.back(), hi);
-                fr->GetXaxis()->SetTitle("q#upoint#eta"); fr->GetYaxis()->SetTitle("#varepsilon(year, cent.) / #varepsilon(2024+25+26, cent.)");
+                fr->GetXaxis()->SetTitle("q#upoint#eta"); fr->GetYaxis()->SetTitle("r(cent.) / r(10-20%)");
                 Font(fr->GetXaxis(), 1.2); Font(fr->GetYaxis(), 1.5);
                 auto* l1 = new TLine(qe.front(), 1., qe.back(), 1.); l1->SetLineStyle(2); l1->SetLineColor(kGray + 2); l1->Draw();
-                auto* leg = new TLegend(0.11, 0.775, 0.98, 0.885); leg->SetNColumns(6); leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetTextFont(43); leg->SetTextSize(21);
+                auto* leg = new TLegend(0.11, 0.775, 0.98, 0.885); leg->SetNColumns(5); leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetTextFont(43); leg->SetTextSize(21);
                 for (int k = 0; k < kNCtr; ++k) {
+                    if (k == kref) continue;
                     auto* g = new TGraphAsymmErrors();
                     for (int q = 0; q < nq; ++q) {
-                        const Rat& a = v[k][q]; if (!a.ok) continue;
-                        const double w = qr[q].second - qr[q].first, x = 0.5 * (qr[q].first + qr[q].second) + w * 0.13 * (k - 0.5 * (kNCtr - 1));
+                        const Rat& a = w[k][q]; if (!a.ok) continue;
+                        const double wd = qr[q].second - qr[q].first, x = 0.5 * (qr[q].first + qr[q].second) + wd * 0.13 * (k - 0.5 * (kNCtr - 1));
                         const int n = g->GetN(); g->SetPoint(n, x, a.r); g->SetPointError(n, 0, 0, a.e, a.e);
                     }
                     g->SetMarkerColor(kCtrCol[k]); g->SetLineColor(kCtrCol[k]); g->SetMarkerStyle(kCtrMk[k]); g->SetMarkerSize(kCtrMk[k] == 33 ? 1.1 : 0.7);
@@ -522,7 +530,7 @@ void plot_pbpb_mu4_year_ratio(std::string charge = "both")
                 }
                 leg->Draw();
                 Txt(0.11, 0.950, Form("Pb+Pb 20%d / 2024+25+26, %.2f < p_{T} < %.2f GeV, ", y, plo, phi) + chgTex);
-                Txt(0.11, 0.900, kEpsTex, 22);
+                Txt(0.11, 0.900, "r = #varepsilon(year, cent.) / #varepsilon(2024+25+26, cent.);  #varepsilon = P(2mu4 | mu4, #DeltaR > 0.8)", 19);
             }
             c.SaveAs((cdir + Form("ratio_to_24_25_26_vs_q_eta_ctr_pt%s_%s.png", Form("%.2f", plo), Form("%.2f", phi))).c_str());
         }
