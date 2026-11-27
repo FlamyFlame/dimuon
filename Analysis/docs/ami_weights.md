@@ -222,6 +222,23 @@ is not read by anything.
 > **nothing** — not in the MC trigger efficiency, not in any cross-section. This is exactly the
 > silent failure the rule above exists to prevent.
 
+#### B1. **Additional samples of the pp24 FULL sample** — evgen `e8631` (Pythia 8.317, AthGeneration 23.6.71), DSIDs 803336–803342, fetched 2026-11-24 on the EVNT datasets
+
+Same process and proton PDF as B plus a generator pair filter (`PP24AdditionalSamples()`, `FullSimSampleType.h`). They OVERLAP B and
+each other: the event weight is **w = 1/Σ_i L_i Θ_i**, L_i = N_i/(σ_i ε_i) (`tracking/pp24_fullsim_additional_highpt_ss_samples.md` §3),
+never σε/N alone. Files: `pythia_truth_full_sample/pythia_5p36TeV/ami_info_PDF_e8631_filtered/` (`fetch_ami_info_PDF_e8631_filtered.sh`);
+guard = per-sample DSID + e-tag check (`ReadPP24AdditionalAmi`).
+
+| slice | filter | DSID | σ [nb] | genFiltEff | **σ·ε_filt [nb]** |
+|---|---|---|---|---|---|
+| pTH24_40 | SS, m<10 | 803342 | 101810 | 1.273815e-05 | **1.29687** |
+| pTH40_70 | SS, m<10, pT>20 | 803340 | 13114 | 3.785107e-06 | **0.049638** |
+| pTH70_125 | m<10, pT>45 | 803341 | 1176.9 | 4.367408e-05 | **0.051400** |
+| pTH70_125 | SS, m<10, pT>20 | 803336 | 1176.9 | 3.103392e-05 | **0.036524** |
+| pTH125_300 | m<10, pT>45 | 803338 | 82.552 | 2.756453e-04 | **0.022755** |
+| pTH125_300 | SS, m<10, pT>20 | 803339 | 82.552 | 1.280108e-04 | **0.010568** |
+| pTH125_300 | SS, m<10, pT>50 | 803337 | 82.552 | 1.383841e-05 | **0.0011424** |
+
 #### B2 (RETIRED 2026-09-17). "pbpb24 overlay test sample, its own AMI"
 
 Registered 2026-09-16 from `ami show dataset info` on the **AOD** dataset

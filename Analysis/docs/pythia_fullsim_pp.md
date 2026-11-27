@@ -183,3 +183,11 @@ Driver: `pipelines/run_mc_trigeff_truth_binned.sh` (truth chain + truth-vs-reco 
 | Weight | Standard MC weight | `ami_weight * nominal_beam_ratio / N_beam` |
 | Extra branches | None | `avg_centrality`, `FCal_Et_A/C` |
 | Plotter class | `PythiaFullsimRecoEffPlotter` | `PythiaFullsimRecoEffPlotterOverlay` |
+
+## Additional high-pT / same-sign samples of the FULL sample (2026-11-24)
+
+The FULL sample (803015–803020) includes 7 filtered additional samples (803336–803342, e8631; `FullSimSampleType.h`
+`PP24AdditionalSamples()`), chained after the base files of their pT-hat slice. Every event of a combined slice carries
+w = 1/Σ_i L_iΘ_i [nb] (L_i = N_i/(σ_iε_i), Θ_i = emulated generator filter) → no double counting; the weight is no longer constant
+within a slice, so **never use raw counts as a precision or a slice key**. Switch `fullsim_use_additional_samples` (default true; false →
+suffix `_baseonly`). AMI: `ami_weights.md` B1. Details: `tracking/pp24_fullsim_additional_highpt_ss_samples.md`.
