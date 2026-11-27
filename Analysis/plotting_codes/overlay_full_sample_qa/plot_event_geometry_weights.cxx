@@ -1,0 +1,301 @@
+// Plots of the event-geometry MC weights of derive_event_geometry_weights.cxx (vertex z hat fractions, N_trk^{HI Tight}
+// weight in occupancy-matched centrality 0-50 %) and their closure on Pb+Pb 2024 data. Tracking doc:
+// docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md D7-D13.
+//   ntrk_weight.png        : top = smoothed densities in 0-50 % (data, MC sum, MC per b component, MC unsmoothed);
+//                            bottom = w(N_trk) with the bootstrap band and the bandwidth x0.5 / x2 variations
+//   ntrk_fcal_closure.png  : N_trk (0-50 %) and FCal Sum E_T, data vs MC with the NTP weight / + new w_z / + w_z w_Ntrk
+//   vtxz_fractions.png     : MC event fraction per vertex-z point (NTP w_z, new w_z) vs the target hat fractions F
+//   ntrk_closure_per_class.png : N_trk shape per crossx centrality class inside 0-50 % (ParamsSet::ctrbins): data in FCal classes
+//                            (canonical FCal_ET_Bins_PbPb2024, by the 0.02 TeV FCal bin centre of the stored 2D histogram), MC in FCal
+//                            classes (new w_z) and MC in OCCUPANCY-matched classes (new w_z x w(N_trk); occ_ntrk_edges, D13)
+//   ntrk_vs_fcal_profile.png : <N_trk> vs FCal, error bar = standard deviation (TProfile "s"), data vs MC (new w_z); ratio of means
+// Normalization: N_trk panels -- each sample divided by its weighted number of events in OCCUPANCY 0-50 % (N_trk >= threshold, D13);
+// FCal panel -- by the weighted number of events with FCal >= FCal_ET_Bins_PbPb2024[49] (dashed line).
+// Usage: root -l -b -q 'plot_event_geometry_weights.cxx+("frozen20261125")'
+#include <cmath>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "TCanvas.h"
+#include "TFile.h"
+#include "TGraph.h"
+#include "TGraphAsymmErrors.h"
+#include "TH1D.h"
+#include "TLatex.h"
+#include "TLegend.h"
+#include "TLine.h"
+#include "TPad.h"
+#include "TParameter.h"
+#include "TROOT.h"
+#include "TStyle.h"
+#include "TSystem.h"
+#include "TVectorD.h"
+#include "TH2D.h"
+#include "TProfile.h"
+#include "TGraphErrors.h"
+
+#include "../../MuonObjectsParamsAndHelpers/ParamsSet.h"
+#include "../../MuonObjectsParamsAndHelpers/MuonPairPbPb.h"
+
+namespace evwp {
+struct FCalEdges2024 : PairPbPbExtras<MuonPairPbPb> { static const std::vector<float>& Get() { return FCal_ET_Bins_PbPb2024; } };
+const std::string kWDir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/hijing_overlay_event_geometry_weights/";
+const std::string kPlotBase = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sample_qa/event_geometry/weights_";
+void Fmt(TH1* h) { for (TAxis* a : {h->GetXaxis(), h->GetYaxis()}) { a->SetLabelFont(43); a->SetTitleFont(43); a->SetLabelSize(20); a->SetTitleSize(23); } }
+template <class T> T* Get(TFile& f, const std::string& n) { auto* o = dynamic_cast<T*>(f.Get(n.c_str())); if (!o) throw std::runtime_error("missing " + n); return o; }
+TLegend* Leg(double x0, double y0, double x1, double y1) { auto* l = new TLegend(x0, y0, x1, y1); l->SetBorderSize(0); l->SetFillStyle(0); l->SetTextFont(43); l->SetTextSize(18); return l; }
+}  // namespace evwp
+
+// wfile / outdir_override: tests only (outdir_override must be a session scratch dir under /tmp/claude-)
+void plot_event_geometry_weights(std::string tag = "frozen20261125", std::string wfile = "", std::string outdir_override = "")
+{
+    using namespace evwp;
+    gROOT->SetBatch(kTRUE); gStyle->SetOptStat(0); gStyle->SetOptTitle(0);
+    if (wfile.empty()) wfile = kWDir + "event_geometry_weights_" + tag + ".root";
+    const std::string outdir = outdir_override.empty() ? kPlotBase + tag + "/" : outdir_override + "/";
+    if (outdir.rfind("/usatlas/u/yuhanguo/usatlasdata/", 0) != 0 && outdir.rfind("/tmp/claude-", 0) != 0)
+        throw std::runtime_error("plots must go to the data area");
+    gSystem->mkdir(outdir.c_str(), true);
+    TFile f(wfile.c_str(), "READ");
+    const double e50 = Get<TParameter<double>>(f, "fcal_c050_edge_TeV")->GetVal();
+    TLatex tx; tx.SetNDC(); tx.SetTextFont(43); tx.SetTextSize(19);
+    const char* sel = "HLT_mu4, #geq 2 reconstructed muons";
+
+    // ================= 1. N_trk weight =================
+    {
+        TCanvas c("c1", "", 1000, 1000);
+        auto* top = new TPad("t", "", 0., 0.42, 1., 1.); top->SetMargin(0.17, 0.03, 0.02, 0.05);
+        auto* bot = new TPad("b", "", 0., 0., 1., 0.42); bot->SetMargin(0.17, 0.03, 0.22, 0.02);
+        for (TPad* p : {top, bot}) { p->SetTicks(1, 1); c.cd(); p->Draw(); }
+        top->cd();
+        auto* gd = Get<TGraph>(f, "kde_data_c050"); auto* gm = Get<TGraph>(f, "kde_mc_c050");
+        // unsmoothed MC (NTP weight x new w_z), 20-track bins, same normalization as the KDE (unit integral per track)
+        auto* hm = (TH1D*)Get<TH1D>(f, "validation/mc_ntrk_c050_wz")->Clone("hm"); hm->Rebin(20); hm->Scale(1. / hm->Integral(), "width");
+        double ymax = 0.; for (int i = 0; i < gd->GetN(); ++i) ymax = std::max({ymax, gd->GetY()[i], gm->GetY()[i]});
+        ymax = std::max(ymax, hm->GetBinContent(hm->GetMaximumBin()));
+        TH1F* fr = top->DrawFrame(0., 0., 3800., 1.3 * ymax); Fmt(fr); fr->GetXaxis()->SetLabelSize(0);
+        fr->GetYaxis()->SetTitle("(1/N_{occ. 0-50%}) dN/dN_{trk}"); fr->GetYaxis()->SetTitleOffset(2.3);
+        hm->SetMarkerStyle(24); hm->SetMarkerSize(0.6); hm->SetMarkerColor(kRed + 1); hm->SetLineColor(kRed + 1); hm->Draw("PE same");
+        const int cb[3] = {kAzure + 1, kGreen + 2, kOrange + 7};
+        const char* lb[3] = {"b 0-5 fm", "b 5-9 fm", "b 9-12 fm"};
+        std::vector<TGraph*> gb;
+        for (int b = 0; b < 3; ++b) { gb.push_back(Get<TGraph>(f, Form("kde_mc_c050_b%d", b))); gb[b]->SetLineColor(cb[b]); gb[b]->SetLineStyle(2); gb[b]->SetLineWidth(2); gb[b]->Draw("L same"); }
+        gm->SetLineColor(kRed + 1); gm->SetLineWidth(3); gm->Draw("L same");
+        gd->SetLineColor(kBlack); gd->SetLineWidth(3); gd->Draw("L same");
+        tx.DrawLatex(0.20, 0.89, sel); tx.DrawLatex(0.20, 0.83, "occupancy centrality 0-50 %");
+        auto* l = Leg(0.52, 0.52, 0.96, 0.92);
+        l->AddEntry(gd, "Pb+Pb 2024 data, smoothed", "L");
+        l->AddEntry(gm, "Pythia8 + HIJING overlay MC, smoothed", "L");
+        for (int b = 0; b < 3; ++b) l->AddEntry(gb[b], Form("MC %s, smoothed", lb[b]), "L");
+        l->AddEntry(hm, "MC, not smoothed", "PE");
+        l->Draw();
+        bot->cd();
+        auto* gw = Get<TGraph>(f, "w_ntrk_hitight_c050"); auto* gr = Get<TGraph>(f, "w_ntrk_hitight_c050_boot_rms");
+        auto* gl = Get<TGraph>(f, "w_ntrk_hitight_c050_bw0p5"); auto* gh = Get<TGraph>(f, "w_ntrk_hitight_c050_bw2");
+        // draw only where the weight is APPLIED: [w_ntrk_valid_min, w_ntrk_valid_max] (lower end = occupancy 0-50 % threshold;
+        // below it w = 1 by D9, dashed line at w = 1); the dotted vertical line marks the domain edge
+        const int vmin = Get<TParameter<int>>(f, "w_ntrk_valid_min")->GetVal(), vmax = Get<TParameter<int>>(f, "w_ntrk_valid_max")->GetVal();
+        auto In = [&](double x) { return x >= vmin && x <= vmax; };
+        auto Cut = [&](TGraph* g) { auto* o = new TGraph(); for (int i = 0; i < g->GetN(); ++i) if (In(g->GetX()[i])) o->SetPoint(o->GetN(), g->GetX()[i], g->GetY()[i]); return o; };
+        auto* band = new TGraphAsymmErrors();
+        for (int i = 0; i < gw->GetN(); ++i) if (In(gw->GetX()[i])) { const int k = band->GetN(); band->SetPoint(k, gw->GetX()[i], gw->GetY()[i]); band->SetPointError(k, 0., 0., gr->GetY()[i], gr->GetY()[i]); }
+        double wmax = 0.; for (int i = 0; i < band->GetN(); ++i) wmax = std::max(wmax, band->GetY()[i] + band->GetErrorYhigh(i));
+        TH1F* f2 = bot->DrawFrame(0., 0., 3800., 1.25 * wmax); Fmt(f2);
+        f2->GetXaxis()->SetTitle("N_{trk}^{HI Tight}"); f2->GetXaxis()->SetTitleOffset(1.0);
+        f2->GetYaxis()->SetTitle("weight w(N_{trk})"); f2->GetYaxis()->SetTitleOffset(2.3); f2->GetYaxis()->SetNdivisions(505);
+        band->SetFillColorAlpha(kGray + 1, 0.5); band->SetLineColor(kGray + 1); band->Draw("3 same");
+        auto* cl = Cut(gl); auto* ch = Cut(gh); auto* cw = Cut(gw);
+        cl->SetLineColor(kAzure + 2); cl->SetLineStyle(2); cl->SetLineWidth(2); ch->SetLineColor(kOrange + 7); ch->SetLineStyle(2); ch->SetLineWidth(2);
+        cw->SetLineColor(kBlack); cw->SetLineWidth(2);
+        cl->Draw("L same"); ch->Draw("L same"); cw->Draw("L same");
+        auto* one = new TLine(0., 1., 3800., 1.); one->SetLineStyle(3); one->Draw();
+        const int nthr = Get<TParameter<int>>(f, "occ_ntrk_c050_threshold")->GetVal();
+        auto* w1 = new TLine(0., 1., nthr, 1.); w1->SetLineColor(kBlack); w1->SetLineWidth(2); w1->SetLineStyle(2); w1->Draw();
+        auto* edge = new TLine(nthr, 0., nthr, 1.25 * wmax); edge->SetLineColor(kGray + 2); edge->SetLineStyle(3); edge->Draw();
+        auto* l2 = Leg(0.21, 0.70, 0.80, 0.96); l2->SetNColumns(2);
+        l2->AddEntry(cw, "data / MC (smoothed)", "L"); l2->AddEntry(band, "bootstrap over HIJING events", "F");
+        l2->AddEntry(cl, "bandwidth #times 0.5", "L"); l2->AddEntry(ch, "bandwidth #times 2", "L"); l2->Draw();
+        c.SaveAs((outdir + "ntrk_weight.png").c_str());
+    }
+
+    // ================= 2. closure: N_trk (0-50 %) and FCal =================
+    {
+        TCanvas c("c2", "", 1800, 820);
+        const char* st[3] = {"ntp", "wz", "wz_wntrk"};
+        const char* sl[3] = {"MC, production weight", "MC, new w_{z}", "MC, new w_{z} #times w(N_{trk})"};
+        const int sc[3] = {kRed + 1, kAzure + 1, kGreen + 2};
+        for (int iv = 0; iv < 2; ++iv) {
+            auto* d = (TH1D*)Get<TH1D>(f, iv == 0 ? "validation/data_ntrk_c050" : "validation/data_fcal")->Clone(Form("d%d", iv));
+            const int b50 = iv == 1 ? d->FindBin(e50 + 1e-9) : 1;
+            if (iv == 1 && std::fabs(d->GetBinLowEdge(b50) - e50) > 0.5 * d->GetBinWidth(b50)) throw std::runtime_error("FCal bin edge not at the 50 % edge");
+            const double Nd = d->Integral(b50, d->GetNbinsX() + 1);
+            d->Rebin(iv == 0 ? 40 : 2); d->Scale(1. / Nd, "width");
+            std::vector<TH1D*> m;
+            for (int s = 0; s < 3; ++s) {
+                auto* h = (TH1D*)Get<TH1D>(f, Form(iv == 0 ? "validation/mc_ntrk_c050_%s" : "validation/mc_fcal_%s", st[s]))->Clone(Form("m%d%d", iv, s));
+                const double Nm = h->Integral(b50, h->GetNbinsX() + 1);
+                h->Rebin(iv == 0 ? 40 : 2); h->Scale(1. / Nm, "width"); h->SetLineColor(sc[s]); h->SetMarkerColor(sc[s]); h->SetLineWidth(2);
+                m.push_back(h);
+            }
+            c.cd();
+            auto* top = new TPad(Form("t%d", iv), "", 0.5 * iv, 0.30, 0.5 * iv + 0.5, 1.); top->SetMargin(0.17, 0.04, 0.02, 0.06);
+            auto* bot = new TPad(Form("b%d", iv), "", 0.5 * iv, 0., 0.5 * iv + 0.5, 0.30); bot->SetMargin(0.17, 0.04, 0.34, 0.03);
+            for (TPad* p : {top, bot}) { p->SetTicks(1, 1); c.cd(); p->Draw(); }
+            top->cd();
+            const double xmax = iv == 0 ? 3800. : 5.6, xmin = iv == 0 ? 0. : -0.1;
+            double ymax = d->GetBinContent(d->GetMaximumBin()); for (auto* h : m) ymax = std::max(ymax, h->GetBinContent(h->GetMaximumBin()));
+            TH1F* fr = top->DrawFrame(xmin, 0., xmax, 1.4 * ymax); Fmt(fr); fr->GetXaxis()->SetLabelSize(0);
+            fr->GetYaxis()->SetTitle(iv == 0 ? "(1/N_{occ. 0-50%}) dN/dN_{trk}" : "(1/N_{FCal 0-50%}) dN/d#Sigma E_{T} [TeV^{-1}]"); fr->GetYaxis()->SetTitleOffset(2.3);
+            for (auto* h : m) h->Draw("hist same");
+            d->SetMarkerStyle(20); d->SetMarkerSize(0.6); d->SetLineColor(kBlack); d->Draw("PE same");
+            tx.DrawLatex(0.20, 0.89, sel); tx.DrawLatex(0.20, 0.83, iv == 0 ? "occupancy centrality 0-50 %" : "all centralities");
+            if (iv == 1) {
+                auto* l = Leg(0.45, 0.62, 0.95, 0.88); l->AddEntry(d, "Pb+Pb 2024 data, event selection", "PE");
+                for (int s = 0; s < 3; ++s) l->AddEntry(m[s], sl[s], "L");
+                l->Draw();
+                auto* le = new TLine(e50, 0., e50, 1.2 * ymax); le->SetLineStyle(2); le->SetLineColor(kGray + 1); le->Draw();
+            }
+            bot->cd();
+            TH1F* f2 = bot->DrawFrame(xmin, 0., xmax, 2.5); Fmt(f2);
+            f2->GetXaxis()->SetTitle(iv == 0 ? "N_{trk}^{HI Tight}" : "FCal #Sigma E_{T} [TeV]"); f2->GetXaxis()->SetTitleOffset(1.0);
+            f2->GetYaxis()->SetTitle("data / MC"); f2->GetYaxis()->SetTitleOffset(2.3); f2->GetYaxis()->SetNdivisions(505);
+            for (int s = 0; s < 3; ++s) { auto* r = (TH1D*)d->Clone(Form("r%d%d", iv, s)); r->Divide(m[s]); r->SetMarkerColor(sc[s]); r->SetLineColor(sc[s]); r->SetMarkerStyle(20); r->SetMarkerSize(0.5); r->Draw("PE same"); }
+            auto* one = new TLine(xmin, 1., xmax, 1.); one->SetLineStyle(2); one->Draw();
+        }
+        c.SaveAs((outdir + "ntrk_fcal_closure.png").c_str());
+    }
+
+    // ================= 3. vertex-z fractions =================
+    {
+        auto* F = Get<TVectorD>(f, "vtxz_hat_fractions"); auto* Z = Get<TVectorD>(f, "vtxz_points_mm");
+        const int nz = F->GetNrows();
+        TH1D hf("hf", "", nz, 0., nz), h0("h0", "", nz, 0., nz), h1("h1", "", nz, 0., nz);
+        auto* m0 = Get<TH1D>(f, "validation/mc_vtxz_ntp"); auto* m1 = Get<TH1D>(f, "validation/mc_vtxz_wz");
+        for (int i = 0; i < nz; ++i) {
+            const int lo = m0->FindBin((*Z)[i] - 0.5), hi = m0->FindBin((*Z)[i] + 0.5);   // MC points are exact (< 0.2 mm)
+            hf.SetBinContent(i + 1, (*F)[i]);
+            double e0, e1;
+            h0.SetBinContent(i + 1, m0->IntegralAndError(lo, hi, e0) / m0->Integral()); h0.SetBinError(i + 1, e0 / m0->Integral());
+            h1.SetBinContent(i + 1, m1->IntegralAndError(lo, hi, e1) / m1->Integral()); h1.SetBinError(i + 1, e1 / m1->Integral());
+            printf("z %.1f: F %.4f MC(NTP w_z) %.4f MC(new w_z) %.4f\n", (*Z)[i], (*F)[i], h0.GetBinContent(i + 1), h1.GetBinContent(i + 1));
+        }
+        TCanvas c("c3", "", 1000, 800); c.SetMargin(0.13, 0.03, 0.12, 0.05); c.SetTicks(1, 1);
+        Fmt(&hf); hf.SetMinimum(0.); hf.SetMaximum(0.75);   // headroom: legend above the points
+        hf.GetYaxis()->SetTitle("fraction of events"); hf.GetYaxis()->SetTitleOffset(1.5);
+        for (int i = 0; i < nz; ++i) hf.GetXaxis()->SetBinLabel(i + 1, Form("%.1f", (*Z)[i]));
+        hf.GetXaxis()->SetTitle("vertex-z point [mm]"); hf.GetXaxis()->SetTitleOffset(1.2); hf.GetXaxis()->SetLabelSize(24);
+        hf.SetLineColor(kBlack); hf.SetLineWidth(3); hf.Draw("hist");
+        h0.SetLineColor(kRed + 1); h0.SetMarkerColor(kRed + 1); h0.SetMarkerStyle(20); h0.Draw("PE same");
+        h1.SetLineColor(kAzure + 1); h1.SetMarkerColor(kAzure + 1); h1.SetMarkerStyle(21); h1.Draw("PE same");
+        tx.DrawLatex(0.16, 0.89, sel);
+        auto* l = Leg(0.16, 0.70, 0.90, 0.86);
+        l->AddEntry(&hf, "target: Pb+Pb 2024 data, linear-interpolation weights", "L");
+        l->AddEntry(&h0, "Pythia8 + HIJING overlay MC, production w_{z}", "PE");
+        l->AddEntry(&h1, "Pythia8 + HIJING overlay MC, new w_{z}", "PE"); l->Draw();
+        c.SaveAs((outdir + "vtxz_fractions.png").c_str());
+    }
+
+    // ================= 4. N_trk closure per centrality class (0-50 %) =================
+    {
+        auto* d2 = Get<TH2D>(f, "validation/data_ntrk_vs_fcal");
+        auto* m1 = Get<TH2D>(f, "validation/mc_ntrk_vs_fcal_wz");
+        auto* mo = Get<TH1D>(f, "validation/mc_ntrk_c050_wz_wntrk");   // occupancy 0-50 %, 1-track bins
+        auto* occ = Get<TVectorD>(f, "occ_ntrk_edges");
+        const std::vector<float>& edges = FCalEdges2024::Get();   // [i] = lower FCal edge of the (i+1)-th percentile
+        std::vector<std::pair<int, int>> cls;
+        for (size_t k = 0; k + 1 < ParamsSet::ctrbins.size(); ++k) if (ParamsSet::ctrbins[k + 1] <= 50) cls.push_back({ParamsSet::ctrbins[k], ParamsSet::ctrbins[k + 1]});
+        const int nc = (int)cls.size(), ncol = (int)std::ceil(std::sqrt((double)nc)), nrow = (nc + ncol - 1) / ncol;
+        TCanvas c("c4", "", 600 * ncol, 560 * nrow);
+        c.Divide(ncol, nrow);
+        for (int ic = 0; ic < nc; ++ic) {
+            const double flo = edges.at(cls[ic].second - 1), fhi = cls[ic].first == 0 ? 1e9 : edges.at(cls[ic].first - 1);
+            auto Proj = [&](TH2D* h, const char* nm) {
+                auto* p = new TH1D(Form("%s_%d", nm, ic), "", h->GetNbinsY(), h->GetYaxis()->GetXmin(), h->GetYaxis()->GetXmax()); p->Sumw2();
+                for (int ix = 1; ix <= h->GetNbinsX(); ++ix) {
+                    const double xc = h->GetXaxis()->GetBinCenter(ix); if (xc < flo || xc >= fhi) continue;
+                    for (int iy = 0; iy <= h->GetNbinsY() + 1; ++iy) {
+                        p->SetBinContent(iy, p->GetBinContent(iy) + h->GetBinContent(ix, iy));
+                        p->SetBinError(iy, std::hypot(p->GetBinError(iy), h->GetBinError(ix, iy)));
+                    }
+                }
+                p->Rebin(4); p->Scale(1. / p->Integral(0, p->GetNbinsX() + 1), "width"); return p;
+            };
+            // MC occupancy class: N_trk in [occ[hi-1], occ[lo-1]) on the 1-track axis, rebinned to the 20-track x 4 of the projections
+            auto* p2 = new TH1D(Form("p2_%d", ic), "", d2->GetNbinsY(), d2->GetYaxis()->GetXmin(), d2->GetYaxis()->GetXmax()); p2->Sumw2();
+            const double nlo = (*occ)[cls[ic].second - 1], nhi = cls[ic].first == 0 ? 1e9 : (*occ)[cls[ic].first - 1];
+            for (int i = 1; i <= mo->GetNbinsX(); ++i) { const double n = mo->GetBinLowEdge(i); if (n < nlo || n >= nhi) continue;
+                const int k = p2->FindBin(n); p2->SetBinContent(k, p2->GetBinContent(k) + mo->GetBinContent(i)); p2->SetBinError(k, std::hypot(p2->GetBinError(k), mo->GetBinError(i))); }
+            p2->Rebin(4); p2->Scale(1. / p2->Integral(0, p2->GetNbinsX() + 1), "width");
+            TH1D *pd = Proj(d2, "pd"), *p1 = Proj(m1, "p1");
+            c.cd(ic + 1); gPad->SetMargin(0.16, 0.03, 0.12, 0.06); gPad->SetTicks(1, 1);
+            double lo = 4000., hi = 0.;
+            for (int i = 1; i <= pd->GetNbinsX(); ++i) if (pd->GetBinContent(i) > 1e-3 * pd->GetMaximum()) { lo = std::min(lo, pd->GetBinLowEdge(i)); hi = std::max(hi, pd->GetXaxis()->GetBinUpEdge(i)); }
+            const double ymax = 1.45 * std::max({pd->GetBinContent(pd->GetMaximumBin()), p1->GetBinContent(p1->GetMaximumBin()), p2->GetBinContent(p2->GetMaximumBin())});
+            TH1F* fr = gPad->DrawFrame(std::max(0., lo - 200.), 0., hi + 200., ymax); Fmt(fr);
+            fr->GetXaxis()->SetTitle("N_{trk}^{HI Tight}"); fr->GetYaxis()->SetTitle("(1/N) dN/dN_{trk}"); fr->GetYaxis()->SetTitleOffset(1.9); fr->GetXaxis()->SetTitleOffset(1.1);
+            p1->SetLineColor(kAzure + 1); p1->SetLineWidth(2); p2->SetLineColor(kGreen + 2); p2->SetLineWidth(2);
+            pd->SetMarkerStyle(20); pd->SetMarkerSize(0.6); pd->SetLineColor(kBlack);
+            p1->Draw("hist same"); p2->Draw("hist same"); pd->Draw("PE same");
+            tx.DrawLatex(0.20, 0.87, Form("centrality %d-%d %%", cls[ic].first, cls[ic].second));
+            if (ic == 0) {   // legend in the first free pad of the grid (or on the first pad if the grid is full)
+                const bool fr_pad = nc < ncol * nrow;
+                c.cd(fr_pad ? nc + 1 : 1);
+                auto* l = Leg(fr_pad ? 0.08 : 0.20, fr_pad ? 0.55 : 0.62, 0.98, fr_pad ? 0.85 : 0.84);
+                l->SetTextSize(fr_pad ? 22 : 18);
+                l->AddEntry(pd, "Pb+Pb 2024 data, FCal centrality", "PE");
+                l->AddEntry(p1, "MC, FCal centrality, new w_{z}", "L"); l->AddEntry(p2, "MC, occupancy centrality, w_{z} #times w(N_{trk})", "L"); l->Draw();
+                if (fr_pad) { TLatex t2; t2.SetNDC(); t2.SetTextFont(43); t2.SetTextSize(22); t2.DrawLatex(0.08, 0.90, sel); }
+            }
+        }
+        c.SaveAs((outdir + "ntrk_closure_per_class.png").c_str());
+    }
+
+    // ================= 5. <N_trk> vs FCal (TProfile, error = standard deviation) =================
+    {
+        auto* d2 = Get<TH2D>(f, "validation/data_ntrk_vs_fcal"); auto* m1 = Get<TH2D>(f, "validation/mc_ntrk_vs_fcal_wz");
+        auto* dr = (TH2D*)d2->Clone("dr5"); auto* mr = (TH2D*)m1->Clone("mr5"); dr->RebinX(5); mr->RebinX(5);   // 0.1 TeV FCal bins
+        TProfile* pd = dr->ProfileX("pd5", 1, -1, "s"); TProfile* pm = mr->ProfileX("pm5", 1, -1, "s");
+        TCanvas c("c5", "", 1000, 1000);
+        auto* top = new TPad("t5", "", 0., 0.32, 1., 1.); top->SetMargin(0.13, 0.03, 0.02, 0.05);
+        auto* bot = new TPad("b5", "", 0., 0., 1., 0.32); bot->SetMargin(0.13, 0.03, 0.30, 0.02);
+        for (TPad* q : {top, bot}) { q->SetTicks(1, 1); c.cd(); q->Draw(); }
+        top->cd();
+        TH1F* fr = top->DrawFrame(0., 0., 5.6, 4000.); Fmt(fr); fr->GetXaxis()->SetLabelSize(0);
+        fr->GetYaxis()->SetTitle("#LT N_{trk}^{HI Tight} #GT  (error bar: std. dev.)"); fr->GetYaxis()->SetTitleOffset(1.7);
+        // draw as graphs (mean +- std. dev. of each 0.1 TeV FCal bin); MC shifted by +0.02 TeV for visibility
+        auto ToG = [](TProfile* p, double dx) { auto* g = new TGraphErrors(); for (int i = 1; i <= p->GetNbinsX(); ++i) if (p->GetBinEntries(i) > 0.) {
+            const int k = g->GetN(); g->SetPoint(k, p->GetBinCenter(i) + dx, p->GetBinContent(i)); g->SetPointError(k, 0., p->GetBinError(i)); } return g; };
+        auto* gm = ToG(pm, 0.02); auto* gd = ToG(pd, 0.);
+        gm->SetLineColor(kRed + 1); gm->SetMarkerColor(kRed + 1); gm->SetMarkerStyle(21); gm->SetMarkerSize(0.8);
+        gd->SetLineColor(kBlack); gd->SetMarkerColor(kBlack); gd->SetMarkerStyle(20); gd->SetMarkerSize(0.8);
+        const auto& edges = FCalEdges2024::Get();
+        TLatex tl; tl.SetTextFont(43); tl.SetTextSize(15); tl.SetTextAlign(21);
+        for (size_t k = 1; k < ParamsSet::ctrbins.size(); ++k) {
+            const double x = edges.at(ParamsSet::ctrbins[k] - 1);
+            auto* l = new TLine(x, 0., x, 3700.); l->SetLineStyle(2); l->SetLineColor(kGray + 1); l->Draw();
+            const double xn = ParamsSet::ctrbins[k - 1] == 0 ? std::min(x + 0.35, 5.3) : 0.5 * (x + edges.at(ParamsSet::ctrbins[k - 1] - 1));
+            tl.DrawLatex(xn, 3750., Form("%d-%d%%", ParamsSet::ctrbins[k - 1], ParamsSet::ctrbins[k]));
+        }
+        gm->Draw("P same"); gd->Draw("P same");
+        tx.DrawLatex(0.16, 0.86, sel);
+        auto* l = Leg(0.16, 0.66, 0.70, 0.82); l->AddEntry(gd, "Pb+Pb 2024 data, event selection", "PE");
+        l->AddEntry(gm, "Pythia8 + HIJING overlay MC, new w_{z}", "PE"); l->Draw();
+        bot->cd();
+        TH1F* f2 = bot->DrawFrame(0., 0.8, 5.6, 1.4); Fmt(f2); f2->GetYaxis()->SetNdivisions(505);
+        f2->GetXaxis()->SetTitle("FCal #Sigma E_{T} [TeV]"); f2->GetXaxis()->SetTitleOffset(1.0);
+        f2->GetYaxis()->SetTitle("data / MC (mean)"); f2->GetYaxis()->SetTitleOffset(1.7);
+        auto* r = new TH1D("r5", "", pd->GetNbinsX(), pd->GetXaxis()->GetXmin(), pd->GetXaxis()->GetXmax());
+        for (int i = 1; i <= pd->GetNbinsX(); ++i) {
+            if (pd->GetBinEntries(i) <= 0. || pm->GetBinEntries(i) <= 0. || pm->GetBinContent(i) <= 0.) continue;
+            // error of the ratio from the errors on the means (std. dev. / sqrt(N_eff)), not the spread
+            const double ed = pd->GetBinError(i) / std::sqrt(std::max(1., pd->GetBinEffectiveEntries(i)));
+            const double em = pm->GetBinError(i) / std::sqrt(std::max(1., pm->GetBinEffectiveEntries(i)));
+            const double q = pd->GetBinContent(i) / pm->GetBinContent(i);
+            r->SetBinContent(i, q); r->SetBinError(i, q * std::hypot(ed / pd->GetBinContent(i), em / pm->GetBinContent(i)));
+        }
+        r->SetMarkerStyle(20); r->SetMarkerSize(0.7); r->Draw("PE same");
+        auto* one = new TLine(0., 1., 5.6, 1.); one->SetLineStyle(2); one->Draw();
+        c.SaveAs((outdir + "ntrk_vs_fcal_profile.png").c_str());
+    }
+}

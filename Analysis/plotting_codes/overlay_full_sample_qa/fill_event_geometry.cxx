@@ -13,6 +13,11 @@
 //     plotting_codes/event_selection/fill_pbpb_evsel_run_lb_diag.cxx). MC: no event selection (ZDC not simulated).
 // Quantities: FCal = (FCal_Et_P + FCal_Et_N) * 1e-6 TeV; N_trk^{HI Tight} = trk_numqual[3] (HI_TIGHT, pT > 400 MeV);
 // vertex z = vtx_z[0] [mm] (primary vertex), drawn by plot_vtxz_data_vs_overlay.cxx.
+// Weight-derivation inputs (2026-11-25, D7-D9 of the tracking doc; used by derive_event_geometry_weights.cxx):
+//   h_ntrk_fine (1-track bins) and h_ntrk_fine_c050 (same, centrality 0-50 %: FCal >= FCal_ET_Bins_PbPb2024[49]);
+//   MC ONLY: per-event tree `ev` of the filled events (group key, HIJING-event fingerprint hj, N_trk, FCal, z, NTP weight w,
+//   NTP w_vtxz of the group) -- hj = hash of the first 60 truth pT after the truth-barcode reset to 1 (start of the HIJING
+//   block; same fingerprint as the 2026-11-24 reuse study) -> lets the derivation count DISTINCT HIJING events and bootstrap them.
 // MC weight = the production NTP event weight (sigma*eff_filt * r_iso * w_b / N(beam,slice,b) * w_z), which is
 // CONSTANT per (slice, beam, z, b) group: read from the NTP event_tree, checked constant per group, attached by
 // the group tag of each input file (list from build_event_geometry_mc_inputs.py = exactly the NTP's datasets).
@@ -21,6 +26,7 @@
 //   root -l -b -q 'fill_event_geometry.cxx+("data", "<part>", "<out.root>", first, last)'   // part = 1 | 2
 //   root -l -b -q 'fill_event_geometry.cxx+("mc", "<list.txt>", "<out.root>", first, last)' // list line range
 #include <cmath>
+#include <functional>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -37,11 +43,13 @@
 #include "TH1D.h"
 #include "TH2D.h"
 #include "TLeaf.h"
+#include "TNamed.h"
 #include "TParameter.h"
 #include "TSystem.h"
 #include "TTree.h"
 
 #include "../../NTupleProcessingCode/PbPbEventSelConfig.h"
+#include "../../MuonObjectsParamsAndHelpers/MuonPairPbPb.h"
 
 namespace evgeo {
 // Histogram axes (diagnosis; no analysis binning exists for these event variables). FCal 0.02 TeV bins;
@@ -52,16 +60,27 @@ const int kNZ = 5000; const double kZ0 = -250., kZ1 = 250.;   // 0.1 mm: lets th
 const std::string kNTP = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/"
                          "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12.root";
 int Key(int k, int bm, int z, int b) { return ((k * 4 + bm) * 5 + z) * 3 + b; }
+// the canonical FCal table is a protected static of PairPbPbExtras; read it through a derived accessor (no retyped values)
+struct FCalEdges2024 : PairPbPbExtras<MuonPairPbPb> { static const std::vector<float>& Get() { return FCal_ET_Bins_PbPb2024; } };
+const int kNTF = 4000;   // 1-track bins for the N_trk weight derivation
 
 struct Out {
-    TFile f; TH1D *hf, *ht, *hz, *hcnt; TH2D* h2;
-    explicit Out(const std::string& p) : f(p.c_str(), "RECREATE") {
+    TFile f; TH1D *hf, *ht, *hz, *hcnt, *htf, *htf50; TH2D* h2; TTree* ev = nullptr;
+    Int_t e_key = 0, e_ntrk = 0; ULong64_t e_hj = 0; Float_t e_fcal = 0.f, e_vz = 0.f; Double_t e_w = 0., e_wz = 0.;
+    explicit Out(const std::string& p, bool with_tree) : f(p.c_str(), "RECREATE") {
         hf = new TH1D("h_fcal", ";FCal #Sigma E_{T} [TeV];events", kNF, kF0, kF1);
         ht = new TH1D("h_ntrk", ";N_{trk}^{HI Tight};events", kNT, kT0, kT1);
         hz = new TH1D("h_vtxz", ";z_{vtx} [mm];events", kNZ, kZ0, kZ1);
         h2 = new TH2D("h_ntrk_vs_fcal", ";FCal #Sigma E_{T} [TeV];N_{trk}^{HI Tight}", kNF, kF0, kF1, kNT, kT0, kT1);
         hcnt = new TH1D("h_cnt", "1 read, 2 HLT_mu4, 3 >=2 muons, 4 + event selection (data)", 4, 0.5, 4.5);
-        for (TH1* h : std::vector<TH1*>{hf, ht, hz, h2, hcnt}) h->Sumw2();
+        htf = new TH1D("h_ntrk_fine", ";N_{trk}^{HI Tight};events", kNTF, kT0, kT1);
+        htf50 = new TH1D("h_ntrk_fine_c050", "0-50 % (FCal >= FCal_ET_Bins_PbPb2024[49]);N_{trk}^{HI Tight};events", kNTF, kT0, kT1);
+        for (TH1* h : std::vector<TH1*>{hf, ht, hz, h2, hcnt, htf, htf50}) h->Sumw2();
+        if (with_tree) {
+            ev = new TTree("ev", "filled MC events: group key, HIJING fingerprint, N_trk, FCal [TeV], z [mm], NTP weight, NTP w_vtxz");
+            ev->Branch("key", &e_key); ev->Branch("hj", &e_hj); ev->Branch("ntrk", &e_ntrk); ev->Branch("fcal", &e_fcal);
+            ev->Branch("vz", &e_vz); ev->Branch("w", &e_w); ev->Branch("w_vtxz", &e_wz);
+        }
     }
 };
 }  // namespace evgeo
@@ -71,26 +90,32 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
     using namespace evgeo;
     const bool is_data = (mode == "data");
     if (!is_data && mode != "mc") throw std::runtime_error("mode must be data | mc");
+    if (out_file.rfind("/usatlas/u/yuhanguo/usatlasdata/", 0) != 0 && out_file.rfind("/tmp/claude-", 0) != 0)   // /tmp/claude-: scratch tests only
+        throw std::runtime_error("output must be under the data area: " + out_file);
+    std::string ntp_record;
 
     // ---------------- MC: group weights from the NTP event_tree + the input list ----------------
-    std::map<int, double> wgrp;
+    std::map<int, double> wgrp, wzgrp;
     std::vector<std::pair<std::string, int>> mc_files;
     std::map<int, std::set<Long64_t>> dropped;   // merge tid -> eventNumbers of dropped Pythia duplicates
     if (!is_data) {
         TFile fn(kNTP.c_str(), "READ");
+        if (auto* mt = dynamic_cast<TTree*>(fn.Get("meta_tree_out")))
+            if (const TObject* r = mt->GetUserInfo()->FindObject("overlay_farm_record")) ntp_record = r->GetTitle();
         TTree* et = dynamic_cast<TTree*>(fn.Get("event_tree"));
         if (!et) throw std::runtime_error("no event_tree in " + kNTP);
-        Int_t k, bm, z, b; Float_t w;
+        Int_t k, bm, z, b; Float_t w, wz;
         et->SetBranchStatus("*", 0);
-        for (const char* br : {"kin", "beam", "cfg_vtxz", "cfg_b", "weight"}) et->SetBranchStatus(br, 1);
+        for (const char* br : {"kin", "beam", "cfg_vtxz", "cfg_b", "weight", "w_vtxz"}) et->SetBranchStatus(br, 1);
+        et->SetBranchAddress("w_vtxz", &wz);
         et->SetBranchAddress("kin", &k); et->SetBranchAddress("beam", &bm); et->SetBranchAddress("cfg_vtxz", &z);
         et->SetBranchAddress("cfg_b", &b); et->SetBranchAddress("weight", &w);
         for (Long64_t i = 0; i < et->GetEntries(); ++i) {
             et->GetEntry(i);
             const int key = Key(k, bm, z, b);
             auto it = wgrp.find(key);
-            if (it == wgrp.end()) wgrp[key] = w;
-            else if (it->second != (double)w) throw std::runtime_error("event weight not constant within a config group");
+            if (it == wgrp.end()) { wgrp[key] = w; wzgrp[key] = wz; }
+            else if (it->second != (double)w || wzgrp[key] != (double)wz) throw std::runtime_error("event weight not constant within a config group");
         }
         if (TTree* td = dynamic_cast<TTree*>(fn.Get("dropped_pythia_duplicates"))) {
             Int_t tid; Long64_t en;
@@ -159,21 +184,24 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
     UInt_t run = 0, lbn = 0; Bool_t b_HLT = false;
     Float_t FCal_Et_P = 0.f, FCal_Et_N = 0.f, zdc_E[2] = {}, zdc_t[2] = {}, preamp[2][4] = {};
     std::vector<int>* trk_numqual = nullptr; std::vector<float>* muon_pt = nullptr; std::vector<float>* vtx_z = nullptr;
+    std::vector<float>* truth_pt = nullptr; std::vector<int>* truth_barcode = nullptr;
     std::vector<const char*> brs = {"b_HLT_mu4_L1MU3V", "FCal_Et_P", "FCal_Et_N", "trk_numqual", "muon_pt", "vtx_z"};
-    if (!is_data) brs.push_back("eventNumber");
+    if (!is_data) for (const char* b : {"eventNumber", "truth_pt", "truth_barcode"}) brs.push_back(b);
     if (is_data) for (const char* b : {"RunNumber", "lbn", "zdc_ZdcEnergy", "zdc_ZdcTime", "zdc_ZdcModulePreSampleAmp"}) brs.push_back(b);
     for (const char* b : brs) ch.SetBranchStatus(b, 1);
     ch.SetBranchAddress("b_HLT_mu4_L1MU3V", &b_HLT);
     ch.SetBranchAddress("FCal_Et_P", &FCal_Et_P); ch.SetBranchAddress("FCal_Et_N", &FCal_Et_N);
     ch.SetBranchAddress("trk_numqual", &trk_numqual); ch.SetBranchAddress("muon_pt", &muon_pt);
     ch.SetBranchAddress("vtx_z", &vtx_z);
+    if (!is_data) { ch.SetBranchAddress("truth_pt", &truth_pt); ch.SetBranchAddress("truth_barcode", &truth_barcode); }
+    const float e50 = FCalEdges2024::Get().at(49);   // lower FCal edge of the 50 % class -> 0-50 % = FCal >= e50
     if (is_data) {
         ch.SetBranchAddress("RunNumber", &run); ch.SetBranchAddress("lbn", &lbn);
         ch.SetBranchAddress("zdc_ZdcEnergy", zdc_E); ch.SetBranchAddress("zdc_ZdcTime", zdc_t);
         ch.SetBranchAddress("zdc_ZdcModulePreSampleAmp", preamp);
     }
 
-    Out o(out_file);
+    Out o(out_file, !is_data);
     Long64_t i0 = 0, i1 = ch.GetEntries();
     if (is_data) { i0 = first; if (last >= 0) i1 = std::min<Long64_t>(i1, last + 1); }
     std::cout << "entries " << ch.GetEntries() << ", reading [" << i0 << ", " << i1 << ")" << std::endl;
@@ -218,9 +246,24 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
         if (!vtx_z || vtx_z->empty()) throw std::runtime_error(Form("no vertex in selected event %lld", i));
         o.hz->Fill(vtx_z->at(0), w);
         o.hf->Fill(fcal, w); o.ht->Fill(ntrk, w); o.h2->Fill(fcal, ntrk, w);
+        o.htf->Fill(ntrk, w);
+        if (fcal >= e50) o.htf50->Fill(ntrk, w);
+        if (!is_data) {
+            // HIJING block = first truth entry whose barcode resets to 1 after the Pythia block
+            const int n = (int)truth_barcode->size();
+            int d = -1;
+            for (int j = 1; j < n; ++j) if ((*truth_barcode)[j] == 1 && (*truth_barcode)[j - 1] >= 1) { d = j; break; }
+            if (d < 0 || (int)truth_pt->size() != n) throw std::runtime_error(Form("no HIJING truth block in MC event %lld", i));
+            size_t h = 0;
+            for (int j = d; j < std::min(n, d + 60); ++j) h = h * 1000003ULL ^ std::hash<float>()((*truth_pt)[j]);
+            const int key = file_key.at(ch.GetTreeNumber());
+            o.e_key = key; o.e_hj = (ULong64_t)h; o.e_ntrk = ntrk; o.e_fcal = fcal; o.e_vz = vtx_z->at(0); o.e_w = w; o.e_wz = wzgrp.at(key);
+            o.ev->Fill();
+        }
         if ((i - i0) % 5000000 == 0 && i > i0) std::cout << "  " << i - i0 << " / " << i1 - i0 << std::endl;
     }
     if (n_notrk) throw std::runtime_error(Form("%ld MC events without trk_numqual", n_notrk));
+    if (!is_data) { o.f.cd(); TNamed("ntp_farm_record", ntp_record.empty() ? "merging-record.txt (live, no stamp)" : ntp_record.c_str()).Write(); }
     std::cout << "counts (raw-weighted): read " << o.hcnt->GetBinContent(1) << " HLT " << o.hcnt->GetBinContent(2)
               << " >=2mu " << o.hcnt->GetBinContent(3) << " filled " << o.hf->GetEntries() << std::endl;
     o.f.Write();

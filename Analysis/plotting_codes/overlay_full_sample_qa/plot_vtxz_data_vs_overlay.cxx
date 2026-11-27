@@ -6,7 +6,8 @@
 // MC spikes are >1 decade above the data, linear would hide the data). Right: event fraction in the 5 cells bounded by
 // the midpoints between neighbouring z points (|z| < 250 mm = skim cut as the outer edges), ratio data / MC.
 // f_z of OverlayPbPb24VtxZFrac() = the MC fractions once all z points are produced.
-// Usage: root -l -b -q 'plot_vtxz_data_vs_overlay.cxx+'
+// Usage: root -l -b -q 'plot_vtxz_data_vs_overlay.cxx+("<hist_dir>")' -> event_geometry/<hist_dir>/vtxz_data_vs_overlay_{liny,logy}.png
+// (left panel in linear AND log y: the MC peaks are exact points, 100 % of the weight within 0.2 mm -- no tails)
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -22,10 +23,11 @@
 #include "TPad.h"
 #include "TROOT.h"
 #include "TStyle.h"
+#include "TSystem.h"
 
 #include "../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 
-void plot_vtxz_data_vs_overlay(std::string hist_dir = "vtxz_20261124")
+void plot_vtxz_data_vs_overlay(std::string hist_dir = "frozen20261125")
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0); gStyle->SetOptTitle(0);
@@ -62,14 +64,17 @@ void plot_vtxz_data_vs_overlay(std::string hist_dir = "vtxz_20261124")
                cd.GetBinContent(k), cm.GetBinContent(k), fz[i], cd.GetBinContent(k) / cm.GetBinContent(k), cd.GetBinContent(k) / fz[i]);
     }
 
-    TCanvas c("c", "", 1800, 820);
+    const std::string od = base + hist_dir + "/";
+    gSystem->mkdir(od.c_str(), true);
+  for (int logy = 0; logy < 2; ++logy) {
+    TCanvas c(Form("c%d", logy), "", 1800, 820);
     auto fmt = [](TH1* h) { for (TAxis* a : {h->GetXaxis(), h->GetYaxis()}) { a->SetLabelFont(43); a->SetTitleFont(43); a->SetLabelSize(20); a->SetTitleSize(23); } };
     // ---- left
-    auto* pl = new TPad("pl", "", 0., 0., 0.5, 1.); pl->SetMargin(0.15, 0.03, 0.11, 0.06); pl->SetTicks(1, 1); pl->SetLogy(); pl->Draw(); pl->cd();
-    auto* d = (TH1D*)d0->Clone("d"); auto* m = (TH1D*)m0->Clone("m");
+    auto* pl = new TPad("pl", "", 0., 0., 0.5, 1.); pl->SetMargin(0.15, 0.03, 0.11, 0.06); pl->SetTicks(1, 1); pl->SetLogy(logy); pl->Draw(); pl->cd();
+    auto* d = (TH1D*)d0->Clone(Form("d%d", logy)); auto* m = (TH1D*)m0->Clone(Form("m%d", logy));
     d->Rebin(20); m->Rebin(20); d->Scale(1. / d0->Integral(), "width"); m->Scale(1. / m0->Integral(), "width");
     d->SetMarkerStyle(20); d->SetMarkerSize(0.6); d->SetLineColor(kBlack); m->SetLineColor(kRed + 1); m->SetLineWidth(2);
-    TH1F* f1 = pl->DrawFrame(-200., 2e-6, 200., 30.); fmt(f1);
+    TH1F* f1 = pl->DrawFrame(-200., logy ? 2e-6 : 0., 200., logy ? 30. : 1.15 * m->GetBinContent(m->GetMaximumBin())); fmt(f1);
     f1->GetXaxis()->SetTitle("z_{vtx} [mm]"); f1->GetYaxis()->SetTitle("(1/N) dN/dz_{vtx} [mm^{-1}]"); f1->GetYaxis()->SetTitleOffset(1.6);
     m->Draw("hist same"); d->Draw("PE same");
     TF1 gt("gt", "gausn", -200., 200.); gt.SetParameters(1., -4.8, 47.4); gt.SetLineColor(kBlue + 1); gt.SetLineStyle(2); gt.SetNpx(500); gt.Draw("same");
@@ -96,12 +101,14 @@ void plot_vtxz_data_vs_overlay(std::string hist_dir = "vtxz_20261124")
     auto* cr2 = (TH1D*)cd.Clone("cr2"); cr2->Divide(&cf);   // cf has no error
     cr.SetMarkerStyle(20); cr.SetMarkerColor(kRed + 1); cr.SetLineColor(kRed + 1); cr2->SetMarkerStyle(24); cr2->SetMarkerColor(kBlue + 1); cr2->SetLineColor(kBlue + 1);
     const double rmax = 1.2 * std::max(cr.GetBinContent(cr.GetMaximumBin()), cr2->GetBinContent(cr2->GetMaximumBin()));
-    cr.SetMinimum(0.08); cr.SetMaximum(rmax * 2.); pb->SetLogy();   // log: the ratio spans 2 decades while the +z points are almost unproduced
+    cr.SetMinimum(0.08); cr.SetMaximum(rmax * 4.); pb->SetLogy();   // log: the ratio spans 2 decades while the +z points are almost unproduced
     fmt(&cr); for (size_t i = 0; i < z.size(); ++i) cr.GetXaxis()->SetBinLabel(i + 1, i == 0 ? Form("z < %.1f", ed[1]) : i + 1 == z.size() ? Form("z > %.1f", ed[i]) : Form("[%.1f, %.1f]", ed[i], ed[i + 1]));
     cr.GetXaxis()->SetTitle("z_{vtx} [mm]"); cr.GetXaxis()->SetTitleOffset(1.3); cr.GetYaxis()->SetTitle("data / MC"); cr.GetYaxis()->SetTitleOffset(1.6);
     cr.Draw("PE"); cr2->Draw("PE same");
     auto* one = new TLine(0., 1., z.size(), 1.); one->SetLineStyle(2); one->Draw();
-    auto* l3 = new TLegend(0.18, 0.72, 0.75, 0.94); l3->SetBorderSize(0); l3->SetFillStyle(0); l3->SetTextFont(43); l3->SetTextSize(18); l3->SetNColumns(2);
+    // legend above the points: ratio maximum raised (rmax * 4) so the row of entries clears the outer-cell points
+    auto* l3 = new TLegend(0.40, 0.78, 0.97, 0.95); l3->SetBorderSize(0); l3->SetFillStyle(0); l3->SetTextFont(43); l3->SetTextSize(18); l3->SetNColumns(2);
     l3->AddEntry(&cr, "data / MC", "PE"); l3->AddEntry(cr2, "data / f_{z}", "PE"); l3->Draw();
-    c.SaveAs((base + "vtxz_data_vs_overlay.png").c_str());
+    c.SaveAs((od + (logy ? "vtxz_data_vs_overlay_logy.png" : "vtxz_data_vs_overlay_liny.png")).c_str());
+  }
 }

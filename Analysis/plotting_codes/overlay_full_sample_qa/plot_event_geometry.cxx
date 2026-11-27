@@ -7,7 +7,8 @@
 // edge, i.e. in 0-50 % -- the range the production (b < 12 fm) fully populates; the MC has no events beyond ~65 %.
 // The edge is taken at the FCal bin edge nearest FCal_ET_Bins_PbPb2024[49] (0.520 vs 0.5217 TeV), identically for both.
 // Dashed lines: the crossx centrality-class edges (ParamsSet::ctrbins) of the FCal calibration used by data 2024 and MC.
-// Usage: root -l -b -q 'plot_event_geometry.cxx+'
+// Usage: root -l -b -q 'plot_event_geometry.cxx+("<hist_dir>")'  -> event_geometry/<hist_dir>/fcal_ntrk_data_vs_overlay_{liny,logy}.png
+//        (hist_dir = sub-directory of event_geometry/hists/; "" = the 2026-11-16 files directly in hists/)
 #include <cmath>
 #include <stdexcept>
 #include <string>
@@ -30,12 +31,15 @@
 // the canonical table is a protected static of PairPbPbExtras; read it through a derived accessor (no retyped values)
 struct FCalEdges2024 : PairPbPbExtras<MuonPairPbPb> { static const std::vector<float>& Get() { return FCal_ET_Bins_PbPb2024; } };
 
-void plot_event_geometry()
+void plot_event_geometry(std::string hist_dir = "frozen20261125")
 {
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0); gStyle->SetOptTitle(0);
     const std::string base = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sample_qa/event_geometry/";
-    TFile fd((base + "hists/data_pbpb24.root").c_str()), fm((base + "hists/mc_overlay_full.root").c_str());
+    const std::string hd = base + "hists/" + (hist_dir.empty() ? "" : hist_dir + "/");
+    const std::string od = base + (hist_dir.empty() ? "" : hist_dir + "/");
+    gSystem->mkdir(od.c_str(), true);
+    TFile fd((hd + "data_pbpb24.root").c_str()), fm((hd + "mc_overlay_full.root").c_str());
     const std::vector<float>& edges = FCalEdges2024::Get();   // [i] = lower FCal edge of i %
     const std::vector<int>& ctr = ParamsSet::ctrbins;
     const float e50 = edges.at(49);
@@ -106,7 +110,7 @@ void plot_event_geometry()
             auto* one = new TLine(v.xmin, 1., v.xmax, 1.); one->SetLineStyle(2); one->Draw();
             r->Draw("PE same");
         }
-        const std::string out = base + (logy ? "fcal_ntrk_data_vs_overlay_logy.png" : "fcal_ntrk_data_vs_overlay_liny.png");
+        const std::string out = od + (logy ? "fcal_ntrk_data_vs_overlay_logy.png" : "fcal_ntrk_data_vs_overlay_liny.png");
         c.SaveAs(out.c_str());
     }
 }
