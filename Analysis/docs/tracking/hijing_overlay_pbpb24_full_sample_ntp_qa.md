@@ -83,6 +83,48 @@ Plots: `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sa
   `ev_kin`) + event vertex on the overlay muon object; one event tree for vertex QA. Reason: one
   normalization N(beam, slice) per set (D2) needs all configs in one job.
 - D6: input = farm glob ∩ `merging-record.txt` (+ part count check) → dynamic, never a partial dataset.
+- D7 (USER 2026-11-25): vertex-z target fractions F_z = LINEAR-INTERPOLATION ("hat") weights of the MEASURED Pb+Pb 2024 data z
+  distribution (event-geometry selection): F_i = ∫ p_data(z) φ_i(z) dz, φ_i = piecewise-linear hat on the 5 points, flat beyond the outer
+  points (data 11-24 hists: 0.187/0.223/0.192/0.220/0.179). Replaces f_z = 0.08/0.23/0.38/0.23/0.08 (rms 31 vs data 48 mm). Reason: the MC
+  vertex is 5 exact points (100 % of the weight within 0.2 mm), so a weight only sets 5 fractions = a quadrature rule for ⟨O(z)⟩_data;
+  hat weights are exact for any O linear between the points (cell fractions only for O constant per cell).
+  **DYNAMIC:** w_z(g, i) = (F_i / Σ_{present} F) / (N_{g,i} / N_g), g = (slice, beam, b), from the NTP's per-config counts — MUST be
+  re-derived whenever newly skimmed / uploaded datasets change the per-z proportions N_{g,i} (every NTP rerun); F itself only changes if
+  the data selection changes.
+- D7b (USER 2026-11-26, from the review): F is measured on SELECTED data (HLT_mu4, ≥ 2 μ, event cuts) but w_z acts on PRODUCED events;
+  after selection the MC fractions would be F_i ε_MC(g, i) (ε varies 1–3 % between z points in a test subset). Target = F_i / ε_{g,i},
+  renormalized over the present z: w_z(g, i) = (F_i/ε_{g,i} / Σ_present F/ε) / (N_{g,i}/N_g), ε_{g,i} = selected / produced MC events of the
+  fill selection. The SELECTED MC z fractions of every group then equal F; produced fractions ≈ the unbiased beam spot if ε_data(z) ≈ ε_MC(z).
+  Dynamic like D7 (ε also re-derived at every rerun).
+- D7c (USER 2026-11-26): incomplete production (12 of 72 (slice, beam, b) groups lack z points, mostly b 0–5 fm at low pT-hat) → w_z(beam, z)
+  per (slice, b) by RAKING (iterative proportional fitting) of the beam × z weight table: each beam keeps its total produced weight (isospin,
+  σ, w_b unchanged) AND the selected z fractions = F; a missing (beam, z) cell is compensated by the other beams at that z (isospin composition
+  at that z shifts, cf. D4 isospin completion). Exact z closure; cost = larger w_z spread in sparse tables (0.20–3.80 on the frozen 11-25 record).
+- D13 (USER 2026-11-26): OCCUPANCY-MATCHED MC CENTRALITY. HIJING's FCal–N_trk relation differs from data (MC ⟨N_trk^{HI Tight}⟩ at fixed FCal
+  8–15 % low over 0–50 %), so a 1D N_trk weight with FCal classes cannot match both the class populations and the within-class occupancy. MC
+  centrality is taken from N_trk^{HI Tight} through the DATA quantile map (N_c: data fraction with N_trk ≥ N_c = data fraction with FCal ≥
+  FCal_ET_Bins_PbPb2024[c], same selected sample, every percentile edge); data keep FCal centrality. The N_trk weight domain becomes
+  occupancy 0–50 % (N_trk ≥ 316 on the 11-25 sample) for data AND MC; w = 1 outside (D9). Every overlay-MC centrality binning downstream must use
+  OverlayEvGeo::OccupancyCentrality(N_trk) instead of the MC FCal (part of the wiring, after approval). Supporting plots + table requested by the user
+  for collaborators (ntrk_vs_fcal_profile.png, ntrk_closure_per_class.png, event_geometry_ntrk_per_class_<tag>.txt).
+- D12 (USER 2026-11-26): new event-level field `ev_ntrk_HItight` (= trk_numqual[3]) in MuonPbPbExtra (data AND MC muons); filled in
+  PythiaFullSimOverlayExtras::FillMuonOverlay and PbPbExtras::{FillMuonPairExtra (m1/m2), FillSingleMuonExtra}. Pair level already carries
+  ntrk_HItight → pair NTP modes NOT rerun; the two single-muon modes are rerun (Condor 2977, worktree snapshot). Weights are applied
+  DOWNSTREAM through `MuonObjectsParamsAndHelpers/OverlayEventGeometryWeight.h` (OverlayEvGeo::Factor, CheckNtpFile) in EVERY consumer
+  (single-muon and pair, RDF and standalone) — wiring only after the user approves the weights.
+- D8 (USER 2026-11-25): N_trk^{HI Tight} weight w(N) = p_data(N) / p_MC(N), MC density = weighted Gaussian KDE PER b COMPONENT
+  (0–5 / 5–9 / 9–12 fm), bandwidth h_b = 0.9 min(σ_b, IQR_b/1.34) n_b^{-1/5} with n_b = DISTINCT HIJING events (not overlaid events);
+  data smoothed with the same local kernel (h(N) = Σ_b s_b(N) h_b, s_b = MC component share) so the smoothing bias cancels to first order;
+  w stored as a continuous function (linear interpolation of a 1-track grid). Uncertainty: Poisson bootstrap over distinct HIJING events
+  (per (z, b)); bandwidth ×0.5 / ×2 as a systematic. Derived AFTER the D7 z weight (N_trk acceptance depends on z). A reused HIJING event
+  counts once per overlaid event (user rule 2026-11-24).
+- D9 (USER 2026-11-25): N_trk weight domain = centrality 0–50 % (FCal ΣE_T ≥ FCal_ET_Bins_PbPb2024[49], data AND MC classified by FCal as in
+  the analysis); both conditional densities normalized in that class; MC events outside 0–50 % get w = 1 (the 50–80 % bin alone is not
+  corrected). **TO DO: extend to 0–80 % once the b > 12 fm set (b0to12p, D25 of pbpb_overlay_full_efficiencies.md) is in the NTP.**
+- D11 (USER 2026-11-26): derivation always EVENT-level (the weights are event weights), never from signal-region pairs; stays in
+  standalone code (fill_event_geometry.cxx → derive_event_geometry_weights.cxx), not in the NTP.
+- D10: weights are DERIVED and validated on the event-geometry plots (weights ROOT file in the data area); wiring them into the NTP /
+  efficiency chain is a separate user decision (blast radius: every overlay efficiency of pbpb_overlay_full_efficiencies.md).
 
 ## Implementation Plan
 
@@ -245,6 +287,11 @@ QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconf
   the HIJING-event reuse and the f_z cell issue of the 2026-11-24 entry below.
 - Cleanup (deletion was not permitted to the agent): smoke-test NTP outputs `<sample>/*_smoketest.root`, dev plots
   `plots/hijing_overlay_full_sample_qa/_devtest_{eff,kin,kin_preview}/`; per-slice inputs `<sample>/*_kin[0-5]*.root` (hadded).
+- **EVENT-GEOMETRY WEIGHTS (2026-11-27) — PENDING USER APPROVAL; nothing downstream uses them yet.** After approval: wire
+  `OverlayEvGeo::Factor` + `OccupancyCentrality` into ALL 11 direct consumers (2026-11-26 entry; single-muon AND pair, RDF and standalone; call
+  CheckNtpFile/Get before any RDF loop), then rerun every affected overlay product (pbpb_overlay_full_efficiencies.md chain, reco-eff, template-fit
+  stacks, QA). Re-derive the weights after EVERY NTP rerun on a new farm record (dynamic w_z; CheckNtpFile enforces it). TO DO: N_trk domain
+  0–80 % once the b > 12 fm set (b0to12p) is in the NTP (removes the D9 edge discontinuity).
 
 ## Latest Stage
 
@@ -344,3 +391,99 @@ task configuration (task 53198982, req 72900): nEventsPerJob = 10, `--inputCaver
 file. Job logs (runargs.HITtoRDO of jobs 1, 2, 150, 1000) confirm. In the merged NTUP every 10-event block (one pile job) holds 10 distinct HIJING
 events and only 49 disjoint 10-event sets occur (one per HIJING file). Evidence bundle + README: `~/usatlasdata/dimuon_data/hijing_overlay_bkg_reuse_evidence/`.
 Report to production is the user's (draft given in chat).
+
+### 2026-11-25 — PLAN: event-geometry replot on the 7.07 M-event NTP + vertex-z / N_trk^{HI Tight} weight proposals (user request)
+User: (1) remake vertex z / FCal ΣE_T / N_trk^{HI Tight} data–MC plots with all LGD statistics (expected to help little: 490–500 HIJING
+events per (z, b)); (2) derive weights NOW with the current sample (HIJING fix ≥ 2–3 weeks away): (2a) smoothing proposal for N_trk;
+(2b) vertex z — log-y view, how to reweight 5 discrete points to the continuous data distribution, "dynamic" fractions that must be
+re-derived whenever newly farmed datasets change the per-z proportions (note in this doc AND in code).
+- Input NTP: NOT resubmitted by this session — session "hijing skim" runs it (pbpb_overlay_full_efficiencies.md step 17, Condor 2975,
+  frozen record `merging-record_frozen_20261125.txt` = 345 merges, 7 071 920 events, b0to12, allow_missing_slices false) and hadds; this
+  session consumes the hadded pair output only (event_tree / cfgset_counts / dropped_pythia_duplicates), writes nothing in the sample dir.
+- Then: build_event_geometry_mc_inputs.py (reads the NTP's frozen-record stamp; no date cut) → fill_event_geometry.cxx (MC refill; data
+  hists reused — data selection unchanged) into a NEW hist dir `event_geometry/hists/frozen20261125/` → plots (vertex z in lin + log y).
+- Pre-check (2026-11-25, 11-24 MC hists): the MC vertex peaks ARE isolated — 100.000000 % of the MC weight within 0.2 mm of the 5 points
+  (reco PV resolution ≈ 0.01 mm); no tail exists to see in log y. A per-event weight can only set the 5 peak fractions.
+- Frozen record z coverage: events per z 1.358/1.512/1.479/1.418/1.305 M (0.19–0.21 each); 60 of 72 (beam, slice, b) groups have all 5 z,
+  10 have 4, 2 have 2 → with this sample the combined-z mismatch is dominated by f_z itself (rms 31 vs 48 mm), not by incompleteness.
+- Weights: proposals to the user before any code (stop-and-ask: target fractions, N_trk smoothing, normalization domain).
+- 2026-11-26 code (uncommitted, pending review): `fill_event_geometry.cxx` + h_ntrk_fine / h_ntrk_fine_c050 (1-track bins) + MC per-event tree
+  `ev` (key, HIJING fingerprint hj, ntrk, fcal, vz, w, w_vtxz); smoke on 2 MC files (3104 filled) + 200 k data events OK.
+- USER Q 2026-11-26 (provenance / where to apply). Facts: the weight inputs are the STANDALONE raw-NTUP filler (event level; user
+  decision 2026-11-16), NTP output used only for the MC group weights + input list. NTP carriers: pair objects (MuonPairPbPb) carry
+  ntrk_HItight (= trk_numqual[3], same as the filler), FCal_Et, m1/m2.ev_vtx_z, ev_cfg_vtxz/b, ev_beam, ev_kin, ev_w_vtxz → both weights
+  applicable DOWNSTREAM to pair products. Single-muon objects (MuonOverlayCfgExtra: reco-eff single, mu4 trig eff) carry vertex z / cfg /
+  ev_w_vtxz / ev_FCal_Et but NO N_trk; the overlay event_tree has no N_trk, no HLT_mu4 flag, no raw-muon count.
+- USER 2026-11-26: (D11) the weights are EVENT-level → the derivation is ALWAYS event-level (never from signal-region pairs); the weight
+  derivation stays in the STANDALONE code (not moved into the NTP). Event weight is computed only in the NTP; downstream code multiplies
+  analysis factors on `weight` (SF/ε trigger weights, data η^pair reweighting in the split closure) = precedent for downstream application.
+  Pair objects already carry ntrk_HItight in all overlay pair modes; single-muon objects need a new event-level field (location + rerun of
+  the two single-muon modes asked to the user).
+- 2026-11-26 data refill (frozen20261125 hist dir, 16 local jobs): h_fcal / h_ntrk / h_vtxz / h_cnt BIT-IDENTICAL to the 11-24 fill (50 120 561
+  events); new h_ntrk_fine_c050 = 49 198 543 (98.2 % of the selected data events are in 0–50 %).
+- NEW `derive_event_geometry_weights.cxx` (D7–D9): hat F_z from data h_vtxz; dynamic w_z(new) per (slice, beam, z, b) from the NTP cfgset_counts
+  (tree `w_vtxz_groups`); per-b weighted KDE (Silverman h_b on distinct-HIJING counts), data smoothed with the local MC kernel, normalization c
+  (0–50 % MC yield preserved), Poisson bootstrap over distinct HIJING events, bandwidth ×0.5/×2; output
+  `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/hijing_overlay_event_geometry_weights/event_geometry_weights_<tag>.root` (+ validation hists).
+  NEW `plot_event_geometry_weights.cxx` → `plots/.../event_geometry/weights_<tag>/{ntrk_weight,ntrk_fcal_closure,vtxz_fractions}.png`.
+  `plot_event_geometry.cxx` / `plot_vtxz_data_vs_overlay.cxx`: hist_dir argument, outputs in `event_geometry/<hist_dir>/`, vertex z lin + log y.
+  Test (41 of 1008 old-NTP MC files, scratch): F = 0.1871/0.2229/0.1915/0.2200/0.1785; h_b = 72 / 68 / 33 tracks (b 0–5 / 5–9 / 9–12; distinct
+  HIJING events in 0–50 %: 1470 / 1500 / 705), c = 1.003; w(N_trk) 0.1 (N 200) … 2.5 (N 2600), bootstrap rms 0.02–0.2, bandwidth variation
+  ≲ 10 % in the bulk. N_trk closure ≈ 1 after the weight; FCal stays off (expected, HIJING FCal too high — the weight does not use FCal).
+
+### 2026-11-26 — production derivation on the 7.07 M-event NTP (frozen 11-25 record) + helper + single-muon field
+- NTP (pair, hadded by session "hijing skim" 11:52): 344 groups == frozen record, 7 031 920 events + 40 000 dropped Pythia duplicates.
+  MC refill 12 local jobs: 6 162 414 selected events, 7 450 distinct HIJING events (= the pool count). Data: unchanged (bit-identical).
+- Weights `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/hijing_overlay_event_geometry_weights/event_geometry_weights_frozen20261125.root`:
+  F = 0.1871/0.2229/0.1915/0.2200/0.1785; selection eff per (slice, beam, z, b) 0.762–0.935, z-dependence within a slice < 0.5 % (D7b tiny);
+  raked w_z 0.20–3.80 (18 tables, ≤ 71 iterations) → selected MC z fractions = F exactly (before: 0.065/0.245/0.380/0.237/0.073 with f_z;
+  0.153/0.248/0.200/0.234/0.166 with per-group renormalization). N_trk: h_b = 66.2/62.8/27.1 tracks (n_b = 2450/2500/1920 distinct HIJING
+  events in 0–50 %), c = 1.0007, w ∈ [0.05, 2.28] over the valid range [194, 3492]; N_trk closure ≈ 1 except the low edge (N ≲ 350, 0.8);
+  FCal unchanged mismatch (HIJING FCal too high), as expected.
+- Plots: `plots/hijing_overlay_full_sample_qa/event_geometry/frozen20261125/{fcal_ntrk_data_vs_overlay,vtxz_data_vs_overlay}_{liny,logy}.png`
+  (production weights) and `.../event_geometry/weights_frozen20261125/{ntrk_weight,ntrk_fcal_closure,vtxz_fractions}.png`.
+- Helper `OverlayEventGeometryWeight.h` tested on the pair NTP: CheckNtpFile OK (wrong file throws); 2 M OS pairs Σw·factor/Σw = 0.999,
+  0 events outside the N_trk range.
+- Downstream consumers (two independent enumerations, agree): 11 direct weighted readers — single-muon: FillMCTrigEffHists Step 1 (mupt4),
+  plot_single_muon_reco_effcy, plot_muon_truth_q_eta_spectrum, QA plot_overlay_full_qa_efficiencies / _mu4_centrality_vs_run2; pair:
+  RDFBasedHistFillingPythiaFullsimOverlay (weight map RDFBasedHistFillingPythia.cxx:13), FillMCTrigEffHists Steps 2–4, FillPbPbMCTrigEffClosure,
+  fill_pp24_fullsim_pair_bin_migration.C (via fill_overlay_..., incl. the raw Sum("weight") counters), fill_overlay_fullsim_reco_eff_split_closure.C,
+  plot_template_fit_category_stacks.cxx (reco_seeded), QA plot_overlay_full_qa_kinematics.C. The 3 event-geometry derivation codes must keep the raw weight.
+- ev_ntrk_HItight: change made in worktree `<sample>/logs/wt_ntrk_field_20261126` (shared checkout was edited ~12:05–12:12 then restored
+  with original mtimes; session "hijing skim" verified no library rebuilt). Smoke (300 ev, kin2, both single-muon modes): branch filled (e.g. 2713 at
+  FCal 4.96 TeV). Condor 2977 (12 jobs, tag ntrkfield20261126, frozen record) running.
+- Review it.2 fixes: plot y title; helper Key() throws outside b0to12 indices; weights file stores `config_set` (from the NTP name), CheckNtpFile
+  requires the `_cfgset_<set>` token. NEW `weights_frozen20261125/ntrk_closure_per_class.png` (reviewer INFO 3).
+- **FINDING (2026-11-26, per FCal centrality class, data | MC new w_z | MC new w_z × w(N_trk)):** ⟨N_trk⟩ 0–5 % 2530 | 2359 | 2380 (data/MC 1.06);
+  5–10 % 2090 | 1837 | 1824 (1.15); 10–20 % 1611 | 1379 | 1408 (1.15); 20–30 % 1090 | 948 | 967 (1.13); 30–50 % 627 | 494 | 567 (1.11). Class
+  fractions of 0–50 %: 0–5 % 0.268 | 0.272 | **0.432**; 5–10 % 0.213 | 0.135 | 0.177; 10–20 % 0.282 | 0.152 | 0.205; 20–30 % 0.140 | 0.161 | 0.110;
+  30–50 % 0.099 | 0.280 | 0.077. → The inclusive N_trk weight matches N_trk but NOT the within-class occupancy (MC 6–15 % low in every FCal class, as
+  on 11-16) and it DISTORTS the FCal class populations (0–5 % 0.27 → 0.43), because HIJING's FCal–N_trk relation differs from data (FCal too high
+  at fixed N_trk). A 1D weight cannot match both. Method question to the USER (stop-and-ask) before review it.3.
+
+### 2026-11-27 — D13 occupancy-matched centrality: results (frozen 11-25 record)
+- Occupancy edges (data map): 5 % 2281.0, 10 % 1894.4, 20 % 1291.3, 30 % 851.2, 50 % 315.5, 80 % 41.6 tracks. N_trk weight: h_b 66.2/62.8/25.7,
+  n_b 2450/2500/1947, c = 1.00093, valid range [316, 3492], max 2.24 at 2595. w_z unchanged (raking; selected z fractions = F).
+- `<N_trk>` ± std. dev. [fraction of 0–50 %] (`/usatlas/u/yuhanguo/usatlasdata/dimuon_data/hijing_overlay_event_geometry_weights/event_geometry_ntrk_per_class_frozen20261125.txt`):
+  | class | data (FCal) | MC FCal, w_z | MC FCal, w_z w(N) | MC occupancy, w_z w(N) |
+  | 0–5 % | 2530 ± 177 [0.266] | 2367 ± 299 [0.272] | 2381 ± 253 [0.422] | 2543 ± 171 [0.265] |
+  | 5–10 % | 2090 ± 136 [0.214] | 1838 ± 123 [0.136] | 1825 ± 125 [0.175] | 2087 ± 111 [0.217] |
+  | 10–20 % | 1611 ± 187 [0.281] | 1379 ± 165 [0.152] | 1408 ± 158 [0.200] | 1610 ± 173 [0.277] |
+  | 20–30 % | 1090 ± 138 [0.141] | 946 ± 119 [0.163] | 966 ± 121 [0.109] | 1085 ± 127 [0.143] |
+  | 30–50 % | 627 ± 159 [0.097] | 492 ± 138 [0.276] | 506 ± 164 [0.094] | 622 ± 152 [0.097] |
+  (data ⟨N_trk⟩ / std. dev. from the 20-track × 0.02 TeV 2D histogram, class by FCal bin centre; data fractions exactly from h_fcal; MC exact per event.) Occupancy classes: ⟨N_trk⟩ within 0.8 %,
+  populations within 0.005 of data; FCal classes: ⟨N_trk⟩ 6–21 % low.
+- Plots `plots/hijing_overlay_full_sample_qa/event_geometry/weights_frozen20261125/`: ntrk_vs_fcal_profile.png (data/MC of ⟨N_trk⟩ 1.03–1.15 vs FCal),
+  ntrk_closure_per_class.png, ntrk_weight.png, ntrk_fcal_closure.png, vtxz_fractions.png.
+- Single-muon NTP rerun (Condor 2977, worktree snapshot, all 12 jobs rc 0) hadded 2026-11-27 00:17 (old merges → backup/*.bak_20261127_001736): mupt4
+  merge identical to the 12:00 one (11 719 661 entries, Σ ev_weight 141.837534, 344 groups, 7 031 920 events) + ev_ntrk_HItight (0 unfilled, mean 1185);
+  single_muon 10 871 804 muons, Σ 115.218252, ev_ntrk_HItight 0 unfilled.
+- Helper (new signature Factor(kin, beam, z, b, ev_w_vtxz, ntrk), OccupancyCentrality(ntrk)) on 3 M single muons: Σw·factor/Σw = 1.042, 0 outside the
+  validity range; b0to12p name and b = 3 throw.
+- Review it.3 (INFO, wording): MC occupancy-class populations equal the data FCal-class populations only up to the finite distinct-HIJING statistics
+  (raw MC N_trk lumpy at ~500 HIJING events per class, smooth weight): residual ≤ 0.004 absolute (≤ 1.5 % relative), NOT a bin-edge effect; on the data
+  side the quantile map is exact (≤ 0.0003). Data class fractions in the table now come exactly from h_fcal. Hard N_trk class edges in MC vs smeared
+  N_trk tails of data FCal classes → MC within-class std. dev. smaller (5–10 %: 111 vs 136; 10–20 %: 173 vs 187; 20–30 %: 127 vs 138); means match within
+  0.8 % — adequate if efficiencies are ~linear in occupancy within a class.
+- **Caveat:** the N_trk weight is DISCONTINUOUS at the D9 domain edge (N_trk 315 → 316: w 1 → 0.126) — the MC (b 9–12 fm pile-up) over-populates the
+  peripheral end of 0–50 % while 50–80 % is uncorrected by decision; resolves with the 0–80 % domain once the b > 12 fm set exists.

@@ -277,6 +277,22 @@ The overlay NTUP `truth_mupair_*` pairs are **Pythia×Pythia** (all barcodes < 2
 
 The residual ~15% `s_light` is genuine Geant4 combinatorial background (pion/kaon decay muons passing the pT > 4.5 GeV cut). These pairs appear in `_op` efficiency but not `_single_b`.
 
+## Event-geometry weights and occupancy-matched centrality (FULL sample, PENDING user approval)
+
+Derived 2026-11-26/27 (tracking doc `docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md`, D7–D13); NOT yet applied downstream.
+- **Event-level field** `MuonPbPbExtra::ev_ntrk_HItight` (= `trk_numqual[3]`, data and MC muons; pair level already has `ntrk_HItight`). Single-muon
+  NTP modes rerun with it (frozen 11-25 record); pair modes unchanged.
+- **Derivation (standalone, event level):** `plotting_codes/overlay_full_sample_qa/fill_event_geometry.cxx` → `derive_event_geometry_weights.cxx` →
+  `plot_event_geometry_weights.cxx`. Output `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/hijing_overlay_event_geometry_weights/event_geometry_weights_<tag>.root`.
+  - vertex z: target = linear-interpolation fractions of the selected data z distribution; per (slice, b) raking of the beam × z table (each beam keeps
+    its weight, selected z fractions = target). **Dynamic: re-derive after every NTP rerun on a new farm record.**
+  - MC centrality = OCCUPANCY-matched: N_trk^{HI Tight} → centrality via the data quantile map (data keep FCal centrality).
+  - N_trk weight = per-b KDE ratio data/MC in occupancy 0–50 %, w = 1 outside (0–80 % once b > 12 fm exists).
+- **Application (after approval):** every consumer of the FULL NTP multiplies `weight`/`ev_weight` by
+  `OverlayEvGeo::Factor(kin, beam, cfg_vtxz, cfg_b, ev_w_vtxz, ntrk)` and bins MC centrality with `OverlayEvGeo::OccupancyCentrality(ntrk)`
+  (`MuonObjectsParamsAndHelpers/OverlayEventGeometryWeight.h`; `CheckNtpFile` enforces the same farm record and config set). 11 direct consumers
+  are listed in the tracking doc (2026-11-26 entry).
+
 ## Running manually (without pipeline)
 
 ```bash
