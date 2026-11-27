@@ -110,6 +110,8 @@ void PbPbExtras<Derived>::FillMuonPairExtra(int pair_ind){
       self().mpairRef()->ntrk_HItight         = (*trk_numqual)[3];
       self().mpairRef()->ntrk_HIloose_noPtCut = (*trk_numqual)[6];
       self().mpairRef()->ntrk_HItight_noPtCut = (*trk_numqual)[7];
+      self().mpairRef()->m1.ev_ntrk_HItight   = (*trk_numqual)[3];   // event-level copy on each muon (MuonPbPbExtra)
+      self().mpairRef()->m2.ev_ntrk_HItight   = (*trk_numqual)[3];
     }
   } else {
     self().mpairRef()->year = self().run_year;
@@ -132,6 +134,7 @@ void PbPbExtras<Derived>::FillSingleMuonExtra(MuonT& mu){
   tmp.PairValueCalcHook();
   mu.ev_centrality = tmp.avg_centrality;
   mu.ev_FCal_Et    = FCal_Et * 1e-6f;
+  mu.ev_ntrk_HItight = (trk_numqual && trk_numqual->size() >= 8) ? (*trk_numqual)[3] : -1;   // event N_trk^{HI Tight}
 }
 
 template <class Derived>

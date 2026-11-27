@@ -122,6 +122,8 @@ protected:
             // config-set (FULL production) mode: 2023 FCal edges; test samples keep the NTUP value
             muon.ev_centrality = CfgSetMode() ? Centrality2023(muon.ev_FCal_Et) : overlay_centrality;
         }
+        if constexpr (requires { muon.ev_ntrk_HItight; })   // event N_trk^{HI Tight}, as the pair's ntrk_HItight
+            muon.ev_ntrk_HItight = (overlay_trk_numqual && overlay_trk_numqual->size() >= 8) ? (*overlay_trk_numqual)[3] : -1;
         if constexpr (requires { muon.ev_cfg_vtxz; muon.ev_w_vtxz; }) {
             muon.ev_beam = self().cur_beam;
             muon.ev_kin  = self().cur_kin;

@@ -24,6 +24,10 @@ struct MuonRecoExtra{
 struct MuonPbPbExtra{
    	int ev_centrality{-1};
    	float ev_FCal_Et{-1e6};
+   	// event N_trk^{HI Tight} (trk_numqual[3], pT > 400 MeV), = the pair-level MuonPairPbPb::ntrk_HItight; needed by the
+   	// HIJING-overlay event-geometry weight on single-muon products (hijing_overlay_pbpb24_full_sample_ntp_qa.md D8, 2026-11-26).
+   	// -1 = not filled (Run 2, or files written before 2026-11-26).
+   	int ev_ntrk_HItight{-1};
 };
 
 struct MuonPP: MuonBase, MuonRecoExtra{};
