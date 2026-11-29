@@ -381,9 +381,8 @@ def refresh(args):
             # no old twin (e.g. re-merged ip12+ whose old-HITS chain was aborted by production) = new statistics, nothing to
             # replace: no duplication risk -> listed in the summary, not a warning
             remerged_pairs.append((r, olds))
-    for r in live:
-        if not r['nevents_used']:
-            warnings.append(f"NAME-MISMATCH merge {r['merge_tid']} {r['merge_status']} without a rucio event count")
+    # a merge that has JUST finished has no rucio event count until its dataset is closed: not ready yet (stage
+    # not_ready:no_event_count below), never skimmed with an unknown AOD event count
 
     # ---- rucio name check for output-bearing merges
     if not args.no_rucio:
@@ -438,6 +437,8 @@ def refresh(args):
             r['stage'] = 'aborted'
         elif r['merge_status'] not in READY:
             r['stage'] = f"not_ready:{r['merge_status']}"
+        elif not r['nevents_used'] and not last:
+            r['stage'] = 'not_ready:no_event_count'
         elif not last:
             r['stage'] = 'READY_unskimmed'
         elif ent is None:
@@ -540,7 +541,7 @@ def submit(args):
                 sys.exit(f"merge {r['merge_tid']}: last skim status '{r['skim_status']}' is not terminal-bad; refusing")
     else:
         todo = [r for r in rows if r['merge_status'] in READY and r['merge_tid'] not in skim
-                and r['stage'] != 'obsolete']
+                and r['stage'] == 'READY_unskimmed']   # excludes obsolete and not_ready:no_event_count
         # production retried a merge after we skimmed it (CHANGED) and it is READY again -> FULL re-skim of the
         # (grown) dataset under the next VER_TAG; lgd later swaps the farm (old links removed first, no overlap)
         reskim = [r for r in rows if r['merge_status'] in READY and r['merge_tid'] in skim
