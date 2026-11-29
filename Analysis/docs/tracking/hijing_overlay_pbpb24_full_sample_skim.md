@@ -501,6 +501,38 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
   ~45k ev lost in `finished` merges. ~870 not-started placeholder chains of 72838/72850/72869/72889 (simul `paused`)
   repeat existing EVNT offsets; not counted.
 
+### R8 — one event lost in a regenerated ip12+ skim = the skim's primary-vertex requirement (2026-11-29)
+- merge 53813069 (72837 np pTH40_70, regenerated b > 12 fm, z −71.2): 12 AOD files × 1000 = 12 000 events, skim (53869518, BNL, all
+  12 inputs finished) → 11 999 entries; `lgd` refused it (PARTIAL-SKIM). Missing: eventNumber 81889 = AOD.53813069._000006 entry 882
+  (event-number diff of NTUP vs AOD: every other event exactly once). Local rerun of the skim on that file (same run mode, local build):
+  999 entries, 81889 absent → deterministic, skim code.
+- Cause: `TrigRates::CleaningCuts` vertex block (`MaxZvtx = 250` set unconditionally, TrigRates_CA.py:309) applies to MC too: an event
+  needs ≥ 2 entries in the vertex container (primary + dummy) and |z(vtx0)| < 250 mm. Event 81889's container holds ONLY the dummy (z =
+  −71.2 = the pinned beam spot); the other 999 have 2. Not the trigger (StoreAllEvents = True for MC), not ZDC (StoreZdc = 0 for the
+  overlay), not GRL/error-state (data only); there is NO muon-count requirement in the skim.
+- Consequence: every MC event without a reconstructed primary vertex is dropped at the skim (all MC samples using this mode), i.e. the
+  NTP denominators are conditional on a PV. The data skim applies the same cut. Until now no b 0–12 dataset lost an event (354 exact
+  matches); the very peripheral b > 12 fm sample is where PV-less events appear. → USER decision (accept 11 999 / keep PV-less MC events).
+
+### R9 — RE-MERGED overlay production (ATLHI-668, "clone rX with remerged overlay files"; 2026-11-29)
+- Production re-runs the overlay with re-merged HIJING HITS `...merge.HITS.e8613_s468x_s4688_s4688` (all 4 b × 5 z exist) on the SAME
+  Pythia simul tasks (= same Pythia events as the old chains) → the re-merged chains REPLACE the old ones (user 2026-11-29: "always replace
+  old: the reconstruction step is rerun to fix the lacking HIJING events input"; switch when ~1 M re-merged events are available; no
+  missing / duplicated events).
+- New r-tags so far (AMI verified: same posZ / b interval, only the HITS differ): r18187 = clone r18091 (72832, b 9–12, z −71.2),
+  r18188 = clone r18097 (72850, b 0–5, z −4.8), r18189 = clone r18103 (72865, b 5–9, z −4.8). ALSO under the OLD tag r18092 (72837 ip12+):
+  piles 53867xxx (2026-11-27) read the re-merged ip12p HITS → three generations in one request/tag (obsolete b = 0; regenerated on old
+  HITS 53813xxx; regenerated on re-merged HITS 53867xxx).
+- Bookkeeping (overlay_full_bookkeeping.py): the GENERATION of every chain = the HIJING HITS its pile task read (getTaskParamsMap,
+  cached), never the tag; re-merged rows note `REMERGED(...)`; re-merged farm records go to `merging-record_remerged.txt` (the live record
+  and the NTP never see both generations); duplicate checks per generation; pairing re-merged ↔ old by the shared simul task (old twins
+  exclude obsolete rows); summary block "RE-MERGED" with farmed events vs old twin events and count differences. Requests rows added for
+  r18187/r18188/r18189 (note REMERGED_OF:...). Watcher stopped 2026-11-28 01:00 on the r18187 TAG-MISMATCH; restarted only after a
+  dry refresh shows no cross-generation duplicate.
+- Status at registration: 64 re-merged datasets READY (1.28 M events; r18187 450k, r18188 436k, r18189 397k) + re-merged ip12+.
+- SWITCH (later, user go): frozen record = per simul task the re-merged dataset where farmed, else the old one; audit: one dataset per
+  simul task, event coverage per pair reported.
+
 ## Remaining Work
 
 - Regenerated ip12+: auto-skimmed as they finish (R6); verify 72849/72867/72888/72899 restarts; NTP config set = user decision.

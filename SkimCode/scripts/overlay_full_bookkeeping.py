@@ -30,6 +30,42 @@ NTUP_DIR = os.environ.get('OVERLAY_FULL_NTUP_DIR',
                           '/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample')
 CACHE = os.path.join(NTUP_DIR, 'bookkeeping_cache')
 RECORD = os.path.join(NTUP_DIR, 'merging-record.txt')
+# RE-MERGED production (ATLHI-668, user 2026-11-29): the overlay re-run on re-merged HIJING HITS with the SAME Pythia simul tasks
+# ("clone rXXXXX with remerged overlay files") REPLACES the old datasets. Its farm records go to a SEPARATE file so no reader of the
+# live record (the NTP) ever sees old + re-merged of one Pythia simul task together; the switch builds a frozen record (later).
+RECORD_REMERGED = os.path.join(NTUP_DIR, 'merging-record_remerged.txt')
+
+
+def is_remerged(row_or_rq):
+    # a request ROW is registered as re-merged by its note; a bookkeeping ROW (merge chain) is classified by the HIJING HITS its
+    # pile task READ (refresh): production also re-ran chains under an OLD r-tag (72837 r18092 ip12+, piles 53867xxx, 2026-11-27)
+    return 'REMERGED' in row_or_rq['note']
+
+
+def pile_hijing_hits(tid):
+    """HIJING HITS input (cavern/pile-up container) of a pile task; task params are fixed at definition -> cached."""
+    f = os.path.join(CACHE, 'pile_hits', f'{tid}.txt')
+    if os.path.exists(f):
+        return open(f).read().strip()
+    from pandaclient import Client
+    st, tp = Client.getTaskParamsMap(int(tid))
+    if st != 0 or not isinstance(tp, dict):
+        raise RuntimeError(f'getTaskParamsMap {tid}: status {st}')
+    hits = [j.get('dataset', '') for j in tp.get('jobParameters', []) if 'Hijing' in (j.get('dataset') or '')]
+    if len(hits) != 1:
+        raise RuntimeError(f'pile task {tid}: expected ONE HIJING input, got {hits}')
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    open(f, 'w').write(hits[0])
+    return hits[0]
+
+
+def hits_remerged(hits):
+    # re-merged HIJING HITS (ATLHI-668) carry a second merge tag: ...merge.HITS.e8613_s468x_s4688_s4688
+    return bool(re.search(r'\.merge\.HITS\.e\d+_s\d+_s4688_s4688', hits))
+
+
+def record_of(row):
+    return RECORD_REMERGED if is_remerged(row) else RECORD
 
 READY = {'done', 'finished'}
 # Regenerated ip12+ (2026-11-24, doc R6): production re-runs the overlay INSIDE the old 12+ requests, same s/r tags, same
@@ -110,7 +146,7 @@ def rucio_outputs():
 
 def request_tasks(rq, outputs):
     """All known tasks of a production request (BigPanDA key names), current status from the PanDA server."""
-    f = os.path.join(CACHE, f"req_{rq['req']}.json")
+    f = os.path.join(CACHE, f"req_{rq['req']}_{rq['r_tag']}.json" if is_remerged(rq) else f"req_{rq['req']}.json")
     old = json.load(open(f)) if os.path.exists(f) else []
     old = [t for t in old if t['taskname'].startswith('mc23_5p36TeV.') and 'hQCD_DiMu' in t['taskname']
            and t.get('reqid') == int(rq['req']) and t['processingtype'] in ('simul', 'pile', 'merge')]
@@ -209,11 +245,15 @@ def rucio_names(rtag):
 def read_record():
     """grid_monitor merging-record: '<file>.root | <outDS> | <date> | <N> entries[ !!! MISMATCH...]'."""
     rec = {}
-    if os.path.exists(RECORD):
-        for line in open(RECORD):
+    for rf in (RECORD, RECORD_REMERGED):
+        if not os.path.exists(rf):
+            continue
+        for line in open(rf):
             p = [x.strip() for x in line.split('|')]
             if len(p) >= 4 and p[0].endswith('.root'):
                 m = re.match(r'(\d+) entries', p[3])
+                if p[0] in rec:
+                    raise RuntimeError(f'{p[0]} recorded twice (live + re-merged record?)')
                 rec[p[0]] = (int(m.group(1)) if m else -1, 'MISMATCH' in line, p[1].split(' -> ')[0].strip())
     return rec
 
@@ -240,7 +280,10 @@ def refresh(args):
         d = request_tasks(rq, outputs)
         print(f"  request {rq['req']}: {len(d)} tasks", file=sys.stderr, flush=True)
         by = {t['jeditaskid']: t for t in d}
-        simul_tasks += [(rq['req'], t['jeditaskid'], t['status']) for t in d if t['processingtype'] == 'simul']
+        # a re-merged row re-uses the old row's simul tasks: list each simul task ONCE (else it "overlaps" itself)
+        seen_simul = {x[1] for x in simul_tasks}
+        simul_tasks += [(rq['req'], t['jeditaskid'], t['status']) for t in d
+                        if t['processingtype'] == 'simul' and t['jeditaskid'] not in seen_simul]
         for t in d:
             if t['processingtype'] != 'merge':
                 continue
@@ -267,6 +310,14 @@ def refresh(args):
 
             if rq['note'].startswith('OBSOLETE') and p and p['jeditaskid'] >= FIRST_REGENERATED_PILE_TID:
                 rows[-1]['note'] = 'regenerated_ip12p'
+            # GENERATION by the HIJING HITS the pile read (not by the r-tag): re-merged chains replace the old ones
+            if p and t['status'] != 'aborted' and not rows[-1]['note'].startswith('OBSOLETE'):
+                hits = pile_hijing_hits(p['jeditaskid'])
+                rem = hits_remerged(hits)
+                if rem and not is_remerged(rows[-1]):
+                    rows[-1]['note'] = 'REMERGED(' + rows[-1]['note'] + ')'
+                elif not rem and is_remerged(rows[-1]):
+                    warnings.append(f"NAME-MISMATCH merge {t['jeditaskid']}: request row says re-merged, pile {p['jeditaskid']} read {hits}")
 
     # ---- EVNT offset-overlap check over every non-aborted, already-configured simul task
     todo = [(q, tid, st) for q, tid, st in simul_tasks if st not in ('aborted', 'registered')]
@@ -312,10 +363,24 @@ def refresh(args):
     # ---- ready chains must be distinct: two READY merges of one pile/simul task would hold the same events; a READY
     # merge with no rucio event count cannot be bookkept -> NAME-MISMATCH (stops the watcher)
     live = [r for r in rows if r['merge_status'] in READY and not r['note'].startswith('OBSOLETE')]
-    for k in ('pile_tid', 'simul_tid'):
-        for t, n in collections.Counter(r[k] for r in live).items():
-            if n > 1 or not t:
-                warnings.append(f"NAME-MISMATCH {n} READY merges with {k} '{t}' (same events twice / parent unknown)")
+    for gen in (False, True):   # within each generation (old / re-merged); across them the shared simul task is the PAIRING
+        g = [r for r in live if is_remerged(r) == gen]
+        for k in ('pile_tid', 'simul_tid'):
+            for t, n in collections.Counter(r[k] for r in g).items():
+                if n > 1 or not t:
+                    warnings.append(f"NAME-MISMATCH {n} READY merges with {k} '{t}' (same events twice / parent unknown)")
+    # pairing re-merged <-> old by the Pythia simul task (the re-merged chain re-uses it)
+    old_by_simul = collections.defaultdict(list)
+    for r in rows:
+        if not is_remerged(r) and r['merge_status'] != 'aborted' and r['simul_tid'] and not r['note'].startswith('OBSOLETE'):
+            old_by_simul[r['simul_tid']].append(r)
+    remerged_pairs = []
+    for r in rows:
+        if is_remerged(r) and r['merge_status'] != 'aborted':
+            olds = old_by_simul.get(r['simul_tid'], [])
+            # no old twin (e.g. re-merged ip12+ whose old-HITS chain was aborted by production) = new statistics, nothing to
+            # replace: no duplication risk -> listed in the summary, not a warning
+            remerged_pairs.append((r, olds))
     for r in live:
         if not r['nevents_used']:
             warnings.append(f"NAME-MISMATCH merge {r['merge_tid']} {r['merge_status']} without a rucio event count")
@@ -323,7 +388,8 @@ def refresh(args):
     # ---- rucio name check for output-bearing merges
     if not args.no_rucio:
         for rq in reqs:
-            have = [r for r in rows if r['req'] == rq['req'] and r['merge_status'] in READY | {'exhausted'}]
+            have = [r for r in rows if r['req'] == rq['req'] and r['tags'].split('_')[2] == rq['r_tag']
+                    and r['merge_status'] in READY | {'exhausted'}]
             if not have:
                 continue
             names = rucio_names(rq['r_tag'])
@@ -331,6 +397,8 @@ def refresh(args):
                 warnings.append(f"RUCIO-UNAVAILABLE for {rq['r_tag']} (name check skipped)")
                 continue
             for r in have:
+                if r['note'].startswith('OBSOLETE'):
+                    continue            # obsolete (b = 0) datasets are being deleted by production: expected
                 if r['aod_dataset'] not in names:
                     warnings.append(f"NAME-MISMATCH merge {r['merge_tid']}: {r['aod_dataset']} not in rucio")
 
@@ -402,18 +470,38 @@ def refresh(args):
     lines = [f'# refreshed {stamp}', '# per request: merge tasks by stage (events in brackets = nevents_used)', '']
     tot = collections.Counter(); tev = collections.Counter()
     for rq in reqs:
-        rs = [r for r in rows if r['req'] == rq['req']]
+        rs = [r for r in rows if r['req'] == rq['req'] and r['tags'].split('_')[2] == rq['r_tag']]
         c = collections.Counter(r['stage'] for r in rs)
         evs = collections.Counter()
         for r in rs:
             evs[r['stage']] += r['nevents_used']
-        tot.update(c); tev.update(evs)
+        for r in rs:                          # TOTAL = the old (current analysis) generation; re-merged summarized below
+            if not is_remerged(r):
+                tot[r['stage']] += 1; tev[r['stage']] += r['nevents_used']
         cfgs = {(r['dsid']) for r in rs if r['merge_status'] in READY}
+        n_rem = sum(1 for r in rs if is_remerged(r) and not is_remerged(rq))
         lines.append(f"{rq['req']} {rq['r_tag']} {rq['cfg']:<22} configs_with_ready_output {len(cfgs):>2}/24 | " +
                      ', '.join(f'{k} {v} [{evs[k]}]' for k, v in sorted(c.items()) if k != 'aborted') +
                      (f", aborted {c['aborted']}" if c['aborted'] else '') +
-                     (f"  !! {rq['note']}" if rq['note'] != '-' else ''))
-    lines += ['', 'TOTAL: ' + ', '.join(f'{k} {v} [{tev[k]}]' for k, v in sorted(tot.items())), '',
+                     (f"  !! {rq['note']}" if rq['note'] != '-' else '') +
+                     (f"  [incl. {n_rem} RE-MERGED chains under this tag]" if n_rem else ''))
+    # re-merged replacement status: per pair, farmed re-merged events vs the old twin's events (switch only when ~1M, user)
+    n_pair = n_done = ev_new = ev_old = 0
+    deficits = []
+    for r, olds in remerged_pairs:
+        n_pair += 1
+        if r['stage'].startswith('available_ok'):
+            n_done += 1; ev_new += r['nevents_used']
+            o = sum(x['nevents_used'] for x in olds)
+            ev_old += o
+            if r['nevents_used'] != o:
+                deficits.append(f"{r['merge_tid']} ({r['nevents_used']} ev) vs old {[x['merge_tid'] for x in olds]} ({o} ev)")
+    lines += ['', f'RE-MERGED (replacement, separate record {os.path.basename(RECORD_REMERGED)}): {n_pair} chains, {n_done} farmed '
+              f'= {ev_new} events replacing {ev_old} old events; event-count differences: {len(deficits)}']
+    lines += ['  ' + d for d in deficits[:20]]
+    lone = [r['merge_tid'] for r, olds in remerged_pairs if not olds]
+    lines += [f'  re-merged chains without an old twin (new statistics, nothing replaced): {len(lone)}']
+    lines += ['', 'TOTAL (old generation): ' + ', '.join(f'{k} {v} [{tev[k]}]' for k, v in sorted(tot.items())), '',
               f'EVNT ranges checked: {len(todo)} simul tasks over {len(rng)} EVNT datasets: overlaps between STARTED '
               f'simul tasks (duplicated events!): {n_overlap}; overlaps involving not-started placeholders: {n_soft}',
               '', f'WARNINGS ({len(warnings)}):'] + ['  ' + w for w in warnings]
@@ -598,8 +686,8 @@ def lgd(args):
             # so old (partial) and new (full) NTUPs of one merge dataset can never be chained together
             for old in glob.glob(os.path.join(NTUP_DIR, f'{base}.part*.root')):
                 os.remove(old)
-            keep = [l for l in open(RECORD) if not l.startswith(r['ntup'] + ' |')]
-            open(RECORD, 'w').writelines(keep)
+            keep = [l for l in open(record_of(r)) if not l.startswith(r['ntup'] + ' |')]
+            open(record_of(r), 'w').writelines(keep)
             print(f"SWAP merge {r['merge_tid']}: superseded farm ({rec[r['ntup']][2]}) removed")
         for i, p in enumerate(pfns, 1):
             link = os.path.join(NTUP_DIR, f'{base}.part{i:02d}.root')
@@ -620,7 +708,7 @@ def lgd(args):
                   f"links removed, not recorded")
             continue
         tag = ''
-        with open(RECORD, 'a') as f:
+        with open(record_of(r), 'a') as f:
             f.write(f"{r['ntup']} | {did} -> {LGD_RSE} symlink farm {base}.part01-{len(pfns):02d} | "
                     f"{time.strftime('%F')} | {n} entries{tag}\n")
         print(f"farm merge {r['merge_tid']}: {len(pfns)} parts, {n} entries (AOD {aod}){tag}")

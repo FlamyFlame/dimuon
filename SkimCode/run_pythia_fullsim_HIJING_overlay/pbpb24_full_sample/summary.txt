@@ -1,32 +1,37 @@
-# refreshed 2026-11-26 13:03 EST
+# refreshed 2026-11-29 11:26 EST
 # per request: merge tasks by stage (events in brackets = nevents_used)
 
 72900 r17913 vtxz-71_2mm_b0_5fm     configs_with_ready_output 17/24 | available_ok 17 [345980], not_ready:broken 2 [0], not_ready:failed 2 [0], not_ready:pending 7 [0]
 72752 r18090 vtxz-71_2mm_b5_9fm     configs_with_ready_output 24/24 | available_ok 24 [506000]
 72832 r18091 vtxz-71_2mm_b9_12fm    configs_with_ready_output 24/24 | available_ok 24 [506000], not_ready:broken 3 [0]
-72837 r18092 vtxz-71_2mm_b12pfm     configs_with_ready_output 22/24 | not_ready:running 2 [0], obsolete 27 [451950], skim:running 1 [8000]  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)
-72838 r18093 vtxz-28_5mm_b0_5fm     configs_with_ready_output 24/24 | available_ok 24 [506000], not_ready:pending 71 [0], not_ready:registered 1 [0], aborted 24
+72837 r18092 vtxz-71_2mm_b12pfm     configs_with_ready_output 24/24 | READY_unskimmed 23 [480000], available_ok 2 [16000], obsolete 27 [14990], skim:done 2 [37000], aborted 4  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)  [incl. 23 RE-MERGED chains under this tag]
+72838 r18093 vtxz-28_5mm_b0_5fm     configs_with_ready_output 24/24 | available_ok 24 [506000], not_ready:pending 72 [0], aborted 24
 72847 r18094 vtxz-28_5mm_b5_9fm     configs_with_ready_output 24/24 | available_ok 24 [500000]
 72848 r18095 vtxz-28_5mm_b9_12fm    configs_with_ready_output 24/24 | available_ok 24 [506000]
 72849 r18096 vtxz-28_5mm_b12pfm     configs_with_ready_output  6/24 | obsolete 24 [78990]  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)
-72850 r18097 vtxz-4_8mm_b0_5fm      configs_with_ready_output 23/24 | available_ok 22 [416000], not_ready:broken 1 [0], not_ready:pending 161 [51000], not_ready:registered 8 [0], skim:pending 1 [35000], aborted 25
-72865 r18103 vtxz-4_8mm_b5_9fm      configs_with_ready_output 24/24 | available_ok 23 [488000], skim:pending 1 [18000], aborted 24
+72850 r18097 vtxz-4_8mm_b0_5fm      configs_with_ready_output 24/24 | available_ok 24 [504990], not_ready:broken 1 [0], not_ready:pending 159 [0], not_ready:registered 9 [0], aborted 25
+72865 r18103 vtxz-4_8mm_b5_9fm      configs_with_ready_output 24/24 | available_ok 24 [506000], aborted 24
 72866 r18104 vtxz-4_8mm_b9_12fm     configs_with_ready_output 24/24 | available_ok 24 [506000], aborted 24
 72867 r18105 vtxz-4_8mm_b12pfm      configs_with_ready_output  1/24 | obsolete 48 [16000]  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)
-72869 r18106 vtxz18_9mm_b0_5fm      configs_with_ready_output 24/24 | available_ok 23 [459980], not_ready:pending 260 [0], not_ready:registered 4 [0], skim:pending 1 [35000]
+72869 r18106 vtxz18_9mm_b0_5fm      configs_with_ready_output 24/24 | available_ok 24 [494980], not_ready:pending 263 [0], not_ready:registered 1 [0]
 72886 r18107 vtxz18_9mm_b5_9fm      configs_with_ready_output 24/24 | available_ok 24 [506000]
 72887 r18108 vtxz18_9mm_b9_12fm     configs_with_ready_output 24/24 | available_ok 24 [506000]
 72888 r18109 vtxz18_9mm_b12pfm      configs_with_ready_output  0/24 | obsolete 24 [0]  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)
-72889 r18110 vtxz61_6mm_b0_5fm      configs_with_ready_output 24/24 | available_ok 24 [448000], not_ready:broken 1 [0], not_ready:pending 303 [0], not_ready:registered 57 [0], skim:pending 1 [53980]
-72897 r18111 vtxz61_6mm_b5_9fm      configs_with_ready_output 24/24 | available_ok 23 [471000], not_ready:broken 1 [0], skim:pending 1 [34970]
+72889 r18110 vtxz61_6mm_b0_5fm      configs_with_ready_output 24/24 | available_ok 24 [448000], not_ready:broken 1 [0], not_ready:pending 309 [0], not_ready:registered 51 [0], skim:done 1 [53980]
+72897 r18111 vtxz61_6mm_b5_9fm      configs_with_ready_output 24/24 | available_ok 23 [471000], not_ready:broken 1 [0], skim:done 1 [34970]
 72898 r18112 vtxz61_6mm_b9_12fm     configs_with_ready_output 24/24 | available_ok 24 [506000]
 72899 r18113 vtxz61_6mm_b12pfm      configs_with_ready_output 20/24 | obsolete 44 [481950]  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)
+72832 r18187 vtxz-71_2mm_b9_12fm    configs_with_ready_output 22/24 | READY_unskimmed 22 [450000]  !! REMERGED_OF:r18091(ATLHI-668;same_simul;replaces_at_switch)
+72850 r18188 vtxz-4_8mm_b0_5fm      configs_with_ready_output 22/24 | READY_unskimmed 22 [435990], not_ready:running 1 [0]  !! REMERGED_OF:r18097(ATLHI-668;same_simul;replaces_at_switch)
+72865 r18189 vtxz-4_8mm_b5_9fm      configs_with_ready_output 20/24 | READY_unskimmed 20 [397000], not_ready:running 3 [0]  !! REMERGED_OF:r18103(ATLHI-668;same_simul;replaces_at_switch)
 
-TOTAL: aborted 97 [0], available_ok 348 [7176960], not_ready:broken 8 [0], not_ready:failed 2 [0], not_ready:pending 802 [51000], not_ready:registered 70 [0], not_ready:running 2 [0], obsolete 167 [1028890], skim:pending 5 [176950], skim:running 1 [8000]
+RE-MERGED (replacement, separate record merging-record_remerged.txt): 91 chains, 0 farmed = 0 events replacing 0 old events; event-count differences: 0
+
+TOTAL (old generation): aborted 101 [44000], available_ok 354 [7334950], not_ready:broken 8 [0], not_ready:failed 2 [0], not_ready:pending 810 [0], not_ready:registered 61 [0], obsolete 167 [591930], skim:done 4 [125950]
 
 EVNT ranges checked: 1301 simul tasks over 57 EVNT datasets: overlaps between STARTED simul tasks (duplicated events!): 10; overlaps involving not-started placeholders: 1730
 
-WARNINGS (10):
+WARNINGS (29):
   OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53149317 (req 72752, done) [0,3) vs simul 53149687 (req 72832, done) [2,5)
   OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53149687 (req 72832, done) [2,5) vs simul 53155752 (req 72837, done) [4,7)
   OVERLAP mc23_5p36TeV.802774.Py8EG_A14_pn_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576781_00: simul 53158398 (req 72838, done) [7,10) vs simul 53158638 (req 72847, done) [9,12)
@@ -37,3 +42,22 @@ WARNINGS (10):
   OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53160777 (req 72850, done) [25,29) vs simul 53181144 (req 72865, done) [28,32)
   OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53184265 (req 72886, done) [43,47) vs simul 53184509 (req 72887, done) [46,50)
   OVERLAP mc23_5p36TeV.802780.Py8EG_A14_pp_hQCD_DiMu_pTH70_125.evgen.EVNT.e8599_tid45576794_00: simul 53197949 (req 72889, done) [54,58) vs simul 53198121 (req 72897, done) [57,61)
+  NAME-MISMATCH re-merged merge 53867003 (simul 53155414) has no old twin
+  NAME-MISMATCH re-merged merge 53867011 (simul 53155434) has no old twin
+  NAME-MISMATCH re-merged merge 53867015 (simul 53155450) has no old twin
+  NAME-MISMATCH re-merged merge 53867027 (simul 53155500) has no old twin
+  NAME-MISMATCH re-merged merge 53867042 (simul 53155557) has no old twin
+  NAME-MISMATCH re-merged merge 53867048 (simul 53155578) has no old twin
+  NAME-MISMATCH re-merged merge 53867058 (simul 53155614) has no old twin
+  NAME-MISMATCH re-merged merge 53867063 (simul 53155636) has no old twin
+  NAME-MISMATCH re-merged merge 53867069 (simul 53155662) has no old twin
+  NAME-MISMATCH re-merged merge 53867073 (simul 53155679) has no old twin
+  NAME-MISMATCH re-merged merge 53867084 (simul 53155721) has no old twin
+  NAME-MISMATCH re-merged merge 53867090 (simul 53155752) has no old twin
+  NAME-MISMATCH re-merged merge 53867094 (simul 53155782) has no old twin
+  NAME-MISMATCH re-merged merge 53867100 (simul 53155803) has no old twin
+  NAME-MISMATCH re-merged merge 53867105 (simul 53155828) has no old twin
+  NAME-MISMATCH re-merged merge 53867111 (simul 53155856) has no old twin
+  NAME-MISMATCH re-merged merge 53867116 (simul 53155879) has no old twin
+  NAME-MISMATCH re-merged merge 53867121 (simul 53155907) has no old twin
+  NAME-MISMATCH re-merged merge 53867127 (simul 53155929) has no old twin

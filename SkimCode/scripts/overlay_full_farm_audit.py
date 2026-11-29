@@ -15,7 +15,8 @@ for l in open(f'{BK}/skim_state.tsv'):
     if l.strip() and not l.startswith('#'):
         m, t, v, d, nf, ev, aod, out = l.rstrip('\n').split('\t'); sk[m] = (t, int(ev), aod, out)
 rec = {}
-for l in open(D + 'merging-record.txt'):
+# both generations: the live record (old) and the re-merged replacement record (ATLHI-668); a merge tid in both = error
+for l in [x for rf in ('merging-record.txt', 'merging-record_remerged.txt') if os.path.exists(D + rf) for x in open(D + rf)]:
     if not l.strip(): continue
     ntup, rest = l.split(' | ')[0], l.split(' | ')
     m = re.search(r'\.tid(\d+)\.NTUP', ntup).group(1)
