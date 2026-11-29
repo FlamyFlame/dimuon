@@ -541,6 +541,11 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 
 
 ## Latest Stage
+2026-11-29 17:48 EST: grid proxy EXPIRED (17:42) → watcher stopped (PanDA SSL errors), nothing broken. State at iter 9: old generation
+362 available_ok; RE-MERGED: 89 skims submitted (70 pending, 9 ready, 3 scouting, 2 running, 2 done), 5 farmed into
+merging-record_remerged.txt (117 000 events, each equal to its old twin). NEXT (after the user renews the proxy): restart
+`AUTO_SUBMIT=1 overlay_full_watch.sh 30 <n>`; when the re-merged b 0–12 farm reaches ~1 M events → ask the user for the switch. OPEN for the
+user: R8 (PV requirement in the MC skim).
 
 2026-11-25 05:15 EST: watcher restarted (harness-owned, AUTO_SUBMIT=1). Proxy ends 2026-11-28 15:05 EST. When it exits: rerun
 `overlay_full_farm_audit.py` (it will flag farmed merges reopened by production until re-skimmed), log, commit. Cleanup later (ask
