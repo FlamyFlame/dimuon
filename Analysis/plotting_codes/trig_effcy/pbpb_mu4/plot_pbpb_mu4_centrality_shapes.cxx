@@ -3,27 +3,51 @@
 // Purpose: show whether the centrality dependence is an overall normalization only (flat ratio below) or also
 // changes the pT shape -- the assumption behind a "centrality-integrated fit x centrality factor" (reversed, D11).
 //
-// Per 0.1 q*eta subplot: the default-form fit of each of the 6 crossx centrality classes (AppliedFit = evaluated
+// Per 0.1 q*eta subplot: the default-form fit + measured points of each of the 6 crossx centrality classes (AppliedFit = evaluated
 // from the first measured point, capped at 1), overlaid; ratio pad = eps(class) / eps(10-20 %). Nothing refitted.
 // Inputs (single sources, as plot_pbpb_mu4_mc_vs_data.cxx):
 //   mc     DrCorrSinglesFitFile(overlay FULL, Tight, ctr_bin) = FitMCSinglesEffcy production (free per-centrality fits)
 //   dataYY pbpb_20YY/trig_eff_fit_form_study_0p1_q_eta/single_mu_effcy_pT_fit_<default form>.root, `_ctr<lo>_<hi>` objects
-// Output: plots/pbpb_trigger_efficiency/mu4_fine_q_eta/centrality_dependence/<sample>/  (was mc_based/pbpb24_full_centrality_dependence/step1_single_mu4/ until 2026-11-26)
+// STITCHED variant (variant = "stitch10_<hform>", data only; docs/tracking/pbpb_mu4_highpt_coarse_ctr_stitch.md): the curves are the
+//   per-class low-pT fit below 10 GeV stitched (anchor k_c) to the coarse-centrality (0-10 / 10-80 %) high-pT fit
+//   (fit_pbpb_mu4_highpt_stitch.cxx, file single_mu_effcy_pT_fit_<variant>.root); points = the per-class measured points as before.
+// Output: original (variant ""): plots/pbpb_trigger_efficiency/mu4_fine_q_eta/centrality_dependence_ctr_binned_original/<sample>/
+//           (was centrality_dependence/ until 2026-11-30, USER: that name now holds the stitched procedure)
+//         stitched: .../mu4_fine_q_eta/centrality_dependence/<sample>/
 //         step1_eff_pt_{muplus,muminus}_q_eta_<group>.png  (one PNG per Mu4FineQEta::SplitGroups chunk)
 // Usage: root -l -b -q 'plot_pbpb_mu4_centrality_shapes.cxx+("mc")'   // or "data23" | "data24" | "data25" | "data26" | "data24_25_26" (combined baseline)
+//        root -l -b -q 'plot_pbpb_mu4_centrality_shapes.cxx+("data24", "stitch10_hi_invpt1")'
+
 #include "../mc_based/plot_mu4_singles_qeta_split.cxx"
 
 namespace PbPbCtrShapes {
 using namespace Split;
 
-const std::string kOutRoot = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mu4_fine_q_eta/"
-                             "centrality_dependence/";
+const std::string kPlotMu4 = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mu4_fine_q_eta/";
+const std::string kOutRootOrig = kPlotMu4 + "centrality_dependence_ctr_binned_original/";
+const std::string kOutRootStitch = kPlotMu4 + "centrality_dependence/";
+const double kStitchPt = 10.0;   // = fit_pbpb_mu4_highpt_stitch.cxx kPs (checked against the file's stitch_pt)
+// drawn equation of the stitched curves (%g = the low-pT pivot, as the default form)
+const std::vector<std::string>& StitchEq(const std::string& hform)
+{
+    static const std::vector<std::string> inv = {
+        "#varepsilon_{c} = L_{c}(p_{T}),  p_{T} < 10 GeV",
+        "#varepsilon_{c} = L_{c}(10) H_{C}(p_{T}) / H_{C}(10),  p_{T} #geq 10 GeV",
+        "L_{c} = P / [1 + exp((x_{0}-p_{T})/w)],  w #geq 0.2 GeV",
+        "    #times [1 + b u + d u^{2}],  u = exp(-(p_{T}-%g)/#lambda),  #lambda #leq 15 GeV",
+        "H_{C} = P' [1 + b' (10 GeV / p_{T})]",
+        "c = centrality class;  C = 0-10%%, 10-80%%"};
+    static const std::vector<std::string> ex = {inv[0], inv[1], inv[2], inv[3], "H_{C} = P' [1 + b' exp(-(p_{T}-10)/#lambda')]", inv[5]};
+    if (hform == "hi_invpt1") return inv;
+    if (hform == "hi_expu1") return ex;
+    throw std::runtime_error("plot_pbpb_mu4_centrality_shapes: unknown high-pT form " + hform);
+}
 const int kNCtr = 6, kRefCtr = 2;   // crossx classes 0-5,5-10,10-20,20-30,30-50,50-80; reference 10-20 %
 const std::vector<Color_t> kCtrCol = {kRed + 1, kOrange + 7, kGreen + 2, kAzure + 1, kBlue + 2, kViolet + 1};
 const std::vector<Style_t> kCtrMk  = {20, 21, 22, 23, 33, 34};
-// classes whose measured points are drawn (most central, reference, most peripheral): lets the reader judge whether a
-// difference between curves is significant (review it.1)
-const std::vector<int> kPtsCtr = {0, 2, 5};
+// classes whose measured points are drawn: ALL 6 (USER 2026-11-30; was 0-5 %, 10-20 %, 50-80 % only): lets the reader
+// judge whether a difference between curves is significant (review it.1)
+const std::vector<int> kPtsCtr = {0, 1, 2, 3, 4, 5};
 bool HasPts(int k) { return std::find(kPtsCtr.begin(), kPtsCtr.end(), k) != kPtsCtr.end(); }
 
 struct Unit { std::pair<float, float> r; TGraphAsymmErrors* g[kNCtr]; TF1* f[kNCtr]; };
@@ -50,13 +74,13 @@ TGraph* Curve(const TF1* f, const TGraph* g, const TF1* fref, const TGraph* gref
 }
 
 void DrawPNG(const std::string& path, const std::string& tag, const std::vector<Unit>& us, const std::string& chgTex,
-             const std::string& sampleTex, const std::vector<std::string>& ctrTex)
+             const std::string& sampleTex, const std::vector<std::string>& ctrTex, const std::vector<std::string>* eq = nullptr)
 {
     const int n = (int)us.size();
     const Grid gr = SplitGridFor(n);
     TCanvas c(("c_" + tag).c_str(), "", gr.W, gr.H);
     const double piv = us.at(0).f[0]->GetXmin();
-    const FitForm& F = DefaultForm();
+    const std::vector<std::string>& EQ = eq ? *eq : DefaultForm().eq;
     for (int ip = 0; ip < n; ++ip) {
         const Unit& u = us[ip];
         double lo = 1e9, hi = -1e9, rlo = 1e9, rhi = -1e9;
@@ -93,7 +117,7 @@ void DrawPNG(const std::string& path, const std::string& tag, const std::vector<
             }
             MakeRoom(le, lo, hi);
         } else if (ip == n - 1) {
-            for (const auto& e : F.eq) le.push_back({nullptr, Form(e.c_str(), piv, piv), ""});
+            for (const auto& e : EQ) le.push_back({nullptr, Form(e.c_str(), piv, piv), ""});
             le.push_back({nullptr, "efficiency = min(#varepsilon(p_{T}), 1)", ""});
             MakeRoom(le, lo, hi);
         }
@@ -102,6 +126,7 @@ void DrawPNG(const std::string& path, const std::string& tag, const std::vector<
         s.top->cd();
         TH1F* f1 = s.top->DrawFrame(kXlo, lo, kXhi, hi); StyleAxes(f1, false, "efficiency");
         UnitLine(lo, hi);
+        if (eq) { auto* l = new TLine(kStitchPt, lo, kStitchPt, hi); l->SetLineStyle(3); l->SetLineColor(kGray + 1); l->Draw(); }
         for (auto* g : cv) g->Draw("L same");
         for (int k : kPtsCtr) u.g[k]->Draw("PZ same");
         Label(s.top, chgTex + ",  " + QLabel(u.r));
@@ -118,7 +143,7 @@ void DrawPNG(const std::string& path, const std::string& tag, const std::vector<
 }
 }  // namespace PbPbCtrShapes
 
-void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc")
+void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc", std::string variant = "")
 {
     using namespace PbPbCtrShapes;
     gROOT->SetBatch(kTRUE);
@@ -126,6 +151,9 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc")
     Split::kXhi = 60.0;
     const bool is_mc = (sample == "mc");
     const bool is_comb = (sample == "data24_25_26");
+    const bool stitched = !variant.empty();
+    if (stitched && (is_mc || variant.rfind("stitch10_", 0) != 0)) throw std::runtime_error("variant = stitch10_<hform>, data samples only");
+    const std::string hform = stitched ? variant.substr(9) : "";
     int year = 0;
     if (!is_mc && !is_comb) {
         if (sample.rfind("data", 0) != 0 || sample.size() != 6) throw std::runtime_error("sample = mc | data23 | data24 | data25 | data26 | data24_25_26");
@@ -136,11 +164,15 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc")
     if (!is_mc) {
         const std::string ydir = is_comb ? "pbpb_2024_2025_2026" : Form("pbpb_20%d", year);
         const std::string dpath = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/" + ydir + "/trig_eff_fit_form_study_0p1_q_eta/single_mu_effcy_pT_fit_"
-                                + std::string(Mu4FineQEta::DefaultFormName()) + ".root";
+                                + (stitched ? variant : std::string(Mu4FineQEta::DefaultFormName())) + ".root";
         fd = Split::Open(dpath);
         if (!Mu4FineQEta::IsStamped(fd)) throw std::runtime_error("data fit file not Mu4FineQEta-stamped: " + dpath);
         auto* smp = dynamic_cast<TNamed*>(fd->Get("sample"));
         if (!smp || std::string(smp->GetTitle()) != sample) throw std::runtime_error("data fit file sample is not " + sample);
+        if (stitched) {
+            auto* sp = dynamic_cast<TNamed*>(fd->Get("stitch_pt"));
+            if (!sp || std::fabs(std::stod(sp->GetTitle()) - kStitchPt) > 1e-9) throw std::runtime_error("stitch point of the file is not 10 GeV");
+        }
     }
     std::vector<TFile*> fm(kNCtr, nullptr);
     std::vector<DrCorrSample> ids;
@@ -159,7 +191,7 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc")
         if (&Mu4FineQEta::RangesOf(fm[k]) != &qr) throw std::runtime_error("q*eta binning differs between centrality files");
     const std::string sampleTex = is_mc ? "Pythia8 + HIJING overlay MC, P(mu4 | reco #mu)"
                                         : "Pb+Pb " + std::string(is_comb ? "2024+25+26" : Form("20%d", year)) + " data, P(2mu4 | mu4, #DeltaR > 0.8)";
-    const std::string dir = kOutRoot + sample + "/";
+    const std::string dir = (stitched ? kOutRootStitch : kOutRootOrig) + sample + "/";
     for (size_t ic = 0; ic < 2; ++ic) {
         std::vector<Unit> all;
         for (const auto& r : qr) {
@@ -171,7 +203,9 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc")
                                              : "pt2nd_vs_q_eta2nd" + ids[k].ctr_tag + "_" + kDataSign[ic] + "_2mu4_sepr_py_" + sfx + "_divided";
                 u.g[k] = CloneG(Get<TGraphAsymmErrors>(f, "g_" + nm));
                 u.f[k] = Get<TF1>(f, "f_" + nm);
-                if (!Mu4FineQEta::IsDefaultForm(u.f[k])) throw std::runtime_error("not the default form: " + nm);
+                if (!stitched && !Mu4FineQEta::IsDefaultForm(u.f[k])) throw std::runtime_error("not the default form: " + nm);
+                if (stitched && std::string(u.f[k]->GetTitle()).rfind("(x<10)*(" + Mu4FineQEta::DefaultFormula(u.f[k]->GetXmin()) + ")", 0) != 0)
+                    throw std::runtime_error("not a stitched default-form TF1: " + nm);
             }
             all.push_back(u);
         }
@@ -179,7 +213,7 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc")
             std::vector<Unit> sub;
             for (int i : gr.idx) sub.push_back(all[i]);
             DrawPNG(OutPath(dir, SplitName(kCharges[ic], gr.tag.c_str())), "cs_" + sample + kCharges[ic] + "_" + gr.tag, sub,
-                    kChargeTex[ic], sampleTex, ctrTex);
+                    kChargeTex[ic], sampleTex, ctrTex, stitched ? &StitchEq(hform) : nullptr);
         }
     }
 }

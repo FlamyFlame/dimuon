@@ -36,7 +36,15 @@ centrality and pair-pT dependence), but the centrality shape differences at low 
   (3) vs-q·η plot 2 × 4: rows 4–6 GeV | 6–8 GeV + ONE merged 8–60 GeV bin (summed counts). (4) `ratio_to_24_25_26_vs_q_eta_by_charge_20YY.png`.
   (5) USER follow-up: `year_dependence/[ch/]centrality/ratio_to_24_25_26_vs_q_eta_ctr_pt<lo>_<hi>.png` (one per pT bin of (3), 2 × 2 years,
   6 classes overlaid; r_{Y,c} = ε_{Y,c}/ε_{base,c}, same-class baseline) + `ratio_to_24_25_26_ctr.csv`. Results → R6.
+  (7) USER 2026-11-27: `..._vs_q_eta_by_charge_20YY.png` re-laid out 3 × 2: rows μ⁺ / μ⁻ / flat R(μ⁺)/R(μ⁻) (R = year/baseline of that charge, errors in quadrature, disjoint charge samples), columns = pT 4–6 | 6–8 + merged ≥ 8 GeV. View only, numbers unchanged; /review-plot NOT yet run.
+  (8) USER 2026-11-27: `centrality/ratio_to_24_25_26_vs_q_eta_ctr_pt*.png` now drawn as r_c / r_{10-20 %} (r_{Y,c} = ε_{Y,c}/ε_{base,c}; 5 classes, errors in quadrature, disjoint classes); CSV still holds the raw per-class r. View only; /review-plot not yet run.
   (6) USER: `year_dependence/[ch/]centrality/ratio_to_24_25_26_2d_ctr_20YY.png` — 2D (fine pT × 0.1 q·η) ratio per year, 3 × 2 subplots = classes.
+
+- 2026-11-30 (USER) `centrality_dependence/<sample>/step1_eff_pt_*.png` (all samples: mc, data23–26, data24_25_26): measured points now drawn for ALL 6 centrality classes with their fits (was 0–5 / 10–20 / 50–80 % only); `kPtsCtr` in `plot_pbpb_mu4_centrality_shapes.cxx`. View only, fits/numbers unchanged; /review-plot not yet run.
+
+- 2026-11-30 (USER, other doc): the centrality-shape plots of THIS doc moved `mu4_fine_q_eta/centrality_dependence/` →
+  `mu4_fine_q_eta/centrality_dependence_ctr_binned_original/` (same files); `centrality_dependence/` now holds the 10 GeV stitch
+  procedure of `pbpb_mu4_highpt_coarse_ctr_stitch.md`.
 
 ## Results & Observations
 - R1 (pre-existing bug) misaligned T&P q·η axes of 30–50 / 50–80 %: see Progress Log. The baseline and the ratios use the refill (totals = nominal
