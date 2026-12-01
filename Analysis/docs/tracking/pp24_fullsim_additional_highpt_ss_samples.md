@@ -9,7 +9,7 @@
 phase space; (3) check/adapt all downstream code; (4) rerun the pp24 FULL NTuple processing (all modes). NOT in scope:
 rerunning trigger/reco efficiencies (future agent; hand-over section below).
 
-## Autonomy Contract (ACTIVE — re-read on every compaction)
+## Autonomy Contract (DONE 2026-12-01)
 - Mandate: run autonomously to DONE; do NOT pause to confirm progress. Finishing a
   plan, a passing small test, or one pipeline stage is NOT a stopping point.
 - Done = (1) 7 skims finished (every AOD file), on LGD (rule OK), symlink farm built, entries verified vs AOD; (2) reader +
@@ -99,6 +99,21 @@ Existing weights/AMI files never overwritten; other samples (TEST, overlay) byte
 - 2026-11-27, real-file smoke (3000 evts/sample, 4 additional samples): rc 0 nominal + mc_trig single-muon; own-filter failures 0/3000
   each; closure σ(base in filter)/σε: 803342 1.11±0.07, 803340 1.02±0.22, 803336 0.87±0.11, 803337 0.69±0.20 (3000-event base subsets).
 
+- 2026-11-28: FARMED 803339 (53839417) and 803341 (53839423), entries = AOD → 6/7. 803338 v2 (53839411) stuck after 20/100 files
+  (its merge jobs wait for capped IN2P3) → killed; resubmitted as FullNov2026.v3 (53881225) with --excludedSite IN2P3/CSCS, input on
+  BNL-OSG2_SCRATCHDISK. grid_sub.sh: VER_TAG_OVERRIDE / EXTRA_OPTS; driver TASKS accept a per-task version.
+
+- 2026-11-30 20:5x: 803338 v3 (53881225) `done` (finished*100). Driver had died (last log 20:26, apierror since the proxy expired
+  2026-11-29 22:42 GMT; proxy renewed by the user 2026-11-30 20:31). USER (2026-11-30): move everything to LGD, then rerun the NTP.
+  Plan: relaunch the driver (harness background) → (b)–(e) of Latest Stage.
+
+- 2026-11-30 21:07: FARMED 803338 (v3 53881225, rule 840589b2…): 9 parts, 999997 entries (AOD 1000000) → 7/7 on LGD, driver
+  DONE (0 bad). Code review already APPROVED (iteration 5, 2026-11-27). Next: `pipelines/run_pp24_full_ntp_additional_samples.sh`.
+
+- 2026-11-30 21:07 → 2026-12-01 03:38: NTP rerun, 6 modes OK. Closure: Σw OS sign2 36.1231 → 36.1242 (+0.03 %), SS sign1 8.37979 → 8.37761
+  (−0.03 %); kin0 bit-identical; base/AMI σ ratios 0.991–1.025 (all within ~2σ); own-filter failures 0,1,5,3,0,1,0. Details and the downstream
+  efficiency rerun: `pp24_mc_effs_rerun_additional_samples.md`.
+
 ## Hand-over: decisions for the trigger/reco-efficiency rerun
 1. **M1** `Utilities/PairTrigEffEvaluator.h` MinCellPairs=50 on RAW pairs: raw counts no longer measure precision where boosted
    (weight ×1/28 in 125–300, ×1/89 in 70–125) and unboosted events mix. Decide N_eff (=(den/err)²) gate after the refill; same gate in
@@ -113,8 +128,8 @@ Existing weights/AMI files never overwritten; other samples (TEST, overlay) byte
 6. Everything derived from these pair/single-muon files is stale until refilled (reco-binned builder's mtime guard enforces it).
 
 ## Remaining Work / Latest Stage
-(a) Skims on the grid; LGD driver = harness background task (restart: `SkimCode/scripts/fullsim_pp24_additional_to_lgd.sh`, idempotent;
-proxy to 2026-11-28; NB for a new conversation it must be relaunched). (b) Then: real-farm smoke test (NEVENTS_MAX=2000 in a scratch farm dir),
-`/review-analysis-code` iteration 3 (log `.claude/logs/review-analysis-code-20261124-121402-*`; its. 1–2 FAIL, all warnings fixed),
-(c) `pipelines/run_pp24_full_ntp_additional_samples.sh` (backs up old outputs to `backup/pre_additional_samples_20261124/`, runs 6 modes),
-(d) closure: Σw per kin tree/sign new vs backup + printed base/AMI ratios + own-filter failures, (e) INDEX + commit (explicit paths).
+2026-12-01: ALL Done items met — (1) 7/7 skims farmed (LGD rules OK, entries = AOD within tolerance); (2) code APPROVED (review it. 5,
+2026-11-27), AMI e8631 registered; (3) consumer audit + neutral fixes; (4) NTP 6 modes rerun 2026-11-30 21:07 → 12-01 03:38 (0 failed), old
+outputs in `backup/pre_additional_samples_20261124/`, closure PASSED (Σw OS +0.03 %, SS −0.03 %, kin0 bit-identical; base/AMI ratios within
+2.5 %; own-filter failures ≤ 5/sample); (5) hand-over below. Follow-up rerun of all pp MC trigger + reco efficiencies + ΔR-fit statistics
+study: `pp24_mc_effs_rerun_additional_samples.md`. Open for the USER: hand-over M1 (N_eff gate) and D1–D3 limits (evidence in that doc).
