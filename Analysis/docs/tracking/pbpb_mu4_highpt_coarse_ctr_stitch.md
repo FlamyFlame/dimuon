@@ -151,8 +151,9 @@ Do it per year (2023, 2024, 2025, 2026) AND for 24+25+26 combined (comparison be
     from the class's own high-pT data is needed (B). B's χ²/ndf is ≤ r except 2025 5–10 % (1.006 vs 0.925).
   * SHAPE HOMOGENEITY within the coarse class, z_r (Δχ² / dof): 0–10 %: 2023 −1.9 (70.4/88), 2024 +1.5 (93.9/88), 2025 +1.9 (105.1/88),
     2026 +0.6 (98.8/88), **comb +3.1 (128.7/88)**; 10–80 %: 2023 −1.2 (264.3/264), 2024 −1.4 (202.4/264), 2025 +0.3 (251.1/264),
-    2026 −2.8 (206.3/264), comb −0.6 (250.0/264). Independently confirmed by the plot reviewer's binomial toys (comb 0–10 %: observed
-    134.5 vs null 94.3 ± 13.3, 0/57 toys above) and the code reviewer's joint fit (128.7/88).
+    2026 −2.8 (206.3/264), comb −0.6 (250.0/264). Independently confirmed by the plot reviewer's binomial toys (final: comb 0–10 % observed
+    134.5 vs null 96.2 ± 13.3, 0/117 toys above; comb 10–80 % 262.8 vs 300.4 ± 25.6; 2024 0–10 % 99.8 vs 97.0 ± 13.3;
+    2025 0–10 % 111.4 vs 100.8 ± 16.6) and the code reviewer's joint fit (128.7/88).
     → PER YEAR: no resolved centrality dependence of the high-pT shape within 0–10 % or 10–80 %. COMBINED 24+25+26, 0–10 %: ~3σ excess
     of shape scatter between 0–5 % and 5–10 %.
   * COHERENCE of that excess: b(0–5 %) − b(5–10 %) > 0 in 43/88 units, median −0.000, Δχ²-weighted mean −0.006 (per year 36–49/88,
