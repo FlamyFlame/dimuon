@@ -17,6 +17,9 @@
 //         step1_eff_pt_{muplus,muminus}_q_eta_<group>.png  (one PNG per Mu4FineQEta::SplitGroups chunk)
 // Usage: root -l -b -q 'plot_pbpb_mu4_centrality_shapes.cxx+("mc")'   // or "data23" | "data24" | "data25" | "data26" | "data24_25_26" (combined baseline)
 //        root -l -b -q 'plot_pbpb_mu4_centrality_shapes.cxx+("data24", "stitch10_hi_invpt1")'
+// SMOOTHED variant (variant = "smooth10_<hform>", procedure B, doc D6; fit_pbpb_mu4_highpt_stitch_smooth.cxx): (1-t) L_c + t s_c H_C,
+//   C^1 blend in ln pT over the file's blend window (dotted lines) -> .../mu4_fine_q_eta/centrality_dependence_smooth/<sample>/
+//        root -l -b -q 'plot_pbpb_mu4_centrality_shapes.cxx+("data24", "smooth10_hi_invpt1")'
 
 #include "../mc_based/plot_mu4_singles_qeta_split.cxx"
 
@@ -26,6 +29,7 @@ using namespace Split;
 const std::string kPlotMu4 = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mu4_fine_q_eta/";
 const std::string kOutRootOrig = kPlotMu4 + "centrality_dependence_ctr_binned_original/";
 const std::string kOutRootStitch = kPlotMu4 + "centrality_dependence/";
+const std::string kOutRootSmooth = kPlotMu4 + "centrality_dependence_smooth/";
 const double kStitchPt = 10.0;   // = fit_pbpb_mu4_highpt_stitch.cxx kPs (checked against the file's stitch_pt)
 // drawn equation of the stitched curves (%g = the low-pT pivot, as the default form)
 const std::vector<std::string>& StitchEq(const std::string& hform)
@@ -41,6 +45,18 @@ const std::vector<std::string>& StitchEq(const std::string& hform)
     if (hform == "hi_invpt1") return inv;
     if (hform == "hi_expu1") return ex;
     throw std::runtime_error("plot_pbpb_mu4_centrality_shapes: unknown high-pT form " + hform);
+}
+// procedure B (D6): blend window [pa, pb] from the file
+std::vector<std::string> SmoothEq(const std::string& hform, double pa, double pb, double smin)
+{
+    if (hform != "hi_invpt1") throw std::runtime_error("plot_pbpb_mu4_centrality_shapes: smoothed variant only for hi_invpt1");
+    const auto& in = StitchEq(hform);
+    // empty strings = spacer rows: the superscripts of the t line otherwise overprint the L_c subscript of the line above
+    return {"#varepsilon_{c} = [1 - t] L_{c}(p_{T}) + t s_{c} H_{C}(p_{T})", "",
+            Form("t = 3v^{2} - 2v^{3},  v = clamp(ln(p_{T}/%.4g GeV) / ln(%.4g/%.4g), 0, 1)", pa, pb, pa), "",
+            in[2], in[3], in[4],
+            Form("s_{c} H_{C} fitted to the class-c points with p_{T} #geq %.3g GeV", smin),
+            in[5]};
 }
 const int kNCtr = 6, kRefCtr = 2;   // crossx classes 0-5,5-10,10-20,20-30,30-50,50-80; reference 10-20 %
 const std::vector<Color_t> kCtrCol = {kRed + 1, kOrange + 7, kGreen + 2, kAzure + 1, kBlue + 2, kViolet + 1};
@@ -74,7 +90,8 @@ TGraph* Curve(const TF1* f, const TGraph* g, const TF1* fref, const TGraph* gref
 }
 
 void DrawPNG(const std::string& path, const std::string& tag, const std::vector<Unit>& us, const std::string& chgTex,
-             const std::string& sampleTex, const std::vector<std::string>& ctrTex, const std::vector<std::string>* eq = nullptr)
+             const std::string& sampleTex, const std::vector<std::string>& ctrTex, const std::vector<std::string>* eq = nullptr,
+             const std::vector<double>& vlines = {})
 {
     const int n = (int)us.size();
     const Grid gr = SplitGridFor(n);
@@ -126,7 +143,7 @@ void DrawPNG(const std::string& path, const std::string& tag, const std::vector<
         s.top->cd();
         TH1F* f1 = s.top->DrawFrame(kXlo, lo, kXhi, hi); StyleAxes(f1, false, "efficiency");
         UnitLine(lo, hi);
-        if (eq) { auto* l = new TLine(kStitchPt, lo, kStitchPt, hi); l->SetLineStyle(3); l->SetLineColor(kGray + 1); l->Draw(); }
+        for (double xv : vlines) { auto* l = new TLine(xv, lo, xv, hi); l->SetLineStyle(3); l->SetLineColor(kGray + 1); l->Draw(); }
         for (auto* g : cv) g->Draw("L same");
         for (int k : kPtsCtr) u.g[k]->Draw("PZ same");
         Label(s.top, chgTex + ",  " + QLabel(u.r));
@@ -152,8 +169,12 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc", std::string vari
     const bool is_mc = (sample == "mc");
     const bool is_comb = (sample == "data24_25_26");
     const bool stitched = !variant.empty();
-    if (stitched && (is_mc || variant.rfind("stitch10_", 0) != 0)) throw std::runtime_error("variant = stitch10_<hform>, data samples only");
+    const bool smooth = variant.rfind("smooth10_", 0) == 0;
+    if (stitched && (is_mc || (!smooth && variant.rfind("stitch10_", 0) != 0)))
+        throw std::runtime_error("variant = stitch10_<hform> | smooth10_<hform>, data samples only");
     const std::string hform = stitched ? variant.substr(9) : "";
+    std::vector<std::string> eqv;
+    std::vector<double> vlines;
     int year = 0;
     if (!is_mc && !is_comb) {
         if (sample.rfind("data", 0) != 0 || sample.size() != 6) throw std::runtime_error("sample = mc | data23 | data24 | data25 | data26 | data24_25_26");
@@ -169,9 +190,19 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc", std::string vari
         if (!Mu4FineQEta::IsStamped(fd)) throw std::runtime_error("data fit file not Mu4FineQEta-stamped: " + dpath);
         auto* smp = dynamic_cast<TNamed*>(fd->Get("sample"));
         if (!smp || std::string(smp->GetTitle()) != sample) throw std::runtime_error("data fit file sample is not " + sample);
-        if (stitched) {
+        if (stitched && !smooth) {
             auto* sp = dynamic_cast<TNamed*>(fd->Get("stitch_pt"));
             if (!sp || std::fabs(std::stod(sp->GetTitle()) - kStitchPt) > 1e-9) throw std::runtime_error("stitch point of the file is not 10 GeV");
+            eqv = StitchEq(hform); vlines = {kStitchPt};
+        }
+        if (smooth) {
+            auto* bw = dynamic_cast<TNamed*>(fd->Get("blend_window"));
+            if (!bw) throw std::runtime_error("smoothed fit file has no blend_window");
+            double pa = 0, pb = 0;
+            if (sscanf(bw->GetTitle(), "%lf %lf", &pa, &pb) != 2 || !(pa > 0 && pb > pa)) throw std::runtime_error("bad blend_window");
+            auto* sm = dynamic_cast<TNamed*>(fd->Get("s_fit_min_pt"));
+            if (!sm) throw std::runtime_error("smoothed fit file has no s_fit_min_pt");
+            eqv = SmoothEq(hform, pa, pb, std::stod(sm->GetTitle())); vlines = {pa, pb};
         }
     }
     std::vector<TFile*> fm(kNCtr, nullptr);
@@ -191,7 +222,7 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc", std::string vari
         if (&Mu4FineQEta::RangesOf(fm[k]) != &qr) throw std::runtime_error("q*eta binning differs between centrality files");
     const std::string sampleTex = is_mc ? "Pythia8 + HIJING overlay MC, P(mu4 | reco #mu)"
                                         : "Pb+Pb " + std::string(is_comb ? "2024+25+26" : Form("20%d", year)) + " data, P(2mu4 | mu4, #DeltaR > 0.8)";
-    const std::string dir = (stitched ? kOutRootStitch : kOutRootOrig) + sample + "/";
+    const std::string dir = (smooth ? kOutRootSmooth : stitched ? kOutRootStitch : kOutRootOrig) + sample + "/";
     for (size_t ic = 0; ic < 2; ++ic) {
         std::vector<Unit> all;
         for (const auto& r : qr) {
@@ -204,8 +235,10 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc", std::string vari
                 u.g[k] = CloneG(Get<TGraphAsymmErrors>(f, "g_" + nm));
                 u.f[k] = Get<TF1>(f, "f_" + nm);
                 if (!stitched && !Mu4FineQEta::IsDefaultForm(u.f[k])) throw std::runtime_error("not the default form: " + nm);
-                if (stitched && std::string(u.f[k]->GetTitle()).rfind("(x<10)*(" + Mu4FineQEta::DefaultFormula(u.f[k]->GetXmin()) + ")", 0) != 0)
+                if (stitched && !smooth && std::string(u.f[k]->GetTitle()).rfind("(x<10)*(" + Mu4FineQEta::DefaultFormula(u.f[k]->GetXmin()) + ")", 0) != 0)
                     throw std::runtime_error("not a stitched default-form TF1: " + nm);
+                if (smooth && std::string(u.f[k]->GetTitle()).find(")*(" + Mu4FineQEta::DefaultFormula(u.f[k]->GetXmin()) + ")+") == std::string::npos)
+                    throw std::runtime_error("not a procedure-B default-form TF1: " + nm);
             }
             all.push_back(u);
         }
@@ -213,7 +246,7 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc", std::string vari
             std::vector<Unit> sub;
             for (int i : gr.idx) sub.push_back(all[i]);
             DrawPNG(OutPath(dir, SplitName(kCharges[ic], gr.tag.c_str())), "cs_" + sample + kCharges[ic] + "_" + gr.tag, sub,
-                    kChargeTex[ic], sampleTex, ctrTex, stitched ? &StitchEq(hform) : nullptr);
+                    kChargeTex[ic], sampleTex, ctrTex, stitched ? &eqv : nullptr, vlines);
         }
     }
 }

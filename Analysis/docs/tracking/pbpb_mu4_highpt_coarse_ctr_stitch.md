@@ -42,12 +42,41 @@ Do it per year (2023, 2024, 2025, 2026) AND for 24+25+26 combined (comparison be
 - D5 coarse-class H uses the R1-aligned `_unrebinned_q_eta` hists for every year; the per-year L_c of 30–50/50–80 % still
   come from the existing fits that carry R1 (OPEN user item of the baseline doc) — flagged, not changed (USER: use current fits).
 
+- D6 (USER 2026-11-30: "suggest how to smooth class offsets + slope corner; keep the current results; compare") — procedure B
+  ("smooth", files `*_smooth10_hi_invpt1*`), A (= the D1 anchor stitch, `stitch10_hi_invpt1`) kept untouched:
+    ε_c^B(pT) = [1 − t(pT)] L_c(pT) + t(pT) s_c H_C(pT),   t = 3u² − 2u³,  u = clamp(ln(pT/p_a)/ln(p_b/p_a), 0, 1)
+  (a) class offset: s_c = ONE free normalisation per fine class, fitted to that class's own T&P points ≥ 9.79 GeV (same aligned
+      hists and H pT grouping as §3a) with the shape fixed to H_C — replaces k_c = L_c(10)/H_C(10), which takes the high-pT level from
+      one value of the low-pT fit (pulled by its own high-pT end, R4). Real centrality dependence of the high-pT LEVEL is kept
+      (s_c free per class); only the high-pT SHAPE is coarse.
+  (b) slope corner: C¹ smoothstep blend in ln pT over [p_a, p_b] = [8, 13.24] GeV (last pT_bins_8 edge, first pT_bins_60 stride-3
+      edge above 9.79; geometric centre 10.3 GeV ≈ p_s): value AND slope continuous at both ends.
+- D7 comparison (USER): procedures O (original per-class L_c), A, B evaluated against the SAME raw points = per fine class T&P
+  points in the Mu4FineQEta::PtEdges(data) grouping built from the R1-aligned hists (also fixes the 30–80 % per-year R1 axis for
+  the evaluation): per sample × centrality class, summed over charge, 0.1 q·η and pT bins: χ² = Σ (ε_applied − y)²/σ²
+  (σ = point error on the side of the curve), for all pT and for points with x ≥ 10 GeV, with N points; + the 6-class spread
+  (max − min) at 30/60 GeV. Reading: a procedure that misses real centrality dependence shows χ²/N ≫ 1 in some class at high pT;
+  O fits these points with 6 free parameters per cell (its χ² is low by construction), A has none per class above 10 GeV, B one.
+
+- D8 (reviews 2026-12-01: χ²/N vs 1 ignores fitted parameters; replaces the R7 reading). Per sample, on the s_c points (H grouping
+  ≥ 9.79 GeV, aligned hists), curves CAPPED at 1 as applied, σ on the side of the curve; r = the coarse H fits' χ²/ndf (error-scale
+  reference). (i) LEVEL test per fine class: A = k_c H_C (ndf N) vs B = ŝ_c H_C (ndf N − units): Δχ²(A−B) vs dof = units (approx.:
+  k_c and H_C use overlapping data, which only lowers the null → conservative). (ii) SHAPE HOMOGENEITY per COARSE class (the user's
+  "missed centrality dependence" question): per coarse unit, joint fit with per-class level P_c and ONE common b vs per-class (P_c, b_c),
+  Minuit2 on the same capped χ², nested starts; Δχ² ~ χ²(dof), dof = Σ_units (n_classes − 1) (88 for 0–10 %, 264 for 10–80 %).
+  (A per-fine-class B−F test against 88 dof was used briefly and is WRONG: H_C's b is fitted to the same points → null mean < 88.)
+  (iii) coherence: sign/median of b(0–5 %) − b(5–10 %) over the 88 units. s_c limits [0.3, 2] (none railed). In [8, 9.79) GeV the
+  blend evaluates H_C below its fit range with weight t ≤ 0.35.
+
 ## Implementation Plan
 1. `plotting_codes/trig_effcy/pbpb_mu4/fit_pbpb_mu4_highpt_stitch.cxx`: §3a–d, both forms, 5 samples; summary txt. /review-analysis-code (§2, §3).
 2. Plots (/review-plot, §2–3): (i) H fits per sample/class/charge (both forms + points + fit/points);
    (ii) stitched centrality shapes (`plot_pbpb_mu4_centrality_shapes.cxx` stitched variant);
    (iii) per-year H vs 24+25+26 H.
 3. Numbers → Results; user picks the form.
+4. (D6) `fit_pbpb_mu4_highpt_stitch_smooth.cxx` procedure B, 5 samples; plotter variant `smooth10_hi_invpt1` → plots in
+   `mu4_fine_q_eta/centrality_dependence_smooth/<sample>/`. /review-analysis-code.
+5. (D7) `compare_pbpb_mu4_ctr_procedures.cxx`: table per sample × class (txt in data area) → Results. /review-plot for the B plots.
 
 ## Progress Log
 - 2026-11-30 step 1 DONE: `fit_pbpb_mu4_highpt_stitch.cxx` run for data23/24/25/26/24_25_26 → `<sample dir>/trig_eff_fit_form_study_0p1_q_eta/`
@@ -64,6 +93,13 @@ Do it per year (2023, 2024, 2025, 2026) AND for 24+25+26 combined (comparison be
 
 - 2026-11-30 (USER) hi_expu1 REMOVED from the high-pT fit plots (`plot_pbpb_mu4_highpt_fits.cxx`: no dashed curve, no "*" cliff mark;
   ratio pad "ratio to blue fit"); the fitter still writes its file (rejected form, R1). All 120 PNGs redrawn; view only, numbers unchanged.
+
+- 2026-11-30 steps 4–5 (D6/D7): `fit_pbpb_mu4_highpt_stitch_smooth.cxx` → `<sample dir>/single_mu_effcy_pT_fit_smooth10_hi_invpt1.root`
+  + `smooth10_hi_invpt1_summary.txt` (A untouched); C¹ checked in code at both window ends. Plots `mu4_fine_q_eta/centrality_dependence_smooth/<sample>/`
+  (plotter variant `smooth10_hi_invpt1`, dotted lines at 8 / 13.24 GeV). `compare_pbpb_mu4_ctr_procedures.cxx` →
+  `mu4_fine_q_eta/procedure_comparison/chi2_per_centrality.txt` (the first χ²/N PNGs were removed after review → D8 outputs
+  `high_pt_nested_chi2_ndf_per_centrality.png`, `spread_6class_60gev.png`). Reviews: code it.1/it.2 FAIL, plot it.1/it.2 FAIL, all on
+  the statistical reading → D8 rebuilt (joint homogeneity test, drivers, coherence); escalated to USER (R8).
 
 ## Results & Observations
 - R1 form choice (both fitted, USER D3): **hi_expu1 is UNSTABLE with the 10 GeV anchor**: in 21–30 / 176 units per sample b → −1 with
@@ -91,10 +127,49 @@ Do it per year (2023, 2024, 2025, 2026) AND for 24+25+26 combined (comparison be
   |Δ(dε/d ln pT)| at 10 GeV median / 90 % / max: 2023 0.071/0.214/0.482, 2024 0.078/0.237/0.699, 2025 0.049/0.152/0.421,
   2026 0.055/0.146/0.352, comb 0.039/0.118/0.342 → visible corners at the dotted 10 GeV line (e.g. 2024 μ− q·η [−0.5,−0.4), [0,0.1)).
 
+- R6 procedure B (D6): s_c = one free normalisation per (fine class, charge, 0.1 q·η) unit, 528 per sample; all converged except one
+  2023 unit (50–80 %, μ+, q·η [−2.3,−2.2): all high-pT points = 1, χ² = 0, s_c H > 1 capped at 1 → applied 1). s_c-fit χ²/ndf
+  0.858 / 0.749 / 0.865 / 0.841 / 0.899 (23/24/25/26/comb). |s_c − 1| median/90 %/max 2023 0.022/0.071/0.317, 2024 0.023/0.070/0.319,
+  2025 0.015/0.045/0.313, 2026 0.016/0.041/0.344, comb 0.012/0.029/0.252; |s_c/k_c − 1| (B level vs A level) median 0.013–0.031,
+  max 0.135–0.398 → A's L_c(10)-anchored level differs from the class's own high-pT data by up to 20–40 % in some units.
+- R7 D7 three-way comparison (all procedures applied, against the same aligned raw points; table
+  `procedure_comparison/chi2_per_centrality.txt`). χ²/N for points with x ≥ 10 GeV (N ≈ 200–264 per class), range over the 6 classes:
+    O (per-class fit)  2023 0.52–0.65, 2024 0.44–0.55, 2025 0.53–0.68, 2026 0.49–0.75, comb 0.45–0.79
+    A (anchor stitch)  2023 0.80–1.09, 2024 0.79–0.91, 2025 0.88–1.14, 2026 0.82–1.20, comb 0.79–1.34
+    B (smoothed)       2023 0.63–0.79, 2024 0.61–0.71, 2025 0.62–0.84, 2026 0.63–0.92, comb 0.65–1.00
+  6-class spread at 60 GeV median/90 %/max: O / A / B = 2023 0.233/0.397/0.520, 0.132/0.282/0.374, 0.140/0.260/0.430; 2024 0.220/0.377/0.638,
+  0.113/0.255/0.452, 0.138/0.226/0.325; 2025 0.142/0.268/0.432, 0.092/0.167/0.259, 0.086/0.147/0.217; 2026 0.158/0.301/0.477,
+  0.083/0.158/0.233, 0.086/0.146/0.216; comb 0.129/0.214/0.436, 0.065/0.128/0.180, 0.063/0.116/0.185.
+  The raw χ²/N above counts NO fitted parameters (O: 6 per unit fitted to these events; B: one s_c per unit ≈ 88 per class) and is
+  therefore NOT a test → superseded by R8 (both reviews 2026-12-01; the earlier reading "B ≤ 1 → no missed dependence, A worse than B
+  everywhere" was overstated and is withdrawn).
+- R8 (D8; `procedure_comparison/chi2_per_centrality.txt` lower blocks, `high_pt_nested_chi2_ndf_per_centrality.png`;
+  r = 1.115 / 0.875 / 0.925 / 1.030 / 1.000 for 23/24/25/26/comb):
+  * LEVEL (A vs B), z_r of Δχ²(A−B) vs 88 per fine class 0–5/5–10/10–20/20–30/30–50/50–80 %: 2023 +5.2/+3.8/+3.2/−0.5/+0.7/−1.0;
+    2024 +7.6/+5.0/+5.7/+2.1/+5.5/+2.6; 2025 +4.1/+5.2/+7.8/+6.0/+8.8/+4.6; 2026 +4.2/+3.5/−0.3/−0.5/+2.5/+1.0;
+    comb +8.9/+7.0/+7.4/+3.4/+6.6/−0.8 → A's L_c(10)-anchored level is significantly off in most classes; the per-class level ŝ_c
+    from the class's own high-pT data is needed (B). B's χ²/ndf is ≤ r except 2025 5–10 % (1.006 vs 0.925).
+  * SHAPE HOMOGENEITY within the coarse class, z_r (Δχ² / dof): 0–10 %: 2023 −1.9 (70.4/88), 2024 +1.5 (93.9/88), 2025 +1.9 (105.1/88),
+    2026 +0.6 (98.8/88), **comb +3.1 (128.7/88)**; 10–80 %: 2023 −1.2 (264.3/264), 2024 −1.4 (202.4/264), 2025 +0.3 (251.1/264),
+    2026 −2.8 (206.3/264), comb −0.6 (250.0/264). Independently confirmed by the plot reviewer's binomial toys (comb 0–10 %: observed
+    134.5 vs null 94.3 ± 13.3, 0/57 toys above) and the code reviewer's joint fit (128.7/88).
+    → PER YEAR: no resolved centrality dependence of the high-pT shape within 0–10 % or 10–80 %. COMBINED 24+25+26, 0–10 %: ~3σ excess
+    of shape scatter between 0–5 % and 5–10 %.
+  * COHERENCE of that excess: b(0–5 %) − b(5–10 %) > 0 in 43/88 units, median −0.000, Δχ²-weighted mean −0.006 (per year 36–49/88,
+    medians −0.04…+0.03); no single driver (top units Δχ² 5–7 spread over q·η and both charges). → not a systematic "0–5 % falls/rises
+    faster" effect; extra unit-by-unit scatter. Untested hypotheses: the hi_invpt1 form too rigid at the combined statistics; mixing
+    three years with year-dependent efficiency (baseline doc R3/R4) in the combined sample. Irrelevant for the per-year procedure,
+    where it is not resolved.
+  * Caveat: sensitivity is limited by the per-class high-pT statistics; the binomial BayesDivide points are only approximately χ²-
+    distributed (toys and the analytic dof agree for comb 0–10 %).
+  * Spread at 60 GeV (`spread_6class_60gev.png`): B ≈ A, both about half of O.
+
 ## Remaining Work
 1. USER: form (hi_invpt1 recommended; hi_expu1 would need λ bounded below ≳ a bin width). 2. USER: whether statistically insignificant
    slopes should be dropped (e.g. constant unless the slope is significant / F-test), cf. R3. 3. USER: k_c spread (R4) — accept, or anchor
-   to a smoothed L_c near 10 GeV. 3b. USER: slope corner at 10 GeV (R5) — accept, or blend over a window / match slopes. 4. R1 bug in the per-year L_c of 30–50/50–80 % (baseline doc) still inherited.
+   to a smoothed L_c near 10 GeV. 3b. USER: slope corner at 10 GeV (R5) — accept, or blend over a window / match slopes.
+   → 2026-12-01 procedure B (D6) addresses 3 and 3b; R8: A's level significantly off (B needed); per year no resolved per-class high-pT
+   shape; combined 0–10 % ~3σ incoherent shape scatter. USER: adopt B for the per-year procedure? 4. R1 bug in the per-year L_c of 30–50/50–80 % (baseline doc) still inherited.
 
 ## Latest Stage
-2026-11-30 steps 1–2 DONE, both reviews APPROVED. Awaiting USER decisions (Remaining Work 1–4: form, slope significance, k_c spread, slope corner).
+2026-12-01 steps 4–5 done (D6 procedure B, D7/D8 comparison); reviews escalated to USER on the R8 shape question. Awaiting USER: adopt B?
