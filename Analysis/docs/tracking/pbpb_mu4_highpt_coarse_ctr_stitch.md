@@ -62,6 +62,9 @@ Do it per year (2023, 2024, 2025, 2026) AND for 24+25+26 combined (comparison be
   too-few-points throw; NaN-safe k_c/continuity guard). /review-plot APPROVED it.2 (it.1: slope corner → R5; R1 corrected; "*" =
   expu1 cliff either direction; footnote → legend; L_c bounds in the equation). All numbers independently reproduced.
 
+- 2026-11-30 (USER) hi_expu1 REMOVED from the high-pT fit plots (`plot_pbpb_mu4_highpt_fits.cxx`: no dashed curve, no "*" cliff mark;
+  ratio pad "ratio to blue fit"); the fitter still writes its file (rejected form, R1). All 120 PNGs redrawn; view only, numbers unchanged.
+
 ## Results & Observations
 - R1 form choice (both fitted, USER D3): **hi_expu1 is UNSTABLE with the 10 GeV anchor**: in 21–30 / 176 units per sample b → −1 with
   λ ≈ 0.3–0.5 GeV, i.e. a cliff between p_s = 10 GeV and the first point (x ≈ 11 GeV, den mean pT of [9.79, 13.24)) that no data constrain;
