@@ -287,7 +287,10 @@ Derived 2026-11-26/27 (tracking doc `docs/tracking/hijing_overlay_pbpb24_full_sa
   - vertex z: target = linear-interpolation fractions of the selected data z distribution; per (slice, b) raking of the beam × z table (each beam keeps
     its weight, selected z fractions = target). **Dynamic: re-derive after every NTP rerun on a new farm record.**
   - MC centrality = OCCUPANCY-matched: N_trk^{HI Tight} → centrality via the data quantile map (data keep FCal centrality).
-  - N_trk weight = per-b KDE ratio data/MC in occupancy 0–50 %, w = 1 outside (0–80 % once b > 12 fm exists).
+  - N_trk weight = KDE ratio data/MC in occupancy 0–50 %, w = 1 outside (0–80 % once b > 12 fm exists). MC density = KDE of the SUMMED raw b
+    components with the local kernel h(N) = Σ_b s_b(N) h_b, data smoothed with the identical kernel (D14, 2026-12-02; tag `frozen20261125_sumkde`).
+  - FCal ΣE_T is NOT matched and does not need to be (D15, USER 2026-12-02): the forward calorimeter does not enter muon reconstruction, so its
+    data/MC mismatch does not affect the efficiencies; occupancy is matched via N_trk^{HI Tight}, and MC centrality never uses the MC FCal.
 - **Application (after approval):** every consumer of the FULL NTP multiplies `weight`/`ev_weight` by
   `OverlayEvGeo::Factor(kin, beam, cfg_vtxz, cfg_b, ev_w_vtxz, ntrk)` and bins MC centrality with `OverlayEvGeo::OccupancyCentrality(ntrk)`
   (`MuonObjectsParamsAndHelpers/OverlayEventGeometryWeight.h`; `CheckNtpFile` enforces the same farm record and config set). 11 direct consumers

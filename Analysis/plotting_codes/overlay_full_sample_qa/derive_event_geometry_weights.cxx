@@ -26,16 +26,18 @@
 //     w(N) = p_data(N) / p_MC(N), conditional densities in that domain, MC weighted with the NEW w_z. The MC occupancy-class
 //     populations then equal the data FCal-class populations up to the finite distinct-HIJING statistics (raw MC N_trk is lumpy
 //     at the ~500-events-per-class level, the weight is smooth): <= 1.5 % relative on the frozen 11-25 record.
-//     p_MC = sum over the b components (0-5 / 5-9 / 9-12 fm) of a weighted Gaussian KDE, bandwidth
-//     h_b = 0.9 min(sigma_b, IQR_b / 1.34) n_b^{-1/5}, n_b = number of DISTINCT HIJING events (fingerprint hj per vertex-z
-//     config; only ~500 per (z, b) exist), NOT overlaid events. The data are smoothed with the same local kernel
-//     h(N) = sum_b s_b(N) h_b (s_b = MC share of component b) so the smoothing bias cancels to first order.
+//     D14 (USER 2026-12-02): p_MC = weighted Gaussian KDE of the SUMMED raw MC histogram (b components 0-5 / 5-9 / 9-12 fm added
+//     BEFORE smoothing, so the transition regions between b components are smoothed as one distribution), with the local
+//     (balloon) kernel h(N) = sum_b s_b(N) h_b; h_b = 0.9 min(sigma_b, IQR_b / 1.34) n_b^{-1/5}, n_b = number of DISTINCT HIJING
+//     events of component b (fingerprint hj per vertex-z config; only ~500 per (z, b) exist), NOT overlaid events; s_b(N) = share
+//     of component b from per-b pilot KDEs with fixed h_b. The data are smoothed with the IDENTICAL h(N) so the smoothing bias
+//     cancels to first order. (D8, until 2026-12-02: p_MC = sum of the per-b fixed-h_b KDEs.)
 //     A reused HIJING event enters once per overlaid event (user rule 2026-11-24).
 //     Normalization: a constant c makes sum w_ntrk * w over the MC 0-50 % events equal sum w (0-50 % MC yield unchanged).
 //     Uncertainty: Poisson bootstrap over distinct HIJING events (nominal bandwidths); systematic: bandwidths x0.5, x2.
 //     Stored as TGraph on the integer N_trk grid; evaluate with TGraph::Eval (linear, continuous), never nearest-bin.
 //
-// Usage (setup.sh first): root -l -b -q 'derive_event_geometry_weights.cxx+("frozen20261125", 100)'
+// Usage (setup.sh first): root -l -b -q 'derive_event_geometry_weights.cxx+("frozen20261125", 100)'   (-> tag frozen20261125_sumkde)
 #include <algorithm>
 #include <cstdio>
 #include <cmath>
@@ -101,19 +103,29 @@ double Quantile(const std::vector<double>& h, double q)
 struct KdeResult { std::vector<double> w, pmc, pdata; std::vector<std::vector<double>> pb; };
 
 // w(N) on the grid; mc_b = per-b weighted N_trk histograms (0-50 %), data = data histogram (0-50 %), h_b = bandwidths
-KdeResult Weight(const std::vector<std::vector<double>>& mc_b, const std::vector<double>& data, const std::vector<double>& h_b)
+// D14 (USER 2026-12-02): the MC density is the KDE of the SUMMED raw MC histogram (sum over b first, then smooth), with the local
+// kernel h(N) = sum_b s_b(N) h_b; s_b(N) = share of component b from per-b PILOT KDEs (fixed h_b; used only for s_b and for display,
+// returned in pb). The data are smoothed with the identical h(N). (Before D14: p_MC = sum of the per-b fixed-h_b KDEs.)
+// nlo = domain threshold (occupancy 0-50 %): both densities are conditional on N >= nlo and are set to 0 below it (there the
+// balloon kernel is dominated by the widest pilot tail and would leak the domain-edge peak downwards; w is never evaluated there)
+KdeResult Weight(const std::vector<std::vector<double>>& mc_b, const std::vector<double>& data, const std::vector<double>& h_b, int nlo)
 {
-    KdeResult r; r.pb.resize(kNB); r.pmc.assign(kNG, 0.);
+    KdeResult r; r.pb.resize(kNB);
+    std::vector<double> pilot(kNG, 0.), hsum(kNG, 0.);
     for (int b = 0; b < kNB; ++b) {
         r.pb[b] = Kde(mc_b[b], std::vector<double>(kNG, h_b[b]));
-        for (int x = 0; x < kNG; ++x) r.pmc[x] += r.pb[b][x];
+        for (int x = 0; x < kNG; ++x) { pilot[x] += r.pb[b][x]; hsum[x] += mc_b[b][x]; }
     }
     std::vector<double> bw(kNG, 0.);
     for (int x = 0; x < kNG; ++x) {
-        if (r.pmc[x] <= 0.) { bw[x] = h_b[0]; continue; }   // outside the MC support the weight is never evaluated
-        for (int b = 0; b < kNB; ++b) bw[x] += r.pb[b][x] / r.pmc[x] * h_b[b];
+        if (pilot[x] <= 0.) { bw[x] = h_b[0]; continue; }   // outside the MC support the weight is never evaluated
+        for (int b = 0; b < kNB; ++b) bw[x] += r.pb[b][x] / pilot[x] * h_b[b];
     }
+    r.pmc = Kde(hsum, bw);
     r.pdata = Kde(data, bw);
+    for (int x = 0; x < kNG; ++x) if (x < nlo || pilot[x] <= 0.) { r.pmc[x] = 0.; r.pdata[x] = 0.; }
+    // display components (pb): s_b(N) p_MC(N), so they add up exactly to p_MC (the pilot KDEs only define s_b)
+    for (int b = 0; b < kNB; ++b) for (int x = 0; x < kNG; ++x) r.pb[b][x] = pilot[x] > 0. ? r.pb[b][x] / pilot[x] * r.pmc[x] : 0.;
     const double nm = Sum(r.pmc), nd = Sum(r.pdata);
     r.w.assign(kNG, 0.);
     for (int x = 0; x < kNG; ++x) r.w[x] = r.pmc[x] > 0. ? (r.pdata[x] / nd) / (r.pmc[x] / nm) : 0.;
@@ -122,11 +134,14 @@ KdeResult Weight(const std::vector<std::vector<double>>& mc_b, const std::vector
 }  // namespace evw
 
 // hist_dir: sub-directory of kHistBase (or an absolute path, for tests); out_file: default kOutDir/event_geometry_weights_<hist_dir>.root
-void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int n_boot = 100, std::string out_file = "")
+// out_tag: weights-file tag; default = hist_dir + "_sumkde" (method-suffixed, D14) so a D14 run can never overwrite the D8 reference
+// outputs of tag <hist_dir> (event_geometry_weights_frozen20261125.root = per-b KDE sum, kept for the before/after comparison)
+void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int n_boot = 100, std::string out_file = "", std::string out_tag = "")
 {
     using namespace evw;
+    if (out_tag.empty() && hist_dir.rfind("/", 0) != 0) out_tag = hist_dir + "_sumkde";
     const std::string hdir = hist_dir.rfind("/", 0) == 0 ? hist_dir + "/" : kHistBase + hist_dir + "/";
-    const std::string out = out_file.empty() ? kOutDir + "event_geometry_weights_" + (hist_dir.rfind("/", 0) == 0 ? std::string("test") : hist_dir) + ".root" : out_file;
+    const std::string out = out_file.empty() ? kOutDir + "event_geometry_weights_" + (!out_tag.empty() ? out_tag : hist_dir.rfind("/", 0) == 0 ? std::string("test") : hist_dir) + ".root" : out_file;
     if (out.rfind("/usatlas/u/yuhanguo/usatlasdata/", 0) != 0 && out.rfind("/tmp/claude-", 0) != 0)   // /tmp/claude-: session scratch tests only
         throw std::runtime_error("output must be under the data area: " + out);
     gSystem->mkdir(kOutDir.c_str(), true);
@@ -339,14 +354,14 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
         for (const E& e : evs) if (e.ntrk >= nthr) { const double ww = e.w0 * e.wzf; s += ww; a += ww * wv[e.ntrk]; }
         return s / a;
     };
-    KdeResult nom = Weight(mc_b, data, h_b);
+    KdeResult nom = Weight(mc_b, data, h_b, nthr);
     const double c_nom = Norm(nom.w);
     for (double& x : nom.w) x *= c_nom;
     printf("N_trk weight normalization c = %.5f\n", c_nom);
     std::vector<std::vector<double>> wsys;
     for (double f : {0.5, 2.0}) {
         std::vector<double> hh(h_b); for (double& x : hh) x *= f;
-        KdeResult r = Weight(mc_b, data, hh); const double c = Norm(r.w); for (double& x : r.w) x *= c;
+        KdeResult r = Weight(mc_b, data, hh, nthr); const double c = Norm(r.w); for (double& x : r.w) x *= c;
         wsys.push_back(r.w);
     }
     // Poisson bootstrap over distinct HIJING events
@@ -355,7 +370,7 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
     for (int r = 0; r < n_boot; ++r) {
         std::vector<double> pois(hid_b.size());
         for (double& p : pois) p = rng.PoissonD(1.);
-        KdeResult rr = Weight(Fill(&pois), data, h_b);
+        KdeResult rr = Weight(Fill(&pois), data, h_b, nthr);
         double a = 0., s = 0.;
         for (const E& e : evs) if (e.ntrk >= nthr) { const double ww = e.w0 * e.wzf * pois[e.hid]; s += ww; a += ww * rr.w[e.ntrk]; }
         for (int x = 0; x < kNG; ++x) { const double v = rr.w[x] * s / a; bs1[x] += v; bs2[x] += v * v; }
@@ -382,6 +397,7 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
     gw.Write("w_ntrk_hitight_c050"); gl.Write("w_ntrk_hitight_c050_bw0p5"); gh.Write("w_ntrk_hitight_c050_bw2");
     gbm_.Write("w_ntrk_hitight_c050_boot_mean"); gbr.Write("w_ntrk_hitight_c050_boot_rms");
     gpm.Write("kde_mc_c050"); gpd.Write("kde_data_c050");
+    // per-b components s_b(N) p_MC(N) / nm (s_b from the fixed-h_b pilot KDEs), for display: they sum exactly to kde_mc_c050
     for (int b = 0; b < kNB; ++b) gpb[b].Write(Form("kde_mc_c050_b%d", b));
     TVectorD vh(kNB), vn(kNB); for (int b = 0; b < kNB; ++b) { vh[b] = h_b[b]; vn[b] = n_b[b]; }
     vh.Write("kde_bandwidth_b"); vn.Write("n_distinct_hijing_c050_b");
@@ -404,6 +420,7 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
         if (a < 8 || b == std::string::npos) throw std::runtime_error("cannot parse the config set from " + kNTP);
         TNamed("config_set", kNTP.substr(a, b - a).c_str()).Write();
     }
+    TNamed("ntrk_kde_method", "D14: KDE of the summed raw MC (b components added before smoothing), local kernel h(N) = sum_b s_b(N) h_b, identical kernel on the data").Write();
     TNamed("note", "w_vtxz_new is DYNAMIC: re-derive with every NTP rerun on a new farm record (per-z proportions change). "
                    "MC centrality = OCCUPANCY-matched (occ_ntrk_edges: first c with N_trk >= edge[c]), NOT the MC FCal. "
                    "N_trk weight: apply only for N_trk >= occ_ntrk_c050_threshold (occupancy 0-50 %), w = 1 otherwise; TO DO 0-80 % with b > 12 fm. "
@@ -473,7 +490,7 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
             for (int ic = 0; ic < nc; ++ic)
                 fd_exact[ic] = (Above(fedges.at(cls[ic].second - 1)) - (cls[ic].first == 0 ? 0. : Above(fedges.at(cls[ic].first - 1)))) / f50;
         }
-        const std::string tab = kOutDir + "event_geometry_ntrk_per_class_" + (hist_dir.rfind("/", 0) == 0 ? std::string("test") : hist_dir) + ".txt";
+        const std::string tab = kOutDir + "event_geometry_ntrk_per_class_" + (!out_tag.empty() ? out_tag : hist_dir.rfind("/", 0) == 0 ? std::string("test") : hist_dir) + ".txt";
         FILE* ft = std::fopen(tab.c_str(), "w");
         if (!ft) throw std::runtime_error("cannot write " + tab);
         for (FILE* o : {stdout, ft}) {

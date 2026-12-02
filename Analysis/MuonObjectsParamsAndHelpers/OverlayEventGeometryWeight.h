@@ -41,7 +41,7 @@
 namespace OverlayEvGeo {
 
 inline const char* kWeightDir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/hijing_overlay_event_geometry_weights/";
-inline const char* kDefaultTag = "frozen20261125";   // weights derived on the NTP of merging-record_frozen_20261125.txt
+inline const char* kDefaultTag = "frozen20261125_sumkde";   // NTP of merging-record_frozen_20261125.txt; N_trk KDE of the summed MC (D14, 2026-12-02; was "frozen20261125" = per-b KDE sum)
 
 struct Tables {
     bool off = false;
