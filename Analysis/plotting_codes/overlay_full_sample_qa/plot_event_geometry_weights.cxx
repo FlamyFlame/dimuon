@@ -1,7 +1,7 @@
 // Plots of the event-geometry MC weights of derive_event_geometry_weights.cxx (vertex z hat fractions, N_trk^{HI Tight}
 // weight in occupancy-matched centrality 0-50 %) and their closure on Pb+Pb 2024 data. Tracking doc:
 // docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md D7-D13.
-//   ntrk_weight.png        : top = smoothed densities in 0-50 % (data, MC sum, MC per b component, MC unsmoothed);
+//   ntrk_weight.png        : top = densities in 0-50 % (data smoothed, MC summed over b smoothed, MC unsmoothed);
 //                            bottom = w(N_trk) with the bootstrap band and the bandwidth x0.5 / x2 variations
 //   ntrk_fcal_closure.png  : N_trk (0-50 %) and FCal Sum E_T, data vs MC with the NTP weight / + w(z_{vtx}) / + w_z w_Ntrk
 //   vtxz_fractions.png     : MC event fraction per vertex-z point (NTP w_z, w(z_{vtx})) vs the target hat fractions F
@@ -81,17 +81,12 @@ void plot_event_geometry_weights(std::string tag = "frozen20261125", std::string
         TH1F* fr = top->DrawFrame(0., 0., 3800., 1.3 * ymax); Fmt(fr); fr->GetXaxis()->SetLabelSize(0);
         fr->GetYaxis()->SetTitle("(1/N_{occ. 0-50%}) dN/dN_{trk}^{HITight}"); fr->GetYaxis()->SetTitleOffset(2.6);
         hm->SetMarkerStyle(24); hm->SetMarkerSize(0.6); hm->SetMarkerColor(kRed + 1); hm->SetLineColor(kRed + 1); hm->Draw("PE same");
-        const int cb[3] = {kAzure + 1, kGreen + 2, kOrange + 7};
-        const char* lb[3] = {"b 0-5 fm", "b 5-9 fm", "b 9-12 fm"};
-        std::vector<TGraph*> gb;
-        for (int b = 0; b < 3; ++b) { gb.push_back(Get<TGraph>(f, Form("kde_mc_c050_b%d", b))); gb[b]->SetLineColor(cb[b]); gb[b]->SetLineStyle(2); gb[b]->SetLineWidth(2); gb[b]->Draw("L same"); }
         gm->SetLineColor(kRed + 1); gm->SetLineWidth(3); gm->Draw("L same");
         gd->SetLineColor(kBlack); gd->SetLineWidth(3); gd->Draw("L same");
         tx.DrawLatex(0.23, 0.89, sel); tx.DrawLatex(0.23, 0.83, "occupancy centrality 0-50 %");
-        auto* l = Leg(0.52, 0.52, 0.96, 0.92);
+        auto* l = Leg(0.52, 0.72, 0.96, 0.92);
         l->AddEntry(gd, "Pb+Pb 2024 data, smoothed", "L");
         l->AddEntry(gm, "Pythia8 + HIJING overlay MC, smoothed", "L");
-        for (int b = 0; b < 3; ++b) l->AddEntry(gb[b], Form("MC %s, smoothed", lb[b]), "L");
         l->AddEntry(hm, "MC, not smoothed", "PE");
         l->Draw();
         bot->cd();

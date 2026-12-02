@@ -100,32 +100,31 @@ double Quantile(const std::vector<double>& h, double q)
     return kNG - 1;
 }
 
-struct KdeResult { std::vector<double> w, pmc, pdata; std::vector<std::vector<double>> pb; };
+struct KdeResult { std::vector<double> w, pmc, pdata; };
 
 // w(N) on the grid; mc_b = per-b weighted N_trk histograms (0-50 %), data = data histogram (0-50 %), h_b = bandwidths
 // D14 (USER 2026-12-02): the MC density is the KDE of the SUMMED raw MC histogram (sum over b first, then smooth), with the local
 // kernel h(N) = sum_b s_b(N) h_b; s_b(N) = share of component b from per-b PILOT KDEs (fixed h_b; used only for s_b and for display,
-// returned in pb). The data are smoothed with the identical h(N). (Before D14: p_MC = sum of the per-b fixed-h_b KDEs.)
+// internal only). The data are smoothed with the identical h(N). D14 is the procedure for APPLICATION (USER 2026-12-02); the D8
+// smooth-then-sum variant was removed from the code (weights tag frozen20261125 kept as a reference file).
 // nlo = domain threshold (occupancy 0-50 %): both densities are conditional on N >= nlo and are set to 0 below it (there the
 // balloon kernel is dominated by the widest pilot tail and would leak the domain-edge peak downwards; w is never evaluated there)
 KdeResult Weight(const std::vector<std::vector<double>>& mc_b, const std::vector<double>& data, const std::vector<double>& h_b, int nlo)
 {
-    KdeResult r; r.pb.resize(kNB);
+    KdeResult r; std::vector<std::vector<double>> pb(kNB);
     std::vector<double> pilot(kNG, 0.), hsum(kNG, 0.);
     for (int b = 0; b < kNB; ++b) {
-        r.pb[b] = Kde(mc_b[b], std::vector<double>(kNG, h_b[b]));
-        for (int x = 0; x < kNG; ++x) { pilot[x] += r.pb[b][x]; hsum[x] += mc_b[b][x]; }
+        pb[b] = Kde(mc_b[b], std::vector<double>(kNG, h_b[b]));
+        for (int x = 0; x < kNG; ++x) { pilot[x] += pb[b][x]; hsum[x] += mc_b[b][x]; }
     }
     std::vector<double> bw(kNG, 0.);
     for (int x = 0; x < kNG; ++x) {
         if (pilot[x] <= 0.) { bw[x] = h_b[0]; continue; }   // outside the MC support the weight is never evaluated
-        for (int b = 0; b < kNB; ++b) bw[x] += r.pb[b][x] / pilot[x] * h_b[b];
+        for (int b = 0; b < kNB; ++b) bw[x] += pb[b][x] / pilot[x] * h_b[b];
     }
     r.pmc = Kde(hsum, bw);
     r.pdata = Kde(data, bw);
     for (int x = 0; x < kNG; ++x) if (x < nlo || pilot[x] <= 0.) { r.pmc[x] = 0.; r.pdata[x] = 0.; }
-    // display components (pb): s_b(N) p_MC(N), so they add up exactly to p_MC (the pilot KDEs only define s_b)
-    for (int b = 0; b < kNB; ++b) for (int x = 0; x < kNG; ++x) r.pb[b][x] = pilot[x] > 0. ? r.pb[b][x] / pilot[x] * r.pmc[x] : 0.;
     const double nm = Sum(r.pmc), nd = Sum(r.pdata);
     r.w.assign(kNG, 0.);
     for (int x = 0; x < kNG; ++x) r.w[x] = r.pmc[x] > 0. ? (r.pdata[x] / nd) / (r.pmc[x] / nm) : 0.;
@@ -383,7 +382,6 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
     vF.Write("vtxz_hat_fractions"); vZ.Write("vtxz_points_mm");
     fo.cd(); tg.Write();
     TGraph gw(kNG), gl(kNG), gh(kNG), gbm_(kNG), gbr(kNG), gpm(kNG), gpd(kNG);
-    std::vector<TGraph> gpb(kNB, TGraph(kNG));
     const double nm = Sum(nom.pmc), nd = Sum(nom.pdata);
     double wmax = 0.; int xmax = 0;
     for (int x = 0; x < kNG; ++x) {
@@ -391,14 +389,11 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
         gw.SetPoint(x, x, nom.w[x]); gl.SetPoint(x, x, wsys[0][x]); gh.SetPoint(x, x, wsys[1][x]);
         gbm_.SetPoint(x, x, mb); gbr.SetPoint(x, x, n_boot > 1 ? std::sqrt(std::max(0., bs2[x] / n_boot - mb * mb)) : 0.);
         gpm.SetPoint(x, x, nom.pmc[x] / nm); gpd.SetPoint(x, x, nom.pdata[x] / nd);
-        for (int b = 0; b < kNB; ++b) gpb[b].SetPoint(x, x, nom.pb[b][x] / nm);
         if (nom.pmc[x] / nm > 1e-6 && nom.w[x] > wmax) { wmax = nom.w[x]; xmax = x; }
     }
     gw.Write("w_ntrk_hitight_c050"); gl.Write("w_ntrk_hitight_c050_bw0p5"); gh.Write("w_ntrk_hitight_c050_bw2");
     gbm_.Write("w_ntrk_hitight_c050_boot_mean"); gbr.Write("w_ntrk_hitight_c050_boot_rms");
     gpm.Write("kde_mc_c050"); gpd.Write("kde_data_c050");
-    // per-b components s_b(N) p_MC(N) / nm (s_b from the fixed-h_b pilot KDEs), for display: they sum exactly to kde_mc_c050
-    for (int b = 0; b < kNB; ++b) gpb[b].Write(Form("kde_mc_c050_b%d", b));
     TVectorD vh(kNB), vn(kNB); for (int b = 0; b < kNB; ++b) { vh[b] = h_b[b]; vn[b] = n_b[b]; }
     vh.Write("kde_bandwidth_b"); vn.Write("n_distinct_hijing_c050_b");
     TParameter<double>("fcal_c050_edge_TeV", e50).Write();

@@ -120,7 +120,7 @@ Plots: `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sa
   counts once per overlaid event (user rule 2026-11-24).
 - D9 (USER 2026-11-25): N_trk weight domain = centrality 0–50 % (FCal ΣE_T ≥ FCal_ET_Bins_PbPb2024[49], data AND MC classified by FCal as in
   the analysis); both conditional densities normalized in that class; MC events outside 0–50 % get w = 1 (the 50–80 % bin alone is not
-  corrected). **TO DO: extend to 0–80 % once the b > 12 fm set (b0to12p, D25 of pbpb_overlay_full_efficiencies.md) is in the NTP.**
+  corrected). **TO DO (procedure: D16): extend to 0–80 % once the b > 12 fm set (b0to12p, D25 of pbpb_overlay_full_efficiencies.md) is in the NTP.**
 - D11 (USER 2026-11-26): derivation always EVENT-level (the weights are event weights), never from signal-region pairs; stays in
   standalone code (fill_event_geometry.cxx → derive_event_geometry_weights.cxx), not in the NTP.
 - D14 (USER 2026-12-02): N_trk KDE on the SUMMED MC — the raw per-b weighted MC N_trk histograms are added FIRST, then smoothed with the
@@ -129,6 +129,12 @@ Plots: `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sa
   one distribution. Both densities are conditional on the 0–50 % domain and set to 0 below it (D9 unchanged); this zeroing leaves both densities
   for N ≥ 316 untouched and only changes the global sums, a constant absorbed by the normalization c (Σ w_z w_ntrk / Σ w_z = 1.000000) → physics-neutral. Weights tag `frozen20261125_sumkde`
   (helper default); `frozen20261125` kept for comparison.
+- D14b (USER 2026-12-02): sum-then-smooth (D14) and smooth-then-sum (D8) differ by ≤ 3.6 % (< 0.7 bootstrap rms, N_trk 500–1000 only); **D14 is the
+  procedure used for APPLICATION.** The D8 variant is removed from the code (`frozen20261125` weights file kept only as a reference); per-b smoothed
+  curves are no longer stored or plotted (ntrk_weight.png: data smoothed, MC smoothed, MC raw). The per-b pilot KDEs remain internal (they only set h(N)).
+- D16 (USER 2026-12-02) — PLAN for when the regenerated "12+" (b > 12 fm) slices are available (b0to12p set, D25 of pbpb_overlay_full_efficiencies.md):
+  sum the raw MC N_trk of ALL FOUR b slices (0–5, 5–9, 9–12, 12+ fm) over occupancy centrality 0–80 %, smooth the sum (D14 kernel, now with 4
+  components), and compare with / derive the weight against the data in 0–80 % (replaces the D9 0–50 % domain and its w = 1 edge discontinuity).
 - D15 (USER 2026-12-02): the residual FCal ΣE_T data/MC mismatch after the event-geometry weights does NOT matter for the overlay efficiencies:
   FCal ΣE_T (forward calorimeter, 3.1 < |η| < 4.9) does not enter muon reconstruction (ID + MS) and therefore does not affect the efficiency
   evaluation. What matters is the occupancy seen by the muon reconstruction, which is matched through N_trk^{HI Tight} (weight + occupancy-matched
@@ -531,3 +537,7 @@ weights_frozen20261125 into a new dir; (4) record that the FCal ΣE_T data/MC mi
 - Reviews 2026-12-02: /review-analysis-code APPROVED it.2 (default tag method-suffixed `<hist_dir>_sumkde` so D8 outputs cannot be clobbered; D8 marked
   superseded); /review-plot APPROVED it.2 (per-class y-title crop fixed: margin 0.23, centred title; display components `kde_mc_c050_b*` = s_b p_MC
   now sum exactly to the total). Weights still PENDING user approval; nothing downstream uses them.
+
+### 2026-12-02 — D14b / D16 recorded (user); ntrk_weight.png without per-b curves
+- derive_event_geometry_weights.cxx: per-b display components (`kde_mc_c050_b*`) no longer written; pilot KDEs internal only. Weights rerun: identical
+  (c = 1.00921, same w table). `weights_frozen20261125_sumkde/ntrk_weight.png` top panel = data smoothed, MC smoothed, MC not smoothed.
