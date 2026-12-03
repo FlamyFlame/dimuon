@@ -111,6 +111,16 @@ R_AA(X, c) = [1/(⟨T_AA⟩_c N_evt,c)] dn_AA/dX / dσ_pp/dX, both sides correct
   plot_pbpb_per_year_yield_consistency, RAA_plotting — 236 PNGs fresh, 0 errors. Old PNGs: plots/single_b_analysis/backup_pre_raa202612/
   (+ RAA/backup_pre_raa202612/). Stale labels fixed: RAA legend "reco-eff + T_AA: PLACEHOLDERS" → "T_AA: PLACEHOLDER"; reco-stage Pb+Pb
   "(Run 2 placeholder)" → "(overlay MC)" (both replotted). pp stage 6–8 NOT replotted (pp nominal unchanged → identical plots).
+- 2026-12-03 step 6 (12:07-12:15, user: final pp dR rules D11 of pp24_dr_fit_plateau_reach_highpt.md, NO reviews, ASAP): R2 BLOCK RESOLVED by
+  D11 (own fit 9-150 GeV, cascade own 9-eta -> own 3-|eta| -> other sign). Wiring fdaa703 checked against the rules by hand. My branch
+  re-made as raa_merge_final (pp SS commit ade8fe3 DROPPED, superseded by D11; only the MCTRIGEFF_DRCORR_FIT_DIR helper kept) and merged
+  into master (fbda506). pp refilled norw + rw_smooth + rw_interp (stages 5-8 run directly: pipeline stages 1-4 fail on 10 EMPTY
+  per-batch hists_cut_acceptance_pp_2024_part*_2mu4_mindR_0_02.root files of 10-14, and their hadd would clobber the combined file).
+  Cascade census: OS own-9eta 1001905, own-3|eta| 8; SS own-9eta 277776, own-3|eta| 2, other-sign 9-eta 1, other-sign 3-|eta| 1;
+  NONE 0. Replots: pp24 crossx (+pt_120), sanity, MC/data (20 PNGs), R_AA (15). Snapshot of the fits used:
+  pythia_fullsim_full_sample/mc_trig_eff/backup/used_raa202612_final_rules/; old pp outputs pp_2024/backup/pre_final_rules_20261203/.
+  R_AA (9-150 GeV) 0-5 % 0.405, 5-10 0.440, 10-20 0.485, 20-30 0.521, 30-50 0.587, 50-80 0.744 (vs 11-24 pp: <=0.3 % below 74 GeV;
+  high-pT bins move within their large errors). R5/R6 caveat unchanged.
 - 2026-12-03 step 5: code committed on worktree branch `raa_update_202612` (ade8fe3 pp SS series + frozen-fit dir; a0144e5 overlay SF reco
   products; b238342 Pb+Pb real-efficiency wiring; e3e3c5d survival correction (other session's code, D8); 1f9004d stale figure labels).
   NOT merged into master: master gained 0a6b372c (plateau-reach session: SS dR fits in region A, region B still D2, region-B mode switch) —
