@@ -83,6 +83,8 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   both steps), preliminary.
   D22 (USER 2026-11-25; supersedes the D20 (i) form choice): NOMINAL form = polyu_enh_rp05 (Steps 3 + 4, OS + SS); form systematic =
   expo_enh. The D20 cells / options / backups / SS joint rejection are unchanged (only the form is swapped).
+  D27 (USER 2026-12-03): below the cell's first fitted ΔR point x₁ the correction may NOT rise: f̃(ΔR) = min(f(ΔR), f(x₁)) for ΔR < x₁
+  (constant at the last measured level, or the fit's own value where it comes down); the fit itself is unchanged (no data below x₁).
   D23 (USER 2026-11-25): MC input = the FROZEN farm record `merging-record_frozen_20261125.txt` (345 merges, 7.07 M events; was the
   live record, 2.95 M at the 2026-11-12 NTP) → every MC efficiency redone on it.
   D21 (USER 2026-11-24, TEMPORARY, to be discussed with colleagues; NOT propagated): nominal = option B, i.e. NO ΔR correction for
@@ -339,6 +341,21 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   DrCorrMCCtrFootnote "b < 12 fm only" + DrCorrCtrHasTopClass "*", plot_event_geometry.cxx:7,96 ("1/3 each"), Muon.h:124 comment; comments in
   FillMCTrigEffHists, FitMCSinglesEffcy, RDFBasedHistFillingPythiaFullsimOverlay, pair_reco_eff_sample_cfg.h, plot_single_muon_reco_effcy,
   PythiaFullsimRecoEffPlotter, plot_template_fit_category_stacks, PythiaAlgCoreT.h:362. Product names carry `_cfgset_<set>` → no silent mixing.
+- **D27 — DECISION (USER 2026-12-03): NO RISE OF ε_ΔR BELOW THE FIRST MEASURED ΔR POINT.** User: in the SS per-pT fits a rising
+  trend of the first points makes the fit shoot up to an unphysically high value at ΔR = 0 (e.g. SS endcap 25.8–36.7 GeV, Steps 3 AND 4);
+  "restrict the fit to be either constant or slightly come down at dR below the first point (or at least use the first point as an
+  inflection point: we don't have statistics to know what happens at dR below this point)". Census of the D26 fits (scratch dump_cells.C,
+  f(0)/f(x₁) > 1.1): SS polyu_enh_rp05 S3 25.8–36.7 endcap 1.732 vs f(x₁ = 0.057) 1.386, S4 same cell 1.660 vs 1.257, S4 105.5–150 barrel 1.17×;
+  SS expo_enh S3 36.7–52.2 endcap 4.92 vs 1.76 (= the R12 "5.9" value); OS: 0–5 % S3 36.7–52.2 barrel both forms 1.12×, 0–5 % S4 rp05
+  52.2–74.2 endcap 1.11×, 0–10 % S3 rp05 52.2–74.2 endcap 1.13×, 10–20 % S3 rp05 74.2–105.5 endcap 1.48× → the pathology is NOT SS-only.
+  RULE: for every enhancement-form cell (expo_enh AND polyu_enh_rp05, Steps 3 AND 4, OS AND SS, every centrality unit) with x₁ = the ΔR of
+  the cell's first FITTED point: f̃(ΔR) = min(f(ΔR), f(x₁)) for ΔR < x₁, f̃ = f for ΔR ≥ x₁ — i.e. constant at f(x₁) where the fit would rise,
+  the fit's own value where it comes down. Applied only to cells where the fit rises somewhere on [0, x₁) (sup > f(x₁)); other cells keep
+  the plain formula (byte-identical behaviour). Physics: below x₁ there is NO measurement, so the cap changes no fitted point → χ², GoF
+  (D16), C, fit_ok and the acceptance census are unchanged; only the unmeasured extrapolation is bounded by the last measured level.
+  Implementation: the cap is baked into the STORED TF1 formula (x₁ and the same parameters; C stays the last parameter), so every
+  consumer that Evals the TF1 (DrCorrectionEvaluator / PbPbDrCorrD20Evaluator / closure filler / plotters / neighbour-mean backup) gets it
+  without a code change; map h_stepN_lowdr_cap_x1 (x₁ if capped, 0 otherwise) + report list. pp forms (expo / polyu_fixedRp, A ≤ 0) untouched.
 ## Implementation Plan
 | # | Step | § | Review | Status |
 |---|---|---|---|---|
@@ -808,7 +825,31 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
     (user 2026-11-23: untouched; its `_ptcoarse` inputs are pre-D26 and its CheckProduct now refuses them), TEST-sample products, crossx/R_AA
     (negative constraint).
 
+- **2026-12-03 (session "pbpb dR fits") D27 — no rise of ε_ΔR below the first fitted point** (user request; plan in Latest Stage).
+  Worktree `dimuon_codes_wt_d27` / branch `pbpb_dr_lowdr_cap` (session "pp24 dR plateau reach" was editing + compiling fit_dr_corrections.cxx
+  in the main checkout). Code: fit_dr_corrections.cxx `CapBelowFirstPoint` (after ParAtLimit) — applied to every enhancement-form cell after
+  the fit, before Write; capped formula `TMath::Min(F(x),(F(x1))+1e30*(x>=x1))` (F(x1) = formula with the token x → literal x1, regex `\bx\b`),
+  same parameters / errors / raw limits / χ² / NDF, self-checks (identical ≥ x1, ≤ f(x1) below, same free-parameter count); map
+  `h_stepN_lowdr_cap_x1`; "# D27" list in fit_report_*.txt; provenance clause. Plotters: plot_pbpb_dr_fits_d18.cxx (header equation clause
+  "ΔR < ΔR_1 (first point): min[f(ΔR), f(ΔR_1)]" + per-cell "capped below ΔR_1 = x"; throws without the map), plot_pbpb_dr_fit_centrality_shapes.cxx
+  (same clause). /review-analysis-code APPROVED it.1 (`.claude/logs/review-analysis-code-20261203-030843-pbpb-dr-lowdr-cap.md`; 5 INFO).
+  Test first on SS 0–80 % S3 rp05 (7 capped). Rerun: driver STAGES="drfit closure" from the worktree (log
+  `dimuon_codes_wt_d27/Analysis/pipelines/logs_pbpb_overlay_eff/20261203_030905_overlay24`, exit 0) + plot_pbpb_dr_fit_centrality_shapes
+  (3/4 × both forms, rc 0); 557 PNGs. Pre-change fit files / closure texts kept in the session scratchpad for the comparison (R14).
 ## Results & Observations
+### R14 — D27 cap below the first fitted point (2026-12-03; fits + closure rerun, log 20261203_030905_overlay24)
+- FITS: 48 fit files compared with the pre-D27 copies (scratch cmp_cap.C): 0 problems — parameters, errors, limits, fit_ok, GoF p,
+  free-parameter count identical; f identical for ΔR ≥ ΔR_1; capped f ≤ f(ΔR_1) below. 426 capped cells in total: an enhancement form with
+  A > 0 rises toward ΔR = 0 by construction, so the cap binds in essentially EVERY enhanced cell (code-review INFO 1); in most the change is
+  small (smooth expo_enh: f'(0) = 0), the user's pathological cells change strongly: SS 0–80 % 25.85–36.74 endcap polyu S3 ε(0) 1.732 → 1.387,
+  S4 1.660 → 1.257 (ΔR_1 = 0.057; the S4 fit itself overshoots its first point 1.165 ± 0.080 → the cap holds the FIT value at ΔR_1); SS expo
+  S3 36.7–52.2 endcap 4.92 → f(0.025) = 1.76 (the R12 "5.9" curve). OS cells of the census (0–5 % S3 36.7–52.2 barrel 1.47 → 1.32 expo / 1.31 rp05;
+  10–20 % S3 rp05 74.2–105.5 endcap 1.58 → 1.07 at ΔR_1 = 0.049) likewise flattened.
+- CLOSURE (closure_values.txt, all OS + signal, inclusive η^pair): only the polyu nominal series moves by ≥ 0.001, only above 74.24 GeV:
+  max inclusive change +0.0018 (5–10 % 105.5–150: 0.9990 → 1.0008 ± 0.0154), max per-η-cell 0.0038 (± 0.040); expo / no-dR / D21-B
+  unchanged at 0.001. Physics: the minimum opening angle is ≈ 2m/pT, so pairs with m > 1.08 GeV populate ΔR < ΔR_1 = 0.025 only above
+  pT^pair ≈ 86 GeV — the extrapolation region carries almost no MC pairs below that, so the cap is a protection for the DATA application
+  (all-SS / low-mass / high-pT pairs) more than a closure change. Acceptance census unchanged (fits identical).
 ### R13 — D22/D23 rerun on the frozen 7.07 M-event NTP (2026-11-26; log pipelines/logs_pbpb_overlay_eff/20261126_115720_overlay24, all stages, exit 0)
 - INPUT: OS pairs 3 477 499 (was 1 438 765 = ×2.42), mupt4 muons 11 719 661; 344 config groups = frozen record.
 - NTP MODES (frozen record, all checked 344 groups == record): pair, mc_trig_pair, mc_trig_single_muon_mupt4, reco_seeded (OS 2 142 912,
@@ -1082,6 +1123,13 @@ bin → fine low-pT axis not supported (D9). Both axes: migration closure vs the
 Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<hi>[_ptfine].root`.
 
 ## Remaining Work
+- D27 → USER (2026-12-03): (1) scope — the cap binds in essentially every enhanced cell (A > 0 ⇒ f rises toward 0), not only the
+  pathological ones; changes are tiny where f is smooth (closure ≤ 0.002 inclusive) — keep universal, or cap only above a rise threshold?
+  (2) SS expo S3 36.7–52.2 endcap: capped at f(0.025) = 1.76, but the curve still climbs 1.0 → 1.76 within ΔR 0.07 → 0.025 on ONE point
+  (1.764 ± 0.876, A = 3.9 ± 4) — candidate for rejection / a minimum-precision rule on the first point. (3) The cap holds the FIT value at
+  ΔR_1, which can exceed the first point (SS S4 25.85–36.74 endcap: f(ΔR_1) = 1.257 vs point 1.165 ± 0.080). (4) PRE-EXISTING: the
+  centrality-shape plots (`pbpb24_full_centrality_dependence/`, plot_pbpb_dr_fit_centrality_shapes.cxx mode "nocorr") draw the RETIRED
+  3-|η^pair| fits (2026-11-16, uncapped), not the applied 2-|η| D18 cells — switch to nocorr_2eta (3 → 2 |η| panels)?
 - D26 left-overs (2026-12-02): `_ptcoarse` reco-binned products + pt_binning_comparison plots are pre-D26 (user 2026-11-23: untouched;
   `plot_overlay_fullsim_pair_reco_eff_pt_binning_compr` now refuses the FCal-centrality inputs — rebuild with PAIR_RECO_EFF_OVERLAY_PTCOARSE=1
   first); D17 study `_evgeo_*` products are pre-wiring by design; pre-existing cropped header in
@@ -1104,6 +1152,20 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-12-03 (session "pbpb dR fits") D27 DONE — cap in the stored TF1 of every enhancement-form cell (426 capped), drfit + closure rerun
+(log dimuon_codes_wt_d27/Analysis/pipelines/logs_pbpb_overlay_eff/20261203_030905_overlay24), R14; /review-analysis-code APPROVED it.1
+(`.claude/logs/review-analysis-code-20261203-030843-pbpb-dr-lowdr-cap.md`), /review-plot APPROVED it.2 (`.claude/logs/review-plot-*-pbpb-dr-lowdr-cap-plots.md`;
+it.1: closure definition lines lacked the clause → added; centrality-shape clause reverted, see Remaining Work). Branch merged with master
+(trivial Write-line conflict, both kept); merged code reproduces the production fits exactly and the closure stage was rerun on it.
+WAITING FOR THE USER: D27 open points in Remaining Work. Not propagated by this session (a sibling session's R_AA-with-real-Pb+Pb-
+efficiencies doc consumes these fits — its products predate D27).
+2026-12-03 (session "pbpb dR fits") D27 PLAN — user: no shoot-up of the enhancement-form ΔR fits below the first measured point.
+Per §2 D27 (Physics Procedure) / Design Decision D27. Work in git worktree `../dimuon_codes_wt_d27` (branch `pbpb_dr_lowdr_cap`) because
+session "pp24 dR plateau reach" is editing + compiling fit_dr_corrections.cxx in the main checkout (shared ACLiC .so). Steps:
+(1) fit_dr_corrections.cxx: after the enh fit, cap via the stored TF1 formula, h_stepN_lowdr_cap_x1 map, report list; small test on the
+SS 0–80 % files first; (2) fit-plot equation text in plot_pbpb_dr_fits_d18.cxx (+ shape plotter) states the cap where applied;
+/review-analysis-code (§2 D27); (3) rerun driver STAGES="drfit closure" (+ dR-fit centrality shapes), census before/after, closure
+before/after; /review-plot; (4) docs (Progress Log, R14, INDEX), commit by hunk into master (pp session's uncommitted hunks untouched).
 2026-12-02 (session "vtxz weight eff impact") D26 DONE — weights + occupancy centrality wired into every FULL-overlay efficiency consumer
 (/review-analysis-code APPROVED it.3), full chain + out-of-driver plotters rerun (1824 PNGs), /review-plot APPROVED it.2
 (`.claude/logs/review-plot-20261202-221607-d26-overlay-eff-replot.md`). Details: Progress Log 2026-12-02 D26. Not propagated to crossx/R_AA.
