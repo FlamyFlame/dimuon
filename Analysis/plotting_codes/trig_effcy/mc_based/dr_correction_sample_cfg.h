@@ -24,6 +24,7 @@
 #include <TGraphErrors.h>
 #include <TF1.h>
 #include <algorithm>
+#include <cstdlib>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -599,12 +600,35 @@ inline std::string DrCorrPlateauModeTag(const std::string& mode)
 // Fit output, one file per (sample, WP, step, method, sign, plateau mode). `sign` and
 // `plateau_mode` are REQUIRED: both used to default to the removed sign-integrated / plateau-
 // corrected nominal, and a defaulted call would now name a file that is no longer produced.
+// The directory the dR FIT files are READ from (and written to). Default = the sample's mc_trig_eff/dr_correction/.
+// OPT-IN READ OVERRIDE (raa_real_pbpb_efficiencies_202612.md §3a, 2026-12-03): env MCTRIGEFF_DRCORR_FIT_DIR = a directory
+// INSIDE this sample's mc_trig_eff/ (e.g. a dated backup of a previous fit production) -- used to fill a cross-section on a
+// frozen fit set while the nominal files are being refitted. A directory outside the sample's mc_trig_eff/ THROWS (so a
+// process reading another sample, e.g. the Pb+Pb overlay, can never pick it up silently). The consumer stamps the
+// directory into its output (DrCorrFitDirStamp).
+inline std::string DrCorrFitDir(const DrCorrSample& s)
+{
+    const char* ov = std::getenv("MCTRIGEFF_DRCORR_FIT_DIR");
+    if (!ov || !*ov) return FullSimMCTrigEffDrCorrDir(s.sample_dir);
+    std::string d(ov);
+    if (d.back() != '/') d += '/';
+    const std::string root = FullSimMCTrigEffDir(s.sample_dir);
+    if (d.compare(0, root.size(), root) != 0)
+        throw std::runtime_error("MCTRIGEFF_DRCORR_FIT_DIR = " + d + " is not inside " + root + " (sample " + s.mc_label + ")");
+    return d;
+}
+inline std::string DrCorrFitDirStamp(const DrCorrSample& s)
+{
+    const char* ov = std::getenv("MCTRIGEFF_DRCORR_FIT_DIR");
+    return (ov && *ov ? "OVERRIDE (MCTRIGEFF_DRCORR_FIT_DIR) " : "nominal ") + DrCorrFitDir(s);
+}
+
 inline std::string DrCorrFitFile(const DrCorrSample& s, bool use_tight_wp, int step,
                                  const std::string& method, const std::string& sign,
                                  const std::string& plateau_mode)
 {
     DrCorrSignText(sign);                             // validates the token
-    return FullSimMCTrigEffDrCorrDir(s.sample_dir) + "dr_correction_fits_" + s.mc_label
+    return DrCorrFitDir(s) + "dr_correction_fits_" + s.mc_label
          + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffBinning::FileSuffix()
          + MCTrigEffPairPt::FileSuffix() + "_step" + std::to_string(step) + "_" + method
          + "_" + sign + DrCorrPlateauModeTag(plateau_mode) + ".root";

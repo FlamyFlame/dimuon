@@ -27,7 +27,9 @@
 //              The centrality selection is the RDF overlay class's own
 //              (RDFBasedHistFillingPythiaFullsimOverlay.cxx): avg_centrality in [lo, hi) on every
 //              leg (T, R, M), so the closure against its `_ctr<lo>_<hi>` 3D legs is exact.
-//              No muon SF exists for the overlay -> with_sf = false only.
+//              SF-corrected product (with_sf): the FULL overlay ("overlay", fine pT axis) only -- SF_2024 of
+//              Utilities/MuonRecoSFMap.h on the R leg (reco_binned/fill_overlay_fullsim_pair_reco_sf_cells.C); the TEST
+//              samples and the opt-in _ptcoarse variant refuse with_sf (PairRecoEffSample::SFAllowed).
 //
 // TRUTH eta^pair REWEIGHTING (pp_full only; docs/tracking/pp_reco_eff_pair_eta_reweighting.md D10): env
 //   PAIR_RECO_EFF_RW = "" (unset: no reweighting) | "rw_smooth" | "rw_interp" -> every pair of T, R, TR, M weighted by
@@ -97,6 +99,14 @@ struct PairRecoEffSample {
     std::string MigrationFile() const  { return reco_dir + "pair_bin_migration_" + product_label + ".root"; }
     std::string RecoBinnedFile() const { return reco_dir + "pair_reco_eff_reco_binned_" + product_label + ".root"; }
     std::string TruthBinnedFile() const { return reco_dir + "pair_reco_eff_" + product_label + ".root"; }
+    // SF_2024-corrected chain (fill_*_pair_reco_sf_cells.C -> build_*_pair_reco_eff_reco_binned.C with_sf)
+    std::string SFCellsFile() const       { return reco_dir + "pair_reco_sf_cells_" + product_label + ".root"; }
+    std::string RecoBinnedSFFile() const  { return reco_dir + "pair_reco_eff_reco_binned_sf_" + product_label + ".root"; }
+    // with_sf is defined for pp_full and the FULL overlay on its default fine pT axis (not the TEST samples, not _ptcoarse)
+    bool SFAllowed() const
+    {
+        return key == "pp_full" || (key == "overlay" && evgeo_weighted && pt_binning_name == "pair_pt_reco_effcy_bins");
+    }
     // view: "truth_binned" | "reco_binned" | "bin_migration"
     std::string PlotDir(const std::string& wp, const std::string& view) const
     {

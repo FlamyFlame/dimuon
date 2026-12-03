@@ -555,7 +555,7 @@ void RAAPlotting::PlotPairPtInEtaPanels(){
 			t.DrawLatex(0.24, 0.70, Form("%s, centrality %d-%d%%;   %s", legend_pbpb_label.c_str(), clo, chi, legend_pp_label.c_str()));
 			t.DrawLatex(0.24, 0.42, Form("m_{#mu#mu} #in (1.08, 2.9) GeV,  p_{T}^{pair} > %g GeV,  opposite sign #minus same sign,  tight WP",
 			                             ParamsSet::signal_pair_pt_min));
-			t.DrawLatex(0.24, 0.14, "reco-eff + T_{AA}: PLACEHOLDERS");
+			t.DrawLatex(0.24, 0.14, "T_{AA}: PLACEHOLDER");
 		}
 		grid->Divide(ncol, nrow);
 		for (int ip = 0; ip < npan; ++ip){
@@ -666,7 +666,7 @@ void RAAPlotting::PlotPairEtaInPtPanels(){
 			t.DrawLatex(0.30, 0.70, Form("%s, centrality %d-%d%%;   %s", legend_pbpb_label.c_str(), clo, chi, legend_pp_label.c_str()));
 			t.DrawLatex(0.30, 0.42, Form("m_{#mu#mu} #in (1.08, 2.9) GeV,  p_{T}^{pair} > %g GeV,  opposite sign #minus same sign,  tight WP",
 			                             ParamsSet::signal_pair_pt_min));
-			t.DrawLatex(0.30, 0.14, "reco-eff + T_{AA}: PLACEHOLDERS");
+			t.DrawLatex(0.30, 0.14, "T_{AA}: PLACEHOLDER");
 		}
 		grid->Divide(ncol, nrow);
 		for (int ip = 0; ip < npan; ++ip){
@@ -858,7 +858,7 @@ void RAAPlotting::RunPlotting(){
 		l->AddEntry("", Form("m_{#mu#mu}#in(1.08,2.9) GeV, p_{T}^{pair}>%g GeV",
 		                     ParamsSet::signal_pair_pt_min), "");
 		l->AddEntry("","opposite sign #minus same sign, tight WP","");
-		l->AddEntry("","reco-eff + T_{AA}: PLACEHOLDERS","");
+		l->AddEntry("","T_{AA}: PLACEHOLDER","");
 	    
 
 		double ymax = ylim * 1.7; // headroom so the upper-right legend/info block clears the data (esp. the ~flat eta distribution)
@@ -937,7 +937,7 @@ void RAA_plotting_single_run_year_trigger_mode(int run_year_trigger_mode, bool u
 
 void RAA_plotting(){
 	// -------------------- Run 3: PbPb 23+24+25+26 combined + pp24 2mu4, from RDF crossx --------------------
-	// (reco-eff PLACEHOLDER + OS-SS combinatorial subtraction; T_AA 2023 placeholder)
+	// (overlay MC efficiencies, PRELIMINARY, raa_real_pbpb_efficiencies_202612.md; OS-SS combinatorial subtraction; T_AA 2023 placeholder)
 	RAA_plotting_single_run_year_trigger_mode(6);
 	{   // R_AA vs pair pT in the coarse eta^pair panels (crossx binning), one PNG per centrality
 		auto raa_pt_eta = RAAPlotting(4, 6);

@@ -41,7 +41,9 @@
 // (../pair_reco_eff_sample_cfg.h); the pp24 entry point below runs it on "pp_full" with the unchanged
 // paths. HIJING overlay, per FCal centrality bin: build_overlay_fullsim_pair_reco_eff_reco_binned.C
 // (input pair_bin_migration_hijing_overlay_pbpb<yy>_ctr<lo>_<hi>.root, closure against the `_ctr<lo>_<hi>`
-// RDF legs, output pair_reco_eff_reco_binned_hijing_overlay_pbpb<yy>_ctr<lo>_<hi>.root; no SF mode).
+// RDF legs, output pair_reco_eff_reco_binned_hijing_overlay_pbpb<yy>_ctr<lo>_<hi>.root). SF mode for the overlay: FULL sample on
+// its fine pT axis only (PairRecoEffSample::SFAllowed; input fill_overlay_fullsim_pair_reco_sf_cells.C, which carries the D26
+// event-geometry stamp and the centrality TNamed of the migration file it was verified against; TEST samples / _ptcoarse refuse).
 //
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
 //   root -l -b -q 'build_pp24_fullsim_pair_reco_eff_reco_binned.C+'            (MC only)
@@ -72,8 +74,9 @@
 
 void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
 {
-    if (with_sf && S.is_overlay)
-        throw std::runtime_error("BuildPairRecoEffRecoBinned: no muon SF exists for the HIJING overlay -- with_sf = false only");
+    if (with_sf && !S.SFAllowed())
+        throw std::runtime_error("BuildPairRecoEffRecoBinned: with_sf is defined for pp_full and the FULL overlay (fine pT axis) only, not '"
+                                 + S.key + "' / " + S.pt_binning_name);
     using EV = PairRecoEffRecoBinnedEvaluator;
     const std::vector<double> ept = S.pt_edges, eeta = EV::EtaEdges(), em = EV::MinvEdges();
     // D3: interpolation for the pp24 MC-only product; the FULL overlay gets the SAME procedure (fine axis + ln-pT
@@ -82,11 +85,11 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
     const int npt = ept.size() - 1, neta = eeta.size() - 1, nm = em.size() - 1;
 
     const std::string reco_dir   = S.reco_dir;
-    const std::string in_path    = with_sf ? reco_dir + "pair_reco_sf_cells_" + S.product_label + ".root"
+    const std::string in_path    = with_sf ? S.SFCellsFile()
                                            : S.MigrationFile();
     const std::string hist_path  = S.hist_path;
     const std::string ntup_path  = S.ntup_path;
-    const std::string out_path   = with_sf ? reco_dir + "pair_reco_eff_reco_binned_sf_" + S.product_label + ".root"
+    const std::string out_path   = with_sf ? S.RecoBinnedSFFile()
                                            : S.RecoBinnedFile();
     std::cout << "[io] input " << in_path << "\n[io] closure hists " << hist_path << "\n[io] output " << out_path << "\n";
     const std::string set_prefix = with_sf ? "sf_" : "";   // cell set read by LoadMigrationCells
@@ -105,7 +108,8 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
         throw std::runtime_error("migration file definition TNamed missing/unexpected");
     if (with_sf && (!tdef || std::string(tdef->GetTitle()).find("SF_2024 of MuonRecoSFMap") == std::string::npos))
         throw std::runtime_error("SF cells file definition TNamed missing/unexpected");
-    if (S.evgeo_weighted && !with_sf) OverlayEvGeo::RequireStamp(fin.get(), "BuildPairRecoEffRecoBinned (migration file)");   // D26
+    if (S.evgeo_weighted) OverlayEvGeo::RequireStamp(fin.get(), with_sf ? "BuildPairRecoEffRecoBinned (SF cells file)"
+                                                                      : "BuildPairRecoEffRecoBinned (migration file)");   // D26
     if (S.is_overlay) {   // the migration file must be the SAME centrality bin
         auto* tc = dynamic_cast<TNamed*>(fin->Get("centrality"));
         const std::string want = Form("%s %d-%d %%", S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi);
@@ -259,7 +263,7 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
     TNamed(PairRecoEffRecoBinnedDefinition::Key(),
            with_sf ? PairRecoEffRecoBinnedDefinition::ValueSF() : PairRecoEffRecoBinnedDefinition::Value()).Write();
     TNamed("input", in_path.c_str()).Write();
-    if (S.evgeo_weighted && !with_sf) TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();   // D26 provenance
+    if (S.evgeo_weighted) TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();   // D26 provenance
     TNamed("pair_pt_binning", S.pt_binning_name.c_str()).Write();
     TNamed("reweight", S.rw_version.empty() ? "none" : (S.rw_version + " " + PairEtaReweightFile(S.rw_version, true)).c_str()).Write();
     if (write_nodes) TNamed(PairRecoEffRecoBinnedDefinition::InterpKey(), PairRecoEffRecoBinnedDefinition::InterpValue()).Write();
