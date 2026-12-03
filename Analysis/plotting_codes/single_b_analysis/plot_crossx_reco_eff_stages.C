@@ -68,21 +68,21 @@ void plot_crossx_reco_eff_stages(bool include_pbpb = true, bool use_tight_wp = t
 
     // The three correction stages to overlay (suffix, legend, color, marker), TRIGGER FIRST.
     // The reconstruction-efficiency label is SAMPLE-DEPENDENT. pp applies the measured
-    // pp24-fullsim 3D pair efficiency; Pb+Pb still applies the Run 2 single-muon PLACEHOLDER, and
+    // pp24-fullsim 3D pair efficiency; Pb+Pb applies the HIJING-overlay pair efficiency per centrality (2026-12-03, raa_real_pbpb_efficiencies_202612.md), and
     // a reader of the Pb+Pb figure must be able to see that from the figure itself.
     struct Stage { std::string suffix, label, label_pbpb; int color, marker; };
     const std::vector<Stage> stages_trig_first = {
         {"_corr_raw",               "Uncorrected", "Uncorrected", kBlack, 24},
         {"_corr_unfolded_trig",     "+ trigger efficiency", "+ trigger efficiency", kBlue+1, 25},
         {"_corr_unfolded_reco_trig","+ reconstruction efficiency",
-                                    "+ reconstruction efficiency (Run 2 placeholder)", kRed+1, 20},
+                                    "+ reconstruction efficiency (overlay MC)", kRed+1, 20},
     };
     // The pre-2026-09-17 reco-first triple, used ONLY for a file that lacks the trigger-first
     // stage (see the header). Same first and last stage.
     const std::vector<Stage> stages_reco_first = {
         {"_corr_raw",               "Uncorrected", "Uncorrected", kBlack, 24},
         {"_corr_unfolded_reco",     "+ reconstruction efficiency",
-                                    "+ reconstruction efficiency (Run 2 placeholder)", kBlue+1, 25},
+                                    "+ reconstruction efficiency (overlay MC)", kBlue+1, 25},
         {"_corr_unfolded_reco_trig","+ trigger efficiency", "+ trigger efficiency", kRed+1, 20},
     };
 
@@ -286,7 +286,7 @@ void plot_crossx_reco_eff_stages(bool include_pbpb = true, bool use_tight_wp = t
             TLegend* leg = new TLegend(0.05, 0.05, 0.98, 0.95);
             leg->SetNColumns((int)stages.size());
             leg->SetBorderSize(0); leg->SetFillStyle(0);
-            // The Pb+Pb reconstruction entry carries "(Run 2 placeholder)" and is much longer
+            // The Pb+Pb reconstruction entry carries "(overlay MC)" and is much longer
             // than the pp one; at a single shared text size its closing bracket ran into the
             // next column's marker.
             leg->SetTextSize(spec.is_pp ? 0.32 : 0.24);
