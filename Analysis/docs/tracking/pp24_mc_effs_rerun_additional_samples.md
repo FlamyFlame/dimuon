@@ -125,6 +125,14 @@ PT=/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency, PR=$
   χ²/cell 1.05 → 1.13 (pt_in_eta), 1.02 → 1.08 (eta_in_pt); max |cell dev| 5.86 → 0.24 and 2.71 → 0.13 (starved high-pT cells now filled);
   the few |pull| > 3 cells are the SAME cells as before (31, 70; strict: 17, 6, 0) → pre-existing. Strict closure inclusive +0.11 % unchanged.
 
+### R5 ΔR reach of m < 10 GeV pairs (USER request 2026-12-03; diagnosis plot `diag_dr_mass_lt10_by_pair_pt.cxx` →
+`dr_fit_statistics_study/dr_mass_lt10_by_pair_pt_ss_os.png` + `_fractions.txt`; combined mc_trig pair trees, only cut minv < 10, weighted)
+- Plateau window ΔR 2–3.5: weighted fraction 0 (≤1e-5) in EVERY pair-pT bin ≥ 9 GeV, both signs → m < 10 GeV samples can never feed the
+  plateau (kinematic reach ΔR_max ≈ m/√(pT_min(pT−pT_min)): 1.9 at 9–13 GeV, ≈0.5 above 74 GeV).
+- ΔR 0.2–1 (anchors the free baseline C): OS 74–105 / 105–150 GeV: 3.5 % / 2.1 % of the weight (N_eff 241 / 9) → the OS gain is ≥ 96 % at
+  ΔR < 0.2. SS NOT: 39 % / 26 % in 0.2–1 (N_eff 4378 / 495) — m < 10 SS pairs (different b hadrons, higher m, asymmetric legs) reach larger ΔR;
+  the SS high-pT failure is the plateau + GoF, not the 0.2–1 region.
+
 ## Remaining Work
 - Done items (a)–(d) MET 2026-12-01; study macro /review-analysis-code APPROVED it. 2
   (`.claude/logs/review-analysis-code-20261201-042850-dr-fit-stats-study.md`).
