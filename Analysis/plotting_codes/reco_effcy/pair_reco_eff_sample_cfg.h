@@ -56,6 +56,7 @@
 #include "../../MuonObjectsParamsAndHelpers/ParamsSet.h"
 
 #include "../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
+#include "../../MuonObjectsParamsAndHelpers/OverlayEventGeometryWeight.h"   // OVERLAY_EVGEO_STUDY (D17 study)
 // DrCorrPairRecoEffFile: the ONE truth-binned name; GetDrCorrCtrBin: the FCal centrality bins of
 // PbPbBaseClass's "default" binning (the RDF overlay hist filling's), shared with the MC trig-eff chain.
 #include "../trig_effcy/mc_based/dr_correction_sample_cfg.h"
@@ -88,6 +89,8 @@ struct PairRecoEffSample {
     std::string pt_binning_name;      // "pair_pt_reco_effcy_bins" | "pair_pt_coarse_bins"
     std::string ctr_tag_plot_suffix;  // "" | "_ptcoarse" (FULL overlay opt-in coarse pT axis: plot root reco_eff_pair_ptcoarse/)
     std::string rw_version;           // "" | "rw_smooth" | "rw_interp" (env PAIR_RECO_EFF_RW, pp_full only)
+    std::string evgeo_study;          // "" | "ntrk" | "ntrk_vtxz" (env OVERLAY_EVGEO_STUDY, overlay FULL only; D17 study of
+                                      // hijing_overlay_pbpb24_full_sample_ntp_qa.md): event-geometry weight + OCCUPANCY centrality
 
     std::string MigrationFile() const  { return reco_dir + "pair_bin_migration_" + product_label + ".root"; }
     std::string RecoBinnedFile() const { return reco_dir + "pair_reco_eff_reco_binned_" + product_label + ".root"; }
@@ -213,6 +216,23 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
 // Closure of a (pT, eta, z) cell-index histogram (flat index (i_pt * neta + i_eta) * nz + i_z, 0-based, on the pT axis
 // `pt_edges`) against an RDF-class TH3D on the COARSE pT axis: the fine cells are summed onto the coarse ones (every coarse
 // edge must be an edge of pt_edges -- THROWS otherwise). Identical to a cell-by-cell comparison when pt_edges is coarse.
+// VERTEX-Z WEIGHT EFFICIENCY-IMPACT STUDY (env OVERLAY_EVGEO_STUDY; D17 of hijing_overlay_pbpb24_full_sample_ntp_qa.md):
+// EXPLICIT opt-in, called ONLY by the consumers that implement it (FillPairBinMigration, plot_evgeo_vtxz_eff_impact.cxx).
+// GetPairRecoEffSample never reads the env, so every other consumer (builders, closures, plotters) stays nominal even when
+// the variable is exported. Sets evgeo_study + the _evgeo_<variant> product label; overlay FULL only.
+inline void ApplyOverlayEvgeoStudy(PairRecoEffSample& s)
+{
+    const std::string ev = OverlayEvGeo::StudyVariant();
+    if (ev.empty()) return;
+    if (s.key != "overlay")
+        throw std::runtime_error("ApplyOverlayEvgeoStudy: OVERLAY_EVGEO_STUDY applies to the FULL overlay only, not '" + s.key + "'");
+    if (!s.rw_version.empty())
+        throw std::runtime_error("ApplyOverlayEvgeoStudy: OVERLAY_EVGEO_STUDY and PAIR_RECO_EFF_RW are exclusive");
+    s.evgeo_study = ev;
+    s.product_label += OverlayEvGeo::StudySuffix(ev);
+    s.text_table += " [event-geometry weight study: " + ev + ", occupancy centrality]";
+}
+
 inline void CompareCellsSummedToTH3(TFile* fh, const TH1D* mine, const std::string& name3d, const std::string& what,
                                     const std::vector<double>& pt_edges, int neta, int nz)
 {

@@ -34,6 +34,10 @@
 //   at the pair's TRUTH pT and eta^pair (docs/tracking/pp_reco_eff_pair_eta_reweighting.md D10); every leg (T, R, TR, M, nodes).
 //   The closure against the (unweighted) RDF-class legs is run only without reweighting.
 // TNamed "pair_pt_binning" = PairRecoEffSample::pt_binning_name.
+// VERTEX-Z WEIGHT STUDY (env OVERLAY_EVGEO_STUDY = ntrk | ntrk_vtxz, overlay FULL only; D17 of
+//   docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md): w = weight x OverlayEvGeo::StudyFactor (event fields of m1,
+//   pair-level ntrk_HItight), centrality = OCCUPANCY-matched OverlayEvGeo::OccupancyCentrality(ntrk_HItight) instead of
+//   avg_centrality on every leg, products _evgeo_<variant>, no closure vs the FCal-binned RDF legs.
 //
 // Closure: N[T] and N[T and R] in cell_dr / cell_minv (summed onto the coarse pT axis) are compared with the RDF-class 3D
 // `h_truth_{dr,minv}_effcy_vs_truth_pair_eta_coarse_vs_truth_pair_pt_coarse_op{_pass_signal_truth,
@@ -104,8 +108,10 @@ struct BinIdx {
 
 } // namespace
 
-void FillPairBinMigration(const PairRecoEffSample& S)
+void FillPairBinMigration(const PairRecoEffSample& S0)
 {
+    PairRecoEffSample S = S0;
+    ApplyOverlayEvgeoStudy(S);   // env OVERLAY_EVGEO_STUDY (overlay FULL only; no-op when unset)
     const Axes A = CanonicalAxes(S);
     const int npt = A.pt.size() - 1, neta = A.eta.size() - 1, nm = A.minv.size() - 1,
               ndr = A.dr.size() - 1;
@@ -122,9 +128,14 @@ void FillPairBinMigration(const PairRecoEffSample& S)
     ROOT::RDataFrame df_all("muon_pair_tree_sign2", in_file);
     // Overlay: one FCal centrality bin, the RDF overlay class's own filter (int avg_centrality in [lo, hi)).
     ROOT::RDF::RNode df0 = df_all;
-    if (S.is_overlay) {
+    if (S.is_overlay && S.evgeo_study.empty()) {
         const int lo = S.ctr_lo, hi = S.ctr_hi;
         df0 = df_all.Filter([lo, hi](int ctr) { return ctr >= lo && ctr < hi; }, {"avg_centrality"});
+    } else if (S.is_overlay) {   // D17 study: OCCUPANCY-matched centrality from the pair-level N_trk^{HI Tight} (D13)
+        OverlayEvGeo::CheckNtpFile(in_file);
+        const int lo = S.ctr_lo, hi = S.ctr_hi;
+        df0 = df_all.Filter([lo, hi](int n) { const int c = OverlayEvGeo::OccupancyCentrality(n); return c >= lo && c < hi; },
+                            {"ntrk_HItight"});
     }
 
     const BinIdx bpt(A.pt), beta(A.eta), bm(A.minv), bdr(A.dr);
@@ -162,6 +173,11 @@ void FillPairBinMigration(const PairRecoEffSample& S)
         rwev->Load(PairEtaReweightFile(S.rw_version, true), S.rw_version);   // Tight-derived weights for BOTH WPs (D10; no Medium weight exists)
         df = df.Define("w_ana", [rwev](double w, float pt, float eta) { return w * rwev->Eval(pt, eta); },
                        {"weight", "truth_pair_pt", "truth_pair_eta"});
+    } else if (!S.evgeo_study.empty()) {   // D17 study: NTP weight x event-geometry factor (event-level inputs of leg m1)
+        const std::string ev = S.evgeo_study;
+        df = df.Define("w_ana", [ev](double w, int kin, int beam, int z, int b, float wz, int n) {
+                           return w * OverlayEvGeo::StudyFactor(ev, kin, beam, z, b, wz, n); },
+                       {"weight", "m1.ev_kin", "m1.ev_beam", "m1.ev_cfg_vtxz", "m1.ev_cfg_b", "m1.ev_w_vtxz", "ntrk_HItight"});
     } else {
         df = df.Define("w_ana", "double(weight)");
     }
@@ -214,10 +230,10 @@ void FillPairBinMigration(const PairRecoEffSample& S)
     }
     // Bookkeeping: T pairs outside the dR axis (must be 0: dR is kinematically bounded) and
     // Tight-selected reco pairs outside the (pT, eta, m) axes.
-    auto n_T_dr_out  = dT.Filter("t_dr < 0").Sum<double>("weight");
-    auto n_R_axisout = df.Filter("pair_pass_tight && pass_signal_reco && !(r_pt >= 0 && r_eta >= 0 && r_m >= 0)").Sum<double>("weight");
-    auto n_R_dr_out  = df.Filter("pair_pass_tight && pass_signal_reco && r_dr < 0").Sum<double>("weight");
-    auto n_R_sel     = df.Filter("pair_pass_tight && pass_signal_reco").Sum<double>("weight");
+    auto n_T_dr_out  = dT.Filter("t_dr < 0").Sum<double>("w_ana");
+    auto n_R_axisout = df.Filter("pair_pass_tight && pass_signal_reco && !(r_pt >= 0 && r_eta >= 0 && r_m >= 0)").Sum<double>("w_ana");
+    auto n_R_dr_out  = df.Filter("pair_pass_tight && pass_signal_reco && r_dr < 0").Sum<double>("w_ana");
+    auto n_R_sel     = df.Filter("pair_pass_tight && pass_signal_reco").Sum<double>("w_ana");
 
     TFile fout(out_file.c_str(), "RECREATE");
     for (auto& h : h1) h->Write();   // RDF weighted fills already carry Sumw2
@@ -232,9 +248,14 @@ void FillPairBinMigration(const PairRecoEffSample& S)
     TNamed("input", in_file.c_str()).Write();
     TNamed("pair_pt_binning", S.pt_binning_name.c_str()).Write();
     TNamed("reweight", S.rw_version.empty() ? "none" : (S.rw_version + " " + PairEtaReweightFile(S.rw_version, true)).c_str()).Write();
-    if (S.is_overlay)
+    if (S.is_overlay && S.evgeo_study.empty())
         TNamed("centrality", Form("FCal centrality %d-%d %%: avg_centrality in [%d, %d) on every leg (T, R, M)",
                                   S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
+    if (S.is_overlay && !S.evgeo_study.empty()) {
+        TNamed("centrality", Form("Occupancy centrality %d-%d %%: OverlayEvGeo::OccupancyCentrality(ntrk_HItight) in [%d, %d) on every leg (T, R, M)",
+                                  S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
+        TNamed("overlay_evgeo_study", (S.evgeo_study + ", weights " + OverlayEvGeo::Get().tag).c_str()).Write();
+    }
     fout.Close();
 
     std::cout << "[info] T pairs outside the dR axis (weight): " << *n_T_dr_out << "\n"
@@ -245,6 +266,7 @@ void FillPairBinMigration(const PairRecoEffSample& S)
     if (rwev) rwev->PrintStats();
     // ---- closure against the RDF-class 3D eps_reco legs (unweighted -> only without reweighting) ----
     if (!S.rw_version.empty()) { std::cout << "[closure] skipped: reweighted (" << S.rw_version << ") vs unweighted RDF legs\n[done] " << out_file << "\n"; return; }
+    if (!S.evgeo_study.empty()) { std::cout << "[closure] skipped: event-geometry study (" << S.evgeo_study << ", occupancy centrality) vs FCal-binned RDF legs\n[done] " << out_file << "\n"; return; }
     TFile fh(hist_file.c_str(), "READ");
     TFile fm(out_file.c_str(), "READ");
     auto get = [&](const std::string& n) {

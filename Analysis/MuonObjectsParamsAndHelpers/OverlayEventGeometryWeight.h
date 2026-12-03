@@ -160,4 +160,28 @@ inline double Factor(int kin, int beam, int cfg_vtxz, int cfg_b, float ev_w_vtxz
     return VtxZFactor(kin, beam, cfg_vtxz, cfg_b, ev_w_vtxz) * NTrkFactor(ntrk_HItight);
 }
 
+// ---- VERTEX-Z WEIGHT EFFICIENCY-IMPACT STUDY (D17 of hijing_overlay_pbpb24_full_sample_ntp_qa.md, user 2026-12-02) ----
+// Opt-in env OVERLAY_EVGEO_STUDY (overlay FULL only; unset = nominal chain, untouched):
+//   "ntrk"      : factor = NTrkFactor            (NTP weight keeps the production f_z w_vtxz)
+//   "ntrk_vtxz" : factor = VtxZFactor * NTrkFactor (= Factor: new hat-function w_z)
+// Both variants use the OCCUPANCY-matched MC centrality (D13), so they differ ONLY by the vertex-z weight. Products carry
+// StudySuffix() = "_evgeo_<variant>". Consumers: FillMCTrigEffHists (Step 1) and the overlay pair bin-migration filler.
+inline std::string StudyVariant()
+{
+    const char* e = std::getenv("OVERLAY_EVGEO_STUDY");
+    const std::string v = e ? e : "";
+    if (!v.empty() && v != "ntrk" && v != "ntrk_vtxz")
+        throw std::runtime_error("OVERLAY_EVGEO_STUDY must be unset, 'ntrk' or 'ntrk_vtxz', got '" + v + "'");
+    if (!v.empty() && Get().off)
+        throw std::runtime_error("OVERLAY_EVGEO_STUDY set while OVERLAY_EVGEO_WEIGHT=off (no weights / occupancy map)");
+    return v;
+}
+inline std::string StudySuffix(const std::string& v) { return v.empty() ? "" : "_evgeo_" + v; }
+inline double StudyFactor(const std::string& v, int kin, int beam, int cfg_vtxz, int cfg_b, float ev_w_vtxz, int ntrk_HItight)
+{
+    if (v == "ntrk")      return NTrkFactor(ntrk_HItight);
+    if (v == "ntrk_vtxz") return Factor(kin, beam, cfg_vtxz, cfg_b, ev_w_vtxz, ntrk_HItight);
+    throw std::runtime_error("OverlayEvGeo::StudyFactor: no study variant '" + v + "'");
+}
+
 }  // namespace OverlayEvGeo

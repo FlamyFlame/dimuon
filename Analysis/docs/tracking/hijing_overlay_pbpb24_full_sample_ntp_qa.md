@@ -139,6 +139,10 @@ Plots: `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sa
   FCal ΣE_T (forward calorimeter, 3.1 < |η| < 4.9) does not enter muon reconstruction (ID + MS) and therefore does not affect the efficiency
   evaluation. What matters is the occupancy seen by the muon reconstruction, which is matched through N_trk^{HI Tight} (weight + occupancy-matched
   MC centrality, D13); MC FCal is never used for MC centrality. No FCal weight is derived.
+- D17 (USER 2026-12-02): before approving the NEW vertex-z weight (D7/D7b/D7c) for all MC efficiencies, its EFFICIENCY IMPACT is measured: mu4
+  raw ε (0.1 q·η) and the reco-binned pair reco ε, WITH vs WITHOUT the new w_z, both × the APPROVED N_trk weight (D14, approved by the user
+  2026-12-02) and with occupancy centrality (D13). Opt-in env OVERLAY_EVGEO_STUDY (ntrk | ntrk_vtxz) in FillMCTrigEffHists (Step 1) and
+  FillPairBinMigration (explicit ApplyOverlayEvgeoStudy), products `_evgeo_<variant>`; nominal chain untouched. Results: 2026-12-02 RESULTS entry.
 - D10: weights are DERIVED and validated on the event-geometry plots (weights ROOT file in the data area); wiring them into the NTP /
   efficiency chain is a separate user decision (blast radius: every overlay efficiency of pbpb_overlay_full_efficiencies.md).
 
@@ -541,3 +545,41 @@ weights_frozen20261125 into a new dir; (4) record that the FCal ΣE_T data/MC mi
 ### 2026-12-02 — D14b / D16 recorded (user); ntrk_weight.png without per-b curves
 - derive_event_geometry_weights.cxx: per-b display components (`kde_mc_c050_b*`) no longer written; pilot KDEs internal only. Weights rerun: identical
   (c = 1.00921, same w table). `weights_frozen20261125_sumkde/ntrk_weight.png` top panel = data smoothed, MC smoothed, MC not smoothed.
+
+### 2026-12-02 — PLAN: efficiency impact of the NEW vertex-z weight (D17, user request)
+User: the hat-function (linear-interpolation) z weight looks reasonable, but its effect on efficiencies is not obvious (weight enters numerator AND
+denominator) → before approving it for all MC efficiencies, compare WITH vs WITHOUT the new w_z, both on top of the APPROVED N_trk^{HI Tight}
+weight (D14 sum-then-smooth, **APPROVED by the user 2026-12-02**) and the original NTP weight:
+- variant `ntrk`      : w = weight_NTP (incl. the production f_z w_vtxz) × NTrkFactor(N_trk)
+- variant `ntrk_vtxz` : w = weight_NTP × VtxZFactor (w_z new / w_vtxz NTP) × NTrkFactor(N_trk)
+MC centrality in BOTH variants = occupancy-matched (D13, OccupancyCentrality(N_trk)), the 6 crossx classes; tag `frozen20261125_sumkde`; only w_z differs.
+Products (opt-in env `OVERLAY_EVGEO_STUDY` = ntrk | ntrk_vtxz, overlay FULL only, distinct `_evgeo_<variant>` names, nominal untouched):
+(1) mu4 Step 1 (FillMCTrigEffHists, Step 1 only; Step 2 skipped): raw ε (Mu4FineQEta::MakeGraph, the fitter's estimator) per 0.1 q·η bin, per
+    charge, per class; (2) pair reco eff RECO-binned (fill_overlay_fullsim_pair_bin_migration.C → N[R_j]/N[T_j] via reco_binned_cells.h, same
+    cells as the product): pair pT in each η^pair cell and η^pair in each pair-pT bin (m-integrated), Tight, per class. Comparison plotter: both
+    variants + ratio (with/without). Plots `plots/hijing_overlay_full_sample_qa/event_geometry/vtxz_weight_eff_impact/`.
+Reviews: /review-analysis-code (filler switches), /review-plot (efficiency comparison set). Nothing wired into the nominal chain.
+
+### 2026-12-02 — RESULTS: efficiency impact of the new vertex-z weight (D17)
+- Code: `OverlayEventGeometryWeight.h` (StudyVariant / StudySuffix / StudyFactor), `FillMCTrigEffHists.cxx` (Step 1 only, Step 2 skipped under the
+  study), `pair_reco_eff_sample_cfg.h` (ApplyOverlayEvgeoStudy — explicit opt-in; GetPairRecoEffSample never reads the env, so builders/closures/plotters
+  stay nominal), `fill_pp24_fullsim_pair_bin_migration.C` (occupancy filter on pair-level ntrk_HItight, w_ana = weight × StudyFactor(m1 event
+  fields), closure vs the FCal RDF legs skipped), NEW plotter `plotting_codes/overlay_full_sample_qa/plot_evgeo_vtxz_eff_impact.cxx`.
+  /review-analysis-code APPROVED it.2 (.claude/logs/review-analysis-code-20261202-184808-evgeo-study-switch.md; it.1 WARNING = env read in the shared
+  sample config, fixed). Weights tag frozen20261125_sumkde, NTP of the frozen 11-25 record.
+  /review-plot APPROVED it.3 (.claude/logs/review-plot-20261202-191211-vtxz-weight-eff-impact.md; legend = physics wording: Gaussian production
+  fractions vs Pb+Pb 2024 data z_vtx linear interpolation; header as legend rows, min canvas width 1100 px — free TLatex detached scripts).
+- Products: `<sample>/mc_trig_eff/hists/mc_trig_eff_hists_hijing_overlay_pbpb24_full_ctr<lo>_<hi>_evgeo_{ntrk,ntrk_vtxz}.root`,
+  `<sample>/reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<hi>_evgeo_{ntrk,ntrk_vtxz}.root` (6 occupancy classes; both variants
+  identical entries per class, e.g. 430 716 μ+ in 0–5 %). Plots: `plots/hijing_overlay_full_sample_qa/event_geometry/vtxz_weight_eff_impact/`
+  (`mu4_raw/ctr*/` 72 PNGs, `reco_eff_reco_binned/ctr*/` 12 PNGs, `summary.txt`).
+- Ratio r = ε(data-z weight) / ε(Gaussian production weight):
+  - **pair reco ε (Tight, all cells), inclusive:** 0–5 % 0.36253 → 0.35965 (r 0.9921); 5–10 % 0.38787 → 0.38429 (0.9908); 10–20 % 0.41333 → 0.41121
+    (0.9949); 20–30 % 0.44222 → 0.44112 (0.9975); 30–50 % 0.45434 → 0.45334 (0.9978); 50–80 % 0.46097 → 0.46008 (0.9981). Same sign in every class,
+    −0.8/−0.9 % central → −0.2 % peripheral; per-figure 1/band²-weighted ⟨r−1⟩ −0.1 to −0.7 %.
+  - **mu4 raw ε:** per-figure weighted ⟨r−1⟩ within ±0.9 % (most ≤ 0.3 %), no common sign across q·η / charge / class.
+  - Point-by-point: scatter at the level of the per-point statistical error (10–24 % of points beyond the 1σ band in central classes, 2–13 % peripheral;
+    isolated large ratios in sparse cells) — expected, the raked w_z (0.20–3.80) redistributes weight among the same events; no pT, q·η or η^pair trend seen.
+- Interpretation: the weight choice moves the mu4 efficiency by ≲ 1 % (no systematic direction) and lowers the pair reco efficiency coherently by
+  0.2–0.9 % (central largest) — plausibly the larger weight on the outer z points (±61.6 mm: 0.08 → ≈ 0.18) and their different η acceptance. Not
+  approved/wired: the decision is the user's.
