@@ -43,7 +43,7 @@
 #include <TSystem.h>
 
 #include "dr_correction_sample_cfg.h"
-#include "../../../Utilities/DrCorrectionCrossxEvaluator.h"
+#include "../../../Utilities/PairTrigEffCrossxEvaluator.h"
 #include "../../../RDFBasedHistFilling/CommonEffcyConfig.h"
 
 namespace DrCompr {
@@ -65,37 +65,37 @@ TFile* OpenR(const std::string& p)
     if (!f || f->IsZombie()) throw std::runtime_error("plot_dr_fit_compr_3_vs_9_paireta: cannot open " + p);
     return f;
 }
-// The form the cross-section's evaluator routes the cell to (D47: expo / polynomial primary per cell, interp fallback).
-std::string TierName(const DrCorrectionCrossxEvaluator& c, int iy, int iz, bool has_points)
+std::string FormText(const std::string& m) { return m == DrCorrCrossxPolyMethod() ? "polynomial fit" : "exponential fit"; }
+// D11 source of the applied curve, in plot words (pp24_dr_fit_plateau_reach_highpt.md § 3f)
+std::string SourceText(int k, bool ss)
 {
-    using E = DrCorrectionCrossxEvaluator;
-    const int r = c.route[iy - 1][iz - 1];
-    if (r == E::kExpo)   return "exponential fit";
-    if (r == E::kPoly)   return "polynomial fit";
-    if (r == E::kInterp) return "interpolation";
-    // comparison grouping only (3-group fold since D50): both rejected -> the raw-bin placeholder, which delivers the measured bins only if it kept them
-    // (a cell with no populated bin at large dR keeps none: eps_dR = 1)
-    if (r == E::kRawStudy || r == E::kRawStudyPoly) {
-        const DrCorrectionEvaluator& prim = (r == E::kRawStudyPoly) ? c.poly : c.expo;   // the primary's own placeholder
-        return prim.cells[iy - 1][iz - 1].raw ? "measured bins" : (has_points ? "no correction" : "no correction, no MC");
+    const std::string other = ss ? "opposite-sign" : "same-sign";
+    switch (k) {
+        case 0: return "9 #eta^{pair} bins";
+        case 1: return "3 |#eta^{pair}| bins";
+        case 2: return other + ", 9 #eta^{pair} bins";
+        case 3: return other + ", 3 |#eta^{pair}| bins";
     }
-    throw std::runtime_error("TierName: unexpected route");
+    return "no fit: #varepsilon_{#DeltaR} = 1";
 }
 }  // namespace DrCompr
 
+// 2026-12-03 (USER D11, pp24_dr_fit_plateau_reach_highpt.md § 3f): the APPLIED curve is the cross-section's D11 cascade
+// (PairTrigEffCrossxEvaluator "dr_fit_cascade": own 9-eta -> own 3-|eta| -> other sign 9-eta -> other sign 3-|eta| -> 1), for
+// EACH sign and ALL 8 pair-pT bins (9-150 GeV); green = the own-sign 3-|eta^pair| parent fit (fits-only). One sub-directory per sign.
 void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", bool use_tight_wp = true)
 {
     using namespace DrCompr;
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0); gStyle->SetOptTitle(0);
-    const std::string sign = "os";
     const DrCorrSample cfg = GetDrCorrSample(sample, use_tight_wp);
-
-    // the APPLIED correction (user 2026-11-12, D47): the cross-section's evaluator, opposite sign, on each grouping
-    if (sign != DrCorrCrossxSign()) throw std::runtime_error("the crossx evaluator serves the " + std::string(DrCorrCrossxSign()) + " series");
-    DrCorrectionCrossxEvaluator c3, c9;
-    c3.Load(cfg, use_tight_wp, false, "nocorr");        // comparison (DrCorrCrossxAltMode)
-    c9.Load(cfg, use_tight_wp, false, "nocorr_9eta");   // applied (DrCorrCrossxMode, D50)
+    PairTrigEffCrossxEvaluator hyb;
+    hyb.Load(cfg, use_tight_wp);
+    if (!hyb.cascade || !hyb.have_3) throw std::runtime_error("plot_dr_fit_compr_3_vs_9_paireta: the crossx is not on the D11 cascade");
+  for (const std::string sign : {"os", "ss"}) {
+    const bool ss = (sign == "ss");
+    DrCorrectionCrossxEvaluator& c3 = ss ? hyb.dr3_ss : hyb.dr3;
+    DrCorrectionCrossxEvaluator& c9 = ss ? hyb.dr_ss  : hyb.dr;
     std::vector<TFile*> f3, f9;   // measured points: any of the three method files that holds the cell
     for (const auto& m : {DrCorrCrossxMethod(), DrCorrCrossxPolyMethod(), DrCorrCrossxFallbackMethod()}) {
         f3.push_back(OpenR(DrCorrFitFile(cfg, use_tight_wp, 3, m, sign, "nocorr")));
@@ -118,17 +118,14 @@ void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", boo
             std::fabs(g9->GetYaxis()->GetBinUpEdge(iz) - eta9[iz - 1].second) > 1e-4)
             throw std::runtime_error("9-bin eta edges differ from pair_eta_proj_ranges_coarse_incl_gap");
 
-    const std::string outdir = cfg.out_base + "step3_dr_fit/compr_3_vs_9_paireta_bin/";
+    const std::string outdir = cfg.out_base + "step3_dr_fit/compr_3_vs_9_paireta_bin/" + (ss ? "same_sign/" : "opposite_sign/");
     if (outdir.rfind(kDataArea, 0) != 0) throw std::runtime_error("output not under the data area: " + outdir);
     gSystem->mkdir(outdir.c_str(), kTRUE);
 
     const int neta = (int)eta9.size();
     const int ncol = (int)std::ceil(std::sqrt((double)neta)), nrow = (int)std::ceil((double)neta / ncol);
     const int nx = 200;
-    // REGION A only: above the split edge the hybrid weight applies the single-value pair efficiency, no eps_dR
-    if (c3.n_pt_region_a != c9.n_pt_region_a) throw std::runtime_error("region A differs between the two groupings");
-    const int npt_a = c9.n_pt_region_a;
-    for (int iy = 1; iy <= npt_a; ++iy) {
+    for (int iy = 1; iy <= npt; ++iy) {   // D11: eps_dR applied over the whole 9-150 GeV range
         const double ptlo = g9->GetXaxis()->GetBinLowEdge(iy), pthi = g9->GetXaxis()->GetBinUpEdge(iy);
         const double ptc = std::sqrt(ptlo * pthi);
         // header strip (sample, selection, quantity and the two fit forms) above the panel grid
@@ -137,7 +134,7 @@ void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", boo
         cv.cd();
         {
             TLatex h; h.SetNDC(); h.SetTextFont(42); h.SetTextSize(0.0125);
-            h.DrawLatex(0.01, 0.982, (cfg.sample_text + ",  Tight muons,  opposite-sign pairs,  "
+            h.DrawLatex(0.01, 0.982, (cfg.sample_text + ",  Tight muons,  " + std::string(ss ? "same" : "opposite") + "-sign pairs,  "
                                       + std::string(Form("%.4g < p_{T}^{pair} < %.4g GeV", ptlo, pthi))).c_str());
             h.SetTextSize(0.0105);
             h.DrawLatex(0.01, 0.962, Form("#varepsilon_{#DeltaR}^{2mu4}(#DeltaR) #equiv P(pair passes 2mu4 | #DeltaR) / (#varepsilon_{1}#varepsilon_{2}),"
@@ -151,6 +148,9 @@ void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", boo
         std::vector<TObject*> keep;
         for (int iz = 1; iz <= neta; ++iz) {
             const double eta_c = 0.5 * (eta9[iz - 1].first + eta9[iz - 1].second);
+            const int src = hyb.SourceOf(ss, ptc, eta_c);
+            DrCorrectionCrossxEvaluator* app = src >= 0 ? hyb.Candidate(ss, src) : nullptr;
+            const bool has3 = c3.HasFit(ptc, eta_c);
             const int iz3 = g3->GetYaxis()->FindBin(DrCorrectionEvaluator::CellLookupEta(eta_c, c3.expo.eta_folded));
             grid->cd(iz);
             auto* top = new TPad(Form("t%d", iz), "", 0, 0.30, 1, 1); keep.push_back(top);
@@ -165,9 +165,11 @@ void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", boo
             double ylo = 1e9, yhi = -1e9, rlo = 1e9, rhi = -1e9, ycen = -1e9;   // ycen: highest CENTRAL value (never capped)
             for (int k = 0; k <= nx; ++k) {
                 const double x = kXlo + (kXhi - kXlo) * k / nx;
-                const double v9 = c9.Eval(x, ptc, eta_c), v3 = c3.Eval(x, ptc, eta_c);
-                l9->SetPoint(k, x, v9); l3->SetPoint(k, x, v3);
-                ylo = std::min({ylo, v9, v3}); yhi = std::max({yhi, v9, v3});
+                const double v9 = app ? app->Eval(x, ptc, eta_c) : 1.0;
+                l9->SetPoint(k, x, v9); ylo = std::min(ylo, v9); yhi = std::max(yhi, v9);
+                if (!has3) continue;
+                const double v3 = c3.Eval(x, ptc, eta_c);
+                l3->SetPoint(l3->GetN(), x, v3); ylo = std::min(ylo, v3); yhi = std::max(yhi, v3);
                 if (v9 > 0) { lr->SetPoint(lr->GetN(), x, v3 / v9); rlo = std::min(rlo, v3 / v9); rhi = std::max(rhi, v3 / v9); }
             }
             // measured points (dR within the drawn window)
@@ -202,17 +204,18 @@ void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", boo
             l9->SetLineColor(kCol9); l9->SetLineWidth(2);
             if (q3) q3->Draw("P SAME");
             if (q9) q9->Draw("P SAME");
-            l3->Draw("L SAME"); l9->Draw("L SAME");
+            if (has3) l3->Draw("L SAME");
+            l9->Draw("L SAME");
             TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.055);
             t.DrawLatex(0.17, 0.92, Form("%.1f < #eta^{pair} < %.1f,  %.3g < p_{T}^{pair} < %.3g GeV",
                                          eta9[iz - 1].first, eta9[iz - 1].second, ptlo, pthi));
             auto* leg = new TLegend(0.17, 0.62, 0.96, 0.89); keep.push_back(leg);
             leg->SetBorderSize(0); leg->SetFillStyle(1001); leg->SetFillColor(kWhite);   // low-statistics error bars may reach it
-            leg->SetTextFont(42); leg->SetTextSize(0.045);
+            leg->SetTextFont(42); leg->SetTextSize(src >= 2 ? 0.038 : 0.045);   // other-sign labels are longer
             if (q9) leg->AddEntry(q9, "MC, 9 #eta^{pair} bins", "pe");
-            leg->AddEntry(l9, ("applied, 9 #eta^{pair} bins (" + TierName(c9, iy, iz, p9 != nullptr) + ")").c_str(), "l");
+            leg->AddEntry(l9, ("applied: " + SourceText(src, ss) + (app ? ", " + FormText(app->FormAt(ptc, eta_c)) : std::string())).c_str(), "l");
             if (q3) leg->AddEntry(q3, Form("MC, %.1f < |#eta^{pair}| < %.1f", g3->GetYaxis()->GetBinLowEdge(iz3), g3->GetYaxis()->GetBinUpEdge(iz3)), "pe");
-            leg->AddEntry(l3, ("applied, 3 |#eta^{pair}| bins (" + TierName(c3, iy, iz3, p3 != nullptr) + ")").c_str(), "l");
+            if (has3) leg->AddEntry(l3, ("3 |#eta^{pair}| bins, " + FormText(c3.FormAt(ptc, eta_c))).c_str(), "l");
             leg->Draw();
 
             bot->cd();
@@ -220,15 +223,16 @@ void plot_dr_fit_compr_3_vs_9_paireta(const std::string& sample = "pp_full", boo
             const double rp = 0.1 * (rhi - rlo);
             TH1* fb = bot->DrawFrame(kXlo, std::floor((rlo - rp) * 100.) / 100., kXhi, std::ceil((rhi + rp) * 100.) / 100.);
             fb->GetXaxis()->SetTitle("#DeltaR(#mu_{1}, #mu_{2})");
-            fb->GetYaxis()->SetTitle("3 bins / 9 bins");
+            fb->GetYaxis()->SetTitle("3 bins / applied");
             fb->GetXaxis()->SetTitleSize(0.13); fb->GetXaxis()->SetLabelSize(0.11);
             fb->GetYaxis()->SetTitleSize(0.11); fb->GetYaxis()->SetLabelSize(0.10); fb->GetYaxis()->SetTitleOffset(0.62);
             fb->GetYaxis()->SetNdivisions(504);
             auto* one = new TLine(kXlo, 1, kXhi, 1); one->SetLineStyle(3); one->Draw(); keep.push_back(one);
-            lr->SetLineColor(kCol3); lr->SetLineWidth(2); lr->Draw("L SAME");
+            lr->SetLineColor(kCol3); lr->SetLineWidth(2); if (lr->GetN() > 0) lr->Draw("L SAME");
         }
         const std::string png = outdir + Form("dr_fit_compr_pair_pt_%.2f_%.2f.png", ptlo, pthi);
         cv.SaveAs(png.c_str());   // the canvas owns its sub-pads; drawn objects are left to the process end
     }
-    std::cout << "plot_dr_fit_compr_3_vs_9_paireta: " << npt_a << " PNGs (region A) -> " << outdir << std::endl;
+    std::cout << "plot_dr_fit_compr_3_vs_9_paireta: " << npt << " PNGs (" << sign << ", 9-150 GeV) -> " << outdir << std::endl;
+  }
 }

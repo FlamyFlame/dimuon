@@ -168,9 +168,13 @@ USER 2026-12-03:
   consumer comments marked LEGACY. Standalone test (scratchpad t_casc.C, Tight): cascade resolves exactly the D11 census (OS 1, SS 3 cells
   off own 9-eta, 0 none); 16 Eval spot checks = candidate fit × ε1ε2. /review-analysis-code STOPPED BY USER (time) — code UNREVIEWED.
   Downstream NOT recompiled/rerun (user: RAA rerun agent owns the pp crossx regeneration).
+- 2026-12-03 step 8 DONE: plot_dr_fit_compr_3_vs_9_paireta.cxx now draws the D11 APPLIED curve (PairTrigEffCrossxEvaluator cascade; legend
+  names the source + form) vs the own-sign 3-|η^pair| fit, BOTH signs, ALL 8 pair-pT bins → step3_dr_fit/compr_3_vs_9_paireta_bin/
+  {opposite_sign,same_sign}/ (16 PNG); old OS region-A PNGs moved to backup_pre_d11_20261203/. /review-plot NOT run (user time rush).
+  Visible (pre-existing fits, not D11): some region-B SS 9-η curves plateau above 1 (e.g. [105.5,150)×(−1.5,−1) ≈ 1.11).
 
 ## Remaining Work
-- D11 follow-ups: /review-analysis-code of step 7 (stopped by user); step 8 applied-ε_ΔR plots NOT regenerated (user: wiring only);
+- D11 follow-ups: /review-analysis-code of step 7 (stopped by user); /review-plot of step 8 (not run);
   MC closure crossx_hybrid series stale vs D11 (rerun run_mc_trigeff_closure / stitch stage 7–8 when wanted).
 - Reviews DONE: /review-analysis-code APPROVED it.3, /review-plot APPROVED it.2 (logs .claude/logs/review-{analysis-code,plot}-20261203-*).
 - USER decisions: (a) region-B procedure (R2: dr_fit closes far better for all-pairs and SS; OS signal 1.039 vs the self-closing
@@ -183,4 +187,4 @@ USER 2026-12-03:
 
 ## Latest Stage
 2026-12-03: D11 wiring (step 7) DONE + committed, unreviewed (user stopped review); crossx refill handed to the RAA rerun agent; step 8
-(applied plots) pending the user.
+(applied plots) DONE, unreviewed.
