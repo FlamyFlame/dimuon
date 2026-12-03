@@ -107,6 +107,7 @@ methods quantitatively with the current nominals (O = per-class fits, B = smooth
    methods O, B, split_inv_d03, split_sb_d03, full_d03 → table + PNGs `procedure_comparison_isotonic/mc_closure/`. /review-analysis-code, /review-plot.
 
 ## Progress Log
+- 2026-12-03 (USER request) split_sb_d05 / split_sb_d00 added to Methods() (only δ differs from split_sb_d03); fitted for 5 samples, plotted (12 PNG x 5 samples each) in `centrality_dependence_isotonic/split_sb_d0{5,0}/`. Σχ² (free → d05 / d03 / d00): 2023 2042.3 → 2070.3 / – / 2220.3; 2024 1686.3 → 1742.2 / 1783.3 / 1915.4; 2025 2227.1 → 2231.3 / – / 2355.7; 2026 2110.6 → 2120.5 / – / 2258.1; comb 2400.8 → 2401.3 / – / 2498.1. Constraint active (units of 88) d05 37/56/20/17/4, d00 83/84/81/82/79 (23/24/25/26/comb). Max inversion 2024 d05 = +0.050 (= δ). Formal reviews not rerun (plot code unchanged; only a 1-line Methods() addition).
 - 2026-12-03 §3f DONE: 24 toy jobs (2 truths × 3 statistics × 20 toys), summary + 3 PNGs; /review-analysis-code and /review-plot APPROVED it.3
   (logs `.claude/logs/review-{analysis-code,plot}-20261203-034001-pbpb-mu4-iso-mc-closure.md`; it.1: metrics moved to one RMS norm with a
   noise-subtracted bias, labels derived, R7 statements corrected). Results R7.
@@ -316,4 +317,5 @@ All split-method numbers below are v2 (D5: penalty on H_c). The v1 record (penal
    L_c of 30–80 % carry R1 (split methods and B alike). 4. Not propagated anywhere.
 
 ## Latest Stage
+2026-12-03 (USER request, DONE — see Progress Log) PLAN: add split_sb_d05 and split_sb_d00 to Methods() (per §3c variants; same model/penalty as split_sb_d03, only δ changes — consistent with §2/§3a); run the fitter for the 5 samples with `only` = each tag (new files `*_iso_split_sb_d0{5,0}.root`, nominal d03 untouched); centrality-shape plots via plotter variant iso_<method>. Reviews: /review-analysis-code (Methods() edit), /review-plot (plots). Nothing propagated.
 2026-12-03 DONE incl. the MC method closure (R7); awaiting USER: split_sb_d03 vs procedure B (vs full_d03 / O).

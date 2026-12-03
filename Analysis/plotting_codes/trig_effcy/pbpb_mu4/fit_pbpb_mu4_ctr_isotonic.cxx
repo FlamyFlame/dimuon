@@ -34,6 +34,7 @@ const std::vector<Method>& Methods()
     static const std::vector<Method> v = {
         {"split_inv_free", "inv", 0.00, false}, {"split_inv_d03", "inv", 0.03, true}, {"split_inv_d05", "inv", 0.05, true},
         {"split_inv_d00", "inv", 0.00, true},   {"split_sb_d03", "sb", 0.03, true},   {"split_const_d03", "const", 0.03, true},
+        {"split_sb_d05", "sb", 0.05, true},     {"split_sb_d00", "sb", 0.00, true},
         {"full_free", "full", 0.00, false},     {"full_d03", "full", 0.03, true},     {"full_d00", "full", 0.00, true}};
     return v;
 }
