@@ -169,8 +169,16 @@ const std::vector<std::string> kVersions = {"all_os", "signal"};
 // The dR-correction series: the closure sample is opposite sign, so the correction that belongs on
 // it is the opposite-sign one (doc D1). The token is the repo's (mc_trigger_efficiency.md
 // DrCorrSignText): "os" = opposite sign = muon_pair_tree_sign2.
-const char* kSignSeries = "os";
-const char* kPairTree   = "muon_pair_tree_sign2";   // opposite sign
+// The SIGN SERIES is a run argument since 2026-12-03 (pp24_dr_fit_plateau_reach_highpt.md: same-sign pairs get their own
+// dR fits): "os" = muon_pair_tree_sign2 (default, unchanged output name), "ss" = muon_pair_tree_sign1 (output "_ss").
+// The version keys ("all_os", "signal") are kept for both, so the plotters read either file; in an "ss" file "all_os"
+// means ALL SAME-SIGN pairs.
+inline const char* PairTreeOfSign(const std::string& s)
+{
+    if (s == "os") return "muon_pair_tree_sign2";
+    if (s == "ss") return "muon_pair_tree_sign1";
+    throw std::invalid_argument("FillMCTrigEffClosure: sign must be \"os\" or \"ss\", got '" + s + "'");
+}
 
 // The PLATEAU MODE is an ARGUMENT -- the closure is produced for EACH of the two
 // no-plateau-correction approaches, one run and one output file each. It is passed EXPLICITLY
@@ -252,9 +260,12 @@ inline std::vector<double> RangesToEdges(const QEtaBinning& ranges)
 
 // =============================================================================
 void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_wp = true,
-                          const std::string& plateau_mode = MCTrigEffClosure::kDefaultPlateauMode)
+                          const std::string& plateau_mode = MCTrigEffClosure::kDefaultPlateauMode,
+                          const std::string& sign = "os")
 {
     using namespace MCTrigEffClosure;
+    const char* kPairTree   = PairTreeOfSign(sign);   // validates `sign`
+    const char* kSignSeries = sign.c_str();
 
     // Only the two NO-PLATEAU-CORRECTION modes have the free baseline C the applied form
     // eps_dR = f(dR) is defined in terms of; DrCorrectionEvaluator refuses the others anyway,
@@ -285,7 +296,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
         + (cfg.key == "pp_full" ? "_full" : "") + ".root";
 
     std::cout << "\n================ FillMCTrigEffClosure: " << sample << " / " << wp_text
-              << " muons / opposite sign / eps_dR mode '" << plateau_mode
+              << " muons / " << (sign == "ss" ? "same sign" : "opposite sign") << " / eps_dR mode '" << plateau_mode
               << "' ================\n"
               << "  pair file : " << pair_file << "\n"
               << "  pair pT   : " << MCTrigEffPairPt::Describe() << std::endl;
@@ -710,12 +721,21 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     if (plateau_mode == "nocorr_9eta" && !book_hybrid)
         std::cout << "FillMCTrigEffClosure: nocorr_9eta crossx_hybrid series NOT booked (Tight + canonical pair-pT cells only)" << std::endl;
     PairTrigEffCrossxEvaluator* hybrid = nullptr;
-    if (book_hybrid) {
+    // pp24_dr_fit_plateau_reach_highpt.md §3e: the hybrid with EACH region-B procedure, beside the configured one
+    // (crossx_hybrid = PairTrigEffCrossxRegionBMode()); canonical coarse grid only (region-B dR fits are coarse-only).
+    std::vector<std::pair<std::string, std::string>> hybrid_keys;   // (key, region-B mode)
+    if (book_hybrid) hybrid_keys.push_back({kCrossxHybridKey, PairTrigEffCrossxRegionBMode()});
+    if (book_hybrid && !MCTrigEffPairPt::UseFineLowPt())
+        for (const char* m : {"single_value", "dr_fit"})
+            hybrid_keys.push_back({std::string(kCrossxHybridKey) + "_regB_" + m, m});
+    std::vector<PairTrigEffCrossxEvaluator*> hybrids;
+    for (const auto& HK : hybrid_keys) {
         hybrid = new PairTrigEffCrossxEvaluator();
+        hybrids.push_back(hybrid);
         // The fine low-pT pair-pT variant is opt-in (MCTRIGEFF_PAIRPT_FINE); the crossx itself never
         // passes it, so its binning guard stays on the canonical coarse axis.
-        hybrid->Load(cfg, use_tight_wp, MCTrigEffPairPt::UseFineLowPt(), plateau_mode);
-        const std::string k = kCrossxHybridKey;
+        hybrid->Load(cfg, use_tight_wp, MCTrigEffPairPt::UseFineLowPt(), plateau_mode, HK.second);
+        const std::string k = HK.first;
         dn = dn.Define("p_" + k,
                        [ev = hybrid](float dr, float ppt, float peta, double e1, double e2,
                                      float pt1, float eta1, int q1, float pt2, float eta2, int q2) {
@@ -821,8 +841,8 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // procedure is the DEFAULT closure figure). For all-OS pairs, region B applies the SIGNAL-window
     // eps^pair to every pair -- exactly what the crossx does to pairs outside the window
     // (pp24_trig_eff_hybrid_application.md D3).
-    if (book_hybrid) {
-        const std::string k = kCrossxHybridKey;
+    for (const auto& HK : hybrid_keys) {
+        const std::string k = HK.first;
         for (const auto& v : kVersions) {
             const std::string pre = "h_closure_" + v + "_";
             for (const std::string& c : {std::string("num_epsmc_"), std::string("numA_epsmc_"), std::string("numB_epsmc_")}) {
@@ -878,7 +898,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // closure of mu4_low_pt_interp_dr_fine_pt.md can never overwrite the nominal one.
     const std::string out_name = DrCorrClosureFile(cfg, use_tight_wp,
                                    MCTrigEffPairPt::FileSuffix() + DrCorrPlateauModeTag(plateau_mode)
-                                  );
+                                   + (sign == "ss" ? "_ss" : ""));
     gSystem->mkdir(gSystem->DirName(out_name.c_str()), kTRUE);
     TFile fout(out_name.c_str(), "RECREATE");
     if (fout.IsZombie()) throw std::runtime_error("FillMCTrigEffClosure: cannot open " + out_name);
@@ -909,7 +929,7 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     TNamed("provenance",
            Form("MC closure of the pp 2mu4 trigger correction "
                 "(docs/tracking/mc_trigeff_dr_binning_approaches.md; machinery: mc_trig_eff_closure.md)"
-                " | sample=%s label=%s WP=%s | tree=%s (opposite sign)"
+                " | sample=%s label=%s WP=%s | tree=%s"
                 " | APPLIED weight = w_MC / [eps_MC(1) * eps_MC(2) * eps_dR(dR)]  (self-contained,"
                 " closure doc D4); the eps^nc_data numerator is the diagnostic, their ratio is"
                 " <r_1 r_2>"
@@ -950,7 +970,10 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
                   << (long long)*n_pgt1.at(P.key) << " triggered pairs (" << P.key << ")"
                   << std::endl;
     for (const auto& S : series) S.print_stats();
-    if (hybrid) hybrid->PrintStats();
+    for (size_t ih = 0; ih < hybrids.size(); ++ih) {
+        std::cout << "---- hybrid series " << hybrid_keys[ih].first << std::endl;
+        hybrids[ih]->PrintStats();
+    }
     std::cout << "  selected pairs: " << *n_sel << " ; inside the correction cells (pair pT ["
               << pt_lo << ", " << pt_hi << "), pair eta [" << eta_filt_lo << ", "
               << eta_filt_hi << ")): " << *n_in_cells << " ("

@@ -101,6 +101,7 @@
 #include "dr_correction_ratio.h"
 #include "dr_correction_cell_groups.h"
 #include "dr_correction_coarse_dr.h"
+#include "dr_correction_reach.h"
 #include "../../../Utilities/MCTrigEffPlateauWindow.h"
 
 #include <cmath>
@@ -242,6 +243,8 @@ struct Series {
     TH3D  *zn = nullptr, *zd = nullptr, *za = nullptr, *zb = nullptr, *zp = nullptr, *zq = nullptr;
     TH3D  *fn = nullptr, *fd = nullptr, *fa = nullptr, *fb = nullptr, *fp = nullptr, *fq = nullptr;
     TH2D  *hplat = nullptr, *hchi = nullptr, *hok = nullptr;
+    // plateau-reach constraint / high-pT tiers (pp24_dr_fit_plateau_reach_highpt.md); null in files without them
+    TH2D  *hfithi = nullptr, *htier = nullptr, *hreachR = nullptr, *hreachT = nullptr;
     TH1D  *hpinc = nullptr, *hokinc = nullptr;
 };
 
@@ -418,6 +421,10 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         // stdout rather than silently assumed good.
         s.hok    = GetObj<TH2D>(s.ffit, "h_" + tag + "_fit_ok");
         s.hokinc = dynamic_cast<TH1D*>(s.ffit->Get(("h_" + tag + "_fit_ok_inclusive").c_str()));
+        s.hfithi  = dynamic_cast<TH2D*>(s.ffit->Get(("h_" + tag + "_fit_hi").c_str()));
+        s.htier   = dynamic_cast<TH2D*>(s.ffit->Get(("h_" + tag + "_hipt_tier").c_str()));
+        s.hreachR = dynamic_cast<TH2D*>(s.ffit->Get(("h_" + tag + "_reach_R").c_str()));
+        s.hreachT = dynamic_cast<TH2D*>(s.ffit->Get(("h_" + tag + "_reach_T").c_str()));
         if (!s.hokinc)
             std::cout << "  NOTE: no h_" << tag << "_fit_ok_inclusive in "
                       << s.ffit->GetName() << " -- the inclusive fit is drawn UNSCREENED."
@@ -488,6 +495,19 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             return s.hokinc ? (s.hokinc->GetBinContent(1) > 0.5 ? 1 : 0) : -1;
         return s.hok->GetBinContent(iy, iz) > 0.5 ? 1 : 0;
     };
+
+    // pp24_dr_fit_plateau_reach_highpt.md: per-cell fitted dR range, high-pT tier (0 = region-A fit), reach radius R and
+    // its bound T; the D6 point gate (denominator N_eff < DrReach::kMinPointNeff -> not fitted, drawn as excluded).
+    auto fit_hi_of = [&](const Series& s, int iy, int iz) {
+        const double v = (s.hfithi && !(iy == 0 && iz == 0)) ? s.hfithi->GetBinContent(iy, iz) : kFitHi;
+        return v > 0. ? v : kFitHi;   // 0 = cell skipped before the fit (no entry written)
+    };
+    auto tier_of = [&](const Series& s, int iy, int iz) {
+        return (s.htier && !(iy == 0 && iz == 0)) ? (int)std::lround(s.htier->GetBinContent(iy, iz)) : 0;
+    };
+    const bool point_gate = DrReach::PointGateApplies(cfg.key, step, nocorr,
+                                                      method == "expo_enh" || method == "polyu_enh_rp05");
+    const bool reach_file = series[0].hreachT != nullptr || (method == "polyu_fixedRp" && series[0].ffit->Get("reach_constraint"));
 
     // The DIVISOR applied to every measured point: the cell's plateau in the nominal mode, and
     // exactly 1 in the no-correction mode, where the baseline is a fitted parameter instead.
@@ -613,7 +633,8 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // one per free parameter + chi2/ndf -- or, for the interpolation in the no-correction mode,
     // the single pinned-baseline line that takes the place of both.
     const int n_ann_rows = std::max(1 + (nocorr ? 0 : 1) + (int)free_par.size()
-                                    + (has_tf1 ? 1 : (nocorr ? 1 : 0)),
+                                    + (has_tf1 ? 1 : (nocorr ? 1 : 0))
+                                    + (reach_file && method == "expo" ? 2 : 0),   // R + high-pT range/tier line
                                     1 + 2);
     const double h_ann   = n_ann_rows * kColStep + 0.02;
     // Pad top margin = label + annotation rows + a little air. The frame starts below it.
@@ -708,7 +729,8 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
                 accepted[is] = DrCorrPlateauUsable(C, eC)
                                && (!F[is].f || DrCorrGoFAccepted(cfg.key, F[is].f,
                                        dynamic_cast<TGraphErrors*>(series[is].ffit->Get(Form("g_step%d_pt%d_eta%d", step, iy, iz)))))
-                               && (DrCorrBaselineScreenOff(cfg.key) || DrCorrBaselineConsistent(C, plateau_of(series[is], iy, iz), plateau_err_of(series[is], iy, iz),
+                               && (DrCorrBaselineScreenOff(cfg.key) || tier_of(series[is], iy, iz) > 0   // D4: high-pT tier cell
+                                   || DrCorrBaselineConsistent(C, plateau_of(series[is], iy, iz), plateau_err_of(series[is], iy, iz),
                                                            DrCorrBaselineImpreciseSkip(cfg.key)));
             }
             if (!F[is].valid() || !accepted[is]) continue;
@@ -734,11 +756,22 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             auto* g = cell_points(s, iy, iz, norm_of(s, iy, iz));
             auto* g_fit = new TGraphErrors();
             auto* g_exc = new TGraphErrors();
+            // fitted = inside THIS cell's fitted range and (D6) a denominator N_eff >= DrReach::kMinPointNeff
+            const double fhi = fit_hi_of(s, iy, iz);
+            const std::string neff_nm = Form("neff_%s_%d_%d", s.sign.c_str(), iy, iz);   // own copy (Form buffer is shared)
+            TH1D* neff = point_gate ? DrReach::CellDenNeff(s.zd, G, Geta, iy, iz, neff_nm.c_str()) : nullptr;
+            auto fitted = [&](double x) {
+                if (!(x < fhi)) return false;
+                if (!neff) return true;
+                const int b = neff->FindBin(x);
+                return b >= 1 && b <= neff->GetNbinsX() && neff->GetBinContent(b) >= DrReach::kMinPointNeff;
+            };
             for (int i = 0, kf = 0, ke = 0; i < g->GetN(); ++i) {
                 double x, y;
                 g->GetPoint(i, x, y);
-                auto* dst = (x < kFitHi) ? g_fit : g_exc;
-                int&  k   = (x < kFitHi) ? kf : ke;
+                const bool in = fitted(x);
+                auto* dst = in ? g_fit : g_exc;
+                int&  k   = in ? kf : ke;
                 dst->SetPoint(k, x, y);
                 dst->SetPointError(k, 0., g->GetErrorY(i));
                 ++k;
@@ -763,7 +796,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
                 auto* ar = new TArrow(x, ylo + (up ? ftop - 0.10 : 0.12) * (yhi - ylo),
                                       x, ylo + (up ? ftop        : 0.02) * (yhi - ylo),
                                       0.008, "|>");
-                const Color_t acol = (x < kFitHi) ? s.c_mark : s.c_exc;
+                const Color_t acol = fitted(x) ? s.c_mark : s.c_exc;
                 ar->SetLineColor(acol); ar->SetFillColor(acol); ar->SetLineWidth(2);
                 ar->Draw();
                 offscale.push_back(Form("%s%s#DeltaR=%.2f: %.2f #pm %.2f", cell_id.c_str(),
@@ -771,6 +804,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             }
             // `g` is intentionally NOT deleted: ~TGraph removes the object from every pad that
             // draws it, so deleting it here silently erased all the points from the canvas.
+            delete neff;
         }
 
         auto chi2_of = [&](size_t is) {
@@ -824,6 +858,11 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
                 for (int ip : free_par) {
                     // never print "x +- 0" for a parameter that is FIXED in this cell
                     if (coarse_dr && ParIsFixed(F[is].f, ip)) continue;   // D13 methods only: existing annotation unchanged
+                    if (reach_file && ParIsFixed(F[is].f, ip)) {          // high-pT tier H2/H3: C held at 1
+                        q.DrawLatex(xc, ty, Form("%s = %.3g (fixed)", F[is].f->GetParName(ip), F[is].f->GetParameter(ip)));
+                        ty -= kColStep;
+                        continue;
+                    }
                     // A parameter pinned ON its limit is a constraint, not a measurement, and its
                     // error spans the limit -- say so instead of printing "0.02 +- 0.058".
                     const char* pn = F[is].f->GetParName(ip);
@@ -833,6 +872,21 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
                         : Form("%s = %.3g #pm %.2g", pn, F[is].f->GetParameter(ip),
                                F[is].f->GetParError(ip)));
                     ty -= kColStep;
+                }
+                // plateau-reach radius (expo) and, above the region split, the fitted dR range + tier
+                if (reach_file && method == "expo" && series[is].hreachR && !(iy == 0 && iz == 0)) {
+                    const double R = series[is].hreachR->GetBinContent(iy, iz), T = series[is].hreachT->GetBinContent(iy, iz);
+                    const int tr = tier_of(series[is], iy, iz);
+                    const double rlo = (tr == 3) ? DrReach::kH3RLo : DrReach::kRMin;
+                    q.DrawLatex(xc, ty, std::fabs(R - T) < 1e-4 || std::fabs(R - rlo) < 1e-4
+                                            ? Form("R = %.3g (at limit)", R) : Form("R = %.3g", R));
+                    ty -= kColStep;
+                    if (tr > 0) {
+                        q.DrawLatex(xc, ty, tr == 3 ? Form("fit #DeltaR < %.1f, R #in [%.1f,%.1f]", fit_hi_of(series[is], iy, iz),
+                                                           DrReach::kH3RLo, DrReach::kH3RHi)
+                                                    : Form("fit #DeltaR < %.1f", fit_hi_of(series[is], iy, iz)));
+                        ty -= kColStep;
+                    }
                 }
                 const double c = chi2_of(is);
                 if (c >= 0.) q.DrawLatex(xc, ty, Form("#chi^{2}/ndf = %.2f", c));
@@ -851,7 +905,9 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // Markers and fitted curve of one series are separate entries so both the marker shape and
     // the line colour are defined. Wording is the spelled-out physics -- bare SS/OS and
     // sign1/sign2 are forbidden on a canvas (.claude/conventions/atlas-plotting.md).
-    const int n_leg = (int)series.size() * 2 + (draw_check_region ? 1 : 0);
+    // open markers = not fitted: beyond the fitted range, or (D6) denominator N_eff below the gate -> always keyed when either applies
+    const bool key_open = draw_check_region || point_gate || reach_file;
+    const int n_leg = (int)series.size() * 2 + (key_open ? 1 : 0);
     auto fill_legend = [&](TLegend* leg) {
         for (const auto& s : series) {
             auto* gd = new TGraphErrors();
@@ -866,12 +922,14 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         // The open markers were drawn but never identified. They are the bins BEYOND the fit
         // domain -- the large-dR check region the fit was not constrained by. In the fit-domain
         // view there are none, and a key for a marker the reader cannot find is worse than no key.
-        if (!draw_check_region) return;
+        if (!key_open) return;
         auto* ge = new TGraphErrors();
-        ge->SetMarkerStyle(24);
+        ge->SetMarkerStyle(series[0].m_exc);
         ge->SetMarkerColor(kGray + 2);
         ge->SetLineColor  (kGray + 2);
-        leg->AddEntry(ge, "outside the fit range", "lp");
+        leg->AddEntry(ge, point_gate
+            ? Form("open: not fitted (N_{eff} = (#Sigmaw)^{2}/#Sigmaw^{2} < %.0f, or outside the fit range)", DrReach::kMinPointNeff)
+            : "open: outside the fit range", "lp");
     };
 
     // ---- the DEFINING equation of the plotted quantity (drawn once per canvas) ---------------
@@ -910,7 +968,18 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         // statements about the method, and the canvas is not where a method is explained
         // (atlas-plotting.md P1). C's per-cell VALUE is drawn in every panel, which is what the
         // reader needs; the fit domain is visible from where the curve is drawn.
-    for (const auto& fl : fixed_line) eq_line2 += (eq_line2.empty() ? "" : ",   ") + fl;
+    for (const auto& fl : fixed_line) {
+        // plateau-reach constraint: polyu R_p is PER CELL (= T), so the inclusive cell's value is not "the" R_p
+        if (reach_file && method == "polyu_fixedRp" && fl.find("R_{p}") != std::string::npos) continue;
+        eq_line2 += (eq_line2.empty() ? "" : ",   ") + fl;
+    }
+    if (reach_file) {
+        const std::string tdef = Form("T = %.1f (|#eta^{pair}| #geq %.1f), %.1f (other cells)", DrReach::kTForward,
+                                      DrEtaAbsMergeInteriorBoundaries().back(), DrReach::kTOther);
+        eq_line2 += (eq_line2.empty() ? "" : ",   ")
+                  + (method == "expo" ? Form("f' #leq 10^{-3} for #DeltaR #geq R, R #leq T; ") : std::string("R_{p} = T; "))
+                  + tdef;
+    }
     if (rp_ext_line) eq_line2 += (eq_line2.empty() ? "" : std::string(",   "))
                                + Form("R_{p} = %.2f", rp_prov);
 

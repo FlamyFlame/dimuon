@@ -911,6 +911,14 @@ inline bool DrCorrCrossxIsPolyCell(const std::string& sign, int pt_bin, int abs_
             return true;
     return false;
 }
+// SAME-SIGN pairs (user 2026-12-03, docs/tracking/pp24_dr_fit_plateau_reach_highpt.md item 3): region A uses the
+// SAME-SIGN eps_dR fits (expo -> interp, DrCorrCrossxPolyCells("ss") = none). Replaces D2 in region A.
+inline const char* DrCorrCrossxSignFor(bool same_sign) { return same_sign ? "ss" : "os"; }
+// REGION-B PROCEDURE (pp24_dr_fit_plateau_reach_highpt.md §2): "single_value" = eps^pair_MC x SF1 x SF2 (D1-D3, SS pairs
+// on the OS numbers, D2) | "dr_fit" = eps1 eps2 eps_dR with the high-pT fit tiers H1/H2/H3, per sign (a region-B cell
+// with no accepted dR curve falls back to the single-value number, counted). Chosen by the > 74 GeV closure comparison.
+inline const char* PairTrigEffCrossxRegionBMode() { return "single_value"; }
+inline bool PairTrigEffIsRegionBMode(const std::string& m) { return m == "single_value" || m == "dr_fit"; }
 // Region B: the single-value pair efficiency's (sign, mass window, cell mode).
 inline const char* PairTrigEffCrossxSign()   { return "os"; }
 inline const char* PairTrigEffCrossxWindow() { return "sig"; }

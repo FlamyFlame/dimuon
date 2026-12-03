@@ -60,6 +60,23 @@ methods quantitatively with the current nominals (O = per-class fits, B = smooth
        bootstrap: truth = the constrained fit (H_c, capped), num ~ Binomial(den, truth(x̄)) per H-grouping pT group with the REAL den
        counts (hists are unweighted counts, checked) and den mean pT, BayesDivide, both fits redone with the same FitUnit; p = fraction of
        toys with D_toy ≥ D_data. Split methods only (`toy_pbpb_mu4_iso_lrt.cxx`).
+   (f) MC METHOD CLOSURE (USER 2026-12-03: "run MC method closure; MC lacks the data's high-pT statistics shortage, still worth doing").
+       A method fitted to full-statistics MC and scored on the same points is only a fit-quality test, so the closure uses TOYS FROM A
+       KNOWN SMOOTH TRUTH, with the statistics of the MC or of a data sample:
+       - Truths per (class, charge, 0.1 q·η): T1 = the overlay-MC production per-class default-form fits (`singles_fits/
+         single_mu_effcy_pT_fit_mc_hijing_overlay_pbpb24_full_ctr*.root`, f_mc_pt_vs_q_eta_<charge>_<q·η>; MC Step 1 = truth-seeded
+         Pythia muons, Tight, mu4-matched; event-geometry-weighted hists of 2026-12-02) — realistic, NOT forced ordered;
+         T2 = the closest ORDERED shared-shape version of T1: (1 − t) T1_c + t H_c^sb, H^sb = split_sb_d03 fitted (FitUnit) to the Asimov
+         points of T1 in the H grouping with the MC errors. Each truth favours its own model class → a robust method closes under both.
+       - Pseudo-data on the NATIVE (q·η, pT) binning (MC and data axes identical, checked): den = the data T&P den counts of the chosen
+         statistics sample (2024 = smallest year; 24+25+26 = combined) or the MC effective counts round(Σw²/Σw²_err) ("MC statistics"),
+         per class/charge; num ~ Binomial(den, min(T(p_T bin centre), 1)). The toy num/den TH2s then go through the SAME code as data:
+         MakeGraph groupings, O = FitBestDefault per class, B = coarse H_C (FitH) + s_c + blend, split_inv_d03 / split_sb_d03 / full_d03 =
+         FitUnit (L_c = the toy's O fit).
+       - Metrics per method, truth, statistics: Δε = ε_applied − T at p_T = 5, 7, 10, 15, 20, 30, 45, 60 GeV per (unit, class); bias =
+         mean Δε (over toys, per class and overall), RMS; mean |Δε| over 13.24–60 GeV and over 4–8 GeV; fraction of (unit, class) with
+         |mean Δε(60)| > 0.03. 20 toys per (truth, statistics). Nothing written into the analysis fit files (closure products in a separate
+         `mc_closure/` subdir of the combined data sample dir + plots in `procedure_comparison_isotonic/mc_closure/`).
 4. **Negative constraints.** Nothing propagated to crossx / R_AA; existing fit files untouched (new files `*_iso_<method>.root`
    only); no new binning (only Mu4FineQEta::Ranges / PtEdges(data) and the A/B H grouping, read from ParamsSet); no interpolation
    (D45); the centrality classes are the crossx classes (GetDrCorrCtrBin) — never coarse classes here; the constraint is NEVER
@@ -86,8 +103,18 @@ methods quantitatively with the current nominals (O = per-class fits, B = smooth
 3. Centrality-shape plots of the best candidate(s): `plot_pbpb_mu4_centrality_shapes.cxx` variant `iso_<method>` →
    `mu4_fine_q_eta/centrality_dependence_isotonic/<method>/<sample>/`. /review-plot.
 4. Results → user (choice vs B).
+5. (§3f, USER 2026-12-03) `closure_pbpb_mu4_iso_mc.cxx`: MC method closure, truths T1/T2 × statistics MC / 2024 / 24+25+26, 20 toys each,
+   methods O, B, split_inv_d03, split_sb_d03, full_d03 → table + PNGs `procedure_comparison_isotonic/mc_closure/`. /review-analysis-code, /review-plot.
 
 ## Progress Log
+- 2026-12-03 §3f DONE: 24 toy jobs (2 truths × 3 statistics × 20 toys), summary + 3 PNGs; /review-analysis-code and /review-plot APPROVED it.3
+  (logs `.claude/logs/review-{analysis-code,plot}-20261203-034001-pbpb-mu4-iso-mc-closure.md`; it.1: metrics moved to one RMS norm with a
+  noise-subtracted bias, labels derived, R7 statements corrected). Results R7.
+- 2026-12-03 step 5 (§3f MC method closure): `closure_pbpb_mu4_iso_mc.cxx` (toys; one TTree per (truth, statistics, seed) job in
+  `pbpb_2024_2025_2026/trig_eff_fit_form_study_0p1_q_eta/mc_closure/`) + `summarize_pbpb_mu4_iso_mc_closure.cxx` (table + 3 PNGs). Checks
+  in code: MC and data (q·η, pT) axes identical, q·η aligned, T1 = default form, x points stamped. One-toy test (T2, 2024 statistics): all
+  528 (unit, class) ok for every method; mean |Δε| at 60 GeV O 0.061, B 0.044, inv 0.047, sb 0.034, full 0.038; below 8 GeV split = O
+  (0.017). ~5.5 min/toy. Production: 2 truths × 3 statistics × 4 seeds × 5 toys (20 toys/config), 24 jobs.
 - 2026-12-02 reviews: /review-analysis-code APPROVED it.4 (log `.claude/logs/review-analysis-code-20261202-201711-pbpb-mu4-isotonic-fit.md`;
   doc wording + cap metric + χ²_D(≥10) column added). /review-plot it.1 FAIL (CRITICAL constraint-induced cap in split v1) → D5, full
   split regeneration; it.2 APPROVED (log `.claude/logs/review-plot-20261202-213932-pbpb-mu4-isotonic-plots.md`).
@@ -170,6 +197,47 @@ All split-method numbers below are v2 (D5: penalty on H_c). The v1 record (penal
     run up to the cap at least as often as O → fixes the crossings, not the runaway (user's drawback 3).
   δ: 5 % barely regularises (89–98 % of inv units still invert by > 3 % above 13.24 GeV); strict costs Σχ² +190…+250 per sample vs
     3 % (inv). 3 % is the sensible choice; the real adjacent-class effect (~1–2 %, §1) is smaller than δ.
+- R7 MC METHOD CLOSURE (§3f; 20 toys per truth × statistics; `procedure_comparison_isotonic/mc_closure/{mc_closure_summary.txt,
+  closure_total_error_vs_pt.png, closure_bias_vs_pt.png, closure_high_pt_per_centrality.png}`). d = ε_applied − min(T, 1) per (toy, unit,
+  class). Total error R = RMS of d; systematic bias B = noise-subtracted RMS over (unit, class) of the toy-mean d (√mean[m² − s²/N], so
+  R² ≈ B² + noise², same norm — plot review it.1; the table also lists mean|d| and the raw, noise-including bias). Toy procedures verified
+  identical to the data procedures (code review it.1: O = AltForms::FitBestTwist(ExpUWL) ≡ Mu4FineQEta::FitBestDefault; B, split, full
+  as in their macros). All 528 (unit, class) converged for every method except B: 3–10 of 10560 entries dropped (s_c or coarse-H fit
+  status ≠ 0; data B would apply them anyway — negligible). Truth T1 itself is NOT ordered: inversion > 3 % above 13.24 GeV in 51 % of
+  units (median 0.033, 90 % 0.14, max 0.24), 6-class spread at 60 GeV median 0.12 — comparable to O on the combined data, i.e. plausibly
+  MC fit noise of the per-class MC fits (not provable). Under T2 the region below 13.24 GeV is (1−t)T1 + t H with the SAME blend window
+  and a shared β, so B and sb are both EXACT models there (T2 favours them; T1 favours O/full) — T2's comparison of B vs sb is pure variance.
+  Per-year inherited L_c misalignment (D4) is not probed (toys use aligned hists).
+  * Low pT (5, 7 GeV): identical for O and split (by construction); full within 2e-4; B differs only through its excluded failed fits.
+  * Total error R at 60 GeV (O / B / inv_d03 / sb_d03 / full_d03):
+      T1 MC stat.   0.033 / 0.040 / 0.037 / 0.042 / 0.034      T2 MC stat.   0.030 / 0.018 / 0.023 / 0.014 / 0.026
+      T1 2024 stat. 0.091 / 0.074 / 0.073 / 0.064 / 0.065      T2 2024 stat. 0.086 / 0.063 / 0.063 / 0.048 / 0.055
+      T1 24+25+26   0.051 / 0.048 / 0.047 / 0.048 / 0.044      T2 24+25+26   0.046 / 0.026 / 0.032 / 0.020 / 0.034
+  * Systematic bias B at 60 GeV (30 GeV in brackets), same order:
+      T1 MC stat.   0.011 / 0.035 / 0.030 / 0.040 / 0.024      T2 MC stat.   0.008 / 0.004 / 0.005 / 0.004 / 0.008
+      T1 2024 stat. 0.033 (0.018) / 0.040 (0.022) / 0.040 (0.024) / 0.043 (0.025) / 0.041 (0.025)
+      T2 2024 stat. 0.020 (0.012) / 0.007 (0.005) / 0.015 (0.013) / 0.009 (0.007) / 0.020 (0.015)
+      T1 24+25+26   0.018 / 0.040 / 0.035 / 0.044 / 0.030      T2 24+25+26   0.013 / 0.004 / 0.008 / 0.006 / 0.013
+    fraction of (unit, class) with |toy-mean d(60)| > 3 % (includes noise): T1 MC O 0.04 / B 0.23 / inv 0.16 / sb 0.25 / full 0.11;
+    T1 24+25+26 0.12 / 0.27 / 0.22 / 0.30 / 0.17; T2 ≤ 0.06 for B and sb at every statistics, O 0.26 at 2024 statistics.
+  * Signed mean error at 60 GeV: sb −0.002…+0.009, B −0.001…+0.007, O −0.012…+0.002 → no large global offset; sb/B mostly slightly
+    HIGH (one-sided lift of low-statistics classes), O slightly LOW at data statistics.
+  * Per class (mean |d| over 13.24–60 GeV): O's 50–80 % class is the worst cell at data statistics (0.065 T1 / 0.062 T2 at 2024
+    statistics, 0.035 / 0.033 combined). sb is the best or tied in 0–5 % … 30–50 % only under T2 (all statistics) and, within ≈ 0.001,
+    under T1 at 2024 statistics; under T1 at combined statistics full_d03 is best in 0–5 % … 30–50 % (sb 0.001–0.004 worse; O also beats
+    sb in 0–5 % and 20–30 %) while in 50–80 % sb is best (0.025 vs full 0.028, O 0.035); under T1 at MC statistics sb is among the worst
+    in every class.
+  * The T2 bias of O and full has a spike at 10 GeV (0.0056 vs ~0.0035 around): T2 contains the blend (1−t)T1 + tH over 8–13.24 GeV,
+    which a single-form fit cannot follow — expected, not a bug.
+  READING: (i) With MC statistics (the user's caveat: no high-pT shortage) a flexible per-class fit (O) closes best IF the truth has
+  per-class high-pT shapes (T1); every shape-restricted method (B, sb, inv) then carries a shape bias of 0.03–0.04 at 60 GeV. (ii) At
+  DATA statistics noise dominates the total error: at 2024 statistics sb has the smallest total error under BOTH truths (T1: 0.064 vs O
+  0.091, B 0.074; T2: 0.048 vs 0.086, 0.063); at combined statistics under T1 full is best (0.044), sb ≈ B (0.048), O 0.051; under T2 sb
+  is best (0.020). (iii) sb vs B: sb has the smaller total error in every configuration except T1 at MC statistics (0.042 vs 0.040) and T1
+  combined (0.048 vs 0.048); its bias is larger by 0.003–0.005 under T1 and by ≤ 0.002 under T2. (iv) The price of the shape
+  restriction: a bias up to ≈ 0.04 at 60 GeV IF the real efficiency has per-class high-pT shapes like T1's; T1's own crossings suggest
+  those are largely MC fit noise, and the data (R1 sb-vs-inv Δχ², stitch doc R8) do not resolve per-class shapes. O is least biased
+  under T1 but has the largest total error at data statistics (noise), worst in 50–80 %.
 
 ### v1 record (penalty on the applied blended curve; SUPERSEDED by D5 — numbers kept for the record, do not use)
 - R1 (fit digest; Σχ² on each method's OWN fit points: H grouping for split, PtEdges(data) for full; free = same model, no penalty).
@@ -248,4 +316,4 @@ All split-method numbers below are v2 (D5: penalty on H_c). The v1 record (penal
    L_c of 30–80 % carry R1 (split methods and B alike). 4. Not propagated anywhere.
 
 ## Latest Stage
-2026-12-02 DONE: 9 methods × 5 samples, comparison, toys, shape plots; both reviews approved. Awaiting USER: split_sb_d03 (recommended) vs split_inv_d03 vs procedure B.
+2026-12-03 DONE incl. the MC method closure (R7); awaiting USER: split_sb_d03 vs procedure B (vs full_d03 / O).
