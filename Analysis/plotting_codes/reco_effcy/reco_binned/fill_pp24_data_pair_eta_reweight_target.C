@@ -10,7 +10,7 @@
 // (SetIOPathsHook: 2mu4 _mindR_0_02 ntuple), df_op, WP filter, trigger inputs (OpenEffcyPtFitFile,
 // OpenPairEfficiencyInputs) and AddPairEfficiencyWeightColumns -> w_trig = the CURRENT pp hybrid pair trigger
 // weight (PairTrigEffCrossxEvaluator: region A eps1 eps2 eps_dR on DrCorrCrossxMode() = nocorr_9eta (D50), D49
-// screen, D43 fit-only singles; region B single-value pair eps x SF1SF2). Overrides ONLY SetIOPathsHook (own
+// screen, D43 fit-only singles; region B single-value pair eps x SF1SF2 -- LEGACY: (SINCE 2026-12-03, USER D11 FINAL: eps1 eps2 eps_dR over 9-150 GeV for both signs, cascade own 9-eta -> own 3-|eta| -> other sign 9-eta -> other sign 3-|eta| -> eps_dR = 1 + warning; the single-value region B is OBSOLETE -- pp24_dr_fit_plateau_reach_highpt.md § 3f)). Overrides ONLY SetIOPathsHook (own
 // output file -- never the crossx hist file) and FillHistograms. The reco-eff product is NOT read (w_reco unused).
 //
 // Histograms: h_pair_eta_fine_<w>[_ptK], w in {counts (unweighted), raw (weight*lumi), trig (weight*lumi*w_trig)}.

@@ -724,7 +724,9 @@ void FillMCTrigEffClosure(const std::string& sample = "pp_full", bool use_tight_
     // pp24_dr_fit_plateau_reach_highpt.md §3e: the hybrid with EACH region-B procedure, beside the configured one
     // (crossx_hybrid = PairTrigEffCrossxRegionBMode()); canonical coarse grid only (region-B dR fits are coarse-only).
     std::vector<std::pair<std::string, std::string>> hybrid_keys;   // (key, region-B mode)
-    if (book_hybrid) hybrid_keys.push_back({kCrossxHybridKey, PairTrigEffCrossxRegionBMode()});
+    // the fine low-pT closure grid has no D11 cascade (coarse-only): it keeps the legacy "single_value" region B
+    if (book_hybrid) hybrid_keys.push_back({kCrossxHybridKey, MCTrigEffPairPt::UseFineLowPt() ? "single_value"
+                                                                                           : PairTrigEffCrossxRegionBMode()});
     if (book_hybrid && !MCTrigEffPairPt::UseFineLowPt())
         for (const char* m : {"single_value", "dr_fit"})
             hybrid_keys.push_back({std::string(kCrossxHybridKey) + "_regB_" + m, m});
