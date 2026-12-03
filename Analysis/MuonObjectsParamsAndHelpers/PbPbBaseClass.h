@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <type_traits>
 #include <limits>
+#include "../Utilities/PbPbCentralityBins.h"
+#include "../Utilities/PbPbPileupSurvival.h"
 
 template <class Derived>
 class PbPbBaseClass
@@ -165,7 +167,7 @@ public:
 template <class Derived>
 void PbPbBaseClass<Derived>::BuildPbPbMaps(){
     // Building maps to map run year & ctr binning version to essential quantities/settings
-    ctr_binning_map["default"] = {0,5,10,20,30,50,80};
+    ctr_binning_map["default"] = PbPbCtrBinEdges("default");   // single source: Utilities/PbPbCentralityBins.h
     ctr_binning_map["include_upc"] = {0,5,10,20,30,50,100};
 
     ctr_binning_file_suffix_map["default"] = "";
@@ -271,6 +273,19 @@ void PbPbBaseClass<Derived>::SetCrossxFactorsPbPbCtrBinned(int run_yr, const std
 
     if (it != run_yr_and_ctrbin_version_to_crossx_factors_map.end()) {
         crossx_factors_ctr_binned = it->second;
+        // N_events correction (user 2026-11-13): the factor is 1/(f*sigma*T_AA*L), i.e. N_evt = f*sigma*L counts the
+        // events the 5-cut event selection removes (L is the recorded luminosity).  N_evt^sel = N_evt * S_bin ->
+        // factor / S_bin, per run year and centrality bin (Utilities/PbPbPileupSurvival.h).  Run 2 (15/18) is NOT
+        // corrected; "include_upc" (50-100 %, already flagged WRONG above) is NOT corrected (no survival there).
+        if (run_yr > 20 && ctr_binning_v == "default") {
+            const std::vector<double> S = PbPbPileupSurvival(run_yr, ctr_bin_edges);
+            if (S.size() != crossx_factors_ctr_binned.size())
+                throw std::runtime_error("SetCrossxFactorsPbPbCtrBinned: survival / crossx-factor size mismatch");
+            for (size_t i = 0; i < S.size(); ++i) crossx_factors_ctr_binned[i] /= S[i];
+        } else if (run_yr > 20) {
+            std::cerr << "WARNING: Pb+Pb pileup-survival N_events correction NOT applied for ctr binning '"
+                      << ctr_binning_v << "'" << std::endl;
+        }
     }else{
         // Throw, never fall back to -1.  SanityCheckPbPb only checks the SIZE of this
         // vector, so a vector of -1 passed every check and produced NEGATIVE cross
