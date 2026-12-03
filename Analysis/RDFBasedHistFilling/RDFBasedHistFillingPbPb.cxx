@@ -5,6 +5,66 @@
 #include "../Utilities/PbPbSampledLumi.h"
 #include "../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 #include "../Utilities/PbPbRecoEffScaledPlaceholderEvaluator.h"
+#include "../Utilities/PbPbPairTrigEffCrossxEvaluator.h"
+#include "../Utilities/PairRecoEffRecoBinnedEvaluator.h"
+#include "../Utilities/Mu4FineQEta.h"
+
+// =================================================================================================
+// REAL Run-3 Pb+Pb efficiencies (2026-12-03, docs/tracking/raa_real_pbpb_efficiencies_202612.md §2; PRELIMINARY; replaces the
+// no-correlation trigger eps1+eps2-eps1 eps2 and the pp-anchored reco placeholder in EVERY weight chain of this file):
+//   trigger: eps^pair = eps_dR^(4)(eps1+eps2) - eps1 eps2 eps_dR^(3) (PbPbPairTrigEffCrossxEvaluator, overlay FULL dR fits),
+//            eps_i = the year's DATA mu4 iso split_sb_d03 fit (OpenEffcyPtFitFile);
+//   reco:    eps^{reco,SF_2024}_c(reco pT, eta^pair, m) of the overlay FULL, per centrality class c (norw).
+// ONE definition each (PbPbPairTrigEff / PbPbRecoEffPair). Heap-held: RDF Defines are lazy.
+// =================================================================================================
+static PbPbPairTrigEffCrossxEvaluator* s_pbpb_pair_trig = nullptr;
+static std::vector<PairRecoEffRecoBinnedEvaluator*> s_pbpb_reco_sf;   // [centrality class]
+static std::vector<int> s_pbpb_ctr_edges;                             // ParamsSet::ctrbins
+static std::string s_pbpb_mu4_fit_path;                               // the loaded mu4 fit file (stamped)
+static bool s_pbpb_real_effs = true;
+// The iso mu4 fits are the CROSSX's single-muon efficiency only (review it.1 #2): FillHistogramsCrossx sets this before loading;
+// the trigger_effcy_calc pipeline (FillTrigEffcyHistsInvWeighted...) keeps its legacy coarse fits. One kind per process (checked).
+static bool s_pbpb_mu4_iso_wanted = false;
+static int  s_pbpb_mu4_loaded_kind = -1;   // -1 none, 0 legacy, 1 iso   // false = the legacy placeholder chain (kept for comparison only)
+
+static int PbPbCtrClass(int ctr)
+{
+    for (size_t k = 0; k + 1 < s_pbpb_ctr_edges.size(); ++k)
+        if (ctr >= s_pbpb_ctr_edges[k] && ctr < s_pbpb_ctr_edges[k + 1]) return (int)k;
+    return -1;
+}
+
+static void OpenPbPbRealEfficiencies(bool use_tight)
+{
+    if (s_pbpb_pair_trig) return;
+    s_pbpb_ctr_edges.assign(ParamsSet::ctrbins.begin(), ParamsSet::ctrbins.end());
+    s_pbpb_pair_trig = new PbPbPairTrigEffCrossxEvaluator();
+    s_pbpb_pair_trig->Load(use_tight);
+    // the overlay classes the dR fits / reco products are binned in must be the data crossx classes
+    if ((int)s_pbpb_ctr_edges.size() - 1 != s_pbpb_pair_trig->n_classes)
+        throw std::runtime_error("OpenPbPbRealEfficiencies: overlay centrality classes != ParamsSet::ctrbins");
+    const std::string reco_dir = FullSimRecoEffDir(FullSimSampleInputDir(FullSimSampleType::hijing, /*is_test_sample=*/false));
+    for (int k = 0; k + 1 < (int)s_pbpb_ctr_edges.size(); ++k) {
+        const DrCorrCtrBin cb = GetDrCorrCtrBin(k, PbPbPairTrigEffCrossxEvaluator::kOverlayYear);
+        if (cb.lo != s_pbpb_ctr_edges[k] || cb.hi != s_pbpb_ctr_edges[k + 1])
+            throw std::runtime_error("OpenPbPbRealEfficiencies: overlay class " + std::to_string(k) + " != data crossx class");
+        auto* ev = new PairRecoEffRecoBinnedEvaluator();
+        ev->Load(reco_dir + "pair_reco_eff_reco_binned_sf_hijing_overlay_pbpb24_full" + cb.tag + ".root",
+                 use_tight, /*use_sf=*/true, /*want_rw=*/"");
+        s_pbpb_reco_sf.push_back(ev);
+    }
+}
+
+// eps^pair (trigger) for one data pair; -1 if a single-muon efficiency is missing (-> w_trig = 0, as before; cannot happen
+// inside the fiducial region: EvaluateSingleMuonEffcyPtFitted throws instead).
+static double PbPbPairTrigEff(float dr, float pair_pt, float pair_eta, float e1, float e2, int ctr, int q1, int q2)
+{
+    if (!(e1 > 0 && e2 > 0)) return -1.0;
+    if (!s_pbpb_real_effs) return (double)(e1 + e2 - e1 * e2);
+    const int c = PbPbCtrClass(ctr);
+    if (c < 0) return -1.0;   // outside 0-80 %: excluded upstream by the centrality acceptance
+    return s_pbpb_pair_trig->Eval(dr, pair_pt, pair_eta, e1, e2, c, q1 * q2 > 0);
+}
 
 // =================================================================================================
 // Pb+Pb pair reco-efficiency PLACEHOLDER, anchored to pp24 (2026-10-13,
@@ -37,7 +97,10 @@ static void OpenPbPbRecoEffScaledPlaceholder(bool use_tight)
 // by the centrality acceptance) -> -1 = no correction, as before.
 static double PbPbRecoEffPair(float pair_pt, float pair_eta, float minv, int ctr)
 {
-    return ctr < 0 ? -1.0 : s_pbpb_reco_eff->Eval(pair_pt, pair_eta, minv, ctr);
+    if (ctr < 0) return -1.0;
+    if (!s_pbpb_real_effs) return s_pbpb_reco_eff->Eval(pair_pt, pair_eta, minv, ctr);
+    const int c = PbPbCtrClass(ctr);
+    return c < 0 ? -1.0 : s_pbpb_reco_sf[c]->Eval(pair_pt, pair_eta, minv);
 }
 
 void RDFBasedHistFillingPbPb::SetIOPathsHook(){
@@ -535,6 +598,7 @@ void RDFBasedHistFillingPbPb::FillHistogramsMu4GivenMB(){}
 void RDFBasedHistFillingPbPb::FillHistogramsMu4GivenMBCtrDep(){}
 
 void RDFBasedHistFillingPbPb::FillTrigEffcyHistsInvWeightedbySingleMuonEffcies() {
+    s_pbpb_mu4_iso_wanted = false;   // legacy coarse fits for the trigger_effcy_calc pipeline
     OpenEffcyPtFitFile();
 
     std::vector<std::string> invw_var1Ds = {
@@ -605,6 +669,19 @@ void RDFBasedHistFillingPbPb::FillTrigEffcyHistsInvWeightedbySingleMuonEffcies()
 void RDFBasedHistFillingPbPb::HistPostProcessPbPb(){
     // After the event loop: census of the scaled reco-eff placeholder (clamps, fallbacks, floor).
     if (s_pbpb_reco_eff) s_pbpb_reco_eff->PrintStats();
+    if (s_pbpb_pair_trig) s_pbpb_pair_trig->PrintStats();
+    for (auto* ev : s_pbpb_reco_sf) { std::cout << "[Pb+Pb reco eps^{reco,SF}] " << ev->path << ":" << std::endl; ev->PrintStats(); }
+    if (s_pbpb_pair_trig && m_outfile) {   // provenance (raa_real_pbpb_efficiencies_202612.md)
+        m_outfile->cd();
+        TNamed("pbpb_trig_eff_pair", s_pbpb_pair_trig->Describe().c_str()).Write("", TObject::kOverwrite);
+        TNamed("pbpb_mu4_fit_file", s_pbpb_mu4_fit_path.c_str()).Write("", TObject::kOverwrite);
+        TNamed("pbpb_dr_fit_dir", DrCorrFitDirStamp(GetDrCorrSampleCtrUnit("overlay", isTight, PbPbPairTrigEffCrossxEvaluator::kOverlayYear, 0)).c_str())
+            .Write("", TObject::kOverwrite);
+        std::string rp;
+        for (auto* ev : s_pbpb_reco_sf) rp += ev->path + ";";
+        TNamed("pbpb_reco_eff_products", rp.c_str()).Write("", TObject::kOverwrite);
+        TNamed("pbpb_reco_eff_version", "SF_2024, norw, overlay FULL D26 per centrality class").Write("", TObject::kOverwrite);
+    }
     if (!trigger_effcy_calc) return; // Pipeline 1 (nominal): no PbPb-specific trigger efficiency post-processing
 
     if (hist_filling_cycle == generic) {
@@ -722,14 +799,58 @@ void RDFBasedHistFillingPbPb::MakeAndWriteSingleMuonTrigEffCtrGraphs(){
 }
 
 void RDFBasedHistFillingPbPb::OpenEffcyPtFitFile() {
+    if (s_pbpb_mu4_loaded_kind >= 0 && s_pbpb_mu4_loaded_kind != (s_pbpb_mu4_iso_wanted ? 1 : 0))
+        throw std::runtime_error("OpenEffcyPtFitFile (Pb+Pb): the mu4 fits are already loaded as the OTHER kind (iso vs legacy) -- "
+                                 "run the crossx and the trigger_effcy_calc pipeline in separate processes");
+    s_pbpb_mu4_loaded_kind = s_pbpb_mu4_iso_wanted ? 1 : 0;
     if (!s_effcy_pT_fit_map.empty()) {
         std::cout << "OpenEffcyPtFitFile: TF1 map already loaded (" << s_effcy_pT_fit_map.size() << " entries)" << std::endl;
         return;
     }
     std::string yr = std::to_string(run_year);
     std::string base_dir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pbpb_20" + yr;
-
     std::string wpsuf = isTight ? "" : "_medium_wp";   // WP-matched trig-eff fit (nominal tight unsuffixed)
+    if (s_pbpb_mu4_iso_wanted) {
+        // raa_real_pbpb_efficiencies_202612.md §2 (USER 2026-12-03, D1): the YEAR's Pb+Pb DATA mu4 T&P fits per centrality class,
+        // charge and 0.1 q*eta -- relaxed-isotonic joint centrality fit, method split_sb_d03 (pbpb_mu4_ctr_isotonic_fit.md).
+        // Applied as every Mu4FineQEta fit (Split::AppliedFit): pT clamped to [first measured point, TF1 xmax], min(eps, 1).
+        if (!isTight) throw std::runtime_error("OpenEffcyPtFitFile (Pb+Pb): the iso mu4 fits exist for the Tight WP only");
+        const std::string fit_path = base_dir + "/trig_eff_fit_form_study_0p1_q_eta/single_mu_effcy_pT_fit_iso_split_sb_d03.root";
+        s_effcy_pT_fit_file = TFile::Open(fit_path.c_str(), "READ");
+        if (!s_effcy_pT_fit_file || s_effcy_pT_fit_file->IsZombie())
+            throw std::runtime_error("OpenEffcyPtFitFile: cannot open " + fit_path);
+        auto* tm = dynamic_cast<TNamed*>(s_effcy_pT_fit_file->Get("iso_method"));
+        if (!tm || std::string(tm->GetTitle()).find("split_sb_d03") == std::string::npos)
+            throw std::runtime_error("OpenEffcyPtFitFile: " + fit_path + " is not stamped iso_method split_sb_d03");
+        auto* ts = dynamic_cast<TNamed*>(s_effcy_pT_fit_file->Get("sample"));
+        if (!ts || std::string(ts->GetTitle()) != "data" + yr)
+            throw std::runtime_error("OpenEffcyPtFitFile: " + fit_path + " is not stamped sample = data" + yr);
+        TIter next(s_effcy_pT_fit_file->GetListOfKeys());
+        TKey* key;
+        while ((key = (TKey*)next())) {
+            if (std::string(key->GetClassName()) != "TF1") continue;
+            TF1* func = (TF1*)key->ReadObj();
+            const std::string name = func->GetName();
+            if (name.rfind("f_", 0) != 0) throw std::runtime_error("OpenEffcyPtFitFile: unexpected TF1 " + name);
+            auto* g = dynamic_cast<TGraph*>(s_effcy_pT_fit_file->Get(("g" + name.substr(1)).c_str()));
+            s_mu4_eval_min[name] = Mu4FineQEta::FitEvalMin(func, g);   // throws without the graph
+            s_effcy_pT_fit_map[name] = func;
+        }
+        s_q_eta_proj_ranges = Mu4FineQEta::RangesOf(s_effcy_pT_fit_file);
+        if (!Mu4FineQEta::IsStamped(s_effcy_pT_fit_file))
+            throw std::runtime_error("OpenEffcyPtFitFile: " + fit_path + " carries no 0.1 q*eta stamp");
+        // every unit present: 6 classes x 2 charges x the 0.1 q*eta bins
+        const size_t want = (ParamsSet::ctrbins.size() - 1) * 2 * s_q_eta_proj_ranges.size();
+        if (s_effcy_pT_fit_map.size() != want)
+            throw std::runtime_error("OpenEffcyPtFitFile: " + fit_path + " holds " + std::to_string(s_effcy_pT_fit_map.size())
+                                     + " TF1s, expected " + std::to_string(want));
+        s_mu4_clamp_to_fit_range = true;
+        s_mu4_low_pt_interp = false;
+        s_pbpb_mu4_fit_path = fit_path;
+        std::cout << "OpenEffcyPtFitFile: loaded " << s_effcy_pT_fit_map.size() << " iso split_sb_d03 TF1s ("
+                  << s_q_eta_proj_ranges.size() << " q*eta bins) from " << fit_path << std::endl;
+        return;
+    }
     std::string fit_path = base_dir + "/trg_effcy_pT_fitting_to_fermi_plus_log/single_mu_effcy_pT_fit" + wpsuf + ".root";
     s_effcy_pT_fit_file = TFile::Open(fit_path.c_str(), "READ");
     if (!s_effcy_pT_fit_file || s_effcy_pT_fit_file->IsZombie()) {
@@ -1011,10 +1132,12 @@ void RDFBasedHistFillingPbPb::ReadVar1DJson() {
 // ============================================================================
 
 void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
+    s_pbpb_mu4_iso_wanted = s_pbpb_real_effs;
     std::cout << "[PbPb] FillHistogramsCrossx: opposite-sign only, signal cuts, centrality-aware weighted crossx histograms" << std::endl;
 
     OpenEffcyPtFitFile();
-    OpenPbPbRecoEffScaledPlaceholder(isTight);  // pp24-anchored reco-eff placeholder (C_Run2 * eps^{reco,SF}; WP-matched)
+    if (s_pbpb_real_effs) OpenPbPbRealEfficiencies(isTight);   // raa_real_pbpb_efficiencies_202612.md
+    else OpenPbPbRecoEffScaledPlaceholder(isTight);  // legacy pp24-anchored reco-eff placeholder (C_Run2 * eps^{reco,SF}; WP-matched)
 
     // SIGNAL REGION. MIGRATED 2026-09-08 (user decision D1,
     // docs/tracking/mu_pt45_gap125_pairpt9_adoption.md) from the retired standalone per-muon
@@ -1088,7 +1211,8 @@ void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
         df_map.emplace("df_single_b_crossx", df_single_b_crossx);
     }
 
-    // Per-pair no-correlation trigger efficiency: ε_pair = ε₁ + ε₂ − ε₁·ε₂ (OR logic)
+    // Per-pair trigger efficiency (raa_real_pbpb_efficiencies_202612.md §2): ε_pair = ε_ΔR^(4)(ε₁+ε₂) − ε₁ε₂ ε_ΔR^(3)
+    // (PbPbPairTrigEff; the legacy no-correlation ε₁+ε₂−ε₁ε₂ only with s_pbpb_real_effs = false)
     ROOT::RDF::RNode df_with_trig = df_single_b_crossx
         .Define("q_eta1", "(float)(m1.charge * m1.eta)")
         .Define("q_eta2", "(float)(m2.charge * m2.eta)")
@@ -1099,11 +1223,11 @@ void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
         .Define("effcy2", [](const std::string& cs, int q, float pt, float qe) {
             return RDFBasedHistFillingData::EvaluateSingleMuonEffcy(cs, q > 0, pt, qe);
         }, {"ctr_suf", "m2.charge", "m2.pt", "q_eta2"})
-        .Define("effcy_pair", "effcy1 > 0 && effcy2 > 0 ? (double)(effcy1 + effcy2 - effcy1 * effcy2) : -1.0")
+        .Define("effcy_pair", PbPbPairTrigEff, {"dr", "pair_pt", "pair_eta", "effcy1", "effcy2", "avg_centrality", "m1.charge", "m2.charge"})
         .Define("w_trig", "effcy_pair > 0 ? 1.0 / effcy_pair : 0.0")
-        // Per-pair reco-efficiency PLACEHOLDER weight w_reco = 1/eps_PbPb, the pp24-anchored placeholder
-        // C_Run2(pT, centrality) * eps^{reco,SF}(pT, eta^pair, m) (header block above PbPbRecoEffPair; floored at 0.05
-        // inside the evaluator; ctr < 0 -> no correction).
+        // Per-pair reco-efficiency weight w_reco = 1/eps^{reco,SF_2024}_c(reco pT, eta^pair, m), the HIJING-overlay FULL product
+        // of the pair's centrality class c (PbPbRecoEffPair; raa_real_pbpb_efficiencies_202612.md §2). Cells with eps > 1 are
+        // NOT capped (counted by the evaluator; open user item R3). Legacy placeholder only with s_pbpb_real_effs = false.
         .Define("effcy_reco_pair", PbPbRecoEffPair, {"pair_pt", "pair_eta", "minv", "avg_centrality"})
         .Define("w_reco", "effcy_reco_pair > 0 ? 1.0 / effcy_reco_pair : 1.0")
         // PLACEHOLDER: unfolding identity until det-response unfolding lands (roadmap Q4).
@@ -1150,7 +1274,7 @@ void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
                 .Define("ctr_suf", [](int ctr) { return RDFBasedHistFillingData::FindCtrSuffix(ctr); }, {"avg_centrality"})
                 .Define("effcy1", [](const std::string& cs, int q, float pt, float qe) { return RDFBasedHistFillingData::EvaluateSingleMuonEffcy(cs, q > 0, pt, qe); }, {"ctr_suf", "m1.charge", "m1.pt", "q_eta1"})
                 .Define("effcy2", [](const std::string& cs, int q, float pt, float qe) { return RDFBasedHistFillingData::EvaluateSingleMuonEffcy(cs, q > 0, pt, qe); }, {"ctr_suf", "m2.charge", "m2.pt", "q_eta2"})
-                .Define("effcy_pair", "effcy1 > 0 && effcy2 > 0 ? (double)(effcy1 + effcy2 - effcy1 * effcy2) : -1.0")
+                .Define("effcy_pair", PbPbPairTrigEff, {"dr", "pair_pt", "pair_eta", "effcy1", "effcy2", "avg_centrality", "m1.charge", "m2.charge"})
                 .Define("w_trig", "effcy_pair > 0 ? 1.0 / effcy_pair : 0.0")
                 .Define("weight_for_dsigma_trig_only",
                     [dsigma_lumi_factor](double weight, double w_trig){ return weight * dsigma_lumi_factor * w_trig; }, {"weight", "w_trig"})
@@ -1341,7 +1465,7 @@ void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
             .Define("effcy2", [](const std::string& cs, int q, float pt, float qe) {
                 return RDFBasedHistFillingData::EvaluateSingleMuonEffcy(cs, q > 0, pt, qe);
             }, {"ctr_suf", "m2.charge", "m2.pt", "q_eta2"})
-            .Define("effcy_pair", "effcy1 > 0 && effcy2 > 0 ? (double)(effcy1 + effcy2 - effcy1 * effcy2) : -1.0")
+            .Define("effcy_pair", PbPbPairTrigEff, {"dr", "pair_pt", "pair_eta", "effcy1", "effcy2", "avg_centrality", "m1.charge", "m2.charge"})
             .Define("w_trig", "effcy_pair > 0 ? 1.0 / effcy_pair : 0.0")
             .Define("effcy_reco_pair", PbPbRecoEffPair, {"pair_pt", "pair_eta", "minv", "avg_centrality"})
             .Define("w_reco", "effcy_reco_pair > 0 ? 1.0 / effcy_reco_pair : 1.0")
@@ -1611,7 +1735,7 @@ void RDFBasedHistFillingPbPb::FillHistogramsCrossx(){
                 .Define("effcy2", [](const std::string& cs, int q, float pt, float qe) {
                     return RDFBasedHistFillingData::EvaluateSingleMuonEffcy(cs, q > 0, pt, qe);
                 }, {"ctr_suf", "m2.charge", "m2.pt", "q_eta2"})
-                .Define("effcy_pair", "effcy1 > 0 && effcy2 > 0 ? (double)(effcy1 + effcy2 - effcy1 * effcy2) : -1.0")
+                .Define("effcy_pair", PbPbPairTrigEff, {"dr", "pair_pt", "pair_eta", "effcy1", "effcy2", "avg_centrality", "m1.charge", "m2.charge"})
                 .Define("w_trig", "effcy_pair > 0 ? 1.0 / effcy_pair : 0.0")
                 .Define("effcy_reco_pair", PbPbRecoEffPair, {"pair_pt", "pair_eta", "minv", "avg_centrality"})
                 .Define("w_reco", "effcy_reco_pair > 0 ? 1.0 / effcy_reco_pair : 1.0")

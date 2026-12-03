@@ -24,6 +24,10 @@ static std::map<std::string, Mu4FineQEta::InterpRange> s_mu4_interp_range;   // 
 // the fit range, where it can fall to 0 (docs/tracking/mu4_fine_q_eta_no_dr_scale.md D11). The same clamp
 // as SingleMuEffEvaluator, the denominator of the region-B SF.
 static bool s_mu4_clamp_to_fit_range = false;
+// Pb+Pb data mu4 (raa_real_pbpb_efficiencies_202612.md §2): the applied curve starts at the fit's first MEASURED point
+// (Mu4FineQEta::FitEvalMin = max(TF1 xmin, first x of the g_ graph)), exactly as Split::AppliedFit evaluates it; filled by
+// RDFBasedHistFillingPbPb::OpenEffcyPtFitFile only (empty = no lower clamp, every other consumer unchanged).
+static std::map<std::string, double> s_mu4_eval_min;
 static TFile* s_effcy_2D_hist_file = nullptr;
 static std::map<std::string, TH2D*> s_effcy_2D_hist_map;
 
@@ -731,7 +735,8 @@ float RDFBasedHistFillingData::EvaluateSingleMuonEffcyPtFitted(const std::string
             // pt — never a nearest sampled point. Above the fit range the formula extrapolates
             // the plateau (the log term can push it above 1, hence the min(.,1) cap), except
             // for the pp24 0.1 q*eta fits, which are clamped to the fit range (see the flag).
-            const double x_eval = s_mu4_clamp_to_fit_range ? std::min<double>(pt, it->second->GetXmax()) : pt;
+            double x_eval = s_mu4_clamp_to_fit_range ? std::min<double>(pt, it->second->GetXmax()) : pt;
+            if (!s_mu4_eval_min.empty()) x_eval = std::max(x_eval, s_mu4_eval_min.at(key));
             double val = it->second->Eval(x_eval);
             // pp24: the fit everywhere (doc D45: Mu4FineQEta::InterpUnits is empty; D36-era hook kept dormant).
             if (s_mu4_low_pt_interp) {
