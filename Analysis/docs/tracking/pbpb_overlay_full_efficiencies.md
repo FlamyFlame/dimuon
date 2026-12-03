@@ -57,6 +57,11 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   r_iso = 4:6:6:9 / 25, b ∈ {0–5, 5–9, 9–12} fm each with weight 1/3 (USER 2026-11-12: uniform b weights; normalized per b
   interval so a partially farmed interval is not under-weighted), w_z = Gaussian vertex weight per (beam, slice, b) group
   (f_z = 0.08:0.23:0.38:0.23:0.08, renormalized over the z present in the group). "12+" (b = 0, BAD_CONFIG) never read.
+- **D26 (USER 2026-12-02) EVENT-GEOMETRY WEIGHTS APPLIED** (supersedes the w_z and the MC-centrality lines of this section for the FULL
+  sample; TEST samples unchanged): w → w × w_z(new)/w_z(production) × w(N_trk^{HI Tight}) (OverlayEvGeo::Factor, tag frozen20261125_sumkde:
+  vertex-z hat-function fractions of the Pb+Pb 2024 data, raked (hijing_overlay_pbpb24_full_sample_ntp_qa.md D7/D7b/D7c); N_trk KDE of the
+  summed MC (D14), occupancy 0–50 %, 1 outside); MC centrality = OCCUPANCY-matched OverlayEvGeo::OccupancyCentrality(N_trk^{HI Tight}) (D13),
+  same 6 crossx classes, on EVERY leg / numerator / denominator. Efficiency impact of the w_z change measured first (ntp_qa doc D17).
 - Centrality: MC from FCal ΣE_T with the 2023 edges (placeholder for 2024, `docs/placeholder.md`); classes = the crossx
   classes of `PbPbBaseClass` (0–5, 5–10, 10–20, 20–30, 30–50, 50–80 %). MC 50–80 % is filled only by the b 9–12 tail
   (≈ 50–65 %): produced, flagged (USER 2026-11-12).
@@ -767,6 +772,42 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   high-pT cells with truth but no reco (bootstrap RMS non-Gaussian there), not a trend. Inclusive ε^reco: 0–5 % 0.365149, 5–10 % 0.389827,
   50–80 % 0.455785.
 
+- **2026-12-02 (session "vtxz weight eff impact") D26 — event-geometry weights + occupancy centrality in EVERY FULL-overlay efficiency
+  consumer (user: "propagate the updated weight with z-vertex weight and nTrk HITight weight to all MC trigger and reconstruction
+  efficiency plots, including mu4 efficiencies and dR fit for trigger, and all closure plots").**
+  - Code: NEW `MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h` — `ApplyPair` (Redefine `weight` := weight × Factor(m1 event
+    fields, ntrk_HItight), `avg_centrality` := OccupancyCentrality(ntrk_HItight)) / `ApplySingle` (`ev_weight`, `ev_centrality`), both
+    after `RequireOn()` + `CheckNtpFile` (farm record + config set); study variant only as an explicit argument (D17 products, `_evgeo_<v>`).
+    Provenance stamp TNamed `overlay_event_geometry_weight` = weights tag (frozen20261125_sumkde); `RequireStamp` rejects missing/other/empty
+    tag, D17 study files (`overlay_evgeo_study`) and OVERLAY_EVGEO_WEIGHT=off. Wired: RDFBasedHistFillingPythiaFullsimOverlay (FULL: the 4
+    root nodes; stamp in WriteOutputExtra), FillMCTrigEffHists (Steps 1–4, kn split, sanity; Step 1 `w = ev_weight`, cut on ev_centrality;
+    stamp; checks the singles fit file at both LoadFits sites), FitMCSinglesEffcy (check input, stamp fit), fit_dr_corrections (overlay_full:
+    check hists, stamp fits), FillPbPbMCTrigEffClosure (ApplyPair; checks singles fit / Step-3 / every dR fit file; stamp), bin-migration
+    filler + split-closure filler (ApplyPair when `S.evgeo_weighted` = FULL), reco-eff builders (check input, stamp output),
+    plot_single_muon_reco_effcy ("overlay"), QA plot_overlay_full_qa_efficiencies / _mu4_centrality_vs_run2 (ApplySingle). Centrality
+    provenance/labels via `PairRecoEffSample::ctr_kind` = "Occupancy centrality" (FULL) / "FCal centrality" (TEST) in every writer + checker;
+    closure x title "Occupancy centrality class". TEST samples, pp, data untouched. merge_pbpb_dr_ctr_hists carries the stamp (equality check).
+  - /review-analysis-code APPROVED it.3 (`.claude/logs/review-analysis-code-20261202-200528-d26-evgeo-wiring.md`; it.1: study env leak,
+    closure label, missing stamps; it.2: closure did not check its inputs' stamps + 3 INFO, all fixed). Unit checks: ApplyPair Σw (OS,
+    occupancy 0–5 %) 7.62932651 = manual loop, count 419242 = manual; ApplySingle Σ = manual; negative tests (pre-D26 backup, study file,
+    off) all throw.
+  - Rerun: RDF overlay hist refill (old → `backup/..._cfgset_b0to12.root_bak_20261202_pre_evgeo`), driver all stages (logs
+    `pipelines/logs_pbpb_overlay_eff/20261202_201858_overlay24`, exit 0), then STAGES="closure recoeff" after the it.2 amendments
+    (`20261202_211521_overlay24`, exit 0). Outside the driver: plot_single_muon_reco_effcy("overlay",...,Tight) 24 PNG;
+    plot_overlay_full_qa_efficiencies Tight 34 + Medium 34 PNG (medium_wp/ first production outside _devtest_eff);
+    plot_overlay_full_qa_mu4_centrality_vs_run2 1 PNG; plot_pbpb_mu4_mc_vs_data (6 classes); plot_pbpb_dr_fit_centrality_shapes (steps 3/4 ×
+    expo_enh/polyu_enh_rp05); fit_pbpb_mu4_forms("overlay","",true, mc_input = mc_trig_eff/hists/mc_trig_eff_hists_hijing_overlay_pbpb24_full%s.root)
+    (528 units/form, 0 not converged, 648 PNG); plot_pbpb_mu4_centrality_shapes("mc") 12 PNG. 1824 PNGs regenerated in total. All 121+12
+    fresh ROOT products stamped except the 6 `dr_correction_plateaus_*` tables (plot_mc_trig_eff; NOT read for the overlay FULL — D18
+    re-measures the plateaus from the stamped hist file).
+  - Values: reco-binned Tight inclusive ε^reco 0–5 % 0.359647 ± 0.00303 (pre-D26 0.365149), 5–10 % 0.384290 (0.389827), 10–20 % 0.411208,
+    20–30 % 0.441124, 30–50 % 0.453343, 50–80 % 0.460075 (0.455785): central classes −1.5 %, peripheral +0.9 % — the occupancy-matched
+    classes move the most central MC class to higher N_trk; monotone in centrality. Trigger closure 0–5 %, 9–12.79 GeV, all OS inclusive:
+    no ΔR corr 0.9992 ± 0.0043, nominal fits 1.0027 ± 0.0043; signal 0.9869 ± 0.0083 / 0.9936 ± 0.0084.
+  - NOT rerun (by design): the D17 study variants (`_evgeo_*`, plots `event_geometry/vtxz_weight_eff_impact/`), pt_binning_comparison
+    (user 2026-11-23: untouched; its `_ptcoarse` inputs are pre-D26 and its CheckProduct now refuses them), TEST-sample products, crossx/R_AA
+    (negative constraint).
+
 ## Results & Observations
 ### R13 — D22/D23 rerun on the frozen 7.07 M-event NTP (2026-11-26; log pipelines/logs_pbpb_overlay_eff/20261126_115720_overlay24, all stages, exit 0)
 - INPUT: OS pairs 3 477 499 (was 1 438 765 = ×2.42), mupt4 muons 11 719 661; 344 config groups = frozen record.
@@ -1041,6 +1082,11 @@ bin → fine low-pT axis not supported (D9). Both axes: migration closure vs the
 Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<hi>[_ptfine].root`.
 
 ## Remaining Work
+- D26 left-overs (2026-12-02): `_ptcoarse` reco-binned products + pt_binning_comparison plots are pre-D26 (user 2026-11-23: untouched;
+  `plot_overlay_fullsim_pair_reco_eff_pt_binning_compr` now refuses the FCal-centrality inputs — rebuild with PAIR_RECO_EFF_OVERLAY_PTCOARSE=1
+  first); D17 study `_evgeo_*` products are pre-wiring by design; pre-existing cropped header in
+  `pbpb24_full_ctr*/step3_cross_term_dr_correction/step3_raw_joint_trigger_probability_by_sign.png` (plot_mc_trig_eff.cxx) and in the QA
+  `reco_eff_vs_pt_b_overlay_*.png` legend header (plot-review INFO).
 - FUTURE (user remark 2026-11-12, NOT this doc's task; for another agent, pp AND Pb+Pb): the pp split closure WITH reweighting
   shows ENHANCED non-closure vs the MC prior → the data/MC η^pair difference matters when MC-derived reco efficiencies are applied
   to data → the reweighting should become part of the reco-efficiency EVALUATION itself (not only of the closure test). That agent
@@ -1058,6 +1104,18 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-12-02 (session "vtxz weight eff impact") D26 DONE — weights + occupancy centrality wired into every FULL-overlay efficiency consumer
+(/review-analysis-code APPROVED it.3), full chain + out-of-driver plotters rerun (1824 PNGs), /review-plot APPROVED it.2
+(`.claude/logs/review-plot-20261202-221607-d26-overlay-eff-replot.md`). Details: Progress Log 2026-12-02 D26. Not propagated to crossx/R_AA.
+2026-12-02 (session "vtxz weight eff impact") D26 PLAN — user: "propagate the updated weight (z-vertex + N_trk HI Tight) to all MC trigger and
+reconstruction efficiency plots, incl. mu4 efficiencies and dR fit for trigger, and all closure plots".
+Done = (1) MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h: ApplyPair (Redefine weight, avg_centrality := occupancy) / ApplySingle (ev_weight,
+ev_centrality) for the FULL overlay NTP (CheckNtpFile), wired into RDFBasedHistFillingPythiaFullsimOverlay (FULL), FillMCTrigEffHists (Steps 1–4,
+sanity), FillPbPbMCTrigEffClosure, the bin-migration filler (D17 study switch folded in), fill_overlay_fullsim_reco_eff_split_closure,
+plot_single_muon_reco_effcy, QA plot_overlay_full_qa_efficiencies / _mu4_centrality_vs_run2; centrality provenance texts "Occupancy centrality"
+for the FULL sample in every writer + checker; /review-analysis-code; (2) rerun: RDF overlay hist refill, run_pbpb_overlay_mc_efficiencies.sh all
+stages (trig drfit closure recoeff), single-muon reco eff, QA efficiency plots; outputs sanity-checked; /review-plot on the efficiency/closure
+set; docs; commit. NOT: template-fit stacks, kinematics QA (not efficiencies); crossx/R_AA (no Pb+Pb propagation, unchanged negative constraint).
 2026-11-26 13:45 (session "hijing skim") DONE — D22/D23/D24/D25: frozen-record NTP (4 modes), RDF refill, full chain (log
 20261126_115720_overlay24), R13, plot review APPROVED it.2 (.claude/logs/review-plot-20261126-125934-pbpb-closure-views-both-forms.md).
 WAITING FOR THE USER: R13 "→ USER" (one-step rejections; union-level residual amplification; form able to follow the ΔR ≈ 0.15 step; error

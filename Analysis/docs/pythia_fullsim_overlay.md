@@ -277,9 +277,10 @@ The overlay NTUP `truth_mupair_*` pairs are **Pythia×Pythia** (all barcodes < 2
 
 The residual ~15% `s_light` is genuine Geant4 combinatorial background (pion/kaon decay muons passing the pT > 4.5 GeV cut). These pairs appear in `_op` efficiency but not `_single_b`.
 
-## Event-geometry weights and occupancy-matched centrality (FULL sample, PENDING user approval)
+## Event-geometry weights and occupancy-matched centrality (FULL sample, APPLIED 2026-12-02, D26)
 
-Derived 2026-11-26/27 (tracking doc `docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md`, D7–D13); NOT yet applied downstream.
+Derived 2026-11-26/27 (tracking doc `docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md`, D7–D17); applied to every FULL-overlay efficiency consumer since 2026-12-02
+(`docs/tracking/pbpb_overlay_full_efficiencies.md` D26).
 - **Event-level field** `MuonPbPbExtra::ev_ntrk_HItight` (= `trk_numqual[3]`, data and MC muons; pair level already has `ntrk_HItight`). Single-muon
   NTP modes rerun with it (frozen 11-25 record); pair modes unchanged.
 - **Derivation (standalone, event level):** `plotting_codes/overlay_full_sample_qa/fill_event_geometry.cxx` → `derive_event_geometry_weights.cxx` →
@@ -292,10 +293,15 @@ Derived 2026-11-26/27 (tracking doc `docs/tracking/hijing_overlay_pbpb24_full_sa
     This is the procedure for application (D14b). Once the b > 12 fm slices exist: sum all four b slices over 0–80 %, smooth, derive vs data 0–80 % (D16).
   - FCal ΣE_T is NOT matched and does not need to be (D15, USER 2026-12-02): the forward calorimeter does not enter muon reconstruction, so its
     data/MC mismatch does not affect the efficiencies; occupancy is matched via N_trk^{HI Tight}, and MC centrality never uses the MC FCal.
-- **Application (after approval):** every consumer of the FULL NTP multiplies `weight`/`ev_weight` by
-  `OverlayEvGeo::Factor(kin, beam, cfg_vtxz, cfg_b, ev_w_vtxz, ntrk)` and bins MC centrality with `OverlayEvGeo::OccupancyCentrality(ntrk)`
-  (`MuonObjectsParamsAndHelpers/OverlayEventGeometryWeight.h`; `CheckNtpFile` enforces the same farm record and config set). 11 direct consumers
-  are listed in the tracking doc (2026-11-26 entry).
+- **Application (D26, user 2026-12-02):** every consumer of the FULL NTP takes its RDF node through
+  `OverlayEvGeo::ApplyPair` / `ApplySingle` (`MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h`), which REDEFINES `weight` / `ev_weight`
+  := × `OverlayEvGeo::Factor(kin, beam, cfg_vtxz, cfg_b, ev_w_vtxz, ntrk)` and `avg_centrality` / `ev_centrality` := `OccupancyCentrality(ntrk)`,
+  so all downstream cuts/fills use them unchanged (`CheckNtpFile` enforces the farm record and config set; OVERLAY_EVGEO_WEIGHT=off throws).
+  Wired: RDFBasedHistFillingPythiaFullsimOverlay (FULL), FillMCTrigEffHists, FillPbPbMCTrigEffClosure, the pair bin-migration and split-closure
+  fillers, plot_single_muon_reco_effcy ("overlay"), QA plot_overlay_full_qa_efficiencies / _mu4_centrality_vs_run2. Every weighted product
+  carries the TNamed `overlay_event_geometry_weight` = weights tag; its consumers (FitMCSinglesEffcy, FillMCTrigEffHists Steps 3/4,
+  fit_dr_corrections, the closure, the reco-eff builders) throw on a missing/other stamp or a D17 study-variant file. FULL-MC centrality
+  labels read "Occupancy centrality"; TEST samples, pp and data are unchanged.
 
 ## Running manually (without pipeline)
 

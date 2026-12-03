@@ -315,6 +315,11 @@ QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconf
 
 ## Latest Stage
 
+2026-12-02: D17 user decision "Approve, wire it in" → the event-geometry weights (w_z + N_trk KDE, tag frozen20261125_sumkde) and the
+occupancy-matched centrality are APPLIED to every FULL-overlay efficiency consumer — implementation, reruns and reviews are owned by
+`pbpb_overlay_full_efficiencies.md` D26 (helper `MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h`). The "11 consumers, not yet wired" note
+of 2026-11-27 is superseded.
+
 2026-11-09: steps 1–5 DONE for the 154 datasets farmed at 17:39 EST. Next = periodic reruns (Remaining Work).
 
 ### 2026-11-11 — "12+" (b = 0 fm) shown ONLY in impact_parameter/ plots
