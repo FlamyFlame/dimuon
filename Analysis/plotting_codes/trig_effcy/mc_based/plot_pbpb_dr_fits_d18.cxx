@@ -56,6 +56,7 @@ struct Src {
     TH3D *n = nullptr, *d = nullptr, *a = nullptr, *b = nullptr, *p = nullptr, *q = nullptr;
     DrAxisGroups Gpt, Geta;
     TH2D *hok = nullptr, *hchi = nullptr;
+    TH2D *hcap = nullptr;   // D27: x1 of the cells capped below their first fitted point (0 = not capped)
     double rp = -1.;
 };
 std::unique_ptr<Src> Load(int unit, int step, const std::string& form, const std::string& sign, const std::string& mode, bool use_tight_wp)
@@ -82,6 +83,9 @@ std::unique_ptr<Src> Load(int unit, int step, const std::string& form, const std
     s->hok  = dynamic_cast<TH2D*>(s->ffit->Get(Form("h_step%d_fit_ok", step)));
     s->hchi = dynamic_cast<TH2D*>(s->ffit->Get(Form("h_step%d_chi2ndf", step)));
     if (!s->hok || !s->hchi) throw std::runtime_error("plot_pbpb_dr_fits_d18: no fit_ok / chi2ndf map in " + fp);
+    s->hcap = dynamic_cast<TH2D*>(s->ffit->Get(Form("h_step%d_lowdr_cap_x1", step)));
+    if (!s->hcap) throw std::runtime_error("plot_pbpb_dr_fits_d18: no h_step" + std::to_string(step) + "_lowdr_cap_x1 (D27) in " + fp
+                                           + " -- refit with the current fit_dr_corrections.cxx");
     if (s->hok->GetNbinsX() != s->Gpt.n || s->hok->GetNbinsY() != s->Geta.n)
         throw std::runtime_error("plot_pbpb_dr_fits_d18: fit-file cells != the mode's grouping of " + hp);
     if (auto* pr = dynamic_cast<TNamed*>(s->ffit->Get("provenance"))) {
@@ -98,6 +102,7 @@ struct Cell {
     std::string why;             // rejection reason
     double chi2ndf = -1.;
     char code = '?';             // A / f / G / C
+    double cap_x1 = 0.;          // D27: > 0 -> the stored fit is capped below this first-point dR
     // D20: what the analysis applies in this cell (drawn below the parameter block)
     std::string status;
     bool draw_fit = true;        // draw the accepted fit (false: the cell's fit is not what is applied)
@@ -121,6 +126,7 @@ Cell GetCell(Src& s, int step, int iy, int iz)
     const double ok = s.hok->GetBinContent(iy, iz);
     c.accepted = DrCorrFitOnlyCellAccepted(ok, c.f, gs, &c.why);
     c.chi2ndf = s.hchi->GetBinContent(iy, iz);
+    c.cap_x1 = s.hcap->GetBinContent(iy, iz);
     c.code = c.accepted ? 'A' : (c.why == "fit_ok = 0" || c.why == "no TF1 stored") ? 'f' : (c.why == "GoF p < 1e-3") ? 'G' : 'C';
     return c;
 }
@@ -220,6 +226,7 @@ void DrawCanvas(const std::string& png, const std::string& head1, const std::str
                 ty -= step;
             }
             if (cl.chi2ndf >= 0.) { q.DrawLatex(xc, ty, Form("#chi^{2}/ndf = %.2f", cl.chi2ndf)); ty -= step; }
+            if (cl.cap_x1 > 0.) { q.DrawLatex(xc, ty, Form("capped below #DeltaR_{1} = %.3f", cl.cap_x1)); ty -= step; }   // D27
             if (!cl.status.empty()) { q.SetTextSize(19. / H); q.SetTextColor(kBlack); q.DrawLatex(xc, ty, cl.status.c_str()); q.SetTextSize(16. / H); }
             q.SetTextColor(kBlack);
         }
@@ -320,6 +327,8 @@ void plot_pbpb_dr_fits_d18(int step = 3, std::string form = "nominal", std::stri
     auto eqlines = [&](double rp) {
         auto e = MethodFormulaTex(form, true, form == "expo_enh" ? rp : -1.);
         if (form == "polyu_enh_rp05" && rp > 0.) e.second += Form(",   R_{p} = %.2g", rp);
+        // D27: no rise below the first fitted point #DeltaR_{1} (the cells where it binds say "capped" in their block)
+        e.second += ";   #DeltaR < #DeltaR_{1} (first point): min[f(#DeltaR), f(#DeltaR_{1})]";
         return e;
     };
     static const ParamsSet pms{};

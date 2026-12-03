@@ -149,6 +149,7 @@
 #include <TNamed.h>
 #include <TROOT.h>
 #include <TSystem.h>
+#include <TMath.h>
 
 #include "dr_correction_sample_cfg.h"
 #include "../../../Utilities/Mu4EffLowPtStitch.h"
@@ -167,6 +168,7 @@
 #include <iostream>
 #include <map>
 #include <numeric>
+#include <regex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -379,6 +381,52 @@ bool ParAtLimit(TF1* f, int ip)
     const double tol = 1e-3 * (hi - lo);
     const double v   = f->GetParameter(ip);
     return std::fabs(v - lo) <= tol || std::fabs(v - hi) <= tol;
+}
+
+// ---- D27 (pbpb_overlay_full_efficiencies.md, user 2026-12-03): NO RISE BELOW THE FIRST MEASURED dR POINT ----
+// Below the first fitted point x1 there is no measurement; an enhancement fit whose first points rise can shoot up to an
+// unphysical f(0) there. Capped form: f~(dR) = min(f(dR), f(x1)) for dR < x1, f for dR >= x1 (constant at the last measured
+// level where f would rise, f's own value where it comes down). Returns a NEW TF1 (same name, parameters, errors, limits,
+// chi2/NDF; the free baseline C stays the LAST parameter) if f rises anywhere on [0, x1), else nullptr (f kept as it is).
+// The cap is written into the formula, so a consumer reading the persisted TF1 needs no change.
+TF1* CapBelowFirstPoint(TF1* f, const std::string& formula, double x1)
+{
+    if (!(x1 > 0.)) return nullptr;
+    const double f1 = f->Eval(x1);
+    bool rises = false;
+    for (int k = 0; k < 200 && !rises; ++k) rises = f->Eval(x1 * k / 200.0) > f1 * (1.0 + 1e-9);
+    if (!rises) return nullptr;
+    const std::string xs = Form("%.17g", x1);
+    // the variable is the token x only (TMath::Max / TMath::Exp contain an 'x' inside an identifier: \b excludes them)
+    const std::string at_x1 = std::regex_replace(formula, std::regex("\\bx\\b"), "(" + xs + ")");
+    if (at_x1 == formula) throw std::runtime_error("CapBelowFirstPoint: no variable x in formula '" + formula + "'");
+    const std::string capped = "TMath::Min(" + formula + ",(" + at_x1 + ")+1e30*(x>=" + xs + "))";
+    double xlo = 0., xhi = 0.;
+    f->GetRange(xlo, xhi);
+    auto* fc = new TF1(f->GetName(), capped.c_str(), xlo, xhi);
+    if (fc->GetNpar() != f->GetNpar())
+        throw std::runtime_error("CapBelowFirstPoint: capped formula changed the parameter count");
+    for (int ip = 0; ip < f->GetNpar(); ++ip) {
+        double lo = 0., hi = 0.;
+        f->GetParLimits(ip, lo, hi);
+        fc->SetParName(ip, f->GetParName(ip));
+        fc->SetParLimits(ip, lo, hi);   // raw copy: keeps FixParameter (lo == hi) -> same GetNumberFreeParameters
+        fc->SetParameter(ip, f->GetParameter(ip));
+        fc->SetParError(ip, f->GetParError(ip));
+    }
+    fc->SetChisquare(f->GetChisquare());
+    fc->SetNDF(f->GetNDF());
+    // self-check: identical at and above x1, never above f(x1) below it
+    for (int k = 0; k <= 200; ++k) {
+        const double x = 1.0 * k / 200.0;
+        const double v = fc->Eval(x), r = f->Eval(x);
+        const bool good = (x >= x1) ? std::fabs(v - r) <= 1e-12 * std::max(1.0, std::fabs(r))
+                                    : (v <= f1 * (1.0 + 1e-12) && v <= r * (1.0 + 1e-12) + 1e-15);
+        if (!good) throw std::runtime_error(Form("CapBelowFirstPoint: self-check failed at dR = %.4f (capped %.6g, fit %.6g)", x, v, r));
+    }
+    if (fc->GetNumberFreeParameters() != f->GetNumberFreeParameters())
+        throw std::runtime_error("CapBelowFirstPoint: number of free parameters changed");
+    return fc;
 }
 
 // "#lambda" -> "lambda", "R_{p}" -> "R_p": the reports are plain text, the canvas is LaTeX.
@@ -871,6 +919,8 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
         hpar.push_back(BookLike(hplat, "h_" + tag + "_par" + std::to_string(ip),
                                 "fit parameter " + std::to_string(ip)));
     TH2D* hf0   = BookLike(hplat, "h_" + tag + "_f_at_0",  "fitted correction at #DeltaR = 0");
+    // D27: x1 of the cells whose stored TF1 carries the no-rise cap below the first fitted point (0 = not capped)
+    TH2D* hcap  = BookLike(hplat, "h_" + tag + "_lowdr_cap_x1", "#DeltaR of the first fitted point if capped below it (D27), else 0");
     TH2D* hstat = BookLike(hplat, "h_" + tag + "_fit_ok",  "1 = fit converged, 0 = no fit");
     TH2D* hknot = BookLike(hplat, "h_" + tag + "_knot_rel_err",
                            "mean relative stat. error of the interpolated points");
@@ -1100,6 +1150,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     // carried by 1-2 high-weight pairs (Kish N_eff ~ 1) with an unreliable conditional error (review 2026-11-14 #2);
     // a point-level N_eff rule is a USER decision (D13).
     std::vector<std::string> enh_flat_cells, enh_suspect_c;
+    std::vector<std::string> lowdr_cap_cells;   // D27
 
     // iy/iz = 0 is the inclusive cell, fitted first.
     for (int iy = 0; iy <= npt; ++iy) {
@@ -1623,6 +1674,19 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                                        : ((fr.Get() != nullptr) && fr->IsValid() && fr->Ndf() > 0);
             const double chi2ndf = !ok ? -1. : reach_done ? reach_sel.chi2 / reach_sel.ndf : fr->Chi2() / fr->Ndf();
 
+            // D27 (user 2026-12-03): an enhancement fit may NOT rise below the cell's first fitted point x1 (no data there).
+            // Capped cells get the stored formula min(f(dR), f(x1)) for dR < x1 -- same parameters, so chi2 / GoF / C / fit_ok
+            // (all on points at dR >= x1) are unchanged and every consumer that Evals the TF1 applies the cap.
+            if (enh && g->GetN() > 0) {
+                const double x1 = TMath::MinElement(g->GetN(), g->GetX());
+                if (TF1* fc = CapBelowFirstPoint(f, M.formula, x1)) {
+                    if (!inclusive) { hcap->SetBinContent(iy, iz, x1); lowdr_cap_cells.push_back(cell_lab + Form(
+                        " : x1 = %.4f, f(x1) = %.4f, uncapped f(0) = %.4f", x1, f->Eval(x1), f->Eval(0.))); }
+                    delete f;
+                    f = fc;
+                }
+            }
+
             // Store with a GENEROUS range: a TFormula TF1 evaluates its formula everywhere, but
             // a wide range keeps Draw()/Integral() honest too. The CONSUMER still clamps.
             f->SetRange(kFitLo, kTF1RangeHi);
@@ -1719,6 +1783,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     hchi->Write();
     for (TH2D* h : hpar) h->Write();
     hf0->Write(); hstat->Write(); hknot->Write();
+    if (enh) hcap->Write();
     if (hreachR) { hreachR->Write(); hreachT->Write(); hfithi->Write(); htier->Write(); }
     {
         auto* hi = new TH1D(("h_" + tag + "_plateau_inclusive").c_str(), "", 1, 0., 1.);
@@ -1754,6 +1819,8 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                       " the no-enhancement boundary; expo_enh then fits C only); ") + enh_desc
           + std::string(Form("; dR points: fine below %.2f, coarse edges above (dr_correction_coarse_dr.h);"
                              " per-cell R_max overrides: %d", DrCoarseFarEdges(step).front(), (int)kEnhRmaxOverride.size()))
+          + std::string("; D27 (user 2026-12-03): NO RISE below the first fitted point x1 -- a cell whose fit rises on [0, x1)"
+                        " stores min(f(dR), f(x1)) for dR < x1 (fit, chi2, C unchanged; x1 per cell in h_stepN_lowdr_cap_x1)")
         : (step != 3) ? std::string()
         : (method == "expo")
         ? std::string("; SHAPE RESTRICTION (Step-3 expo only): A in [-5,0] (small-dR plateau below"
@@ -1865,6 +1932,9 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
         rep << "# D13: cells with a SUSPECT baseline (|C-1| > 0.2 and > 3 sigma; reported, NOT screened -- far-dR points"
                " carried by 1-2 high-weight pairs): " << enh_suspect_c.size() << "\n";
         for (const auto& c : enh_suspect_c) rep << "#     " << c << "\n";
+        rep << "# D27: cells capped below the first fitted point (f~ = min(f, f(x1)) for dR < x1; fit unchanged): "
+            << lowdr_cap_cells.size() << "\n";
+        for (const auto& c : lowdr_cap_cells) rep << "#     " << c << "\n";
         rep << "# D13: per-cell R_max overrides in effect: " << kEnhRmaxOverride.size() << "\n";
     }
     if (point_gate)

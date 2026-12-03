@@ -168,7 +168,7 @@ void plot_pbpb_mc_trig_eff_closure()
             const std::string sys = DrCorrPbPbFormSystForm();
             h.DrawLatex(0.01, 0.66, ("p = #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross};   "
                                      + DrCorrFormShortText(nom) + ": " + DrCorrEnhFormEqText(nom) + ";   " + DrCorrFormShortText(sys) + ": " + DrCorrEnhFormEqText(sys)
-                                     + ";   A #geq 0").c_str());
+                                     + ";   A #geq 0;   #DeltaR < #DeltaR_{1} (first point): min[f(#DeltaR), f(#DeltaR_{1})]").c_str());   // D27
         }
         h.DrawLatex(0.01, 0.50, cA.at(0).c_str());
         h.DrawLatex(0.01, 0.34, (cA.at(1) + ";   " + cA.at(2)).c_str());

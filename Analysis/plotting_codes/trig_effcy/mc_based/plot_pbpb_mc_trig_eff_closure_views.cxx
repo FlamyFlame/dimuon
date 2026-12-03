@@ -386,7 +386,7 @@ void plot_pbpb_mc_trig_eff_closure_views(int ctr_bin = 0, bool use_tight_wp = tr
         "w = 1/p,   p = #varepsilon_{#DeltaR}^{single}(#DeltaR) (#varepsilon_{1} + #varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2} #varepsilon_{#DeltaR}^{cross}(#DeltaR),   "
         "#varepsilon = overlay MC single-muon mu4 efficiency of this centrality class (0.1 q#eta bins, fit)",
         "#varepsilon_{#DeltaR}^{cross} = P(both legs mu4 | #DeltaR) / (#varepsilon_{1}#varepsilon_{2}),   #varepsilon_{#DeltaR}^{single} = P(leg mu4 | pair, #DeltaR) / #varepsilon_{leg},   "
-        "f(#DeltaR) for #DeltaR < 1, f(1) above, A #geq 0",
+        "f(#DeltaR) for #DeltaR < 1, f(1) above, A #geq 0;   #DeltaR < #DeltaR_{1} (first point): min[f(#DeltaR), f(#DeltaR_{1})]",   // D27
         cA.at(0),
         cA.at(1), cA.at(2),
         // both fit forms on a line of their own (user 2026-11-25: both drawn; review it.1: one line overflowed the canvas)
