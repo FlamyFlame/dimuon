@@ -63,7 +63,52 @@
 // region A (dr_ss; D2 kept only for the region-B single-value numbers), and region B has a second procedure, "dr_fit":
 // eps1 eps2 eps_dR(dR; cell, sign) with the high-pT fit tiers (expo -> interp), the single-value number only in a cell with
 // no accepted dR curve (counted). The mode is PairTrigEffCrossxRegionBMode() unless the caller passes one (closure study).
+//
+// 2026-12-03 FINAL (USER D11, pp24_dr_fit_plateau_reach_highpt.md § 3f) -- region-B mode "dr_fit_cascade", the DEFAULT
+// (PairTrigEffCrossxRegionBMode()). The single-value procedure above (region B, D1-D3) is OBSOLETE for the cross-section and
+// is kept only as the "single_value" / "dr_fit" COMPARISON series of the MC closure. In "dr_fit_cascade":
+//   eps_trig = eps1 eps2 eps_dR(dR; cell, sign) for EVERY pair in [p_lo, p_hi) (region A and B alike), where the fit serving
+//   (sign s, coarse pair-pT bin, 9 signed eta^pair cell) is the FIRST ACCEPTED of
+//     (1) sign s, 9-eta cell  (2) sign s, 3-|eta^pair| parent group  (3) other sign, 9-eta cell  (4) other sign, 3-|eta| parent
+//   each in its own series' designated form (OS: polynomial in DrCorrCrossxPolyCells, expo elsewhere; SS: expo), interpolation
+//   never; (5) none accepted: eps_dR = 1 (eps1 eps2 only), WARNING at load time + counted per pair (human attention).
+//   Resolved ONCE at load time per cell; no single-value file and no MC singles (SF) are loaded.
 struct PairTrigEffCrossxEvaluator {
+
+    // ---- D11 cascade (mode "dr_fit_cascade")
+    DrCorrectionCrossxEvaluator dr3, dr3_ss;        // 3-|eta^pair| parent groups, fits-only (loaded with the 9-eta grouping)
+    bool cascade = false, have_3 = false;
+    // src[s][iy-1][iz-1], s = 0 OS / 1 SS, on the dr grid: candidate 0..3 as above, -1 = none
+    std::vector<std::vector<std::vector<int>>> src;
+    int n_cells_none = 0;
+    std::atomic<long long> n_src[2][5]{};           // per sign: candidates 0..3, [4] = none (eps_dR = 1)
+    static const char* SrcText(int k)
+    {
+        static const char* t[5] = {"own sign, 9-eta cell", "own sign, 3-|eta| parent", "OTHER sign, 9-eta cell",
+                                   "OTHER sign, 3-|eta| parent", "NONE (eps_dR = 1)"};
+        return t[(k < 0 || k > 3) ? 4 : k];
+    }
+    DrCorrectionCrossxEvaluator* Candidate(bool ss, int k)
+    {
+        switch (k) {
+            case 0: return ss ? &dr_ss : &dr;
+            case 1: return have_3 ? (ss ? &dr3_ss : &dr3) : nullptr;
+            case 2: return ss ? &dr : &dr_ss;
+            case 3: return have_3 ? (ss ? &dr3 : &dr3_ss) : nullptr;
+        }
+        return nullptr;
+    }
+    // The resolved source of a pair's cell (for plots / census): -1 = none or outside the grid.
+    int SourceOf(bool ss, double pair_pt, double pair_eta) const
+    {
+        if (!cascade) return -1;
+        const TAxis* ax = dr.expo.h_fit_ok->GetXaxis();
+        const TAxis* ay = dr.expo.h_fit_ok->GetYaxis();
+        const int iy = ax->FindBin(pair_pt);
+        const int iz = ay->FindBin(DrCorrectionEvaluator::CellLookupEta(pair_eta, dr.expo.eta_folded));
+        if (iy < 1 || iy > ax->GetNbins() || iz < 1 || iz > ay->GetNbins()) return -1;
+        return src[ss ? 1 : 0][iy - 1][iz - 1];
+    }
 
     DrCorrectionCrossxEvaluator dr;                 // region A (and region B in mode "dr_fit"), opposite sign
     DrCorrectionCrossxEvaluator dr_ss;              // the same, same sign (not loaded on the fine low-pT closure grid)
@@ -100,7 +145,11 @@ struct PairTrigEffCrossxEvaluator {
         regb_mode = regb_mode_in;
         if (!PairTrigEffIsRegionBMode(regb_mode))
             throw std::runtime_error("PairTrigEffCrossxEvaluator: unknown region-B mode '" + regb_mode + "'");
-        const bool regb_dr = (regb_mode == "dr_fit");
+        cascade = (regb_mode == "dr_fit_cascade");
+        if (cascade && fine_low_pt)
+            throw std::runtime_error("PairTrigEffCrossxEvaluator: the D11 cascade is defined on the canonical coarse pair-pT grid "
+                                     "only (the fine low-pT closure uses a legacy region-B mode)");
+        const bool regb_dr = (regb_mode == "dr_fit") || cascade;
         static const ParamsSet pms{};
         const std::vector<double>& e = pms.pair_pt_coarse_bins;
         n_pt_total = (int)e.size() - 1;
@@ -109,9 +158,15 @@ struct PairTrigEffCrossxEvaluator {
         p_lo = e.front(); p_split = e[n_pt_total - 2]; p_hi = e.back();
 
         // ---- region A
-        dr.Load(cfg, use_tight_wp, fine_low_pt, dr_mode, DrCorrCrossxSignFor(false), regb_dr);
+        dr.Load(cfg, use_tight_wp, fine_low_pt, dr_mode, DrCorrCrossxSignFor(false), regb_dr, cascade);
         have_ss = !fine_low_pt;
-        if (have_ss) dr_ss.Load(cfg, use_tight_wp, fine_low_pt, dr_mode, DrCorrCrossxSignFor(true), regb_dr);
+        if (have_ss) dr_ss.Load(cfg, use_tight_wp, fine_low_pt, dr_mode, DrCorrCrossxSignFor(true), regb_dr, cascade);
+        // D11: the 3-|eta^pair| parent groups are a live input when the applied grouping is the 9-eta one
+        have_3 = cascade && dr_mode == DrCorrCrossxMode() && DrCorrCrossxMode() != std::string(DrCorrCrossxAltMode());
+        if (have_3) {
+            dr3   .Load(cfg, use_tight_wp, false, DrCorrCrossxAltMode(), DrCorrCrossxSignFor(false), true, true);
+            dr3_ss.Load(cfg, use_tight_wp, false, DrCorrCrossxAltMode(), DrCorrCrossxSignFor(true),  true, true);
+        }
         for (const DrCorrectionCrossxEvaluator* d : {&dr, &dr_ss}) {
             if (d == &dr_ss && !have_ss) continue;
             if ((!fine_low_pt && d->n_pt_region_a != n_pt_total - 2) ||
@@ -119,6 +174,7 @@ struct PairTrigEffCrossxEvaluator {
                 throw std::runtime_error("PairTrigEffCrossxEvaluator: the dR cascade's region A does not end "
                                          "at the canonical split edge -- stale fit file");
         }
+        if (cascade) { ResolveCascade(cfg); return; }   // D11: no single-value file, no MC singles
 
         // ---- region B
         const std::string sv_file = PairTrigEff::FileName(cfg.sample_dir, cfg.mc_label,
@@ -214,6 +270,16 @@ struct PairTrigEffCrossxEvaluator {
         }
         double v;
         const bool ss = (q1 * q2 > 0);
+        if (cascade) {
+            if (ss) ++n_ss;
+            if (pair_pt < p_split) ++n_a; else { ++n_b; ++n_b_dr; }
+            const int k = SourceOf(ss, pair_pt, pair_eta);
+            if (k == -1 && !InGrid(pair_pt, pair_eta)) { ++n_outside; return e1d * e2d; }   // |eta^pair| outside the cells
+            ++n_src[ss ? 1 : 0][k < 0 ? 4 : k];
+            v = (k < 0) ? e1d * e2d : e1d * e2d * Candidate(ss, k)->Eval(dr_, pair_pt, pair_eta);
+            if (v > 1.0) { v = 1.0; ++n_cap; }
+            return v;
+        }
         if (ss) {
             ++n_ss;
             if (!have_ss)
@@ -264,10 +330,76 @@ struct PairTrigEffCrossxEvaluator {
         std::cout << "PairTrigEffCrossxEvaluator: region-B mode '" << regb_mode << "'; same-sign pairs " << n_ss
                   << " (region A on the same-sign dR fits); region B on dR fits " << n_b_dr
                   << ", on the single-value fallback in dR mode " << n_b_dr_sv_fallback << std::endl;
+        if (cascade) {
+            for (int s = 0; s < 2; ++s) {
+                std::cout << "PairTrigEffCrossxEvaluator D11 cascade, " << (s ? "same" : "opposite") << "-sign pairs:";
+                for (int k = 0; k < 5; ++k) std::cout << " [" << SrcText(k) << "] " << n_src[s][k];
+                std::cout << std::endl;
+            }
+            long long nn = n_src[0][4] + n_src[1][4];
+            if (nn > 0)
+                std::cout << "  ** WARNING: " << nn << " pairs got NO dR correction (no accepted fit for either sign or "
+                             "grouping) -- requires human attention (pp24_dr_fit_plateau_reach_highpt.md D11)" << std::endl;
+        }
         dr.PrintStats();
         if (have_ss) dr_ss.PrintStats();
-        eps_mc.PrintStats("region-B SF denominator");
+        if (have_3) { dr3.PrintStats(); dr3_ss.PrintStats(); }
+        if (!cascade) eps_mc.PrintStats("region-B SF denominator");
     }
+
+private:
+    bool InGrid(double pair_pt, double pair_eta) const
+    {
+        const TAxis* ax = dr.expo.h_fit_ok->GetXaxis();
+        const TAxis* ay = dr.expo.h_fit_ok->GetYaxis();
+        const int iy = ax->FindBin(pair_pt);
+        const int iz = ay->FindBin(DrCorrectionEvaluator::CellLookupEta(pair_eta, dr.expo.eta_folded));
+        return iy >= 1 && iy <= ax->GetNbins() && iz >= 1 && iz <= ay->GetNbins();
+    }
+
+    // D11: resolve every (sign, pair-pT bin, eta^pair cell) of the applied grid ONCE, print the non-default routes.
+    void ResolveCascade(const DrCorrSample& cfg)
+    {
+        const TAxis* ax = dr.expo.h_fit_ok->GetXaxis();
+        const TAxis* ay = dr.expo.h_fit_ok->GetYaxis();
+        const int npt = ax->GetNbins(), neta = ay->GetNbins();
+        if (npt != n_pt_total)
+            throw std::runtime_error("PairTrigEffCrossxEvaluator: the dR grid has " + std::to_string(npt)
+                                     + " pair-pT bins, the canonical axis " + std::to_string(n_pt_total));
+        src.assign(2, std::vector<std::vector<int>>(npt, std::vector<int>(neta, -1)));
+        n_cells_none = 0;
+        int n_moved[2] = {0, 0};
+        std::cout << "PairTrigEffCrossxEvaluator [" << cfg.mc_label << "]: D11 dR-fit cascade over [" << p_lo << ", " << p_hi
+                  << ") GeV (region A and B), grouping '" << dr.mode << "'" << (have_3 ? " -> 3-|eta^pair| parents '"
+                  + std::string(DrCorrCrossxAltMode()) + "'" : "") << " -> other sign; no single-value, no interpolation" << std::endl;
+        for (int s = 0; s < 2; ++s)
+            for (int iy = 1; iy <= npt; ++iy)
+                for (int iz = 1; iz <= neta; ++iz) {
+                    const double pt = ax->GetBinCenter(iy), eta = ay->GetBinCenter(iz);
+                    int k = -1;
+                    for (int c = 0; c < 4 && k < 0; ++c) {
+                        DrCorrectionCrossxEvaluator* e = Candidate(s == 1, c);
+                        if (e && e->HasFit(pt, eta)) k = c;
+                    }
+                    src[s][iy - 1][iz - 1] = k;
+                    if (k == 0) continue;
+                    ++n_moved[s];
+                    const std::string cell = Form("%s pair pT [%g,%g) x eta^pair [%g,%g)", s ? "SS" : "OS",
+                                                  ax->GetBinLowEdge(iy), ax->GetBinUpEdge(iy),
+                                                  ay->GetBinLowEdge(iz), ay->GetBinUpEdge(iz));
+                    if (k < 0) {
+                        ++n_cells_none;
+                        std::cout << "  ** WARNING: " << cell << ": NO accepted dR fit for either sign or grouping -> eps_dR = 1 "
+                                     "(REQUIRES HUMAN ATTENTION, D11)" << std::endl;
+                    } else {
+                        std::cout << "  ** " << cell << ": own 9-eta fit not accepted -> " << SrcText(k) << " ("
+                                  << Candidate(s == 1, k)->FormAt(pt, eta) << ")" << std::endl;
+                    }
+                }
+        std::cout << "PairTrigEffCrossxEvaluator: D11 cascade resolved " << 2 * npt * neta << " cells -- OS " << n_moved[0]
+                  << " / SS " << n_moved[1] << " off their own 9-eta fit, " << n_cells_none << " with NO fit" << std::endl;
+    }
+public:
 };
 
 #endif  // PAIR_TRIG_EFF_CROSSX_EVALUATOR_H

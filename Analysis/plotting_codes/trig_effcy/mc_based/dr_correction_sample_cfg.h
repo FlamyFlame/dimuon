@@ -938,11 +938,13 @@ inline bool DrCorrCrossxIsPolyCell(const std::string& sign, int pt_bin, int abs_
 // SAME-SIGN pairs (user 2026-12-03, docs/tracking/pp24_dr_fit_plateau_reach_highpt.md item 3): region A uses the
 // SAME-SIGN eps_dR fits (expo -> interp, DrCorrCrossxPolyCells("ss") = none). Replaces D2 in region A.
 inline const char* DrCorrCrossxSignFor(bool same_sign) { return same_sign ? "ss" : "os"; }
-// REGION-B PROCEDURE (pp24_dr_fit_plateau_reach_highpt.md §2): "single_value" = eps^pair_MC x SF1 x SF2 (D1-D3, SS pairs
-// on the OS numbers, D2) | "dr_fit" = eps1 eps2 eps_dR with the high-pT fit tiers H1/H2/H3, per sign (a region-B cell
-// with no accepted dR curve falls back to the single-value number, counted). Chosen by the > 74 GeV closure comparison.
-inline const char* PairTrigEffCrossxRegionBMode() { return "single_value"; }
-inline bool PairTrigEffIsRegionBMode(const std::string& m) { return m == "single_value" || m == "dr_fit"; }
+// THE CROSSX PROCEDURE (FINAL, USER D11 2026-12-03, pp24_dr_fit_plateau_reach_highpt.md § 3f): "dr_fit_cascade" =
+// eps1 eps2 eps_dR over the WHOLE 9-150 GeV range, both signs on their own fits (OS: poly in DrCorrCrossxPolyCells, expo
+// elsewhere; SS: expo), cascade own 9-eta -> own 3-|eta| parent -> other sign 9-eta -> other sign 3-|eta| -> none (eps_dR = 1,
+// WARNING); no interpolation, no single value. OBSOLETE for the crossx, kept ONLY as MC-closure COMPARISON series:
+// "single_value" = region B eps^pair_MC x SF1 x SF2 (D1-D3) | "dr_fit" = region B high-pT tiers -> interp -> single value.
+inline const char* PairTrigEffCrossxRegionBMode() { return "dr_fit_cascade"; }
+inline bool PairTrigEffIsRegionBMode(const std::string& m) { return m == "dr_fit_cascade" || m == "single_value" || m == "dr_fit"; }
 // Region B: the single-value pair efficiency's (sign, mass window, cell mode).
 inline const char* PairTrigEffCrossxSign()   { return "os"; }
 inline const char* PairTrigEffCrossxWindow() { return "sig"; }

@@ -23,9 +23,9 @@ USER 2026-12-03:
    events, underestimated errors) drag the baseline and stretch the rise to unphysically large ΔR, which then mis-describes the
    ΔR ≲ 0.2 region that carries the correction. Above 74 GeV the m < 10 GeV samples populate only ΔR < 0.2 (2m/pT kinematics,
    rerun doc R5), so the baseline is unconstrained by data there; the user's fallbacks (C = 1, reach at 0.2–0.3) are physics priors.
-2. **Top-level.** ε_trig^pair = ε1 ε2 ε_ΔR(ΔR; pT^pair, η^pair cell, sign) in region A (9–74.24 GeV) for BOTH signs, each sign its
-   own fits (item 3). Region B (74.24–150 GeV): single-value ε^pair_MC × SF1 SF2 (current) OR ε1 ε2 ε_ΔR with the § 3c fits —
-   chosen by the § 3e closure comparison (user rule: ΔR fit if it performs better). ε_ΔR = f(ΔR) for ΔR < 1, f(1) above (unchanged).
+2. **Top-level (FINAL, USER 2026-12-03, D11).** ε_trig^pair = ε1 ε2 ε_ΔR(ΔR; pT^pair, η^pair cell, sign) over the WHOLE pair-pT
+   range 9–150 GeV (region A AND region B), BOTH signs, each sign its own fits. The single-value ε^pair_MC × SF1 SF2 procedure is
+   OBSOLETE (no longer on the crossx path). ε_ΔR = f(ΔR) for ΔR < 1, f(1) above (unchanged). Which fit serves a cell: § 3f.
 3. **Steps.**
    (a) **Plateau-reach constraint (all pp Step-3 fits, both signs, both groupings, all pT).** expo f = C + A exp[-(ΔR/λ)^p] (A ≤ 0,
        p ≥ 1 as before) is re-parametrized by its REACH RADIUS R: the ΔR beyond which f'(ΔR) ≤ ε_s = 1e-3 (f' decreases monotonically
@@ -45,6 +45,19 @@ USER 2026-12-03:
    (e) **Closure comparison, > 74 GeV only**, MC self-closure with ε_MC singles (closure D4), OS and SS, all-pairs and signal
        versions, η^pair cells × the crossx pair-pT bins above 74.24 GeV: region B single-value vs region B ΔR-fit (H tiers), same
        region A. Figure of merit: closure ratio per cell and χ² vs 1 over the > 74 GeV cells.
+   (f) **APPLICATION RULES (FINAL, USER 2026-12-03 — D11; supersede the region-A "expo → interp" cascade and the region-B mode
+       choice).** Per pair sign s ∈ {OS, SS}, coarse pair-pT bin (all 8, 9–150 GeV) and 9 signed η^pair cell:
+       - FIT FORM per (sign, cell): OS = polyu_fixedRp in the current D47 cells (|η^pair| 2.0–2.2 × pair-pT bins 1–4, |η^pair| 0–1 ×
+         bins 1–2; 9-η cells inherit their |η^pair| group), expo elsewhere (incl. region B, H1/H2/H3 tiers); SS = expo EVERYWHERE.
+         A fallback to another grouping / sign uses THAT series' form for the cell.
+       - "FAILS" = the fit is not accepted by the existing acceptance (producer `h_step3_fit_ok`, the DrCorrectionEvaluator screens
+         incl. the D4 region-B skip, the high-pT tier criteria) → `HasCurve() == false`. The interpolation is NOT a fit and is no
+         longer a fallback anywhere on the crossx path.
+       - CASCADE: (1) own sign, 9-η cell → (2) own sign, 3-|η^pair| PARENT group (e.g. η^pair 2.0–2.2 → |η^pair| 2.0–2.2) →
+         (3) OTHER sign, 9-η cell → (4) OTHER sign, 3-|η^pair| parent → (5) none of them: ε_ΔR ≡ 1 and a load-time WARNING
+         (requires human attention; no such cell on the 2026-12-03 fits).
+       - Consequence: the 3-|η^pair| fits ("nocorr", both signs) are a LIVE crossx input and must always be produced with the
+         latest Step-3 procedure (same fit stage, same constraints, same tiers as the 9-η ones).
 4. **Negative constraints.** No change to binnings (pair_pt_coarse_bins, pair_eta_proj_ranges_coarse_incl_gap, ΔR zoom axis), Step-3
    histograms, single-muon fits, single-value pair ε, the region split, Pb+Pb/overlay fits (expo_enh/polyu_enh untouched — pp
    only). Region A keeps its [0,1] range and its screens (DrCorrPlateauUsable, C/plateau + D49). No GoF gate added in region A
@@ -73,6 +86,13 @@ USER 2026-12-03:
 - D10 (agent, mirrors the region-A cascade; USER to confirm, plot review 2026-12-03) region-B "dr_fit" route per cell: expo (H1/H2/H3)
   → interp knots → single-value number (cell with no ΔR curve). Fallback cells are drawn OPEN in the region-B comparison (9-η: SS
   [105.5,150)×(1.5,2) interp; OS [105.5,150)×(2,2.2), SS [105.5,150)×(±2.2,±2.0) single value).
+- D11 (USER 2026-12-03, FINAL — "these rules are final; the legacy single-valued procedure is obsolete") = § 3f: ΔR fits for both
+  signs over 9–150 GeV; 9-η default; cascade own-9 → own-3 → other-9 → other-3 → none (ε_ΔR = 1 + warning). Resolves Remaining
+  Work (a) (region B = ΔR fits) and D10 (no interp / single-value route). Agent readings stated to the user: "fails" = not
+  accepted by the existing acceptance; interp dropped (not a fit); pairs outside [9,150) GeV keep ε1 ε2 only (unchanged).
+  Census on the 2026-12-03 fits (Tight): every region-A cell of both signs is served by its own 9-η fit; region B [105.5,150):
+  OS η^pair 2.0–2.2 → OS 3-η [2.0,2.2); SS 1.5–2.0 → SS 3-η [1,2) (was interp); SS −2.2…−2.0 → OS 9-η (SS 3-η fails);
+  SS 2.0–2.2 → OS 3-η [2.0,2.2) (SS 3-η and OS 9-η fail). No cell reaches (5).
 - D8 (agent) polyu keeps the [0,1] range above 74 GeV (the high-pT tiers are an expo procedure; polyu is not on the crossx path there).
 
 ## Implementation Plan
@@ -82,6 +102,11 @@ USER 2026-12-03:
 4. Evaluators: SS own region A; region-B mode {single_value, dr_fit}; DrCorrectionEvaluator D4. [/review-analysis-code, §2, §3d]
 5. FillMCTrigEffClosure: sign argument (SS closure), both region-B series; > 74 GeV comparison macro. [/review-analysis-code + /review-plot, §3e]
 6. Run fits (12 files), plots, closures OS+SS × 2 groupings, comparison; truth-binned chain. Decide region B per §2 rule → report.
+7. (D11) Crossx wiring of § 3f: DrCorrectionCrossxEvaluator strict mode (no interp, no throw → "no fit" route);
+   PairTrigEffCrossxEvaluator mode "dr_fit_cascade" (default) with own/other sign × 9/3-η resolution table, no single-value
+   load; config + consumer comments. [/review-analysis-code, §2, §3f]
+8. (D11) Regenerate the applied-ε_ΔR plots (step3_dr_fit/compr_3_vs_9_paireta_bin/) with the § 3f routing, both signs, all 8
+   pair-pT bins. [/review-plot, §3f]. pp crossx refill = RAA rerun agent (user), NOT here.
 
 ## Progress Log
 - 2026-12-03 step 1 DONE: backups tag `pre_reach_constraint_20261203`: $TE/backup/<tag>/{dr_correction,closure}/ (TE =
@@ -137,7 +162,16 @@ USER 2026-12-03:
   + FULL rerun: run_mc_trigeff_mu4_stitch.sh FIRST_STAGE=3 (12 fits, fit plots, pair eff, closures os/ss × 9/3, closure plots, region-B
   comparison) rc 0; truth-binned chain FIRST_STAGE=5 rc 0. Numbers in R2/R3 (region A unchanged by D9). /review-analysis-code it.2: 0 CRITICAL.
 
+- 2026-12-03 step 7 DONE (code, D11): DrCorrectionCrossxEvaluator `fits_only` (kNoFit, HasFit/FormAt); PairTrigEffCrossxEvaluator mode
+  "dr_fit_cascade" = DEFAULT (PairTrigEffCrossxRegionBMode), loads os/ss × nocorr_9eta/nocorr fits-only, ResolveCascade at load (prints
+  every off-default cell, WARNING for none), no single-value / MC-singles load; FillMCTrigEffClosure fine grid keeps legacy single_value;
+  consumer comments marked LEGACY. Standalone test (scratchpad t_casc.C, Tight): cascade resolves exactly the D11 census (OS 1, SS 3 cells
+  off own 9-eta, 0 none); 16 Eval spot checks = candidate fit × ε1ε2. /review-analysis-code STOPPED BY USER (time) — code UNREVIEWED.
+  Downstream NOT recompiled/rerun (user: RAA rerun agent owns the pp crossx regeneration).
+
 ## Remaining Work
+- D11 follow-ups: /review-analysis-code of step 7 (stopped by user); step 8 applied-ε_ΔR plots NOT regenerated (user: wiring only);
+  MC closure crossx_hybrid series stale vs D11 (rerun run_mc_trigeff_closure / stitch stage 7–8 when wanted).
 - Reviews DONE: /review-analysis-code APPROVED it.3, /review-plot APPROVED it.2 (logs .claude/logs/review-{analysis-code,plot}-20261203-*).
 - USER decisions: (a) region-B procedure (R2: dr_fit closes far better for all-pairs and SS; OS signal 1.039 vs the self-closing
   single value) → PairTrigEffCrossxRegionBMode(); (b) D3/D9 thresholds (C pinned, f(0) sanity) and D10 route; (c) R4 reach cost in
@@ -148,4 +182,5 @@ USER 2026-12-03:
 - INFO left: fit_report header still prints "flat onset Rp = 0.5"; SS closure files keep the "all_os" histogram key names.
 
 ## Latest Stage
-2026-12-03: implementation + reruns + both reviews DONE; awaiting the USER decisions listed in Remaining Work.
+2026-12-03: D11 wiring (step 7) DONE + committed, unreviewed (user stopped review); crossx refill handed to the RAA rerun agent; step 8
+(applied plots) pending the user.

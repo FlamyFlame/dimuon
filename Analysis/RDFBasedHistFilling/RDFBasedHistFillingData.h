@@ -320,7 +320,8 @@ protected:
     // drift apart. See docs/tracking/pp24_trig_eff_hybrid_application.md Physics Procedure §2.
     //   eps_trig -- the HYBRID per-pair 2mu4 efficiency (Utilities/PairTrigEffCrossxEvaluator.h):
     //               data singles x MC dR correlation correction below the last two coarse
-    //               pair-pT bins, single-value MC pair efficiency x SF1 SF2 in them
+    //               pair-pT bins, single-value MC pair efficiency x SF1 SF2 in them -- LEGACY:
+    //               (SINCE 2026-12-03, USER D11 FINAL: eps1 eps2 eps_dR over 9-150 GeV for both signs, cascade own 9-eta -> own 3-|eta| -> other sign 9-eta -> other sign 3-|eta| -> eps_dR = 1 + warning; the single-value region B is OBSOLETE -- pp24_dr_fit_plateau_reach_highpt.md § 3f)
     //   eps_reco -- pp24-fullsim 3D bin-by-bin PAIR reco efficiency x muon SF product, at the reco
     //               (pT, eta^pair, m) (Utilities/PairRecoEffRecoBinnedEvaluator.h, SF product)
     void                OpenPairEfficiencyInputs();

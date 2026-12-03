@@ -329,6 +329,7 @@ void RDFBasedHistFillingPP::MakeAndWriteSingleMuonTrigEffPtGraphs(){
 //     single-muon turn-ons times the MC dR correlation correction eps_dR (opposite sign, 3-group
 //     |eta^pair| fold, no a-priori plateau; expo primary, polynomial primary in three user-named
 //     forward cells, interpolation fallback, NO raw-bin tier); in the LAST TWO bins the
+//     [LEGACY -- (SINCE 2026-12-03, USER D11 FINAL: eps1 eps2 eps_dR over 9-150 GeV for both signs, cascade own 9-eta -> own 3-|eta| -> other sign 9-eta -> other sign 3-|eta| -> eps_dR = 1 + warning; the single-value region B is OBSOLETE -- pp24_dr_fit_plateau_reach_highpt.md § 3f)]
 //     SINGLE-VALUE MC pair efficiency in the signal mass window times the product of the two
 //     single-muon data/MC scale factors. Utilities/PairTrigEffCrossxEvaluator.h -- and its four
 //     stated, user-decided limitations (D1 refused-cell fallback TEMPORARY, D2 same-sign pairs
@@ -435,7 +436,8 @@ ROOT::RDF::RNode RDFBasedHistFillingPP::AddPairEfficiencyWeightColumns(ROOT::RDF
         // eps^nc_1 * eps^nc_2 * eps_dR(dR; cell) (2mu4 is an AND of the two legs, dressed by the MC
         // dR correlation, held at f(1) for dR >= 1); in the last two coarse pair-pT bins the
         // single-value MC pair efficiency x SF_1 x SF_2, for which the evaluator needs each leg's
-        // (pT, eta, charge) to form the MC twin of effcy1/effcy2. ONE column, ONE definition for
+        // (pT, eta, charge) to form the MC twin of effcy1/effcy2 -- LEGACY: (SINCE 2026-12-03, USER D11 FINAL: eps1 eps2 eps_dR over 9-150 GeV for both signs, cascade own 9-eta -> own 3-|eta| -> other sign 9-eta -> other sign 3-|eta| -> eps_dR = 1 + warning; the single-value region B is OBSOLETE -- pp24_dr_fit_plateau_reach_highpt.md § 3f).
+        // The leg charges select the sign series. ONE column, ONE definition for
         // every pull (crossx OS, SS, template-fit pass, generic).
         .Define("effcy_pair", [](float dr, float pair_pt, float pair_eta, float e1, float e2,
                                  float pt1, float eta1, int q1, float pt2, float eta2, int q2) {
@@ -702,7 +704,8 @@ void RDFBasedHistFillingPP::FillHistogramsCrossx(){
     }
 
     // Per-pair 2mu4 trigger efficiency: the HYBRID of PairTrigEffCrossxEvaluator (eps_1 * eps_2 *
-    // eps_dR below 74.24 GeV, the single-value MC pair efficiency x SF_1 x SF_2 above).
+    // eps_dR below 74.24 GeV, the single-value MC pair efficiency x SF_1 x SF_2 above) -- LEGACY;
+    // (SINCE 2026-12-03, USER D11 FINAL: eps1 eps2 eps_dR over 9-150 GeV for both signs, cascade own 9-eta -> own 3-|eta| -> other sign 9-eta -> other sign 3-|eta| -> eps_dR = 1 + warning; the single-value region B is OBSOLETE -- pp24_dr_fit_plateau_reach_highpt.md § 3f).
     // If FillHistogramsGeneric already added trigger columns to df_op, they
     // propagate through the Filter to df_single_b_crossx — skip re-Define.
     // Per-pair trigger (w_trig) AND pp24-fullsim PAIR reco-eff (w_reco) columns.

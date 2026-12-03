@@ -91,7 +91,13 @@ struct DrCorrectionCrossxEvaluator {
     std::string mode, sign;
 
     enum Route { kExpo = 0, kPoly = 1, kInterp = 2, kParent = 3, kRawStudy = 4, kRawStudyPoly = 5, kRegionB = -1,
-                 kRegionBNone = -2 };
+                 kRegionBNone = -2, kNoFit = -3 };
+    // FITS-ONLY (pp24_dr_fit_plateau_reach_highpt.md § 3f, USER D11 2026-12-03, the FINAL crossx rules): every cell of the grid
+    // (region A AND region B) is served by its designated fit form only (OS: polynomial in DrCorrCrossxPolyCells, expo elsewhere;
+    // SS: expo); a cell whose fit is not accepted is kNoFit -- never interp, never a throw. The CALLER (PairTrigEffCrossxEvaluator,
+    // mode "dr_fit_cascade") resolves kNoFit by the other grouping / the other sign (HasFit).
+    bool fits_only = false;
+    int  n_cells_nofit = 0;
     // kRegionBNone: region-B cell (served only with serve_region_b) with neither expo nor interp accepted -- the CALLER
     // (PairTrigEffCrossxEvaluator, region-B mode "dr_fit") must use its single-value fallback there (HasRegionBCurve).
     bool serve_region_b = false;   // pp24_dr_fit_plateau_reach_highpt.md: region B by the high-pT dR tiers
@@ -132,10 +138,14 @@ struct DrCorrectionCrossxEvaluator {
     // region-B pair-pT bins (expo high-pT tiers -> interp; no polynomial there; a cell with neither = kRegionBNone).
     void Load(const DrCorrSample& cfg, bool use_tight_wp, bool fine_low_pt_in = false,
               const std::string& mode_in = DrCorrCrossxMode(), const std::string& sign_in = DrCorrCrossxSign(),
-              bool serve_region_b_in = false)
+              bool serve_region_b_in = false, bool fits_only_in = false)
     {
         mode = mode_in;
         serve_region_b = serve_region_b_in;
+        fits_only = fits_only_in;
+        if (fits_only && (!serve_region_b || fine_low_pt_in))
+            throw std::runtime_error("DrCorrectionCrossxEvaluator: fits-only routing (D11) is defined on the coarse grid over the "
+                                     "whole pair-pT range (serve_region_b = true)");
         if (serve_region_b && fine_low_pt_in)
             throw std::runtime_error("DrCorrectionCrossxEvaluator: region B by dR fits is defined on the coarse grid only");
         if (!DrCorrIsCrossxGrouping(mode))
@@ -238,8 +248,9 @@ struct DrCorrectionCrossxEvaluator {
                   << ax->GetBinLowEdge(1) << ", " << ax->GetBinUpEdge(n_pt_region_a)
                   << ") GeV x " << neta << " |eta^pair| groups; bins " << n_pt_region_a + 1 << ".."
                   << npt << " = [" << ax->GetBinLowEdge(n_pt_region_a + 1) << ", "
-                  << ax->GetBinUpEdge(npt) << ") GeV are REGION B (single-value pair efficiency, "
-                     "not served here)" << std::endl;
+                  << ax->GetBinUpEdge(npt) << ") GeV are REGION B ("
+                  << (serve_region_b ? "served here by the high-pT dR fit tiers" : "single-value pair efficiency, not served here")
+                  << ")" << std::endl;
         for (int iy = 1; iy <= n_pt_region_a; ++iy)
             for (int iz = 1; iz <= neta; ++iz) {
                 const bool want_poly = is_poly_primary(iy, iz);
@@ -254,6 +265,11 @@ struct DrCorrectionCrossxEvaluator {
                     if (want_poly) { ++n_cells_poly; std::cout << "  cell " << cell << ": POLYNOMIAL primary (user-named "
                                                                << (fine_low_pt ? "PARENT coarse " : "") << "cell)" << std::endl; }
                     else             ++n_cells_expo;
+                } else if (fits_only) {
+                    route[iy - 1][iz - 1] = kNoFit;
+                    ++n_cells_nofit;
+                    std::cout << "  ** cell " << cell << ": " << primary_name << " NOT ACCEPTED -> no fit here (caller's "
+                                 "D11 cascade)" << std::endl;
                 } else if (interp.cells[iy - 1][iz - 1].HasCurve()) {
                     route[iy - 1][iz - 1] = kInterp;
                     ++n_cells_interp;
@@ -292,6 +308,11 @@ struct DrCorrectionCrossxEvaluator {
                         route[iy - 1][iz - 1] = kExpo;
                         std::cout << "  region-B cell " << cell << ": " << DrCorrCrossxMethod() << " (high-pT tier "
                                   << expo.HiPtTier(iy, iz) << ")" << std::endl;
+                    } else if (fits_only) {
+                        route[iy - 1][iz - 1] = kNoFit;
+                        ++n_cells_nofit;
+                        std::cout << "  ** region-B cell " << cell << ": " << DrCorrCrossxMethod() << " NOT ACCEPTED -> no fit "
+                                     "here (caller's D11 cascade)" << std::endl;
                     } else if (interp.cells[iy - 1][iz - 1].HasCurve()) {
                         route[iy - 1][iz - 1] = kInterp;
                         std::cout << "  ** region-B cell " << cell << ": " << DrCorrCrossxMethod() << " REJECTED -> "
@@ -310,6 +331,7 @@ struct DrCorrectionCrossxEvaluator {
                   << n_cells_interp << " on the " << DrCorrCrossxFallbackMethod() << " fallback"
                   << (fine_low_pt ? Form(", %d on the PARENT coarse cell", n_cells_parent) : "")
                   << (study ? Form(", %d on the raw-bin placeholder (comparison grouping)", n_cells_raw_study) : "")
+                  << (fits_only ? Form("; FITS-ONLY (D11): %d cells of the whole grid with NO accepted fit", n_cells_nofit) : "")
                   << std::endl;
         ReportDeliveredExtrema(neta);
     }
@@ -336,6 +358,9 @@ struct DrCorrectionCrossxEvaluator {
             throw std::runtime_error(Form("DrCorrectionCrossxEvaluator::Eval: pair pT = %.2f GeV is in "
                 "region B (the single-value pair efficiency), which this struct does not serve. "
                 "Route the pair through PairTrigEffCrossxEvaluator.", pair_pt));
+        if (r == kNoFit)
+            throw std::runtime_error(Form("DrCorrectionCrossxEvaluator::Eval: cell at pair pT = %.2f GeV, eta^pair = %.2f has "
+                "no accepted fit (fits-only routing) -- ask HasFit() first", pair_pt, pair_eta));
         if (r == kRegionBNone)
             throw std::runtime_error(Form("DrCorrectionCrossxEvaluator::Eval: region-B cell at pair pT = %.2f GeV, eta^pair = "
                 "%.2f has no accepted dR curve -- ask HasRegionBCurve() first", pair_pt, pair_eta));
@@ -357,6 +382,24 @@ struct DrCorrectionCrossxEvaluator {
         if (iy <= n_pt_region_a || iy > expo.h_fit_ok->GetNbinsX() || iz < 1 || iz > expo.h_fit_ok->GetNbinsY()) return false;
         const int r = route[iy - 1][iz - 1];
         return r == kExpo || r == kInterp;
+    }
+
+    // Fits-only routing (D11): does the cell of (pair_pt, pair_eta) have its designated fit accepted? Outside the grid: false.
+    bool HasFit(double pair_pt, double pair_eta) const
+    {
+        const int iy = expo.h_fit_ok->GetXaxis()->FindBin(pair_pt);
+        const int iz = expo.h_fit_ok->GetYaxis()->FindBin(DrCorrectionEvaluator::CellLookupEta(pair_eta, expo.eta_folded));
+        if (iy < 1 || iy > expo.h_fit_ok->GetNbinsX() || iz < 1 || iz > expo.h_fit_ok->GetNbinsY()) return false;
+        const int r = route[iy - 1][iz - 1];
+        return r == kExpo || r == kPoly;
+    }
+    // The fit form serving the cell (for census / plot legends); "none" if no accepted fit.
+    std::string FormAt(double pair_pt, double pair_eta) const
+    {
+        if (!HasFit(pair_pt, pair_eta)) return "none";
+        const int iy = expo.h_fit_ok->GetXaxis()->FindBin(pair_pt);
+        const int iz = expo.h_fit_ok->GetYaxis()->FindBin(DrCorrectionEvaluator::CellLookupEta(pair_eta, expo.eta_folded));
+        return route[iy - 1][iz - 1] == kPoly ? DrCorrCrossxPolyMethod() : DrCorrCrossxMethod();
     }
 
     void PrintStats()
@@ -406,6 +449,7 @@ struct DrCorrectionCrossxEvaluator {
         const TAxis* ay = expo.h_fit_ok->GetYaxis();
         for (int iy = 1; iy <= n_pt_region_a; ++iy)
             for (int iz = 1; iz <= neta; ++iz) {
+                if (route[iy - 1][iz - 1] == kNoFit) continue;   // not delivered by this struct (caller's D11 cascade)
                 const double pt  = ax->GetBinCenter(iy);
                 const double eta = ay->GetBinCenter(iz);
                 for (int k = 0; k < 200; ++k) {
