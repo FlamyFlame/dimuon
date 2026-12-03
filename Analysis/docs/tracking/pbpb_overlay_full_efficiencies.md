@@ -834,7 +834,7 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   "ΔR < ΔR_1 (first point): min[f(ΔR), f(ΔR_1)]" + per-cell "capped below ΔR_1 = x"; throws without the map), plot_pbpb_dr_fit_centrality_shapes.cxx
   (same clause). /review-analysis-code APPROVED it.1 (`.claude/logs/review-analysis-code-20261203-030843-pbpb-dr-lowdr-cap.md`; 5 INFO).
   Test first on SS 0–80 % S3 rp05 (7 capped). Rerun: driver STAGES="drfit closure" from the worktree (log
-  `dimuon_codes_wt_d27/Analysis/pipelines/logs_pbpb_overlay_eff/20261203_030905_overlay24`, exit 0) + plot_pbpb_dr_fit_centrality_shapes
+  `pipelines/logs_pbpb_overlay_eff/20261203_030905_overlay24` (run from the worktree; closure re-verified on the merged code: 20261203_040149_overlay24), exit 0) + plot_pbpb_dr_fit_centrality_shapes
   (3/4 × both forms, rc 0); 557 PNGs. Pre-change fit files / closure texts kept in the session scratchpad for the comparison (R14).
 ## Results & Observations
 ### R14 — D27 cap below the first fitted point (2026-12-03; fits + closure rerun, log 20261203_030905_overlay24)
@@ -1153,7 +1153,7 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
 
 ## Latest Stage
 2026-12-03 (session "pbpb dR fits") D27 DONE — cap in the stored TF1 of every enhancement-form cell (426 capped), drfit + closure rerun
-(log dimuon_codes_wt_d27/Analysis/pipelines/logs_pbpb_overlay_eff/20261203_030905_overlay24), R14; /review-analysis-code APPROVED it.1
+(log pipelines/logs_pbpb_overlay_eff/20261203_030905_overlay24), R14; /review-analysis-code APPROVED it.1
 (`.claude/logs/review-analysis-code-20261203-030843-pbpb-dr-lowdr-cap.md`), /review-plot APPROVED it.2 (`.claude/logs/review-plot-*-pbpb-dr-lowdr-cap-plots.md`;
 it.1: closure definition lines lacked the clause → added; centrality-shape clause reverted, see Remaining Work). Branch merged with master
 (trivial Write-line conflict, both kept); merged code reproduces the production fits exactly and the closure stage was rerun on it.
