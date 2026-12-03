@@ -149,6 +149,12 @@ struct DrCorrectionEvaluator {
     std::vector<std::vector<Cell>> cells;      // [iy-1][iz-1]
     std::unique_ptr<TH2D> h_fit_ok;            // also supplies the cell axes
     std::unique_ptr<TH2D> h_plateau;           // the cell's OWN measured plateau; screens C
+    // pp24_dr_fit_plateau_reach_highpt.md §3c/§3d (D4): high-pT tier of each cell (0 = region-A fit, 1/2/3 = H1/H2/H3,
+    // -1 = none); absent in older files / other methods. A tier cell is NOT screened against the measured dR 2-3.5
+    // plateau (unpopulated above the region split, pp24_mc_effs_rerun_additional_samples.md R2/R5).
+    std::unique_ptr<TH2D> h_hipt_tier;
+    int HiPtTier(int iy, int iz) const { return h_hipt_tier ? (int)std::lround(h_hipt_tier->GetBinContent(iy, iz)) : 0; }
+    int n_cells_tier_screen_skipped = 0;
     std::string method, sign, label, mode;
     // Step 3 (cross / 2mu4 term, DEFAULT) or Step 4 (single leg, eps_dR^single). Step 4 is read with the SAME
     // no-plateau-correction convention as Step 3 (raw f, flat f(1) above dR = 1); used by the Pb+Pb union closure
@@ -244,6 +250,10 @@ struct DrCorrectionEvaluator {
                       << std::endl;
         }
 
+        if (auto* ht = dynamic_cast<TH2D*>(ff->Get(Form("h_step%d_hipt_tier", step)))) {
+            h_hipt_tier.reset(static_cast<TH2D*>(ht->Clone("h_hipt_tier_clone")));
+            h_hipt_tier->SetDirectory(nullptr);
+        }
         const int npt = h_fit_ok->GetNbinsX(), neta = h_fit_ok->GetNbinsY();
         cells.assign(npt, std::vector<Cell>(neta));
         // The cell's own measured plateau, or 0 when the fit file predates it (screen inapplicable).
@@ -360,7 +370,14 @@ struct DrCorrectionEvaluator {
                                       << DrCorrFitPValue(f, dynamic_cast<TGraphErrors*>(ff->Get(Form("g_step%d_pt%d_eta%d", step, iy, iz))))
                                       << " < " << kDrCorrFitMinPValue << " -> rejected" << std::endl;
                         }
-                        if (gof_ok && DrCorrPlateauUsable(C, eC) && (screen_off || DrCorrBaselineConsistent(C, measured_plateau(iy, iz), measured_plateau_err(iy, iz), imprecise_skip))) {
+                        const bool tier_cell = HiPtTier(iy, iz) > 0;   // D4: no C / measured-plateau screen
+                        if (tier_cell && !DrCorrBaselineConsistent(C, measured_plateau(iy, iz), measured_plateau_err(iy, iz), imprecise_skip)) {
+                            ++n_cells_tier_screen_skipped;
+                            std::cout << "  ** high-pT tier H" << HiPtTier(iy, iz) << " cell (pair pT bin " << iy << ", pair eta bin "
+                                      << iz << "): C = " << C << " ACCEPTED WITHOUT the C / plateau screen (measured plateau "
+                                      << measured_plateau(iy, iz) << " +- " << measured_plateau_err(iy, iz) << ", D4)" << std::endl;
+                        }
+                        if (gof_ok && DrCorrPlateauUsable(C, eC) && (screen_off || tier_cell || DrCorrBaselineConsistent(C, measured_plateau(iy, iz), measured_plateau_err(iy, iz), imprecise_skip))) {
                             if (fit_only && !DrCorrFitOnlyCellAccepted(h_fit_ok->GetBinContent(iy, iz), f,
                                     dynamic_cast<TGraphErrors*>(ff->Get(Form("g_step%d_pt%d_eta%d", step, iy, iz)))))
                                 throw std::runtime_error("DrCorrectionEvaluator: internal inconsistency -- cell accepted here but rejected "

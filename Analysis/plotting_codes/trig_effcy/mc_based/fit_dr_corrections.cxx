@@ -158,6 +158,7 @@
 #include "../../../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"   // D26 provenance stamp
 #include "dr_correction_coarse_dr.h"
 #include "../../../Utilities/MCTrigEffPlateauWindow.h"
+#include "dr_correction_reach.h"   // plateau-reach constraint + high-pT tiers (pp24_dr_fit_plateau_reach_highpt.md)
 
 #include <algorithm>
 #include <cmath>
@@ -873,6 +874,23 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     TH2D* hstat = BookLike(hplat, "h_" + tag + "_fit_ok",  "1 = fit converged, 0 = no fit");
     TH2D* hknot = BookLike(hplat, "h_" + tag + "_knot_rel_err",
                            "mean relative stat. error of the interpolated points");
+    // PLATEAU-REACH CONSTRAINT (pp24_dr_fit_plateau_reach_highpt.md §3a/§3c, user 2026-12-03): pp Step-3 expo / polyu in the
+    // no-plateau-correction modes. expo is fitted in (A, R, p, C) with R = the reach radius (slope <= DrReach::kSlopeTol
+    // beyond it) and R <= T(cell); polyu has R_p = T(cell). Above the region split the expo goes through the H1/H2/H3 tiers.
+    const bool reach_on = DrReach::Applies(cfg.key) && step == 3 && nocorr && !enh
+                          && (method == "expo" || method == "polyu_fixedRp");
+    TH2D* hreachR = nullptr; TH2D* hreachT = nullptr; TH2D* hfithi = nullptr; TH2D* htier = nullptr;
+    if (reach_on && method == "expo") {   // the reach / tier maps describe the expo reach fit only (polyu: R_p = T, see report)
+        hreachR = BookLike(hplat, "h_" + tag + "_reach_R", "plateau-reach radius R (slope #leq 10^{-3} beyond)");
+        hreachT = BookLike(hplat, "h_" + tag + "_reach_T", "reach threshold T (R #leq T)");
+        hfithi  = BookLike(hplat, "h_" + tag + "_fit_hi",  "upper end of the fitted #DeltaR range");
+        htier   = BookLike(hplat, "h_" + tag + "_hipt_tier",
+                           "0 = region A fit, 1/2/3 = high-p_{T} tier H1/H2/H3, -1 = no tier converged");
+    }
+    std::vector<std::string> tier_lines;   // per high-pT cell, for the report
+    // D6 point gate (user 2026-12-03): every pp Step-3 no-plateau-correction fit / knot set
+    const bool point_gate = DrReach::PointGateApplies(cfg.key, step, nocorr, enh);
+    int n_points_gated = 0;
 
     const std::string out_path = DrCorrFitFile(cfg, use_tight_wp, step, method, sign,
                                               plateau_mode);
@@ -1110,6 +1128,10 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                                       hplat->GetYaxis()->GetBinUpEdge(iz));
             // owned copy for the D13 bookkeeping below (Form's buffer is reused by later Form calls)
             const std::string cell_lab = std::string(ptlab) + " x " + etalab;
+            // Plateau-reach threshold T and high-pT membership of THIS cell (DrReach; edges read off the fit-cell axes).
+            const double cell_T = inclusive ? DrReach::kTOther
+                : DrReach::Threshold(hplat->GetYaxis()->GetBinLowEdge(iz), hplat->GetYaxis()->GetBinUpEdge(iz));
+            const bool cell_hipt = reach_on && !inclusive && DrReach::IsHighPtCell(hplat->GetXaxis()->GetBinLowEdge(iy));
 
             // Do not even attempt a fit on an unmeasurable cell -- the same screen the guard
             // and the plot stage use. Fitting one wastes the fit and writes chi2/parameters
@@ -1147,23 +1169,37 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             } else {
             TH1D* r = DrGroupCellRatio(h3n, h3d, h3a, h3b, h3p, h3q, G, Geta, iy, iz, nm.c_str());
             if (!nocorr) r->Scale(1.0 / plateau);   // scales contents AND errors
+            // D6 point gate: denominator N_eff < DrReach::kMinPointNeff -> excluded (kept in gexcl_* for the figure)
+            TH1D* rneff = point_gate ? DrReach::CellDenNeff(h3d, G, Geta, iy, iz, (nm + "_neff").c_str()) : nullptr;
+            auto* gx = new TGraphErrors();
             g = new TGraphErrors();
             for (int i = 1; i <= r->GetNbinsX(); ++i) {
                 const double x = r->GetBinCenter(i);
                 if (x < kFitLo || x > kFitHi) continue;
                 const double y = r->GetBinContent(i), e = r->GetBinError(i);
                 if (e <= 0.) continue;
+                if (rneff && rneff->GetBinContent(i) < DrReach::kMinPointNeff) {
+                    gx->SetPoint(gx->GetN(), x, y); gx->SetPointError(gx->GetN() - 1, 0., e);
+                    ++n_points_gated;
+                    continue;
+                }
                 g->SetPoint(k, x, y);
                 g->SetPointError(k, 0., e);
                 if (y > 0.) knot_rel += e / y;
                 ++k;
             }
             delete r;
+            delete rneff;
+            if (point_gate) { gx->SetName(CellName("gexcl", step, iy, iz).c_str()); gx->Write(); }
+            delete gx;
             }
             g->SetName(CellName("g", step, iy, iz).c_str());
             if (k > 0) knot_rel /= k;
 
-            if (k < M.nfree + 2) {
+            // High-pT expo cells: the C = 1 tiers have 3 free parameters, so 5 points suffice (ndf 2); the D6 gate leaves
+            // only dR < ~0.3 populated there (the m < 10 GeV samples, rerun doc R5).
+            const int min_points = (cell_hipt && method == "expo") ? 5 : M.nfree + 2;
+            if (k < min_points) {
                 // Persisted with fit_ok = 0 -> counted (see the "no plateau" branch above).
                 if (!inclusive) ++n_unusable;
                 if (!inclusive) hstat->SetBinContent(iy, iz, 0.);
@@ -1289,6 +1325,8 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             // correction that is not the same object. One definition, so the two methods can
             // never drift apart on WHICH step is restricted.
             const bool restrict_shape = (step == 3);
+            bool reach_done = false;      // expo fitted by the plateau-reach path (no generic refit below)
+            DrReach::Fit reach_sel;
             if (method == "expo") {
                 // ---- THE STEP-3 SHAPE RESTRICTION (user, 2026-09-07) ------------------------
                 // f(dR) = C + A exp[-(dR/lambda)^p]   (C == 1 in the plateau-corrected mode).
@@ -1358,6 +1396,85 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 f->SetParLimits(1, 0.02, 3.0);
                 f->SetParLimits(2, p_lim_lo, 8.0);
                 if (nocorr) f->SetParLimits(3, C_lo, C_hi);
+                if (reach_on) {
+                    // ---- PLATEAU-REACH fit (§3a) and, above the region split, the H1/H2/H3 tiers (§3c) ----------
+                    // The fit runs in (A, R, p, C) (DrReach::FitExpoReach, multi-seed, D5); the PERSISTED TF1 is this
+                    // same TFormula expo in (A, lambda, p, C) with lambda = DrReach::Lambda(A, R, p), so every consumer
+                    // reads it exactly as before. lambda carries no limits (it is derived); R, T, the fitted range and
+                    // the tier are persisted in their own maps.
+                    using namespace DrReach;
+                    Fit sel; int tier = 0;
+                    auto tier_txt = [](const Fit& r) {
+                        if (!r.valid) return std::string("FAILED");
+                        // (no nested Form: its buffer is shared)
+                        const std::string ce = r.c_fixed ? std::string(" (fixed)") : std::string(Form(" +- %.3f", r.eC));
+                        return std::string(Form("chi2 %.1f/%d p %.1e C %.3f", r.chi2, r.ndf, r.pval, r.C)) + ce
+                             + std::string(Form(" A %.3f R %.3f", r.A, r.R))
+                             + (r.r_at_hi ? " (at upper limit)" : r.r_at_lo ? " (at lower limit)" : "")
+                             + std::string(Form(" p %.2f", r.p)) + (r.physical ? "" : " UNPHYSICAL")
+                             + std::string(Form(" nbeyondR %d f0/ffirst %.2f", r.n_beyond_R, r.f0_over_first));
+                    };
+                    if (!cell_hipt) {
+                        sel = FitExpoReach(g, kFitHi + 1e-9, kRMin, cell_T, false, 1., C0, C_lo, C_hi, A_seed);
+                    } else {
+                        const Fit h1 = FitExpoReach(g, kHiPtFitHi, kRMin, cell_T, false, 1., C0, C_lo, C_hi, A_seed);
+                        const bool pinned = CPinned(h1);
+                        const std::string s_xhi = Form("%.2f", kHiPtFitHi);
+                        const std::string s_T   = Form("%.2f", cell_T);
+                        const std::string s_r3  = Form("%.2f,%.2f", kH3RLo, kH3RHi);
+                        std::string line = cell_lab + "\n      H1 [0," + s_xhi + "] C free R<=" + s_T
+                                         + ": " + tier_txt(h1) + (pinned ? "  C pinned" : "  C NOT pinned");
+                        Fit h2, h3;
+                        // user order: (1) [0,0.5] free C; (2) C not pinned OR the fit fails -> C = 1; (3) still difficult
+                        // -> reach in [0.2,0.3] with the baseline "fitted C or 1" (free C if H1 pinned it, else 1)
+                        if (pinned && TierGood(h1)) { sel = h1; tier = 1; }
+                        else {
+                            h2 = FitExpoReach(g, kHiPtFitHi, kRMin, cell_T, true, 1., 1., C_lo, C_hi, A_seed);
+                            line += "\n      H2 C=1 R<=" + s_T + ": " + tier_txt(h2);
+                            if (TierGood(h2)) { sel = h2; tier = 2; }
+                            else {
+                                h3 = FitExpoReach(g, kHiPtFitHi, kH3RLo, kH3RHi, !pinned, 1., pinned ? h1.C : 1., C_lo, C_hi, A_seed);
+                                line += "\n      H3 R in [" + s_r3 + "] C "
+                                        + (pinned ? "free" : "= 1") + ": " + tier_txt(h3);
+                                if (ShapeSane(h3)) { sel = h3; tier = 3; }
+                                else tier = -1;
+                            }
+                        }
+                        line += "\n      -> " + (tier > 0 ? "H" + std::to_string(tier) : std::string("NO TIER (fit_ok = 0)"));
+                        tier_lines.push_back(line);
+                        // Every ATTEMPTED tier is persisted (TFormula expo) so the figure can show what each one gave.
+                        int it = 0;
+                        for (const Fit* t : std::initializer_list<const Fit*>{&h1, &h2, &h3}) {
+                            ++it;
+                            if (!t->valid) continue;
+                            TF1 ft(Form("%s_H%d", CellName("f", step, iy, iz).c_str(), it), M.formula.c_str(), kFitLo, kTF1RangeHi);
+                            ft.SetParNames("A", "#lambda", "p", "C");
+                            ft.SetParameters(t->A, t->lam, t->p, t->C);
+                            ft.SetChisquare(t->chi2); ft.SetNDF(t->ndf);
+                            ft.Write();
+                        }
+                    }
+                    // the stored function: parameters, errors, limits as the reach fit had them (lambda derived, free)
+                    if (sel.valid) {
+                        f->SetParameters(sel.A, sel.lam, sel.p, sel.C);
+                        f->SetParLimits(0, -5.0, 0.0);
+                        f->ReleaseParameter(1);
+                        f->SetParLimits(2, 1.0, 8.0);
+                        if (sel.c_fixed) f->FixParameter(3, sel.C); else f->SetParLimits(3, C_lo, C_hi);
+                        f->SetParameters(sel.A, sel.lam, sel.p, sel.C);
+                        f->SetParError(0, sel.eA); f->SetParError(1, sel.elam); f->SetParError(2, sel.ep);
+                        f->SetParError(3, sel.c_fixed ? 0. : sel.eC);
+                        f->SetChisquare(sel.chi2); f->SetNDF(sel.ndf);
+                    }
+                    reach_done = true; reach_sel = sel;
+                    if (!inclusive && hreachR) {
+                        hreachR->SetBinContent(iy, iz, sel.valid ? sel.R : -1.);
+                        hreachR->SetBinError  (iy, iz, sel.valid ? sel.eR : 0.);
+                        hreachT->SetBinContent(iy, iz, (tier == 3) ? kH3RHi : cell_T);
+                        hfithi ->SetBinContent(iy, iz, cell_hipt ? kHiPtFitHi : kFitHi);
+                        htier  ->SetBinContent(iy, iz, tier);
+                    }
+                }
             } else if (method == "polyu_fixedRp") {
                 // ---- THE STEP-3 SHAPE RESTRICTION FOR THE POLYNOMIAL (user, 2026-09-08) -----
                 // "At dR = 0 the efficiency cannot exceed the plateau." u(0) = 1, so
@@ -1400,17 +1517,19 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 double A_seed = (A0 != 0. ? A0 : 0.2);
                 if (restrict_shape && !(A_seed < -0.2)) A_seed = -0.2;   // also catches NaN
                 if (restrict_shape && A_seed <= -49.5)  A_seed = -1.0;
+                // Plateau-reach constraint (D2): R_p = T(cell) -- the quartic reaches C with zero slope at R_p.
+                const double rp_cell = reach_on ? cell_T : S.flat_onset;
                 if (nocorr) {
                     f->SetParNames("A", "a_{3}", "a_{4}", "R_{p}", "C");
-                    f->SetParameters(A_seed, 0.0, 0.0, S.flat_onset, C0);
+                    f->SetParameters(A_seed, 0.0, 0.0, rp_cell, C0);
                 } else {
                     f->SetParNames("A", "a_{3}", "a_{4}", "R_{p}");
-                    f->SetParameters(A_seed, 0.0, 0.0, S.flat_onset);
+                    f->SetParameters(A_seed, 0.0, 0.0, rp_cell);
                 }
                 f->SetParLimits(0, -50.0, A_lim_hi);
                 f->SetParLimits(1, -100.0, 100.0);
                 f->SetParLimits(2, -100.0, 100.0);
-                f->FixParameter(3, S.flat_onset);
+                f->FixParameter(3, rp_cell);
                 if (nocorr) f->SetParLimits(4, C_lo, C_hi);
             } else if (enh) {
                 // ---- D13 Pb+Pb ENHANCEMENT forms: the constraint FLIPPED to A >= 0 ------------------
@@ -1479,7 +1598,8 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 if (nocorr) f->SetParLimits(3, C_lo, C_hi);
             }
 
-            TFitResultPtr fr = g->Fit(f, "QRNS");
+            TFitResultPtr fr;
+            if (!reach_done) fr = g->Fit(f, "QRNS");
             // expo_enh: the FINAL fit can also rail A at 0 (or fail there) although the chosen seed had A > 0
             // (review 2026-11-14 it.2 #1) -> same flat-C treatment as above: A = 0, R_e and p fixed, refit C only.
             if (method == "expo_enh") {
@@ -1499,8 +1619,9 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                     fr = g->Fit(f, "QRNS");
                 }
             }
-            const bool ok = (fr.Get() != nullptr) && fr->IsValid() && fr->Ndf() > 0;
-            const double chi2ndf = ok ? fr->Chi2() / fr->Ndf() : -1.;
+            const bool ok = reach_done ? (reach_sel.valid && reach_sel.ndf > 0)
+                                       : ((fr.Get() != nullptr) && fr->IsValid() && fr->Ndf() > 0);
+            const double chi2ndf = !ok ? -1. : reach_done ? reach_sel.chi2 / reach_sel.ndf : fr->Chi2() / fr->Ndf();
 
             // Store with a GENEROUS range: a TFormula TF1 evaluates its formula everywhere, but
             // a wide range keeps Draw()/Integral() honest too. The CONSUMER still clamps.
@@ -1598,6 +1719,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     hchi->Write();
     for (TH2D* h : hpar) h->Write();
     hf0->Write(); hstat->Write(); hknot->Write();
+    if (hreachR) { hreachR->Write(); hreachT->Write(); hfithi->Write(); htier->Write(); }
     {
         auto* hi = new TH1D(("h_" + tag + "_plateau_inclusive").c_str(), "", 1, 0., 1.);
         hi->SetDirectory(nullptr);
@@ -1666,6 +1788,21 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 hist_path.c_str(), S.h_prefix.c_str(),
                 violations.empty() ? "PASS" : "reported, not enforced"))
         .Write();
+    if (point_gate)
+        TNamed("point_gate", Form("D6 (user 2026-12-03): dR points with denominator Kish N_eff < %.1f EXCLUDED from the fit / knots "
+                                  "(stored as gexcl_* per cell); %d points excluded in this file", DrReach::kMinPointNeff,
+                                  n_points_gated)).Write();
+    if (reach_on)
+        TNamed("reach_constraint",
+               Form("PLATEAU-REACH CONSTRAINT (pp24_dr_fit_plateau_reach_highpt.md): %s; T = %.2f for |eta^pair| >= %.2f cells, "
+                    "%.2f otherwise; slope tolerance %.0e. HIGH-pT TIERS (expo, pair-pT low edge >= %.2f GeV): fit dR in [0,%.2f]; "
+                    "H1 C free R<=T (accepted if C pinned: sigma_C<=%.2f, |C-1|<=%.2f, and p>=%.0e), H2 C=1 R<=T (p>=%.0e), "
+                    "H3 R in [%.2f,%.2f] (C free if H1 pinned it, else C=1; last resort). Maps h_%s_{reach_R,reach_T,fit_hi,hipt_tier}.",
+                    method == "expo" ? "expo fitted in (A, R, p, C), R = reach radius (slope <= tol beyond), R <= T; stored TF1 in (A, lambda, p, C)"
+                                     : "polyu R_p = T (reaches C with zero slope at R_p)",
+                    DrReach::kTForward, DrEtaAbsMergeInteriorBoundaries().back(), DrReach::kTOther, DrReach::kSlopeTol,
+                    DrReach::RegionSplit(), DrReach::kHiPtFitHi, DrReach::kPinnedMaxErrC, DrReach::kPinnedMaxDevC,
+                    DrReach::kTierMinP, DrReach::kTierMinP, DrReach::kH3RLo, DrReach::kH3RHi, tag.c_str())).Write();
     MCTrigEffBinning::WriteStamp(fout);
     // the mu4 eps form the Step-3/4 numerator was inverse-weighted with travels with the fit, so
     // a consumer can refuse a dR correction derived with another eps (Mu4EffLowPtStitch.h)
@@ -1729,6 +1866,19 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                " carried by 1-2 high-weight pairs): " << enh_suspect_c.size() << "\n";
         for (const auto& c : enh_suspect_c) rep << "#     " << c << "\n";
         rep << "# D13: per-cell R_max overrides in effect: " << kEnhRmaxOverride.size() << "\n";
+    }
+    if (point_gate)
+        rep << "# D6 POINT GATE: dR points with denominator N_eff < " << DrReach::kMinPointNeff
+            << " excluded from the fit / knots: " << n_points_gated << " points (all cells)\n";
+    if (reach_on) {
+        rep << "# PLATEAU-REACH CONSTRAINT (pp24_dr_fit_plateau_reach_highpt.md): "
+            << (method == "expo" ? "expo reach radius R <= T(cell)" : "polyu R_p = T(cell)")
+            << ", T = " << DrReach::kTForward << " (|eta^pair| >= " << DrEtaAbsMergeInteriorBoundaries().back() << ") / "
+            << DrReach::kTOther << " (other cells), slope tolerance " << DrReach::kSlopeTol << "\n";
+        if (method == "expo") {
+            rep << "# HIGH-pT TIERS (pair pT >= " << DrReach::RegionSplit() << " GeV), " << tier_lines.size() << " cells:\n";
+            for (const auto& l : tier_lines) rep << "#   " << l << "\n";
+        }
     }
     rep << "# mean chi2/ndf over " << chi2_all.size() << " converged cells = "
         << (chi2_all.empty() ? "n/a"
