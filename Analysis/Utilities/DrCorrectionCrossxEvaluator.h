@@ -90,7 +90,12 @@ struct DrCorrectionCrossxEvaluator {
     DrCorrectionEvaluator interp;    // DrCorrCrossxFallbackMethod()
     std::string mode, sign;
 
-    enum Route { kExpo = 0, kPoly = 1, kInterp = 2, kParent = 3, kRawStudy = 4, kRawStudyPoly = 5, kRegionB = -1 };
+    enum Route { kExpo = 0, kPoly = 1, kInterp = 2, kParent = 3, kRawStudy = 4, kRawStudyPoly = 5, kRegionB = -1,
+                 kRegionBNone = -2 };
+    // kRegionBNone: region-B cell (served only with serve_region_b) with neither expo nor interp accepted -- the CALLER
+    // (PairTrigEffCrossxEvaluator, region-B mode "dr_fit") must use its single-value fallback there (HasRegionBCurve).
+    bool serve_region_b = false;   // pp24_dr_fit_plateau_reach_highpt.md: region B by the high-pT dR tiers
+    int  n_cells_region_b = 0, n_cells_region_b_none = 0;
     // kRawStudy / kRawStudyPoly: the raw-bin placeholder of the cell's PRIMARY evaluator (expo / poly), comparison grouping only
     // Per-cell routing decided ONCE at load time; kRegionB marks the top two pair-pT bins, which
     // this struct does not serve.
@@ -123,17 +128,25 @@ struct DrCorrectionCrossxEvaluator {
     // accepted for comparisons: a cell with neither its primary nor `interp` accepted is routed to
     // DrCorrectionEvaluator's own raw-bin placeholder (kRawStudy, counted and printed) instead of throwing -- the
     // comparison must be drawable; the cross-section's grouping still throws there.
+    // `sign_in`: the series (DrCorrCrossxSignFor; "ss" since 2026-12-03 for same-sign pairs). `serve_region_b`: also route the
+    // region-B pair-pT bins (expo high-pT tiers -> interp; no polynomial there; a cell with neither = kRegionBNone).
     void Load(const DrCorrSample& cfg, bool use_tight_wp, bool fine_low_pt_in = false,
-              const std::string& mode_in = DrCorrCrossxMode())
+              const std::string& mode_in = DrCorrCrossxMode(), const std::string& sign_in = DrCorrCrossxSign(),
+              bool serve_region_b_in = false)
     {
         mode = mode_in;
+        serve_region_b = serve_region_b_in;
+        if (serve_region_b && fine_low_pt_in)
+            throw std::runtime_error("DrCorrectionCrossxEvaluator: region B by dR fits is defined on the coarse grid only");
         if (!DrCorrIsCrossxGrouping(mode))
             throw std::runtime_error("DrCorrectionCrossxEvaluator: grouping '" + mode + "' is neither the crossx one ('"
                                      + DrCorrCrossxMode() + "') nor the comparison one ('" + DrCorrCrossxAltMode() + "')");
         const bool study = (mode != DrCorrCrossxMode());   // the COMPARISON grouping (3-group fold since D50)
         if (mode == "nocorr_9eta" && fine_low_pt_in)
             throw std::runtime_error("DrCorrectionCrossxEvaluator: the 9-eta^pair grouping has no fine pair-pT variant");
-        sign = DrCorrCrossxSign();
+        sign = sign_in;
+        if (sign != "os" && sign != "ss")
+            throw std::runtime_error("DrCorrectionCrossxEvaluator: sign series must be \"os\" or \"ss\", got '" + sign + "'");
         fine_low_pt = fine_low_pt_in;
         if (fine_low_pt != MCTrigEffPairPt::UseFineLowPt())
             throw std::runtime_error(std::string("DrCorrectionCrossxEvaluator: fine_low_pt = ")
@@ -267,6 +280,30 @@ struct DrCorrectionCrossxEvaluator {
                         "delivering an unmeasured correction.");
                 }
             }
+        if (serve_region_b) {
+            // REGION B by the high-pT dR tiers (pp24_dr_fit_plateau_reach_highpt.md §3c): expo (whatever tier the fit stage
+            // delivered) -> interp; no polynomial; neither -> kRegionBNone (the caller's single-value fallback, never a throw).
+            for (int iy = n_pt_region_a + 1; iy <= npt; ++iy)
+                for (int iz = 1; iz <= neta; ++iz) {
+                    const std::string cell = Form("pair pT [%g,%g) x eta^pair [%g,%g)", ax->GetBinLowEdge(iy), ax->GetBinUpEdge(iy),
+                                                  ay->GetBinLowEdge(iz), ay->GetBinUpEdge(iz));
+                    ++n_cells_region_b;
+                    if (expo.cells[iy - 1][iz - 1].HasCurve()) {
+                        route[iy - 1][iz - 1] = kExpo;
+                        std::cout << "  region-B cell " << cell << ": " << DrCorrCrossxMethod() << " (high-pT tier "
+                                  << expo.HiPtTier(iy, iz) << ")" << std::endl;
+                    } else if (interp.cells[iy - 1][iz - 1].HasCurve()) {
+                        route[iy - 1][iz - 1] = kInterp;
+                        std::cout << "  ** region-B cell " << cell << ": " << DrCorrCrossxMethod() << " REJECTED -> "
+                                  << DrCorrCrossxFallbackMethod() << std::endl;
+                    } else {
+                        route[iy - 1][iz - 1] = kRegionBNone;
+                        ++n_cells_region_b_none;
+                        std::cout << "  ** region-B cell " << cell << ": NO accepted dR curve -> the caller's single-value "
+                                     "fallback" << std::endl;
+                    }
+                }
+        }
         std::cout << "DrCorrectionCrossxEvaluator: " << n_pt_region_a * neta << " region-A cells routed -- "
                   << n_cells_expo << " on " << DrCorrCrossxMethod() << ", " << n_cells_poly << " on "
                   << DrCorrCrossxPolyMethod() << " (" << n_cells_poly_primary << " asked for it), "
@@ -299,6 +336,9 @@ struct DrCorrectionCrossxEvaluator {
             throw std::runtime_error(Form("DrCorrectionCrossxEvaluator::Eval: pair pT = %.2f GeV is in "
                 "region B (the single-value pair efficiency), which this struct does not serve. "
                 "Route the pair through PairTrigEffCrossxEvaluator.", pair_pt));
+        if (r == kRegionBNone)
+            throw std::runtime_error(Form("DrCorrectionCrossxEvaluator::Eval: region-B cell at pair pT = %.2f GeV, eta^pair = "
+                "%.2f has no accepted dR curve -- ask HasRegionBCurve() first", pair_pt, pair_eta));
         if (r == kPoly)   { ++n_poly;   return poly  .Eval(dr, pair_pt, pair_eta); }
         if (r == kInterp) { ++n_interp; return interp.Eval(dr, pair_pt, pair_eta); }
         if (r == kParent) { ++n_parent; return parent->Eval(dr, pair_pt, pair_eta); }
@@ -306,6 +346,17 @@ struct DrCorrectionCrossxEvaluator {
         if (r == kRawStudyPoly) { ++n_raw_study; return poly.Eval(dr, pair_pt, pair_eta); }
         ++n_expo;
         return expo.Eval(dr, pair_pt, pair_eta);
+    }
+
+    // Region-B mode "dr_fit": does the cell of this pair deliver a dR curve? (false -> the caller's single-value fallback)
+    bool HasRegionBCurve(double pair_pt, double pair_eta) const
+    {
+        if (!serve_region_b) return false;
+        const int iy = expo.h_fit_ok->GetXaxis()->FindBin(pair_pt);
+        const int iz = expo.h_fit_ok->GetYaxis()->FindBin(DrCorrectionEvaluator::CellLookupEta(pair_eta, expo.eta_folded));
+        if (iy <= n_pt_region_a || iy > expo.h_fit_ok->GetNbinsX() || iz < 1 || iz > expo.h_fit_ok->GetNbinsY()) return false;
+        const int r = route[iy - 1][iz - 1];
+        return r == kExpo || r == kInterp;
     }
 
     void PrintStats()

@@ -100,7 +100,8 @@ log "PTVAR=${PTVAR} (suffix '${PSUF}'), compiling"
 ( cd "${RDF_DIR}" && for m in FillMCTrigEffHists FillMCTrigEffPairEff FillMCTrigEffClosure; do
     root -l -b -q -e ".L ${m}.cxx+" >"${LOG_DIR}/compile_${m}.log" 2>&1 || exit 1; done ) || fail "compile (RDF)"
 ( cd "${PLOT_DIR}" && for m in plot_mc_trig_eff fit_dr_corrections plot_dr_correction_fits plot_mc_trig_eff_closure plot_mc_trig_eff_closure_eta_mass \
-                                 plot_dr_fit_compr_3_vs_9_paireta plot_mc_trig_eff_closure_compr_3_vs_9_paireta plot_mc_trig_eff_closure_compare; do
+                                 plot_dr_fit_compr_3_vs_9_paireta plot_mc_trig_eff_closure_compr_3_vs_9_paireta plot_mc_trig_eff_closure_compare \
+                                 plot_mc_trig_eff_closure_regionB_compare; do
     root -l -b -q -e ".L ${m}.cxx+" >"${LOG_DIR}/compile_${m}.log" 2>&1 || exit 1; done ) || fail "compile (plot)"
 grep -l "Error in <ACLiC>\|Compilation failed" "${LOG_DIR}"/compile_*.log && fail "ACLiC errors"
 
@@ -141,14 +142,17 @@ if (( PRIMARY )); then
     (( 5 >= FIRST_STAGE )) && check_artifact "${TE}/pair_eff/pair_trig_eff_pp24_full.root" provenance "$t" "single-value pair efficiency"
 fi
 
-for g in ${GROUPINGS}; do
-    t=$(date +%s); run 6 "${RDF_DIR}" "closure_${g}" "FillMCTrigEffClosure.cxx+(\"pp_full\", true, \"${g}\")"
+# opposite sign (nominal) and, since 2026-12-03 (pp24_dr_fit_plateau_reach_highpt.md), same sign (own dR fits; file suffix _ss)
+for g in ${GROUPINGS}; do for s in os ss; do
+    [[ "${s}" == ss && "${PRIMARY}" != 1 ]] && continue
+    SSUF=""; [[ "${s}" == ss ]] && SSUF="_ss"
+    t=$(date +%s); run 6 "${RDF_DIR}" "closure_${g}_${s}" "FillMCTrigEffClosure.cxx+(\"pp_full\", true, \"${g}\", \"${s}\")"
     if (( 6 >= FIRST_STAGE )); then
-        CL="${TE}/closure/mc_trig_eff_closure_pp24_full${PSUF}_${g}.root"
-        check_artifact "${CL}" h_closure_all_os_den "$t" "closure ${g}"; check_form "${CL}"
-        grep -h "inclusive closure" "${LOG_DIR}/closure_${g}.log" | sed 's/^/  /'
+        CL="${TE}/closure/mc_trig_eff_closure_pp24_full${PSUF}_${g}${SSUF}.root"
+        check_artifact "${CL}" h_closure_all_os_den "$t" "closure ${g} ${s}"; check_form "${CL}"
+        grep -h "inclusive closure" "${LOG_DIR}/closure_${g}_${s}.log" | sed 's/^/  /'
     fi
-done
+done; done
 
 for g in ${GROUPINGS}; do
     run 7 "${PLOT_DIR}" "plot_closure_${g}" "plot_mc_trig_eff_closure.cxx+(\"pp_full\", true, \"${g}\")"
@@ -158,6 +162,9 @@ done
 
 if (( PRIMARY )); then
     run 8 "${PLOT_DIR}" compr_dr_fit 'plot_dr_fit_compr_3_vs_9_paireta.cxx+("pp_full", true)'
+    for g in ${GROUPINGS}; do
+        run 8 "${PLOT_DIR}" "regionB_compare_${g}" "plot_mc_trig_eff_closure_regionB_compare.cxx+(\"pp_full\", true, \"${g}\")"
+    done
     run 8 "${PLOT_DIR}" compr_closure_applied 'plot_mc_trig_eff_closure_compr_3_vs_9_paireta.cxx+(true)'
     run 8 "${PLOT_DIR}" compr_closure_cascade 'plot_mc_trig_eff_closure_compare.cxx+("pp_full", true)'
 fi

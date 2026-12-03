@@ -59,9 +59,16 @@
 // correction (eps1*eps2 only, as before this change) and are COUNTED -- the signal region has no
 // upper pair-pT cut, so a handful of pairs above 150 GeV exist and land in histogram overflow.
 // =================================================================================================
+// 2026-12-03 (docs/tracking/pp24_dr_fit_plateau_reach_highpt.md, user): SAME-SIGN pairs use the SAME-SIGN eps_dR fits in
+// region A (dr_ss; D2 kept only for the region-B single-value numbers), and region B has a second procedure, "dr_fit":
+// eps1 eps2 eps_dR(dR; cell, sign) with the high-pT fit tiers (expo -> interp), the single-value number only in a cell with
+// no accepted dR curve (counted). The mode is PairTrigEffCrossxRegionBMode() unless the caller passes one (closure study).
 struct PairTrigEffCrossxEvaluator {
 
-    DrCorrectionCrossxEvaluator dr;                 // region A
+    DrCorrectionCrossxEvaluator dr;                 // region A (and region B in mode "dr_fit"), opposite sign
+    DrCorrectionCrossxEvaluator dr_ss;              // the same, same sign (not loaded on the fine low-pT closure grid)
+    bool have_ss = false;
+    std::string regb_mode;
     PairTrigEffEvaluator        sv;                 // region B, the nominal (un-merged) cells
     PairTrigEffEvaluator        sv_fallback;        // region B, D1 -- loaded only if configured
     bool                        have_fallback = false;
@@ -80,14 +87,20 @@ struct PairTrigEffCrossxEvaluator {
 
     // ATOMIC: Eval() runs inside RDF lambdas under ImplicitMT.
     std::atomic<long long> n_eval{0}, n_a{0}, n_b{0}, n_b_fallback{0}, n_outside{0}, n_cap{0};
+    std::atomic<long long> n_ss{0}, n_b_dr{0}, n_b_dr_sv_fallback{0};
 
     // `fine_low_pt`: region A on the fine low-pT pair-pT grid (MC closure ONLY, MCTRIGEFF_PAIRPT_FINE;
     // docs/tracking/mu4_low_pt_interp_dr_fine_pt.md §3d). Region B is unchanged either way.
     // `dr_mode`: the eps_dR cell grouping of region A -- the crossx's DrCorrCrossxMode() ("nocorr_9eta", 9 signed eta^pair
     // cells, since 2026-11-15 D50), or the 3-|eta^pair| fold DrCorrCrossxAltMode() ("nocorr", COMPARISON, MC closure only).
     void Load(const DrCorrSample& cfg, bool use_tight_wp, bool fine_low_pt = false,
-              const std::string& dr_mode = DrCorrCrossxMode())
+              const std::string& dr_mode = DrCorrCrossxMode(),
+              const std::string& regb_mode_in = PairTrigEffCrossxRegionBMode())
     {
+        regb_mode = regb_mode_in;
+        if (!PairTrigEffIsRegionBMode(regb_mode))
+            throw std::runtime_error("PairTrigEffCrossxEvaluator: unknown region-B mode '" + regb_mode + "'");
+        const bool regb_dr = (regb_mode == "dr_fit");
         static const ParamsSet pms{};
         const std::vector<double>& e = pms.pair_pt_coarse_bins;
         n_pt_total = (int)e.size() - 1;
@@ -96,11 +109,16 @@ struct PairTrigEffCrossxEvaluator {
         p_lo = e.front(); p_split = e[n_pt_total - 2]; p_hi = e.back();
 
         // ---- region A
-        dr.Load(cfg, use_tight_wp, fine_low_pt, dr_mode);
-        if ((!fine_low_pt && dr.n_pt_region_a != n_pt_total - 2) ||
-            std::fabs(dr.pt_cell_edges[dr.n_pt_region_a] - p_split) > 1e-6)
-            throw std::runtime_error("PairTrigEffCrossxEvaluator: the dR cascade's region A does not end "
-                                     "at the canonical split edge -- stale fit file");
+        dr.Load(cfg, use_tight_wp, fine_low_pt, dr_mode, DrCorrCrossxSignFor(false), regb_dr);
+        have_ss = !fine_low_pt;
+        if (have_ss) dr_ss.Load(cfg, use_tight_wp, fine_low_pt, dr_mode, DrCorrCrossxSignFor(true), regb_dr);
+        for (const DrCorrectionCrossxEvaluator* d : {&dr, &dr_ss}) {
+            if (d == &dr_ss && !have_ss) continue;
+            if ((!fine_low_pt && d->n_pt_region_a != n_pt_total - 2) ||
+                std::fabs(d->pt_cell_edges[d->n_pt_region_a] - p_split) > 1e-6)
+                throw std::runtime_error("PairTrigEffCrossxEvaluator: the dR cascade's region A does not end "
+                                         "at the canonical split edge -- stale fit file");
+        }
 
         // ---- region B
         const std::string sv_file = PairTrigEff::FileName(cfg.sample_dir, cfg.mc_label,
@@ -195,11 +213,23 @@ struct PairTrigEffCrossxEvaluator {
             return e1d * e2d;
         }
         double v;
+        const bool ss = (q1 * q2 > 0);
+        if (ss) {
+            ++n_ss;
+            if (!have_ss)
+                throw std::runtime_error("PairTrigEffCrossxEvaluator: same-sign pair on the fine low-pT grid, which has no "
+                                         "same-sign dR fits");
+        }
+        DrCorrectionCrossxEvaluator& d = ss ? dr_ss : dr;
         if (pair_pt < p_split) {
             ++n_a;
-            v = e1d * e2d * dr.Eval(dr_, pair_pt, pair_eta);
+            v = e1d * e2d * d.Eval(dr_, pair_pt, pair_eta);
+        } else if (regb_mode == "dr_fit" && d.HasRegionBCurve(pair_pt, pair_eta)) {
+            ++n_b; ++n_b_dr;
+            v = e1d * e2d * d.Eval(dr_, pair_pt, pair_eta);
         } else {
             ++n_b;
+            if (regb_mode == "dr_fit") ++n_b_dr_sv_fallback;
             const int ix = sv.Hist()->GetXaxis()->FindFixBin(pair_pt);
             const int iz = sv.Hist()->GetYaxis()->FindFixBin(std::fabs(pair_eta));
             const int k  = ix - (n_pt_total - 1);
@@ -231,7 +261,11 @@ struct PairTrigEffCrossxEvaluator {
                   << n_outside << " outside [" << p_lo << ", " << p_hi << ") GeV or the |eta| groups ("
                   << pct(n_outside) << "%, singles product only), " << n_cap
                   << " capped at eps_trig = 1 (" << pct(n_cap) << "%)" << std::endl;
+        std::cout << "PairTrigEffCrossxEvaluator: region-B mode '" << regb_mode << "'; same-sign pairs " << n_ss
+                  << " (region A on the same-sign dR fits); region B on dR fits " << n_b_dr
+                  << ", on the single-value fallback in dR mode " << n_b_dr_sv_fallback << std::endl;
         dr.PrintStats();
+        if (have_ss) dr_ss.PrintStats();
         eps_mc.PrintStats("region-B SF denominator");
     }
 };
