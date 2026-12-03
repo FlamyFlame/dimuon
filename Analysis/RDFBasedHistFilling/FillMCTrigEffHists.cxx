@@ -137,7 +137,7 @@ using namespace std;
 #include "CommonEffcyConfig.h"
 #include "../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 #include "../plotting_codes/trig_effcy/mc_based/dr_correction_sample_cfg.h"   // DrCorrSample + product-file helpers
-#include "../MuonObjectsParamsAndHelpers/OverlayEventGeometryWeight.h"   // OVERLAY_EVGEO_STUDY (Step 1, D17 study)
+#include "../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"   // D26 event-geometry weights (+ D17 study switch)
 
 namespace MCTrigEff {
 
@@ -696,14 +696,18 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     const SampleConfig cfg = GetSampleConfig(sample, use_tight_wp, overlay_year, ctr_bin);
     // VERTEX-Z WEIGHT EFFICIENCY-IMPACT STUDY (env OVERLAY_EVGEO_STUDY = ntrk | ntrk_vtxz; D17 of
     // docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md): Step 1 of the overlay FULL sample ONLY, weight
-    // ev_weight x OverlayEvGeo::StudyFactor, centrality = OCCUPANCY-matched (OverlayEvGeo::OccupancyCentrality, D13)
-    // instead of ev_centrality, Step 2 skipped, output suffix _evgeo_<variant>. Unset = nominal (unchanged).
+    // ev_weight x OverlayEvGeo::StudyFactor (ntrk_vtxz = the D26 nominal Factor), occupancy centrality as the nominal (D26),
+    // Step 2 skipped, output suffix _evgeo_<variant>. Unset = nominal.
     const std::string evgeo = OverlayEvGeo::StudyVariant();
     if (!evgeo.empty() && (sample != "overlay" || do_step3 || do_step4 || do_sanity || corrected_mc || sf_closure ||
                            book_kn_stats || MCTrigEffBinning::IsTruth() || gSystem->Getenv("MCTRIGEFF_NO_GAPCUT") ||
                            SinglesPt80() || SinglesQEta002()))
         throw std::invalid_argument("FillMCTrigEffHists: OVERLAY_EVGEO_STUDY is defined for the nominal Step 1 of the "
                                     "overlay FULL sample only");
+    // D26 (pbpb_overlay_full_efficiencies.md, user 2026-12-02): the overlay FULL sample carries the event-geometry weights
+    // (vertex z + N_trk^{HI Tight}) and the OCCUPANCY-matched centrality on EVERY tree read here (Steps 1-4, sanity, kn split):
+    // OverlayEvGeo::ApplySingle / ApplyPair redefine ev_weight / weight and ev_centrality / avg_centrality on the root node.
+    const bool kEvGeo = (sample == "overlay");
     const bool mu4_stitch = (sample == "pp" || sample == "pp_full") && !corrected_mc
                             && !MCTrigEffBinning::IsTruth();   // pp24 only: NOT noovl (Pb+Pb-conditions diagnostic)
 
@@ -878,7 +882,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     // TODO (D39a, future agent): the FULL sample (b 0-12 fm, 0-65 %) must deliver every Pb+Pb centrality bin
     // over 0-80 % -- loop CTR_BIN in the drivers (run_mc_trigeff_round7.sh), one product set per bin.
     const std::string sel_single_full = cfg.is_overlay
-        ? sel_single + " && " + cfg.ctr_cut(evgeo.empty() ? "ev_centrality" : "occ_centrality")
+        ? sel_single + " && " + cfg.ctr_cut("ev_centrality")
         : sel_single;
 
     // Steps 2 and 4 (both legs must pass the analysis muon definition + the forward low-pT veto).
@@ -984,6 +988,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         // =====================================================================
         rdf_store.emplace_back(std::make_unique<ROOT::RDataFrame>("muon_tree", singles_file));
         ROOT::RDF::RNode ds = *rdf_store.back();
+        if (kEvGeo) ds = OverlayEvGeo::ApplySingle(ds, singles_file);   // D26
         {   // n_vtx is REQUIRED here. Without it the `n_vtx == 1` filter cannot be built, and
             // silently dropping the requirement would turn the sanity check into a no-op that
             // looks like it passed. Fail loudly instead.
@@ -1059,6 +1064,10 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         // SAMPLE BEING INVERSE-WEIGHTED, and the sample being weighted here is the corrected one).
         evaluator = new MCEffEvaluator();  // heap: must outlive the lazy RDF loops
         evaluator->LoadFits(DrCorrSinglesFitFile(cfg.products, use_tight_wp, corr_suf), mu4_stitch);
+        if (kEvGeo) {   // D26: the inverse-weight eps must be fitted on the event-geometry-weighted Step 1
+            std::unique_ptr<TFile> ff(TFile::Open(DrCorrSinglesFitFile(cfg.products, use_tight_wp, corr_suf).c_str(), "READ"));
+            OverlayEvGeo::RequireStamp(ff.get(), "FillMCTrigEffHists (Step-3/4 singles fits)");
+        }
         check_fine(evaluator);
 
         for (const auto& tree : pair_trees) {
@@ -1066,7 +1075,8 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
             MCTrigEffPairSel::RequirePairWpColumn(rdf_store.back()->GetColumnNames(), pair_wp_col,
                                                   cfg.pair_file + ":" + tree + " (Step 4)");
             for (int leg = 1; leg <= 2; ++leg) {
-                ROOT::RDF::RNode dl = AliasLeg(*rdf_store.back(), leg, wp_col, pair_wp_col);
+                ROOT::RDF::RNode dl = AliasLeg(kEvGeo ? OverlayEvGeo::ApplyPair(*rdf_store.back(), cfg.pair_file)   // D26
+                                                      : ROOT::RDF::RNode(*rdf_store.back()), leg, wp_col, pair_wp_col);
                 dl = dl.Filter(sel_pair_full, tree + Form(" step4 leg%d selection", leg));
 
                 // Sign-integrated + per-sign copies, exactly as Step 3 (round 9). The per-sign
@@ -1187,16 +1197,9 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         // =====================================================================
         rdf_store.emplace_back(std::make_unique<ROOT::RDataFrame>("muon_tree", singles_file));
         ROOT::RDF::RNode ds = *rdf_store.back();
-        if (evgeo.empty()) {
-            ds = ds.Define("w", "(double)ev_weight");
-        } else {   // D17 study: event-geometry factor + occupancy-matched centrality (see OVERLAY_EVGEO_STUDY above)
-            OverlayEvGeo::CheckNtpFile(singles_file);
-            ds = ds.Define("occ_centrality", [](int n) { return OverlayEvGeo::OccupancyCentrality(n); }, {"ev_ntrk_HItight"})
-                   .Define("w", [evgeo](float w0, int kin, int beam, int z, int b, float wz, int n) {
-                               return (double)w0 * OverlayEvGeo::StudyFactor(evgeo, kin, beam, z, b, wz, n); },
-                           {"ev_weight", "ev_kin", "ev_beam", "ev_cfg_vtxz", "ev_cfg_b", "ev_w_vtxz", "ev_ntrk_HItight"});
-        }
-        ds = ds.Define("q_eta", "(float)(charge * eta)")   // RECO q*eta: the gap cut (a selection)
+        if (kEvGeo) ds = OverlayEvGeo::ApplySingle(ds, singles_file, evgeo);   // D26 (+ D17 study variant, suffixed output)
+        ds = ds.Define("w", "(double)ev_weight")
+               .Define("q_eta", "(float)(charge * eta)")   // RECO q*eta: the gap cut (a selection)
                .Filter(sel_single_full, "singles selection");
         // Binning columns: the muon sign split, pT, eta, phi and q*eta of every Step-1 histogram.
         ds = MCTrigEffBinning::DefineSingleColumns(ds);
@@ -1275,7 +1278,8 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
             MCTrigEffPairSel::RequirePairWpColumn(rdf_store.back()->GetColumnNames(), pair_wp_col,
                                                   cfg.pair_file + ":" + tree + " (Step 2)");
             for (int leg = 1; leg <= 2; ++leg) {
-                ROOT::RDF::RNode dl = AliasLeg(*rdf_store.back(), leg, wp_col, pair_wp_col);
+                ROOT::RDF::RNode dl = AliasLeg(kEvGeo ? OverlayEvGeo::ApplyPair(*rdf_store.back(), cfg.pair_file)   // D26
+                                                      : ROOT::RDF::RNode(*rdf_store.back()), leg, wp_col, pair_wp_col);
                 dl = dl.Define("lg_q_eta", "(float)(lg_charge * lg_eta)")
                        .Filter(sel_pair_full, tree + Form(" leg%d selection", leg));
 
@@ -1323,6 +1327,10 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         // corrected mode -- §3.3 requires the ε of the sample being inverse-weighted.
         evaluator = new MCEffEvaluator();  // heap: must outlive the lazy RDF loops
         evaluator->LoadFits(DrCorrSinglesFitFile(cfg.products, use_tight_wp, corr_suf), mu4_stitch);
+        if (kEvGeo) {   // D26: the inverse-weight eps must be fitted on the event-geometry-weighted Step 1
+            std::unique_ptr<TFile> ff(TFile::Open(DrCorrSinglesFitFile(cfg.products, use_tight_wp, corr_suf).c_str(), "READ"));
+            OverlayEvGeo::RequireStamp(ff.get(), "FillMCTrigEffHists (Step-3/4 singles fits)");
+        }
         check_fine(evaluator);
 
         // pp: pair fires 2mu4; overlay (PbPb cross term): both legs mu4-matched
@@ -1333,6 +1341,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
             MCTrigEffPairSel::RequirePairWpColumn(rdf_store.back()->GetColumnNames(), pair_wp_col,
                                                   cfg.pair_file + ":" + tree + " (Step 3)");
             ROOT::RDF::RNode dp = *rdf_store.back();
+            if (kEvGeo) dp = OverlayEvGeo::ApplyPair(dp, cfg.pair_file);   // D26
             dp = dp.Alias("pair_wp", pair_wp_col)
                    .Alias("m1_pt", "m1.pt").Alias("m1_eta", "m1.eta").Alias("m1_charge", "m1.charge")
                    .Alias("m1_wp", "m1." + wp_col).Alias("m1_passmu4", "m1.passmu4")
@@ -1506,6 +1515,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                                                           cfg.pair_file + ":" + ktree
                                                           + " (Step 3 kn-split)");
                     ROOT::RDF::RNode dk = *rdf_store.back();
+                    if (kEvGeo) dk = OverlayEvGeo::ApplyPair(dk, cfg.pair_file);   // D26
                     dk = dk.Alias("pair_wp", pair_wp_col)
                            .Alias("m1_pt", "m1.pt").Alias("m1_eta", "m1.eta").Alias("m1_charge", "m1.charge")
                            .Alias("m1_wp", "m1." + wp_col).Alias("m1_passmu4", "m1.passmu4")
@@ -1573,6 +1583,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     for (auto& kv : hists2D) kv.second->Write(kv.first.c_str());
     for (auto& kv : hists3D) kv.second->Write(kv.first.c_str());
     MCTrigEffBinning::WriteStamp(&fout);
+    if (kEvGeo) TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();   // D26 provenance
     if (!evgeo.empty())
         TNamed("overlay_evgeo_study", (evgeo + ", weights " + OverlayEvGeo::Get().tag + ", occupancy centrality "
                                        + std::to_string(cfg.products.ctr_lo) + "-" + std::to_string(cfg.products.ctr_hi) + " %").c_str()).Write();

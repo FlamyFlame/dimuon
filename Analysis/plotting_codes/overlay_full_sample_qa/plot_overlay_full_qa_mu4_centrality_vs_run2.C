@@ -35,6 +35,7 @@
 #include <TStyle.h>
 #include <TSystem.h>
 #include <ROOT/RDataFrame.hxx>
+#include "../../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"   // D26 event-geometry weights
 #include <array>
 #include <cmath>
 #include <cstdio>
@@ -117,7 +118,9 @@ void plot_overlay_full_qa_mu4_centrality_vs_run2(
     const auto& qb = cfg.q_eta_proj_ranges_coarse_incl_gap_run2;
     const int nQ = qb.size(), nP = pt_int.size(), nC = cents.size();
 
-    ROOT::RDataFrame d0("muon_tree", mu4_file);
+    ROOT::RDataFrame d_raw("muon_tree", mu4_file);
+    // D26: event-geometry weights + OCCUPANCY-matched centrality (ev_weight, ev_centrality redefined)
+    ROOT::RDF::RNode d0 = OverlayEvGeo::ApplySingle(d_raw, mu4_file);
     if (*d0.Filter("ev_cfg_b == 3").Count() > 0) throw std::runtime_error("input holds \"12+\" muons");
     auto d = d0.Filter("pass_tight").Define("qeta", "charge * eta").Define("w", "(double)ev_weight").Define("w2", "(double)ev_weight * (double)ev_weight");
     // book Sum w, Sum w^2 for den and num per (cent, q, pT interval)
@@ -190,7 +193,7 @@ void plot_overlay_full_qa_mu4_centrality_vs_run2(
         if (ip == nP - 1) {   // 8-20 GeV panel: its lower part is empty
             auto* lg = new TLegend(0.20, 0.13, 0.97, 0.34); keep.push_back(lg);
             lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.040);
-            lg->AddEntry(g3, "Run 3 Pythia8+HIJING MC, q#eta average", "pe");
+            lg->AddEntry(g3, "#splitline{Run 3 Pythia8+HIJING MC,}{occupancy centrality, q#eta average}", "pe");
             lg->AddEntry(g2, "Run 2 data, q#eta-integrated", "pe");
             lg->Draw();
         }

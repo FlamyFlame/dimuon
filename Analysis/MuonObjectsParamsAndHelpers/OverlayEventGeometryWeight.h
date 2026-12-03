@@ -19,7 +19,8 @@
 //   centrality (percent, 0..99) = OverlayEvGeo::OccupancyCentrality(ntrk_HItight);
 // Event-level inputs: single muons -> ev_kin, ev_beam, ev_cfg_vtxz, ev_cfg_b, ev_w_vtxz, ev_ntrk_HItight (MuonPbPbExtra, files
 // written from 2026-11-26); pairs -> m1.ev_kin ... m1.ev_w_vtxz, ntrk_HItight (pair level).
-// Switch: env OVERLAY_EVGEO_WEIGHT = unset (use the default tag) | <tag> | "off" (factor 1, for before/after comparisons only).
+// Switch: env OVERLAY_EVGEO_WEIGHT = unset (use the default tag) | <tag> | "off" (factor 1; only for the weight-derivation
+//         before/after views -- the FULL efficiency consumers (OverlayEventGeometryRDF.h, D26) throw on it).
 // Thread-safe after the first call (static local init; read-only tables; no TGraph in the event loop).
 #pragma once
 #include <algorithm>

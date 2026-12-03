@@ -240,7 +240,7 @@ void CheckProduct(const PairRecoEffSample& S, const MigrationCells& C, TFile* fm
     ev.Load(S.RecoBinnedFile(), tight_WP);
     if (ev.pt_binning != S.pt_binning_name)
         throw std::runtime_error("product pT binning '" + ev.pt_binning + "' != sample's '" + S.pt_binning_name + "'");
-    const std::string want = Form("FCal centrality %d-%d %%", S.ctr_lo, S.ctr_hi);
+    const std::string want = Form("%s %d-%d %%", S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi);
     std::unique_ptr<TFile> fp(TFile::Open(S.RecoBinnedFile().c_str(), "READ"));
     if (!fp || fp->IsZombie()) throw std::runtime_error("cannot open product " + S.RecoBinnedFile());
     for (TFile* f : {fm, fp.get()}) {

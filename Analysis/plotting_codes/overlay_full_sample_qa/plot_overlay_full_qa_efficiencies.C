@@ -32,7 +32,7 @@
 //          30-50, 50-80 % (50-80 drawn only if usable: >= half of its (q*eta, pT) cells pass the N_eff mask;
 //          show_ctr50_80 overrides).
 //          reco -> the Run 2 Appendix F.1 classes (ATL-COM-PHYS-2021-1094 Figs. 86-92; user 2026-11-11):
-//          0-10, 10-20, 20-30, 30-40, 40-50, 50-60, 60-80 %. ev_centrality = 1% class from the 2023 FCal edges
+//          0-10, 10-20, 20-30, 30-40, 40-50, 50-60, 60-80 %. ev_centrality = 1% OCCUPANCY-matched class (D26: OverlayEvGeo::ApplySingle; was the 2023 FCal edges)
 //          (FCal_ET_Bins_PbPb2023, computed in the NTP; -1 beyond 85%). A class whose Run 3 cells all fail the
 //          N_eff mask (60-80 %: b 9-12 fm reaches only ~65 %) shows Run 2 alone in its own canvas.
 //   b    : ev_cfg_b index -> FullSimSampleType.h OverlayPbPb24BLabels() (0-5, 5-9, 9-12 fm). "12+" (index 3,
@@ -76,6 +76,7 @@
 #include <TSystem.h>
 #include <TGraphAsymmErrors.h>
 #include <ROOT/RDataFrame.hxx>
+#include "../../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"   // D26 event-geometry weights
 
 #include <algorithm>
 #include <array>
@@ -132,7 +133,7 @@ std::vector<EvClass> CentralityClasses() {
     for (size_t i = 0; i + 1 < e.size(); ++i) {
         const int lo = e[i], hi = e[i + 1];
         v.push_back({"ctr" + std::to_string(lo) + "_" + std::to_string(hi),
-                     std::to_string(lo) + "-" + std::to_string(hi) + "%",
+                     std::to_string(lo) + "-" + std::to_string(hi) + "% occupancy",
                      "ev_centrality >= " + std::to_string(lo) + " && ev_centrality < " + std::to_string(hi),
                      true, lo, hi});
     }
@@ -146,7 +147,7 @@ std::vector<EvClass> Run2CentralityClasses() {
     std::vector<EvClass> v;
     for (const auto& x : c) {
         const int lo = x[0], hi = x[1];
-        EvClass e{"ctr" + std::to_string(lo) + "_" + std::to_string(hi), std::to_string(lo) + "-" + std::to_string(hi) + "%",
+        EvClass e{"ctr" + std::to_string(lo) + "_" + std::to_string(hi), std::to_string(lo) + "-" + std::to_string(hi) + "% occupancy",
                   "ev_centrality >= " + std::to_string(lo) + " && ev_centrality < " + std::to_string(hi), true, lo, hi};
         e.run2_cent = x[2];
         v.push_back(e);
@@ -267,7 +268,10 @@ void RunOne(const EffSpec& s, const std::string& outdir, const std::string& wp, 
     std::cout << "\n==== " << s.name << " efficiency (" << wp << ") ====\n  input: " << s.file << "\n";
     if (gSystem->AccessPathName(s.file.c_str())) throw std::runtime_error("input missing: " + s.file);
 
-    ROOT::RDataFrame df0("muon_tree", s.file);
+    ROOT::RDataFrame df_raw("muon_tree", s.file);
+    // D26 (pbpb_overlay_full_efficiencies.md, user 2026-12-02): event-geometry weights + OCCUPANCY-matched centrality
+    // (ev_weight, ev_centrality redefined; class labels say "occupancy")
+    ROOT::RDF::RNode df0 = OverlayEvGeo::ApplySingle(df_raw, s.file);
     // "12+" (b = 0 fm in truth) must never be combined with the other b intervals (Physics Procedure §1, §8)
     auto n12 = df0.Filter("ev_cfg_b == 3").Count();
     auto nall = df0.Count();

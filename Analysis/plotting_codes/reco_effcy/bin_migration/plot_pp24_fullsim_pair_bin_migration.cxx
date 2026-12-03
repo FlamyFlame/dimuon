@@ -550,7 +550,7 @@ void PlotPairBinMigration(const PairRecoEffSample& S, bool tight_WP, bool draw_d
     if (f.IsZombie()) throw std::runtime_error("cannot open " + in_file);
     if (S.is_overlay) {   // the migration file must be the SAME centrality bin
         auto* tc = dynamic_cast<TNamed*>(f.Get("centrality"));
-        const std::string want = Form("FCal centrality %d-%d %%", S.ctr_lo, S.ctr_hi);
+        const std::string want = Form("%s %d-%d %%", S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi);
         if (!tc || std::string(tc->GetTitle()).rfind(want, 0) != 0)
             throw std::runtime_error(in_file + ": centrality TNamed missing/different, expected '" + want + "'");
     }

@@ -59,6 +59,7 @@
 #include "../plotting_codes/trig_effcy/mc_based/dr_correction_apply.h"
 #include "../Utilities/Mu4EffLowPtStitch.h"
 #include "CommonEffcyConfig.h"
+#include "../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"   // D26 event-geometry weights
 
 namespace PbPbClosure {
 inline std::vector<double> RangesToEdges(const QEtaBinning& ranges)
@@ -113,10 +114,17 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
     // ---- efficiencies: eps_MC (overlay fits of this bin) + the Step-3 dR cascade of this bin
     auto* eps = new SingleMuEffEvaluator();
     eps->Load(SingleMuEffEvaluator::Src::kMCDirect, DrCorrSinglesFitFile(cfg, use_tight_wp), false);
+    {   // D26: every efficiency input must carry the same event-geometry weights as the pair sample (ApplyPair below)
+        const std::string sf = DrCorrSinglesFitFile(cfg, use_tight_wp);
+        std::unique_ptr<TFile> fs(TFile::Open(sf.c_str(), "READ"));
+        if (!fs || fs->IsZombie()) throw std::runtime_error("FillPbPbMCTrigEffClosure: cannot open singles fit file " + sf);
+        OverlayEvGeo::RequireStamp(fs.get(), "FillPbPbMCTrigEffClosure singles fit file");
+    }
     {
         const std::string s3 = DrCorrHistFile(cfg, use_tight_wp, MCTrigEffPairPt::FileSuffix() + "_step3");
         std::unique_ptr<TFile> f3(TFile::Open(s3.c_str(), "READ"));
         if (!f3 || f3->IsZombie()) throw std::runtime_error("FillPbPbMCTrigEffClosure: cannot open Step-3 file " + s3);
+        OverlayEvGeo::RequireStamp(f3.get(), "FillPbPbMCTrigEffClosure Step-3 file");   // D26
         auto* tn = dynamic_cast<TNamed*>(f3->Get(Mu4Stitch::FormKey()));
         const std::string s3_form = tn ? tn->GetTitle() : Mu4Stitch::ReadForm(nullptr);
         if (s3_form != eps->Token())
@@ -141,6 +149,7 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
                 const std::string path = DrCorrFitFile(ucfg, use_tight_wp, sm.first, sm.second, kSign, plateau_mode);
                 std::unique_ptr<TFile> ff(TFile::Open(path.c_str(), "READ"));
                 if (!ff || ff->IsZombie()) throw std::runtime_error("FillPbPbMCTrigEffClosure: cannot open " + path);
+                OverlayEvGeo::RequireStamp(ff.get(), "FillPbPbMCTrigEffClosure dR fit file");   // D26
                 if (Mu4FineQEta::ReadExclusion(ff.get()) != Mu4FineQEta::ExclusionToken(eps->fine_q_eta) || Mu4Stitch::ReadForm(ff.get()) != eps->Token())
                     throw std::runtime_error("FillPbPbMCTrigEffClosure: dR fit file " + path + " has other form/exclusion tokens -- refit");
             }
@@ -193,7 +202,8 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
     ROOT::RDataFrame df(kPairTree, pair_file);
     const std::string pair_wp_col = MCTrigEffPairSel::PairWpBranch(use_tight_wp);
     MCTrigEffPairSel::RequirePairWpColumn(df.GetColumnNames(), pair_wp_col, pair_file + ":" + kPairTree);
-    ROOT::RDF::RNode d = df;
+    // D26 (pbpb_overlay_full_efficiencies.md): event-geometry weights + OCCUPANCY-matched centrality (avg_centrality redefined)
+    ROOT::RDF::RNode d = OverlayEvGeo::ApplyPair(df, pair_file);
     d = d.Alias("pair_wp", pair_wp_col)
          .Alias("m1_pt", "m1.pt").Alias("m1_eta", "m1.eta").Alias("m1_charge", "m1.charge")
          .Alias("m1_wp", "m1." + wp_col).Alias("m1_passmu4", "m1.passmu4")
@@ -278,7 +288,7 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
     for (auto& kv : h) kv.second->Write(kv.first.c_str());
     std::string series_prov;
     for (const auto& kv : pexpr) series_prov += kv.first + ": p = " + kv.second + "; ";
-    TNamed("provenance", Form("pair file %s:%s | selection: %s | weight = MC weight | %s| eps_MC: %s (%s) | eps_dR: FITTED only "
+    TNamed("provenance", Form("pair file %s:%s | selection: %s | weight = MC weight x event-geometry factor (D26) | %s| eps_MC: %s (%s) | eps_dR: FITTED only "
                               "(D15: no interp/raw fallback, no C/plateau screen), mode %s, D20 cells (units per pair-pT x |eta| cell, options A/B, neighbour-mean backup) | pairs %llu, fired %llu",
                               pair_file.c_str(), kPairTree, base_sel.c_str(), series_prov.c_str(), DrCorrSinglesFitFile(cfg, use_tight_wp).c_str(),
                               eps->Token().c_str(), plateau_mode.c_str(), nd, nf)).Write();
@@ -290,7 +300,8 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
         for (const auto& kv : census) TNamed(("census_" + kv.first).c_str(), kv.second.c_str()).Write();
         TParameter<int>("n_s3s4_inconsistent", n_inconsistent).Write();
     }
-    TNamed("centrality", Form("%d-%d", cfg.ctr_lo, cfg.ctr_hi)).Write();
+    TNamed("centrality", Form("%s %d-%d", OverlayEvGeo::kCentralityKind, cfg.ctr_lo, cfg.ctr_hi)).Write();
+    TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();   // D26 provenance
     // per-series counts of pairs with p > 1 / p <= 0 (fired pairs), persisted beside the histograms
     for (auto& kv : pgt1) TParameter<double>(("n_pgt1_" + kv.first).c_str(), *kv.second).Write();
     for (auto& kv : ple0) TParameter<double>(("n_ple0_" + kv.first).c_str(), *kv.second).Write();

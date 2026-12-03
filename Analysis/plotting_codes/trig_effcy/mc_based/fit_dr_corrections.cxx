@@ -155,6 +155,7 @@
 #include "dr_correction_ratio.h"
 #include "dr_correction_plateau.h"
 #include "dr_correction_cell_groups.h"
+#include "../../../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"   // D26 provenance stamp
 #include "dr_correction_coarse_dr.h"
 #include "../../../Utilities/MCTrigEffPlateauWindow.h"
 
@@ -568,6 +569,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     }
     TFile* fh = OpenRead(hist_path);
     MCTrigEffBinning::CheckStamp(fh, "fit_dr_corrections Step histograms");
+    if (overlay_full) OverlayEvGeo::RequireStamp(fh, "fit_dr_corrections Step histograms");   // D26
     // Staleness: the plateau file is produced BY the histograms, so it must be at least as new.
     // (A plot_mc_trig_eff run that predates a hist refill would normalize the new curves by the
     // old plateaus -- the exact silent-wrong-result this ROOT-file hand-off exists to prevent.)
@@ -879,6 +881,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     if (!fout || fout->IsZombie())
         throw std::runtime_error("fit_dr_corrections: cannot write " + out_path);
     fout->cd();
+    if (overlay_full) TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();   // D26 provenance
 
     // one plot/report subdirectory per method (and medium/ inside it for the Medium WP)
     const std::string mdir = sdir + method + "/" + DrCorrWpDir(use_tight_wp);

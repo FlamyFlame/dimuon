@@ -124,6 +124,7 @@ int BuildPairRecoEffTruthBinned(const PairRecoEffSample& S)
         std::cerr << "build_pp24_fullsim_pair_reco_eff: cannot open " << in_path << std::endl;
         return 1;
     }
+    if (S.evgeo_weighted) OverlayEvGeo::RequireStamp(fin.get(), "build truth-binned pair reco eff (RDF hist file)");   // D26
 
     // Definition guard (see the header). BEFORE any output is touched.
     {
@@ -237,6 +238,7 @@ int BuildPairRecoEffTruthBinned(const PairRecoEffSample& S)
 
     fout->cd();
     h_den->Clone("h_pair_reco_eff_denom")->Write();
+    if (S.evgeo_weighted) TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();   // D26 provenance
     static_cast<TH2D*>(h_den->Project3D("yx"))->Clone("h_pair_reco_eff_denom2d")->Write();
     TNamed prov("provenance",
                 (std::string(PairRecoEffDefinition::CategoryValue()) + ": pair reco efficiency INCLUDING the detector-gap acceptance: the gap "
@@ -257,8 +259,8 @@ int BuildPairRecoEffTruthBinned(const PairRecoEffSample& S)
     TNamed(PairRecoEffDefinition::CategoryKey(),
            PairRecoEffDefinition::CategoryValue()).Write();
     if (S.is_overlay)
-        TNamed("centrality", Form("FCal centrality %d-%d %%: avg_centrality in [%d, %d) (RDF legs %s)",
-                                  S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi, S.ctr_tag.c_str())).Write();
+        TNamed("centrality", Form("%s %d-%d %%: avg_centrality in [%d, %d) (RDF legs %s)",
+                                  S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi, S.ctr_tag.c_str())).Write();
     fout->Close();
 
     std::cout << "\nWrote " << out_path << std::endl;

@@ -136,7 +136,7 @@ void plot_pbpb_mc_trig_eff_closure()
             for (size_t k = 0; k < S.size(); ++k)
                 for (int ib = 0; ib < nctr; ++ib) { lo = std::min(lo, C[ir][iv][k][ib].first - C[ir][iv][k][ib].second); hi = std::max(hi, C[ir][iv][k][ib].first + C[ir][iv][k][ib].second); }
             const double pad = 0.15 * (hi - lo) + 0.005;
-            auto* fr = new TH1D(Form("fr%zu_%d", ir, iv), ";FCal centrality class;#Sigma_{fired} w_{MC}/p / #Sigma_{all} w_{MC}", nctr, 0, nctr);
+            auto* fr = new TH1D(Form("fr%zu_%d", ir, iv), ";Occupancy centrality class;#Sigma_{fired} w_{MC}/p / #Sigma_{all} w_{MC}", nctr, 0, nctr);
             fr->SetDirectory(nullptr); keep.push_back(fr);
             for (int ib = 0; ib < nctr; ++ib) fr->GetXaxis()->SetBinLabel(ib + 1, CtrAxisLabel(clo[ib], chi[ib]).c_str());
             fr->GetYaxis()->SetRangeUser(lo - pad, hi + pad);

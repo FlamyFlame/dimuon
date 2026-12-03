@@ -86,6 +86,7 @@ using namespace std;
 #include "../Utilities/proj_range_to_suffix.cxx"
 #include "CommonEffcyConfig.h"
 #include "../Utilities/Mu4FineQEta.h"
+#include "../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"   // D26 provenance stamp
 #include "../plotting_codes/trig_effcy/mc_based/dr_correction_sample_cfg.h"   // sample table + product files
 
 namespace MCSinglesFit {
@@ -252,6 +253,8 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
         return;
     }
     MCTrigEffBinning::CheckStamp(fin, "FitMCSinglesEffcy input");   // throws on a mixed space
+    const bool evgeo = (sample == "overlay");   // D26: FULL overlay Step 1 must be event-geometry weighted
+    if (evgeo) OverlayEvGeo::RequireStamp(fin, "FitMCSinglesEffcy input");
     // the Step-1 threshold the hists were filled with must be the fit's low edge (D33)
     const double pT_min = Mu4FineQEta::MCStep1MinPt(sample, corrected_mc);
     const bool default_form = Mu4FineQEta::UsesDefaultForm(sample, corrected_mc);
@@ -368,6 +371,7 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
 
     MCTrigEffBinning::WriteStamp(fout);
     if (fine_q_eta) Mu4FineQEta::WriteStamp(fout);
+    if (evgeo) { fout->cd(); TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write(); }   // D26 provenance
     fout->Close();
     fin->Close();
     std::cout << "FitMCSinglesEffcy: " << n_fits << " fits, " << n_failed << " failed. Output: "

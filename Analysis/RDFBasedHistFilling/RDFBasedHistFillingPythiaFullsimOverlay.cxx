@@ -1,6 +1,7 @@
 #include "RDFBasedHistFillingPythiaFullsim.cxx"
 #include "../MuonObjectsParamsAndHelpers/PbPbBaseClass.h"
 #include "../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
+#include "../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"   // D26 event-geometry weights (FULL sample)
 #include "../Utilities/GeneralUtils.h"
 #include <cmath>
 #include <iomanip>
@@ -52,12 +53,30 @@ protected:
         infile_var1D_json = "var1D_pythia_fullsim.json";
     }
 
+    // D26 provenance stamp of the weighted FULL product (checked by the truth-binned builder)
+    void WriteOutputExtra() override {
+        RDFBasedHistFillingPythiaFullsim::WriteOutputExtra();
+        if (!is_test_sample) { m_outfile->cd(); TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write(); }
+    }
+
     void InitializePythiaExtra() override {
         RDFBasedHistFillingPythiaFullsim::InitializePythiaFullsimExtra();
         InitializePbPb();
     }
 
     void CreateBaseRDFsPythiaExtra() override {
+        // D26 (pbpb_overlay_full_efficiencies.md, user 2026-12-02): FULL production -> event-geometry weights + OCCUPANCY-matched
+        // centrality, Redefined on the four base nodes BEFORE any derived node exists, so every leg / centrality filter
+        // (avg_centrality) / weighted fill below uses them. TEST samples: unchanged.
+        if (!is_test_sample) {
+            if (input_files.size() != 1) throw std::runtime_error("RDFBasedHistFillingPythiaFullsimOverlay: expected ONE FULL NTP input");
+            for (const std::string k : {"df_ss", "df_op", "df_ss_weighted", "df_op_weighted"}) {
+                ROOT::RDF::RNode n = OverlayEvGeo::ApplyPair(map_at_checked(df_map, k, ("CreateBaseRDFsPythiaExtra (overlay): " + k).c_str()),
+                                                             input_files.front());
+                df_map.erase(k);
+                df_map.emplace(k, n);
+            }
+        }
         RDFBasedHistFillingPythiaFullsim::CreateBaseRDFsPythiaFullsimExtra();
 
         ROOT::RDF::RNode& df_op_weighted = map_at_checked(df_map, "df_op_weighted",

@@ -197,7 +197,10 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
     ROOT::RDataFrame df_all("muon_pair_tree_sign2", in_file);
     ROOT::RDF::RNode df_rng = df_all;
     if (max_entries > 0) df_rng = df_all.Range(max_entries);
-    // ---- centrality: == fill_pp24_fullsim_pair_bin_migration.C L117-122 (overlay branch) ----
+    // FULL overlay (D26): event-geometry weights + OCCUPANCY-matched centrality (weight, avg_centrality redefined) -- as the
+    // bin-migration filler, so eps and the closure populations are the weighted ones.
+    if (S.evgeo_weighted) df_rng = OverlayEvGeo::ApplyPair(df_rng, in_file);
+    // ---- centrality: == fill_pp24_fullsim_pair_bin_migration.C (overlay branch) ----
     const int lo = S.ctr_lo, hi = S.ctr_hi;
     ROOT::RDF::RNode df0 = df_rng.Filter([lo, hi](int ctr) { return ctr >= lo && ctr < hi; }, {"avg_centrality"});
     const BinIdx bpt(ept), beta(eeta), bm(em), bpt150(ept150), bfine(fine), bptF(eptF);
@@ -479,15 +482,16 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
     TNamed("working_point", wp.c_str()).Write();
     TNamed("sample", S.text_table.c_str()).Write();
     TNamed("pair_pt_binning", S.pt_binning_name.c_str()).Write();
-    TNamed("centrality", Form("FCal centrality %d-%d %%: avg_centrality in [%d, %d) on every pair (T, R, eps, closure)",
-                              S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
+    TNamed("centrality", Form("%s %d-%d %%: avg_centrality in [%d, %d) on every pair (T, R, eps, closure)",
+                              S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
+    if (S.evgeo_weighted) TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();   // D26 provenance
     TNamed("mode", strict_same_sample ? "strict_same_sample: eps and closure on the SAME full sample (no split)"
                                       : "split: eps from half 0, closure on half 1").Write();
-    TNamed("definition", strict_same_sample ? "STRICT same-sample closure (HIJING overlay, one FCal centrality bin): eps = N[R]/N[T] per procedure "
+    TNamed("definition", strict_same_sample ? "STRICT same-sample closure (HIJING overlay, one centrality bin): eps = N[R]/N[T] per procedure "
                          "from the FULL sample, closure on the SAME full sample (no split; only the nom prior meaningful); T = inT, "
                          "R = pair_pass_<wp> && pass_signal_reco (D11, truth anywhere); 3D->2D->inclusive fallback, floor kMinEff; corr = sum_R weight/eps; "
                          "x = replica (0 nominal, 1..50 Poisson bootstrap)"
-                         : "Split closure (HIJING overlay, one FCal centrality bin): half = ev_hash(m1.ev_kin,m1.ev_beam,m1.ev_num)&1; "
+                         : "Split closure (HIJING overlay, one centrality bin): half = ev_hash(m1.ev_kin,m1.ev_beam,m1.ev_num)&1; "
                          "eps_A = N[R]/N[T] per procedure (coarse3D_m = canonical cells; fine3D_m, fine2D = fine eta^pair <= 0.25; "
                          "coarse3D_dR = dR third axis) from half 0 (3D->2D->inclusive fallback, floor kMinEff); truth = sum_{T in half 1} w*weight "
                          "(truth coords), corr = sum_{R in half 1} w*weight/eps_A (reco coords); T = inT, R = pair_pass_<wp> && pass_signal_reco "

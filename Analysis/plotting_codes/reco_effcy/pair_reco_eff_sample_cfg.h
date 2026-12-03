@@ -56,7 +56,7 @@
 #include "../../MuonObjectsParamsAndHelpers/ParamsSet.h"
 
 #include "../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
-#include "../../MuonObjectsParamsAndHelpers/OverlayEventGeometryWeight.h"   // OVERLAY_EVGEO_STUDY (D17 study)
+#include "../../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"   // D26 event-geometry weights + D17 study switch
 // DrCorrPairRecoEffFile: the ONE truth-binned name; GetDrCorrCtrBin: the FCal centrality bins of
 // PbPbBaseClass's "default" binning (the RDF overlay hist filling's), shared with the MC trig-eff chain.
 #include "../trig_effcy/mc_based/dr_correction_sample_cfg.h"
@@ -89,6 +89,8 @@ struct PairRecoEffSample {
     std::string pt_binning_name;      // "pair_pt_reco_effcy_bins" | "pair_pt_coarse_bins"
     std::string ctr_tag_plot_suffix;  // "" | "_ptcoarse" (FULL overlay opt-in coarse pT axis: plot root reco_eff_pair_ptcoarse/)
     std::string rw_version;           // "" | "rw_smooth" | "rw_interp" (env PAIR_RECO_EFF_RW, pp_full only)
+    bool evgeo_weighted = false;      // FULL overlay (D26, pbpb_overlay_full_efficiencies.md): event-geometry weights + occupancy centrality
+    std::string ctr_kind;             // provenance / text: "Occupancy centrality" (FULL, D26) | "FCal centrality" (TEST samples)
     std::string evgeo_study;          // "" | "ntrk" | "ntrk_vtxz" (env OVERLAY_EVGEO_STUDY, overlay FULL only; D17 study of
                                       // hijing_overlay_pbpb24_full_sample_ntp_qa.md): event-geometry weight + OCCUPANCY centrality
 
@@ -153,14 +155,16 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
             throw std::runtime_error("GetPairRecoEffSample: overlay NTuple name mismatch");
         s.hist_path = s.sample_dir + "histograms_pythia_fullsim_" + label + cuts + set_sfx + ".root";   // RDF overlay class
         s.product_label = id.mc_label + s.ctr_tag;
-        // Kept as short as the pp headers (they share the canvas layout): "0-5%" is the FCal centrality.
+        // Kept as short as the pp headers (they share the canvas layout): "0-5%" is the centrality (FULL: occupancy-matched, D26; TEST: FCal).
         const std::string ctr_text = Form("%d-%d%%", s.ctr_lo, s.ctr_hi);
         const std::string cond = "Pb+Pb 20" + std::to_string(overlay_year) + " conditions";
         s.text_reco_binned = "Pythia8+HIJING full simulation, " + cond + ", " + ctr_text;
         s.text_bin_migration = "Pythia 8+HIJING Pb+Pb 20" + std::to_string(overlay_year) + ", " + ctr_text + ", opposite-sign pairs";   // 1D canvas is narrow
         s.text_truth_binned = "Pythia8+HIJING, " + cond + ", " + ctr_text;
+        s.evgeo_weighted = !is_test;
+        s.ctr_kind = is_test ? "FCal centrality" : OverlayEvGeo::kCentralityKind;
         s.text_table = label + (is_test ? " fullsim TEST" : " fullsim FULL (config set " + FullSimOverlayProductionConfigSet() + ")")
-                     + ", FCal centrality " + ctr_text;
+                     + ", " + s.ctr_kind + " " + ctr_text + (is_test ? "" : " [event-geometry weights z_vtx x N_trk^HI-Tight]");
     } else {
         throw std::runtime_error("GetPairRecoEffSample: sample must be 'pp', 'pp_full', 'overlay' or 'overlay_test', got '" + key + "'");
     }
@@ -218,8 +222,8 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
 // edge must be an edge of pt_edges -- THROWS otherwise). Identical to a cell-by-cell comparison when pt_edges is coarse.
 // VERTEX-Z WEIGHT EFFICIENCY-IMPACT STUDY (env OVERLAY_EVGEO_STUDY; D17 of hijing_overlay_pbpb24_full_sample_ntp_qa.md):
 // EXPLICIT opt-in, called ONLY by the consumers that implement it (FillPairBinMigration, plot_evgeo_vtxz_eff_impact.cxx).
-// GetPairRecoEffSample never reads the env, so every other consumer (builders, closures, plotters) stays nominal even when
-// the variable is exported. Sets evgeo_study + the _evgeo_<variant> product label; overlay FULL only.
+// GetPairRecoEffSample never reads the env; the variant reaches ApplyPair only as an explicit argument, so every other
+// consumer (builders, closures, plotters) stays nominal even when the variable is exported. Sets evgeo_study + the _evgeo_<variant> product label; overlay FULL only.
 inline void ApplyOverlayEvgeoStudy(PairRecoEffSample& s)
 {
     const std::string ev = OverlayEvGeo::StudyVariant();

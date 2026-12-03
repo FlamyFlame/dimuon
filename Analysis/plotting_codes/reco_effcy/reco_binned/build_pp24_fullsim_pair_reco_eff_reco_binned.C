@@ -105,9 +105,10 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
         throw std::runtime_error("migration file definition TNamed missing/unexpected");
     if (with_sf && (!tdef || std::string(tdef->GetTitle()).find("SF_2024 of MuonRecoSFMap") == std::string::npos))
         throw std::runtime_error("SF cells file definition TNamed missing/unexpected");
+    if (S.evgeo_weighted && !with_sf) OverlayEvGeo::RequireStamp(fin.get(), "BuildPairRecoEffRecoBinned (migration file)");   // D26
     if (S.is_overlay) {   // the migration file must be the SAME centrality bin
         auto* tc = dynamic_cast<TNamed*>(fin->Get("centrality"));
-        const std::string want = Form("FCal centrality %d-%d %%", S.ctr_lo, S.ctr_hi);
+        const std::string want = Form("%s %d-%d %%", S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi);
         if (!tc || std::string(tc->GetTitle()).rfind(want, 0) != 0)
             throw std::runtime_error("migration file centrality TNamed missing/different, expected '" + want + "'");
     }
@@ -258,12 +259,13 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
     TNamed(PairRecoEffRecoBinnedDefinition::Key(),
            with_sf ? PairRecoEffRecoBinnedDefinition::ValueSF() : PairRecoEffRecoBinnedDefinition::Value()).Write();
     TNamed("input", in_path.c_str()).Write();
+    if (S.evgeo_weighted && !with_sf) TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();   // D26 provenance
     TNamed("pair_pt_binning", S.pt_binning_name.c_str()).Write();
     TNamed("reweight", S.rw_version.empty() ? "none" : (S.rw_version + " " + PairEtaReweightFile(S.rw_version, true)).c_str()).Write();
     if (write_nodes) TNamed(PairRecoEffRecoBinnedDefinition::InterpKey(), PairRecoEffRecoBinnedDefinition::InterpValue()).Write();
     if (S.is_overlay)
-        TNamed("centrality", Form("FCal centrality %d-%d %%: avg_centrality in [%d, %d)",
-                                  S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
+        TNamed("centrality", Form("%s %d-%d %%: avg_centrality in [%d, %d)",
+                                  S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
     fout.Close();
 
     // Read-back through the evaluator: marker + canonical axes + a lookup.

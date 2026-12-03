@@ -15,6 +15,7 @@
 #include <stdexcept>
 #include "../../RDFBasedHistFilling/CommonEffcyConfig.h"
 #include "../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
+#include "../../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"   // D26 event-geometry weights (FULL overlay)
 #include "../../MuonObjectsParamsAndHelpers/PbPbBaseClass.h"
 
 struct CtrBinDef {
@@ -138,7 +139,12 @@ void plot_single_muon_reco_effcy(
 
     ROOT::RDataFrame df("muon_tree", input_file);
 
-    auto df_base = df.Define("q_eta", "truth_charge * truth_eta");
+    // FULL overlay (D26, pbpb_overlay_full_efficiencies.md): event-geometry weights + OCCUPANCY-matched centrality
+    // (ev_weight, ev_centrality redefined); TEST samples and pp unchanged.
+    const bool evgeo = (mode == "overlay");
+    ROOT::RDF::RNode df_root = df;
+    if (evgeo) df_root = OverlayEvGeo::ApplySingle(df_root, input_file);
+    auto df_base = df_root.Define("q_eta", "truth_charge * truth_eta");
 
     ROOT::RDF::RNode df_with_ctr = df_base;
 
@@ -238,7 +244,7 @@ void plot_single_muon_reco_effcy(
         lat.DrawLatex(0.16, 0.92, sample_label.c_str());
         if (is_overlay) {
             lat.SetTextSize(0.036);
-            lat.DrawLatex(0.16, 0.87, ("Centrality: " + ctr.label).c_str());
+            lat.DrawLatex(0.16, 0.87, ((evgeo ? "Occupancy centrality: " : "Centrality: ") + ctr.label).c_str());
         }
 
         std::string outname = plot_dir_base + "single_muon_reco_effcy_vs_pt" + ctr.suffix + qeta_tag + ".png";
@@ -311,7 +317,7 @@ void plot_single_muon_reco_effcy(
             lat_title.SetTextAlign(12);
             lat_title.SetTextSize(0.50);
             std::string header_text = sample_label;
-            if (is_overlay) header_text += ",  Centrality: " + ctr.label;
+            if (is_overlay) header_text += (evgeo ? ",  Occupancy centrality: " : ",  Centrality: ") + ctr.label;
             lat_title.DrawLatex(0.05, 0.50, header_text.c_str());
 
             std::string outname_sub = plot_dir_base + "single_muon_reco_effcy_vs_pt_subplots" + ctr.suffix + qeta_tag + ".png";
@@ -390,7 +396,7 @@ void plot_single_muon_reco_effcy(
             lat_int.DrawLatex(0.16, 0.87, "q#eta-integrated");
             if (is_overlay) {
                 lat_int.SetTextSize(0.034);
-                lat_int.DrawLatex(0.16, 0.82, ("Centrality: " + ctr.label).c_str());
+                lat_int.DrawLatex(0.16, 0.82, ((evgeo ? "Occupancy centrality: " : "Centrality: ") + ctr.label).c_str());
             }
 
             std::string outname_int = plot_dir_base + "single_muon_reco_effcy_vs_pt_integrated" + ctr.suffix + qeta_tag + ".png";
