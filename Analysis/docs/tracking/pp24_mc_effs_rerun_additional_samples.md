@@ -126,7 +126,7 @@ PT=/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pp_trigger_efficiency, PR=$
   the few |pull| > 3 cells are the SAME cells as before (31, 70; strict: 17, 6, 0) → pre-existing. Strict closure inclusive +0.11 % unchanged.
 
 ### R5 ΔR reach of m < 10 GeV pairs (USER request 2026-12-03; diagnosis plot `diag_dr_mass_lt10_by_pair_pt.cxx` →
-`dr_fit_statistics_study/dr_mass_lt10_by_pair_pt_ss_os.png` + `_fractions.txt`; combined mc_trig pair trees, only cut minv < 10, weighted)
+`dr_fit_statistics_study/dr_mass_lt10_by_pair_pt_ss_os_dr0_{2,1}.png` (linear y, user 2026-12-03; log 0–4 version removed) + `_fractions.txt`; combined mc_trig pair trees, only cut minv < 10, weighted)
 - Plateau window ΔR 2–3.5: weighted fraction 0 (≤1e-5) in EVERY pair-pT bin ≥ 9 GeV, both signs → m < 10 GeV samples can never feed the
   plateau (kinematic reach ΔR_max ≈ m/√(pT_min(pT−pT_min)): 1.9 at 9–13 GeV, ≈0.5 above 74 GeV).
 - ΔR 0.2–1 (anchors the free baseline C): OS 74–105 / 105–150 GeV: 3.5 % / 2.1 % of the weight (N_eff 241 / 9) → the OS gain is ≥ 96 % at

@@ -12,6 +12,7 @@
 #include <TStyle.h>
 #include <TColor.h>
 #include <TSystem.h>
+#include <algorithm>
 #include <cstdio>
 #include <stdexcept>
 #include <string>
@@ -30,27 +31,23 @@ void diag_dr_mass_lt10_by_pair_pt()
     const int ndr = 80; const double drlo = 0., drhi = 4.;   // 0.05 bins (the Step-3 Delta R bin width), up to past the plateau window
 
     gStyle->SetOptStat(0);
-    TCanvas c("c", "", 1600, 700);
-    c.Divide(2, 1);
     std::vector<TH1D*> keep;
     const int col[8] = {kBlack, kBlue + 1, kAzure + 7, kGreen + 2, kOrange + 7, kRed + 1, kMagenta + 1, kViolet + 2};
     FILE* txt = std::fopen((out + "dr_mass_lt10_by_pair_pt_fractions.txt").c_str(), "w");
     std::fprintf(txt, "reco pairs with minv < 10 GeV, weighted (combined pp24 FULL mc_trig sample)\n"
                       "sign  pair pT [GeV]        frac dR<0.2   frac 0.2-1   frac 2-3.5   N_eff dR<0.2   N_eff 0.2-1   N_eff 2-3.5\n");
-    int ipad = 0;
+    std::vector<std::string> labs;
+    std::vector<std::vector<TH1D*>> hsign;   // [sign][pT bin], unit-normalised (fractions above use the full 0-4 range)
     for (const std::string sg : {"sign1", "sign2"}) {
         const std::string lab = sg == "sign1" ? "SS" : "OS";
+        labs.push_back(lab);
         ROOT::RDataFrame d("muon_pair_tree_" + sg, in);
         auto dm = d.Filter("minv < 10", "m < 10 GeV");
         std::vector<ROOT::RDF::RResultPtr<TH1D>> hs;
         for (int i = 0; i < npt; ++i)
             hs.push_back(dm.Filter(Form("pair_pt >= %.10g && pair_pt < %.10g", ept[i], ept[i + 1]))
                            .Histo1D({Form("h_%s_%d", lab.c_str(), i), "", ndr, drlo, drhi}, "dr", "weight"));
-        c.cd(++ipad);
-        // log y: the point is the ~5-decade drop above the kinematic Delta R reach of m < 10 GeV pairs; linear would hide the tail
-        gPad->SetLogy(); gPad->SetLeftMargin(0.13); gPad->SetRightMargin(0.03);
-        TLegend* leg = new TLegend(0.50, 0.50, 0.96, 0.88); leg->SetTextSize(0.035);
-        leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetHeader(Form("%s pairs, m_{#mu#mu} < 10 GeV", lab.c_str()));
+        hsign.emplace_back();
         for (int i = 0; i < npt; ++i) {
             TH1D* h = (TH1D*)hs[i]->Clone(Form("hc_%s_%d", lab.c_str(), i)); keep.push_back(h);
             auto frac = [&](double a, double b, double& neff) {
@@ -67,13 +64,31 @@ void diag_dr_mass_lt10_by_pair_pt()
             if (tot > 0) h->Scale(1. / tot);
             h->SetLineColor(col[i]); h->SetLineWidth(2);
             h->SetTitle(";#Delta R;normalized weighted pairs");
-            h->GetYaxis()->SetRangeUser(1e-6, 30.);
             h->GetXaxis()->SetTitleSize(0.045); h->GetYaxis()->SetTitleSize(0.045);
-            h->Draw(i ? "hist same" : "hist");
-            leg->AddEntry(h, Form("%.1f < p_{T}^{pair} < %.1f GeV", ept[i], ept[i + 1]), "l");
+            hsign.back().push_back(h);
         }
-        leg->Draw();
     }
     std::fclose(txt);
-    c.SaveAs((out + "dr_mass_lt10_by_pair_pt_ss_os.png").c_str());
+    // Two views, LINEAR y (user 2026-12-03): Delta R 0-2 (full kinematic reach of m < 10 GeV pairs above 9 GeV) and 0-1 (the Step-3 fit range)
+    for (const double xmax : {2.0, 1.0}) {
+        TCanvas c(Form("c_%g", xmax), "", 1600, 700);
+        c.Divide(2, 1);
+        for (int is = 0; is < 2; ++is) {
+            c.cd(is + 1);
+            gPad->SetLeftMargin(0.13); gPad->SetRightMargin(0.03);
+            double ymax = 0.;
+            for (TH1D* h : hsign[is]) for (int b = 1; b <= h->FindFixBin(xmax - 1e-9); ++b) ymax = std::max(ymax, h->GetBinContent(b));
+            TLegend* leg = new TLegend(0.50, 0.50, 0.96, 0.88); leg->SetTextSize(0.035);
+            leg->SetBorderSize(0); leg->SetFillStyle(0); leg->SetHeader(Form("%s pairs, m_{#mu#mu} < 10 GeV", labs[is].c_str()));
+            for (int i = 0; i < npt; ++i) {
+                TH1D* h = hsign[is][i];
+                h->GetXaxis()->SetRangeUser(0., xmax - 1e-9);
+                h->GetYaxis()->SetRangeUser(0., 1.7 * ymax);
+                h->Draw(i ? "hist same" : "hist");
+                leg->AddEntry(h, Form("%.1f < p_{T}^{pair} < %.1f GeV", ept[i], ept[i + 1]), "l");
+            }
+            leg->Draw();
+        }
+        c.SaveAs((out + Form("dr_mass_lt10_by_pair_pt_ss_os_dr0_%d.png", (int)xmax)).c_str());
+    }
 }
