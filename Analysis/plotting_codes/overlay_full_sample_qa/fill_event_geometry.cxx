@@ -15,6 +15,7 @@
 // vertex z = vtx_z[0] [mm] (primary vertex), drawn by plot_vtxz_data_vs_overlay.cxx.
 // Weight-derivation inputs (2026-11-25, D7-D9 of the tracking doc; used by derive_event_geometry_weights.cxx):
 //   h_ntrk_fine (1-track bins) and h_ntrk_fine_c050 (same, centrality 0-50 %: FCal >= FCal_ET_Bins_PbPb2024[49]);
+//   h_ntrk_fine_c080 (same, centrality 0-80 %: FCal >= FCal_ET_Bins_PbPb2024[79]; D18 2026-12-07, data side of the full-range weight);
 //   MC ONLY: per-event tree `ev` of the filled events (group key, HIJING-event fingerprint hj, N_trk, FCal, z, NTP weight w,
 //   NTP w_vtxz of the group) -- hj = hash of the first 60 truth pT after the truth-barcode reset to 1 (start of the HIJING
 //   block; same fingerprint as the 2026-11-24 reuse study) -> lets the derivation count DISTINCT HIJING events and bootstrap them.
@@ -65,7 +66,7 @@ struct FCalEdges2024 : PairPbPbExtras<MuonPairPbPb> { static const std::vector<f
 const int kNTF = 4000;   // 1-track bins for the N_trk weight derivation
 
 struct Out {
-    TFile f; TH1D *hf, *ht, *hz, *hcnt, *htf, *htf50; TH2D* h2; TTree* ev = nullptr;
+    TFile f; TH1D *hf, *ht, *hz, *hcnt, *htf, *htf50, *htf80; TH2D* h2; TTree* ev = nullptr;
     Int_t e_key = 0, e_ntrk = 0; ULong64_t e_hj = 0; Float_t e_fcal = 0.f, e_vz = 0.f; Double_t e_w = 0., e_wz = 0.;
     explicit Out(const std::string& p, bool with_tree) : f(p.c_str(), "RECREATE") {
         hf = new TH1D("h_fcal", ";FCal #Sigma E_{T} [TeV];events", kNF, kF0, kF1);
@@ -75,7 +76,8 @@ struct Out {
         hcnt = new TH1D("h_cnt", "1 read, 2 HLT_mu4, 3 >=2 muons, 4 + event selection (data)", 4, 0.5, 4.5);
         htf = new TH1D("h_ntrk_fine", ";N_{trk}^{HI Tight};events", kNTF, kT0, kT1);
         htf50 = new TH1D("h_ntrk_fine_c050", "0-50 % (FCal >= FCal_ET_Bins_PbPb2024[49]);N_{trk}^{HI Tight};events", kNTF, kT0, kT1);
-        for (TH1* h : std::vector<TH1*>{hf, ht, hz, h2, hcnt, htf, htf50}) h->Sumw2();
+        htf80 = new TH1D("h_ntrk_fine_c080", "0-80 % (FCal >= FCal_ET_Bins_PbPb2024[79]);N_{trk}^{HI Tight};events", kNTF, kT0, kT1);
+        for (TH1* h : std::vector<TH1*>{hf, ht, hz, h2, hcnt, htf, htf50, htf80}) h->Sumw2();
         if (with_tree) {
             ev = new TTree("ev", "filled MC events: group key, HIJING fingerprint, N_trk, FCal [TeV], z [mm], NTP weight, NTP w_vtxz");
             ev->Branch("key", &e_key); ev->Branch("hj", &e_hj); ev->Branch("ntrk", &e_ntrk); ev->Branch("fcal", &e_fcal);
@@ -195,12 +197,17 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
     ch.SetBranchAddress("vtx_z", &vtx_z);
     if (!is_data) { ch.SetBranchAddress("truth_pt", &truth_pt); ch.SetBranchAddress("truth_barcode", &truth_barcode); }
     const float e50 = FCalEdges2024::Get().at(49);   // lower FCal edge of the 50 % class -> 0-50 % = FCal >= e50
+    const float e80 = FCalEdges2024::Get().at(79);   // lower FCal edge of the 80 % class -> 0-80 % = FCal >= e80
     if (is_data) {
         ch.SetBranchAddress("RunNumber", &run); ch.SetBranchAddress("lbn", &lbn);
         ch.SetBranchAddress("zdc_ZdcEnergy", zdc_E); ch.SetBranchAddress("zdc_ZdcTime", zdc_t);
         ch.SetBranchAddress("zdc_ZdcModulePreSampleAmp", preamp);
     }
 
+    // an unreadable input (e.g. expired grid proxy on an LGD file) gives a 0-entry chain: fatal, never an empty output (2026-12-07)
+    if (ch.GetEntries() <= 0) throw std::runtime_error("input chain has 0 entries (unreadable input? grid proxy?)");
+    for (int t = 0; t < ch.GetNtrees(); ++t)   // one unreadable file in a multi-file (MC) chain would otherwise be dropped silently
+        if (ch.GetTreeOffset()[t + 1] - ch.GetTreeOffset()[t] <= 0) throw std::runtime_error(Form("input file %d of the chain has 0 entries (unreadable?)", t));
     Out o(out_file, !is_data);
     Long64_t i0 = 0, i1 = ch.GetEntries();
     if (is_data) { i0 = first; if (last >= 0) i1 = std::min<Long64_t>(i1, last + 1); }
@@ -248,6 +255,7 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
         o.hf->Fill(fcal, w); o.ht->Fill(ntrk, w); o.h2->Fill(fcal, ntrk, w);
         o.htf->Fill(ntrk, w);
         if (fcal >= e50) o.htf50->Fill(ntrk, w);
+        if (fcal >= e80) o.htf80->Fill(ntrk, w);
         if (!is_data) {
             // HIJING block = first truth entry whose barcode resets to 1 after the Pythia block
             const int n = (int)truth_barcode->size();

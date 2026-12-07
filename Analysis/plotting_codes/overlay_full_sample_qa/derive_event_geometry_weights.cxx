@@ -1,5 +1,5 @@
 // EVENT-level MC weights of the Pythia8 + HIJING overlay FULL production that match the Pb+Pb 2024 data in
-// (1) primary-vertex z and (2) N_trk^{HI Tight} (centrality 0-50 %).
+// (1) primary-vertex z and (2) N_trk^{HI Tight} (domain c050 = occupancy 0-50 %, or full = MC all / data FCal 0-80 %, D18).
 // Tracking doc: docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md, Design Decisions D7-D13 (2026-11-25/27).
 // Inputs: fill_event_geometry.cxx outputs (event-level selection there: HLT_mu4, >= 2 raw reco muons, data event selection)
 // and the production NTP cfgset_counts (per-config event counts). Standalone by user decision (D11); NOT the NTP.
@@ -36,8 +36,14 @@
 //     Normalization: a constant c makes sum w_ntrk * w over the MC 0-50 % events equal sum w (0-50 % MC yield unchanged).
 //     Uncertainty: Poisson bootstrap over distinct HIJING events (nominal bandwidths); systematic: bandwidths x0.5, x2.
 //     Stored as TGraph on the integer N_trk grid; evaluate with TGraph::Eval (linear, continuous), never nearest-bin.
+//     D18 (USER 2026-12-07): domain "full" -- the 0-50 % truncation can bias the matching (b 9-12 fm already populates the peripheral
+//     N_trk range), so the weight is derived over the FULL range: MC with NO centrality cut (every selected MC event, all b), data in
+//     FCal centrality 0-80 % (h_ntrk_fine_c080; the 80-100 % region holds the UPC background, not simulated). Same D14 KDE (h_b now
+//     from the full per-b distributions), same D7c w_z; c over ALL MC events; the weight applies to every MC event (no w = 1 region).
+//     Object names carry the domain (w_ntrk_hitight_<domain>, ...); TNamed ntrk_weight_domain. Derive-only (not yet in the helper).
 //
 // Usage (setup.sh first): root -l -b -q 'derive_event_geometry_weights.cxx+("frozen20261125", 100)'   (-> tag frozen20261125_sumkde)
+//                         root -l -b -q 'derive_event_geometry_weights.cxx+("frozen20261125", 100, "", "", "full")'   (-> frozen20261125_sumkde_full)
 #include <algorithm>
 #include <cstdio>
 #include <cmath>
@@ -107,7 +113,7 @@ struct KdeResult { std::vector<double> w, pmc, pdata; };
 // kernel h(N) = sum_b s_b(N) h_b; s_b(N) = share of component b from per-b PILOT KDEs (fixed h_b; used only for s_b and for display,
 // internal only). The data are smoothed with the identical h(N). D14 is the procedure for APPLICATION (USER 2026-12-02); the D8
 // smooth-then-sum variant was removed from the code (weights tag frozen20261125 kept as a reference file).
-// nlo = domain threshold (occupancy 0-50 %): both densities are conditional on N >= nlo and are set to 0 below it (there the
+// nlo = domain threshold (occupancy 0-50 %; 0 for the full domain): both densities are conditional on N >= nlo and are set to 0 below it (there the
 // balloon kernel is dominated by the widest pilot tail and would leak the domain-edge peak downwards; w is never evaluated there)
 KdeResult Weight(const std::vector<std::vector<double>>& mc_b, const std::vector<double>& data, const std::vector<double>& h_b, int nlo)
 {
@@ -135,10 +141,16 @@ KdeResult Weight(const std::vector<std::vector<double>>& mc_b, const std::vector
 // hist_dir: sub-directory of kHistBase (or an absolute path, for tests); out_file: default kOutDir/event_geometry_weights_<hist_dir>.root
 // out_tag: weights-file tag; default = hist_dir + "_sumkde" (method-suffixed, D14) so a D14 run can never overwrite the D8 reference
 // outputs of tag <hist_dir> (event_geometry_weights_frozen20261125.root = per-b KDE sum, kept for the before/after comparison)
-void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int n_boot = 100, std::string out_file = "", std::string out_tag = "")
+// domain: "c050" (D9/D13: occupancy 0-50 % for data AND MC, w = 1 outside) | "full" (D18: MC all events, data FCal 0-80 %)
+void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int n_boot = 100, std::string out_file = "", std::string out_tag = "",
+                                   std::string domain = "c050")
 {
     using namespace evw;
-    if (out_tag.empty() && hist_dir.rfind("/", 0) != 0) out_tag = hist_dir + "_sumkde";
+    if (domain != "c050" && domain != "full") throw std::runtime_error("domain must be c050 | full");
+    const bool full = domain == "full";
+    const std::string D = domain;   // object-name token
+    const std::string dlab = full ? "MC all, data FCal 0-80 %" : "occupancy 0-50 %";
+    if (out_tag.empty() && hist_dir.rfind("/", 0) != 0) out_tag = hist_dir + "_sumkde" + (full ? "_full" : "");
     const std::string hdir = hist_dir.rfind("/", 0) == 0 ? hist_dir + "/" : kHistBase + hist_dir + "/";
     const std::string out = out_file.empty() ? kOutDir + "event_geometry_weights_" + (!out_tag.empty() ? out_tag : hist_dir.rfind("/", 0) == 0 ? std::string("test") : hist_dir) + ".root" : out_file;
     if (out.rfind("/usatlas/u/yuhanguo/usatlasdata/", 0) != 0 && out.rfind("/tmp/claude-", 0) != 0)   // /tmp/claude-: session scratch tests only
@@ -147,6 +159,7 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
     const std::vector<double>& zpt = OverlayPbPb24VtxZmm();
     const int nz = (int)zpt.size();
     const float e50 = FCalEdges2024::Get().at(49);
+    const float e80 = FCalEdges2024::Get().at(79);
 
     // ---------------- data ----------------
     TFile fd((hdir + "data_pbpb24.root").c_str(), "READ");
@@ -159,6 +172,10 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
     auto* hall = dynamic_cast<TH1D*>(fd.Get("h_ntrk_fine"));
     auto* hfc = dynamic_cast<TH1D*>(fd.Get("h_fcal"));
     if (!hall || !hfc || hall->GetNbinsX() != kNG) throw std::runtime_error("data hists missing (need h_ntrk_fine, h_fcal)");
+    auto* hn80 = dynamic_cast<TH1D*>(fd.Get("h_ntrk_fine_c080"));
+    if (full && (!hn80 || hn80->GetNbinsX() != kNG || hn80->GetXaxis()->GetXmin() != 0. || hn80->GetXaxis()->GetXmax() != kNG))
+        throw std::runtime_error("full domain needs data h_ntrk_fine_c080 on the 1-track 0-4000 axis (refill with fill_event_geometry.cxx >= 2026-12-07)");
+    if (full && hn80->GetBinContent(kNG + 1) > 0.) throw std::runtime_error("data N_trk overflow (c080)");
 
     // D13: occupancy-matched centrality map from the data (FCal percentile edge -> N_trk edge, quantile matching)
     const std::vector<float>& fedges = FCalEdges2024::Get();
@@ -182,7 +199,8 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
         for (size_t c = 1; c < occN.size(); ++c) if (occN[c] > occN[c - 1]) throw std::runtime_error("occupancy edges not monotonic");
     }
     const double n50 = occN.at(49);
-    const int nthr = (int)std::ceil(n50);   // occupancy 0-50 %: N_trk >= nthr
+    const int nthr_c050 = (int)std::ceil(n50);   // occupancy 0-50 %: N_trk >= nthr_c050
+    const int nthr = full ? 0 : nthr_c050;        // weight domain on the MC: full = every MC event
     printf("occupancy-matched edges N_trk (data quantile map): 5%% %.1f 10%% %.1f 20%% %.1f 30%% %.1f 50%% %.1f 80%% %.1f\n",
            occN.at(4), occN.at(9), occN.at(19), occN.at(29), occN.at(49), occN.at(std::min<size_t>(79, occN.size() - 1)));
 
@@ -324,7 +342,7 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
            n_ipf_tables, max_iter_used, n_incomplete);
 
 
-    // per-b histograms in 0-50 %, MC weighted with the NEW w_z; distinct HIJING events per b in 0-50 %
+    // per-b histograms in the domain (N_trk >= nthr), MC weighted with the NEW w_z; distinct HIJING events per b in the domain
     auto Fill = [&](const std::vector<double>* pois) {
         std::vector<std::vector<double>> h(kNB, std::vector<double>(kNG, 0.));
         for (const E& e : evs) {
@@ -337,7 +355,10 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
     const auto mc_b = Fill(nullptr);
     std::vector<int> n_b(kNB, 0);
     { std::vector<char> seen(hid_b.size(), 0); for (const E& e : evs) if (e.ntrk >= nthr && !seen[e.hid]) { seen[e.hid] = 1; ++n_b[e.ib]; } }
-    std::vector<double> data(kNG, 0.); for (int n = nthr; n < kNG; ++n) data[n] = hall->GetBinContent(n + 1);   // data, occupancy 0-50 %
+    std::vector<double> data(kNG, 0.);
+    if (full) for (int n = 0; n < kNG; ++n) data[n] = hn80->GetBinContent(n + 1);          // data, FCal centrality 0-80 % (D18)
+    else for (int n = nthr; n < kNG; ++n) data[n] = hall->GetBinContent(n + 1);            // data, occupancy 0-50 %
+    if (full && hn80->GetBinContent(0) > 0.) throw std::runtime_error("data N_trk underflow (c080)");
     std::vector<double> h_b(kNB);
     for (int b = 0; b < kNB; ++b) {
         const double sw = Sum(mc_b[b]); double m = 0., m2 = 0.;
@@ -345,10 +366,10 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
         m /= sw; const double sig = std::sqrt(m2 / sw - m * m);
         const double iqr = Quantile(mc_b[b], 0.75) - Quantile(mc_b[b], 0.25);
         h_b[b] = 0.9 * std::min(sig, iqr / 1.34) * std::pow((double)n_b[b], -0.2);
-        printf("b component %d: distinct HIJING events in 0-50 %% %d, mean %.1f sigma %.1f IQR %.1f -> h %.1f tracks\n", b, n_b[b], m, sig, iqr, h_b[b]);
+        printf("b component %d: distinct HIJING events in the domain %d, mean %.1f sigma %.1f IQR %.1f -> h %.1f tracks\n", b, n_b[b], m, sig, iqr, h_b[b]);
     }
 
-    auto Norm = [&](const std::vector<double>& wv) {   // c such that sum w_ntrk w = sum w over MC 0-50 %
+    auto Norm = [&](const std::vector<double>& wv) {   // c such that sum w_ntrk w = sum w over the MC domain
         double a = 0., s = 0.;
         for (const E& e : evs) if (e.ntrk >= nthr) { const double ww = e.w0 * e.wzf; s += ww; a += ww * wv[e.ntrk]; }
         return s / a;
@@ -391,20 +412,22 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
         gpm.SetPoint(x, x, nom.pmc[x] / nm); gpd.SetPoint(x, x, nom.pdata[x] / nd);
         if (nom.pmc[x] / nm > 1e-6 && nom.w[x] > wmax) { wmax = nom.w[x]; xmax = x; }
     }
-    gw.Write("w_ntrk_hitight_c050"); gl.Write("w_ntrk_hitight_c050_bw0p5"); gh.Write("w_ntrk_hitight_c050_bw2");
-    gbm_.Write("w_ntrk_hitight_c050_boot_mean"); gbr.Write("w_ntrk_hitight_c050_boot_rms");
-    gpm.Write("kde_mc_c050"); gpd.Write("kde_data_c050");
+    gw.Write(("w_ntrk_hitight_" + D).c_str()); gl.Write(("w_ntrk_hitight_" + D + "_bw0p5").c_str()); gh.Write(("w_ntrk_hitight_" + D + "_bw2").c_str());
+    gbm_.Write(("w_ntrk_hitight_" + D + "_boot_mean").c_str()); gbr.Write(("w_ntrk_hitight_" + D + "_boot_rms").c_str());
+    gpm.Write(("kde_mc_" + D).c_str()); gpd.Write(("kde_data_" + D).c_str());
     TVectorD vh(kNB), vn(kNB); for (int b = 0; b < kNB; ++b) { vh[b] = h_b[b]; vn[b] = n_b[b]; }
-    vh.Write("kde_bandwidth_b"); vn.Write("n_distinct_hijing_c050_b");
+    vh.Write("kde_bandwidth_b"); vn.Write(("n_distinct_hijing_" + D + "_b").c_str());
+    TNamed("ntrk_weight_domain", D.c_str()).Write();
     TParameter<double>("fcal_c050_edge_TeV", e50).Write();
-    TParameter<int>("occ_ntrk_c050_threshold", nthr).Write();   // occupancy 0-50 % <=> N_trk >= this
+    TParameter<double>("fcal_c080_edge_TeV", e80).Write();
+    TParameter<int>("occ_ntrk_c050_threshold", nthr_c050).Write();   // occupancy 0-50 % <=> N_trk >= this (map edge; the c050 weight domain)
     { TVectorD vo(occN.size()), vf(fedges.size()); for (size_t c = 0; c < occN.size(); ++c) { vo[c] = occN[c]; vf[c] = fedges[c]; }
       vo.Write("occ_ntrk_edges"); vf.Write("occ_fcal_edges"); }   // [c] = lower edge of percentile c+1 (N_trk real; FCal TeV)
-    {   // validity range of the N_trk weight = MC support in 0-50 %; consumers must not evaluate it outside (KDE-tail ratio meaningless)
+    {   // validity range of the N_trk weight = MC support in the domain; consumers must not evaluate it outside (KDE-tail ratio meaningless)
         int lo = kNG, hi = -1;
         for (const E& e : evs) if (e.ntrk >= nthr) { lo = std::min(lo, e.ntrk); hi = std::max(hi, e.ntrk); }
         TParameter<int>("w_ntrk_valid_min", lo).Write(); TParameter<int>("w_ntrk_valid_max", hi).Write();
-        printf("N_trk weight valid range (MC support, 0-50 %%): [%d, %d]\n", lo, hi);
+        printf("N_trk weight valid range (MC support, %s): [%d, %d]\n", dlab.c_str(), lo, hi);
     }
     TParameter<double>("w_ntrk_norm_c", c_nom).Write();
     TParameter<int>("n_boot", n_boot).Write();
@@ -416,10 +439,11 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
         TNamed("config_set", kNTP.substr(a, b - a).c_str()).Write();
     }
     TNamed("ntrk_kde_method", "D14: KDE of the summed raw MC (b components added before smoothing), local kernel h(N) = sum_b s_b(N) h_b, identical kernel on the data").Write();
-    TNamed("note", "w_vtxz_new is DYNAMIC: re-derive with every NTP rerun on a new farm record (per-z proportions change). "
-                   "MC centrality = OCCUPANCY-matched (occ_ntrk_edges: first c with N_trk >= edge[c]), NOT the MC FCal. "
-                   "N_trk weight: apply only for N_trk >= occ_ntrk_c050_threshold (occupancy 0-50 %), w = 1 otherwise; TO DO 0-80 % with b > 12 fm. "
-                   "Evaluate with TGraph::Eval (linear), only inside [w_ntrk_valid_min, w_ntrk_valid_max] (throw or clamp outside).").Write();
+    TNamed("note", (std::string("w_vtxz_new is DYNAMIC: re-derive with every NTP rerun on a new farm record (per-z proportions change). "
+                   "MC centrality = OCCUPANCY-matched (occ_ntrk_edges: first c with N_trk >= edge[c]), NOT the MC FCal. ") +
+                   (full ? "N_trk weight (domain full, D18): MC all events vs data FCal 0-80 %; apply to EVERY MC event. "
+                         : "N_trk weight: apply only for N_trk >= occ_ntrk_c050_threshold (occupancy 0-50 %), w = 1 otherwise; alternative: domain full (D18, derive-only). ") +
+                   "Evaluate with TGraph::Eval (linear), only inside [w_ntrk_valid_min, w_ntrk_valid_max] (throw or clamp outside).").c_str()).Write();
 
     // validation histograms: MC with NTP weight / + new w_z / + N_trk weight; data
     TDirectory* dv = fo.mkdir("validation"); dv->cd();
@@ -427,7 +451,7 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
     std::vector<TH1D*> hzs, hns, hfs; std::vector<TH2D*> h2s;
     for (int s = 0; s < 3; ++s) {
         hzs.push_back(new TH1D(Form("mc_vtxz_%s", st[s]), ";z_{vtx} [mm];events", 5000, -250., 250.));
-        hns.push_back(new TH1D(Form("mc_ntrk_c050_%s", st[s]), ";N_{trk}^{HI Tight};events", kNG, 0., kNG));
+        hns.push_back(new TH1D(Form("mc_ntrk_%s_%s", D.c_str(), st[s]), ";N_{trk}^{HI Tight};events", kNG, 0., kNG));
         hfs.push_back(new TH1D(Form("mc_fcal_%s", st[s]), ";FCal #Sigma E_{T} [TeV];events", 300, -0.2, 5.8));
         // same axes as the data h_ntrk_vs_fcal of fill_event_geometry.cxx -> per-centrality-class N_trk closure
         h2s.push_back(new TH2D(Form("mc_ntrk_vs_fcal_%s", st[s]), ";FCal #Sigma E_{T} [TeV];N_{trk}^{HI Tight}", 300, -0.2, 5.8, 200, 0., 4000.));
@@ -442,14 +466,15 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
     }
     for (int s = 0; s < 3; ++s) { hzs[s]->Write(); hns[s]->Write(); hfs[s]->Write(); h2s[s]->Write(); }
     ((TH2D*)fd.Get("h_ntrk_vs_fcal"))->Write("data_ntrk_vs_fcal");
-    {   // data in occupancy 0-50 % (same domain as the MC), and in FCal 0-50 % (reference)
+    if (full) hn80->Write("data_ntrk_full");   // data FCal 0-80 % (the D18 data domain)
+    else {   // data in occupancy 0-50 % (same domain as the MC), and in FCal 0-50 % (reference)
         auto* d = (TH1D*)hall->Clone("data_ntrk_c050"); for (int n = 0; n < nthr; ++n) { d->SetBinContent(n + 1, 0.); d->SetBinError(n + 1, 0.); }
         d->SetBinContent(0, 0.); d->Write("data_ntrk_c050");
         hn->Write("data_ntrk_fcal_c050");
     }
     ((TH1D*)fd.Get("h_vtxz"))->Write("data_vtxz"); ((TH1D*)fd.Get("h_fcal"))->Write("data_fcal");
 
-    // ---------------- table: <N_trk> per crossx centrality class (0-50 %) ----------------
+    // ---------------- table: <N_trk> per crossx centrality class (0-50 %; 0-80 % for the full domain) ----------------
     // data: FCal classes; <N_trk> and std. dev. from the stored 2D histogram (20-track x 0.02 TeV bins, class by FCal bin centre),
     //       class fractions exactly from h_fcal;
     // MC: exact per event -- FCal classes (new w_z; new w_z x w(N_trk)) and OCCUPANCY classes (new w_z x w(N_trk)).
@@ -457,7 +482,7 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
         auto* d2 = (TH2D*)fd.Get("h_ntrk_vs_fcal");
         if (!d2) throw std::runtime_error("data h_ntrk_vs_fcal missing");
         std::vector<std::pair<int, int>> cls;
-        for (size_t k = 0; k + 1 < ParamsSet::ctrbins.size(); ++k) if (ParamsSet::ctrbins[k + 1] <= 50) cls.push_back({ParamsSet::ctrbins[k], ParamsSet::ctrbins[k + 1]});
+        for (size_t k = 0; k + 1 < ParamsSet::ctrbins.size(); ++k) if (ParamsSet::ctrbins[k + 1] <= (full ? 80 : 50)) cls.push_back({ParamsSet::ctrbins[k], ParamsSet::ctrbins[k + 1]});
         auto InF = [&](double f, int ic) { return f >= fedges.at(cls[ic].second - 1) && (cls[ic].first == 0 || f < fedges.at(cls[ic].first - 1)); };
         auto InN = [&](int n, int ic) { return n >= occN.at(cls[ic].second - 1) && (cls[ic].first == 0 || n < occN.at(cls[ic].first - 1)); };
         const int nc = (int)cls.size();
@@ -481,16 +506,17 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
             const double tF = hfc->Integral(0, hfc->GetNbinsX() + 1);
             auto Above = [&](double E) { const int b = hfc->FindBin(E);
                 return (hfc->GetBinContent(b) * (hfc->GetXaxis()->GetBinUpEdge(b) - E) / hfc->GetBinWidth(b) + hfc->Integral(b + 1, hfc->GetNbinsX() + 1)) / tF; };
-            const double f50 = Above(fedges.at(49));
+            const double fdom = Above(fedges.at(cls.back().second - 1));   // data fraction in the table's 0-50 % (0-80 %) range
             for (int ic = 0; ic < nc; ++ic)
-                fd_exact[ic] = (Above(fedges.at(cls[ic].second - 1)) - (cls[ic].first == 0 ? 0. : Above(fedges.at(cls[ic].first - 1)))) / f50;
+                fd_exact[ic] = (Above(fedges.at(cls[ic].second - 1)) - (cls[ic].first == 0 ? 0. : Above(fedges.at(cls[ic].first - 1)))) / fdom;
         }
         const std::string tab = kOutDir + "event_geometry_ntrk_per_class_" + (!out_tag.empty() ? out_tag : hist_dir.rfind("/", 0) == 0 ? std::string("test") : hist_dir) + ".txt";
         FILE* ft = std::fopen(tab.c_str(), "w");
         if (!ft) throw std::runtime_error("cannot write " + tab);
         for (FILE* o : {stdout, ft}) {
-            std::fprintf(o, "# <N_trk^{HI Tight}> +- std. dev. [fraction of 0-50 %%] per centrality class; HLT_mu4, >= 2 reco muons; Pb+Pb 2024 data vs\n"
-                            "# Pythia8+HIJING overlay MC (frozen 11-25 record). MC FCal = classes from the MC FCal; MC occ. = occupancy-matched (D13).\n");
+            std::fprintf(o, "# <N_trk^{HI Tight}> +- std. dev. [fraction of 0-%d %%] per centrality class; HLT_mu4, >= 2 reco muons; Pb+Pb 2024 data vs\n"
+                            "# Pythia8+HIJING overlay MC (frozen 11-25 record). MC FCal = classes from the MC FCal; MC occ. = occupancy-matched (D13).\n"
+                            "# N_trk weight domain: %s.\n", cls.back().second, dlab.c_str());
             std::fprintf(o, "%-8s | %-22s | %-22s | %-22s | %-22s\n", "class", "data (FCal)", "MC FCal, w_z", "MC FCal, w_z w(N)", "MC occ., w_z w(N)");
             for (int ic = 0; ic < nc; ++ic)
                 std::fprintf(o, "%3d-%2d %% | %5.0f +- %4.0f [%.3f] | %5.0f +- %4.0f [%.3f] | %5.0f +- %4.0f [%.3f] | %5.0f +- %4.0f [%.3f]\n",

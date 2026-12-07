@@ -143,6 +143,12 @@ Plots: `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sa
   raw ε (0.1 q·η) and the reco-binned pair reco ε, WITH vs WITHOUT the new w_z, both × the APPROVED N_trk weight (D14, approved by the user
   2026-12-02) and with occupancy centrality (D13). Opt-in env OVERLAY_EVGEO_STUDY (ntrk | ntrk_vtxz) in FillMCTrigEffHists (Step 1) and
   FillPairBinMigration (explicit ApplyOverlayEvgeoStudy), products `_evgeo_<variant>`; nominal chain untouched. Results: 2026-12-02 RESULTS entry.
+- D18 (USER 2026-12-07): N_trk^{HI Tight} weight over the FULL range, derived NOW without the b > 12 fm set (b 9–12 fm already populates the
+  peripheral N_trk range; matching only 0–50 % can bias): **MC NO centrality cut (all selected events), data FCal centrality 0–80 %** (80–100 % =
+  UPC background, not simulated). D14 KDE unchanged (h_b now from the full per-b distributions), D7c w_z unchanged, c over ALL MC events, the weight
+  applies to EVERY MC event (no w = 1 region → removes the D9 316-track discontinuity). Supersedes D9/D16 for the DERIVATION (tag
+  `frozen20261125_sumkde_full`, `derive_event_geometry_weights.cxx` domain = full); **NOT propagated** — helper default and every consumer stay
+  on `frozen20261125_sumkde` (c050) until the user decides. When the b > 12 fm set exists: rerun with the 4 components (D16 then = D18 + one more b).
 - D10: weights are DERIVED and validated on the event-geometry plots (weights ROOT file in the data area); wiring them into the NTP /
   efficiency chain is a separate user decision (blast radius: every overlay efficiency of pbpb_overlay_full_efficiencies.md).
 
@@ -314,6 +320,9 @@ QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconf
   0–80 % once the b > 12 fm set (b0to12p) is in the NTP (removes the D9 edge discontinuity).
 
 ## Latest Stage
+
+2026-12-07: D18 (user) — N_trk weight over the FULL range (MC no centrality cut, data FCal 0–80 %) DERIVED (tag frozen20261125_sumkde_full,
+2026-12-07 RESULTS entry) + plots; NOT propagated (helper/consumers on frozen20261125_sumkde). Next: user decision on propagation.
 
 2026-12-02: D17 user decision "Approve, wire it in" → the event-geometry weights (w_z + N_trk KDE, tag frozen20261125_sumkde) and the
 occupancy-matched centrality are APPLIED to every FULL-overlay efficiency consumer — implementation, reruns and reviews are owned by
@@ -588,3 +597,45 @@ Reviews: /review-analysis-code (filler switches), /review-plot (efficiency compa
 - Interpretation: the weight choice moves the mu4 efficiency by ≲ 1 % (no systematic direction) and lowers the pair reco efficiency coherently by
   0.2–0.9 % (central largest) — plausibly the larger weight on the outer z points (±61.6 mm: 0.08 → ≈ 0.18) and their different η acceptance. Not
   approved/wired: the decision is the user's.
+
+### 2026-12-07 — PLAN: N_trk^{HI Tight} weight over the FULL range (D18, user request; DERIVE ONLY, no propagation)
+User: the 9–12 fm slice already gives substantial peripheral MC statistics; matching only in centrality 0–50 % can bias → match N_trk^{HI Tight}
+data vs MC over the full range NOW (without the b > 12 fm set): **MC no centrality cut; data FCal centrality 0–80 %** (0–80 % avoids the UPC
+background, which is not simulated). Derive only — the helper default tag, consumers and efficiencies stay on `frozen20261125_sumkde`.
+- Pre-check (20-track bins, frozen 11-25 MC, production weights): MC b 9–12 fm populates N_trk down to ≈ 40–60; data FCal 0–80 % starts at ≈ 20–40
+  (80 % edge FCal 0.0632 TeV ↔ occupancy N 41.6); MC peripheral share ≈ 5–8× data's for N 100–500 → weights < 1 there, only the N < 60 edge has data > MC.
+- Method = D14 unchanged (sum raw per-b MC, local balloon kernel h(N) = Σ_b s_b h_b, identical kernel on data, Silverman h_b on distinct HIJING events
+  — now computed over the full MC range), D7c w_z unchanged. Domain: MC all events (nthr = 0), data h_ntrk_fine_c080 (FCal ≥ FCal_ET_Bins_PbPb2024[79]);
+  normalization c over ALL MC events; w applies to every MC event (no w = 1 region, removes the D9 316-track discontinuity); valid range = MC support.
+- Code: fill_event_geometry.cxx + h_ntrk_fine_c080 (data refill, 16 local jobs, NEW hist dir `frozen20261125_c080` first, other hists must be
+  bit-identical, then the new data file replaces frozen20261125/data_pbpb24.root with a backup); derive_event_geometry_weights.cxx new argument
+  `domain` = c050 (default, reproduces frozen20261125_sumkde) | full → tag `frozen20261125_sumkde_full`, object names `*_full`;
+  plot_event_geometry_weights.cxx + compare plotter for the new tag (plots `event_geometry/weights_frozen20261125_sumkde_full/` + compare vs c050).
+- Reviews: /review-analysis-code (derive + filler), /review-plot (weight/closure plots feed a correction).
+
+### 2026-12-07 — RESULTS: full-range N_trk weight (D18; derived, NOT propagated)
+- Data refill (fill_event_geometry.cxx + `h_ntrk_fine_c080`; 16 local jobs into `event_geometry/hists/frozen20261125_c080data/`): every existing
+  histogram BIT-IDENTICAL to the 11-26 fill; new file copied to `hists/frozen20261125/data_pbpb24.root` (old → `.bak_20261207`). Data FCal 0–80 %:
+  50 079 110 of 50 120 561 selected events (99.917 %). First attempt: the 8 part-2 jobs read 0 entries (LGD via xrootd, grid proxy expired
+  2026-11-30) and still wrote empty outputs with exit 0 → filler now THROWS on a 0-entry chain; rerun after the user renewed the proxy.
+- `derive_event_geometry_weights.cxx` domain argument: c050 reproduces `frozen20261125_sumkde` EXACTLY (max |Δw| = 0, c = 1.00921); full →
+  `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/hijing_overlay_event_geometry_weights/event_geometry_weights_frozen20261125_sumkde_full.root`
+  (objects `*_full`, TNamed ntrk_weight_domain) + `event_geometry_ntrk_per_class_frozen20261125_sumkde_full.txt`.
+- Inputs: h_b = 66.2 / 62.8 / 31.2 tracks (b 9–12 fm now 2500 distinct HIJING events, mean N 405, σ 166; was 25.7 in 0–50 %); c = 1.00247; valid range
+  (MC support) [37, 3492]; max w 2.49 at N 2595.
+- **w_full / w_c050 = 1.11, CONSTANT for N ≥ 316** (both are the same data/MC density ratio there; only the normalization differs: the MC's 8× peripheral
+  excess now gets w ≈ 0.12–0.5 instead of 1 and its weight moves to N ≥ 316) → within any centrality class inside 0–50 % the weight SHAPE is
+  unchanged; only the peripheral-vs-central balance changes. Below 316: w drops from 1 to 0.12 (N ≈ 250) and rises again at the MC-support edge
+  (N < 60: 1.3; bandwidth ×0.5: 2.2) where data 0–80 % has its lowest-N_trk events (data N < 40: 0.01 %).
+- Closure: N_trk data/MC ≈ 1 over 0–2900 (same > 2900 high tail as c050); 50–80 % class population data 0.018 | MC w_z 0.100 | MC w_z w(N) 0.015 (FCal
+  classes), occupancy classes 0.017; 0–50 % classes unchanged within 0.005 vs c050. FCal: known HIJING mismatch (D15), not corrected.
+- Plots `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sample_qa/event_geometry/weights_frozen20261125_sumkde_full/` (all 10 of
+  the weight set + NEW ntrk_fcal_closure_logy.png) and `.../event_geometry/weights_compare_frozen20261125_sumkde_vs_frozen20261125_sumkde_full/`
+  {ntrk_weight_compare, ntrk_fcal_closure_compare}.png (c050 drawn as applied: w = 1 below 316). `event_geometry/frozen20261125/fcal_ntrk_data_vs_overlay_*`
+  (production weights only) unchanged — inputs bit-identical.
+- Review (opus, combined code + plot) APPROVED: c050 unchanged, domains/normalization/table correct, ratio 1.111 explained (MC 11.5 % of events
+  below N 316 vs data 1.76 %; (1−0.0176)/(1−0.115) ≈ 1.110). **W1 (record for adoption):** w for N ≲ 100 is set by the MC-support edge (no b > 12 fm),
+  not by data — at N 37: w 1.34 ± 0.44 (bootstrap), bandwidth ×0.5/×2 → 2.25/0.48; yield impact < 0.1 % (MC 0.03 % / data 0.05 % below N 60), but
+  per-event weights ≈ 2 possible → consider a clamp / fixed value there when adopting. Fixed: per-file 0-entry check of the filler chain (W2), htf80
+  Sumw2, c050 note wording, log-y headroom per panel. Open INFO (pre-existing): ratio-pad range 2.5 clips a few w_z-only points; compare-plot dashed
+  c050 line renders solid (1-track segments).

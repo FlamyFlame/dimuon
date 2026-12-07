@@ -290,6 +290,7 @@ Derived 2026-11-26/27 (tracking doc `docs/tracking/hijing_overlay_pbpb24_full_sa
   - MC centrality = OCCUPANCY-matched: N_trk^{HI Tight} → centrality via the data quantile map (data keep FCal centrality).
   - N_trk weight = KDE ratio data/MC in occupancy 0–50 %, w = 1 outside (0–80 % once b > 12 fm exists). MC density = KDE of the SUMMED raw b
     components with the local kernel h(N) = Σ_b s_b(N) h_b, data smoothed with the identical kernel (D14, 2026-12-02; tag `frozen20261125_sumkde`).
+    Full-range variant DERIVED 2026-12-07 (D18: MC no centrality cut vs data FCal 0–80 %, tag `frozen20261125_sumkde_full`), NOT yet applied.
     This is the procedure for application (D14b). Once the b > 12 fm slices exist: sum all four b slices over 0–80 %, smooth, derive vs data 0–80 % (D16).
   - FCal ΣE_T is NOT matched and does not need to be (D15, USER 2026-12-02): the forward calorimeter does not enter muon reconstruction, so its
     data/MC mismatch does not affect the efficiencies; occupancy is matched via N_trk^{HI Tight}, and MC centrality never uses the MC FCal.
