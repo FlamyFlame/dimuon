@@ -144,7 +144,11 @@ private:
 	void PlotPairPtInEtaPanels();
 	// mode 5: R_AA vs coarse eta^pair in each coarse pair-pT cell, one PNG per centrality bin
 	void PlotPairEtaInPtPanels();
+	const char* SignLabel() const { return subtract_ss ? "opposite sign #minus same sign" : "opposite sign only"; }
 public:
+	// false: OS only, no combinatorial SS subtraction on either pp or Pb+Pb (comparison set; written to
+	// RAA/no_SS_subtraction/, labels say "opposite sign only")
+	bool subtract_ss = true;
 	double pt_mode_ymax_fixed = -1.; // >0: fixed y max for the mode-1 (R_AA vs pair pT) plot; markers above it may fall off-range
 	bool use_same_y_axis_range_23_24 = false;
 	vector<vector<double>> ymax_pt_mode_23_24_common = {{0.92, 1.2}, {2.4, 3}}; // top dim: trigger; 2nd dim: ctr-based subplot
@@ -244,6 +248,7 @@ void RAAPlotting::InputOutputPrepare(){
 		std::cout << "[INFO] RAA_plotting: combining " << pbpb_infiles.size()
 		          << " Pb+Pb year(s) -> " << run_year_trigger_suffix << std::endl;
 		out_dir = base_dir + "plots/single_b_analysis/RAA/";
+		if (!subtract_ss) out_dir += "no_SS_subtraction/";
 		legend_pbpb_label = "Pb+Pb " + yrs_label + ", HLT_mu4";
 		legend_pp_label   = "pp 2024, HLT_2mu4";
 		break;
@@ -283,10 +288,12 @@ void RAAPlotting::ModePrepare(){
 	case 4:
 		obs_suffix = "pair_pt_in_eta_subplots";
 		ytitle = "RAA";
+		out_dir += obs_suffix + "/";   // one subdirectory per subplot set (6 centrality PNGs each)
 		break;
 	case 5:
 		obs_suffix = "pair_eta_in_pair_pt_subplots";
 		ytitle = "RAA";
+		out_dir += obs_suffix + "/";
 		break;
 	default:
 		throw std::runtime_error("INVALID MODE: mode must be 1, 2, 3, 4 or 5!");
@@ -306,7 +313,8 @@ void RAAPlotting::HistRetrieve(){
     h2d_crossx_pp = dynamic_cast<TH2D*>(h2d_pp_os->Clone("h2d_crossx_pp_osmss"));
     h2d_crossx_pp->SetDirectory(nullptr);
     TH2D* h2d_pp_ss = dynamic_cast<TH2D*>(infile_pp->Get(h2d_name_ss.c_str()));
-    if (h2d_pp_ss) h2d_crossx_pp->Add(h2d_pp_ss, -1.);
+    if (!subtract_ss) std::cout << "[INFO] RAA_plotting: NO SS subtraction (OS only)" << std::endl;
+    else if (h2d_pp_ss) h2d_crossx_pp->Add(h2d_pp_ss, -1.);
     else std::cerr << "WARNING: pp SS hist " << h2d_name_ss
                    << " missing -> OS-only pp (no combinatorial subtraction)" << std::endl;
 
@@ -357,7 +365,8 @@ void RAAPlotting::HistRetrieve(){
         h3d_crossx_pbpb_op->Scale(1.0 / sumL);
         if (h3d_crossx_pbpb_ss) h3d_crossx_pbpb_ss->Scale(1.0 / sumL);
     }
-    if (any_pbpb_ss && h3d_crossx_pbpb_ss) h3d_crossx_pbpb_op->Add(h3d_crossx_pbpb_ss, -1.);
+    if (!subtract_ss) {}
+    else if (any_pbpb_ss && h3d_crossx_pbpb_ss) h3d_crossx_pbpb_op->Add(h3d_crossx_pbpb_ss, -1.);
     else std::cerr << "WARNING: PbPb SS hist " << h3d_name_ss
                    << " missing -> OS-only PbPb (no combinatorial subtraction)" << std::endl;
 }
@@ -553,8 +562,8 @@ void RAAPlotting::PlotPairPtInEtaPanels(){
 			a.SetTextFont(42); a.DrawLatex(0.112, 0.62, "Internal");
 			TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.17);
 			t.DrawLatex(0.24, 0.70, Form("%s, centrality %d-%d%%;   %s", legend_pbpb_label.c_str(), clo, chi, legend_pp_label.c_str()));
-			t.DrawLatex(0.24, 0.42, Form("m_{#mu#mu} #in (1.08, 2.9) GeV,  p_{T}^{pair} > %g GeV,  opposite sign #minus same sign,  tight WP",
-			                             ParamsSet::signal_pair_pt_min));
+			t.DrawLatex(0.24, 0.42, Form("m_{#mu#mu} #in (1.08, 2.9) GeV,  p_{T}^{pair} > %g GeV,  %s,  tight WP",
+			                             ParamsSet::signal_pair_pt_min, SignLabel()));
 			t.DrawLatex(0.24, 0.14, "T_{AA}: PLACEHOLDER");
 		}
 		grid->Divide(ncol, nrow);
@@ -664,8 +673,8 @@ void RAAPlotting::PlotPairEtaInPtPanels(){
 			a.SetTextFont(42); a.DrawLatex(0.135, 0.62, "Internal");
 			TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.13);
 			t.DrawLatex(0.30, 0.70, Form("%s, centrality %d-%d%%;   %s", legend_pbpb_label.c_str(), clo, chi, legend_pp_label.c_str()));
-			t.DrawLatex(0.30, 0.42, Form("m_{#mu#mu} #in (1.08, 2.9) GeV,  p_{T}^{pair} > %g GeV,  opposite sign #minus same sign,  tight WP",
-			                             ParamsSet::signal_pair_pt_min));
+			t.DrawLatex(0.30, 0.42, Form("m_{#mu#mu} #in (1.08, 2.9) GeV,  p_{T}^{pair} > %g GeV,  %s,  tight WP",
+			                             ParamsSet::signal_pair_pt_min, SignLabel()));
 			t.DrawLatex(0.30, 0.14, "T_{AA}: PLACEHOLDER");
 		}
 		grid->Divide(ncol, nrow);
@@ -719,8 +728,8 @@ void RAAPlotting::PrintInstructions(){
 void RAAPlotting::RunPlotting(){
 	SetAtlasStyle();   // apply ATLAS frame style before any object is created
 	InputOutputPrepare();
+	ModePrepare();   // may append the mode-4/5 subdirectory to out_dir
 	gSystem->mkdir(out_dir.c_str(), true); // ensure the (cluster) output dir exists
-	ModePrepare();
 	HistRetrieve();
 	HistProject();
 	if (mode == 4) { PlotPairPtInEtaPanels(); return; }
@@ -857,7 +866,7 @@ void RAAPlotting::RunPlotting(){
 		// to 9 (Binnings rule 5 -- label and axis must never be able to disagree).
 		l->AddEntry("", Form("m_{#mu#mu}#in(1.08,2.9) GeV, p_{T}^{pair}>%g GeV",
 		                     ParamsSet::signal_pair_pt_min), "");
-		l->AddEntry("","opposite sign #minus same sign, tight WP","");
+		l->AddEntry("",Form("%s, tight WP", SignLabel()),"");
 		l->AddEntry("","T_{AA}: PLACEHOLDER","");
 	    
 
@@ -925,11 +934,12 @@ void RAAPlotting::RunPlotting(){
 }
 
 
-void RAA_plotting_single_run_year_trigger_mode(int run_year_trigger_mode, bool use_same_y_axis_range_23_24_arg = false){
+void RAA_plotting_single_run_year_trigger_mode(int run_year_trigger_mode, bool use_same_y_axis_range_23_24_arg = false, bool subtract_ss = true){
 	// std::vector raa_plotting_list;
 	for (int mode = 1; mode <= 3; mode++){
 		auto raa_plotting_local = RAAPlotting(mode, run_year_trigger_mode);
 		raa_plotting_local.use_same_y_axis_range_23_24 = use_same_y_axis_range_23_24_arg;
+		raa_plotting_local.subtract_ss = subtract_ss;
 		if (run_year_trigger_mode == 6) raa_plotting_local.pt_mode_ymax_fixed = 1.5;
 		raa_plotting_local.RunPlotting();
 	} 
@@ -947,6 +957,8 @@ void RAA_plotting(){
 		auto raa_eta_pt = RAAPlotting(5, 6);
 		raa_eta_pt.RunPlotting();
 	}
+	// comparison: pT / eta^pair / centrality dependence WITHOUT SS subtraction (OS only) -> RAA/no_SS_subtraction/
+	RAA_plotting_single_run_year_trigger_mode(6, false, false);
 
 	// -------------------- legacy cases (SingleBAnalysis-era inputs; not maintained) --------------------
 	// RAA_plotting_single_run_year_trigger_mode(2,true); // 2023 PbPb, 2024 pp mu4mu4noL1

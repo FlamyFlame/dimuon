@@ -347,7 +347,7 @@ fullsim/overlay pair eps_reco. So, for Pb+Pb only:
   → `plots/sanity_check_crossx/` (raw/unfolded/reco/reco+trig stage overlays)
 
 **R_AA (run manually, not in pipeline):**
-- `RAA_plotting.cxx` (mode 6: PbPb 23+24+25+26 vs pp24, OS−SS) → `plots/single_b_analysis/RAA/*.png`
+- `RAA_plotting.cxx` (mode 6: PbPb 23+24+25+26 vs pp24, OS−SS) → `plots/single_b_analysis/RAA/*.png` (pT / η^pair / centrality); subplot sets in `RAA/pair_pt_in_eta_subplots/` + `RAA/pair_eta_in_pair_pt_subplots/`; OS-only comparison (no SS subtraction, pT / η^pair / centrality only) in `RAA/no_SS_subtraction/`
 
 **MC–data comparison (PP crossx pipeline stage 8, optional):**
 - `plotting_codes/mc_data_compr/plot_mc_data_compr.cxx`
