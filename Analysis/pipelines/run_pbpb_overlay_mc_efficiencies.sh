@@ -33,6 +33,9 @@
 #            [FULL only] strict + split (MC prior, data-like eta^pair reweighting, D6/D7) closures + plots.
 #            PREREQUISITE of the split closure: the Pb+Pb data rw target (reco_binned/fill_pbpb_data_pair_eta_smoothness.C, 4 years +
 #            combine) -- checked before the stage.
+# Event-geometry weight tag PER STAGE (D29, USER 2026-12-07): trig / drfit / closure run with OVERLAY_EVGEO_WEIGHT =
+# OverlayEvGeo::kTrigTag (full-range N_trk weight); recoeff with the helper default (kDefaultTag, occupancy 0-50 %). Set here only:
+# an OVERLAY_EVGEO_WEIGHT inherited from the environment is refused.
 # Not run here: the Step-1 sanity fill (do_sanity; a pp validation study) and the Medium WP (not ported).
 # Env: CTR_BINS (default all PbPbBaseClass "default" bins FULL, "0" TEST), OVERLAY_YEAR (24).
 # Safety: one run at a time (flock); git provenance in $L/provenance.txt; every step's log is grepped for exceptions, aborts, ROOT
@@ -57,6 +60,8 @@ case "$OVERLAY_KEY" in
 esac
 for k in $CTR_BINS; do [[ "$k" =~ ^[0-5]$ ]] || { echo "FATAL: CTR_BINS entries must be 0..5 (PbPbBaseClass default bins), got '$k'" >&2; exit 1; }; done
 # variables that would silently change which products are built or reused (other variants / reuse switches)
+[[ -n "${OVERLAY_EVGEO_WEIGHT+x}" ]] && { echo "FATAL: OVERLAY_EVGEO_WEIGHT is set in the environment -- the driver sets the weight tag per stage (D29); unset it" >&2; exit 1; }
+[[ -n "${OVERLAY_EVGEO_STUDY+x}" ]] && { echo "FATAL: OVERLAY_EVGEO_STUDY is set in the environment -- it switches the event-geometry weight to a D17 study variant; the driver runs the nominal chain only, unset it" >&2; exit 1; }
 for v in MCTRIGEFF_PAIRPT_4BIN MCTRIGEFF_PAIRPT_FINE MCTRIGEFF_MU4_FIT_ONLY MCTRIGEFF_BINNING MCTRIGEFF_NO_GAPCUT MCTRIGEFF_SINGLES_PT80 MCTRIGEFF_SINGLES_QETA002 MCTRIGEFF_STEP1_ONLY PAIR_RECO_EFF_OVERLAY_PTFINE PAIR_RECO_EFF_OVERLAY_PTCOARSE SKIP_MEASURE SKIP_FIT; do
   [[ -n "${!v:-}" ]] && { echo "FATAL: $v is set in the environment -- this driver builds the nominal products only; unset it" >&2; exit 1; }
 done
@@ -114,6 +119,12 @@ check_tag(){ local k=$1 t=$2
   if $IS_TEST && [[ $k == 0 ]]; then [[ -z "$t" ]] || fail "unexpected TEST bin-0 tag '$t'"
   else [[ "$t" =~ ^_ctr[0-9]+_[0-9]+$ ]] || fail "cannot resolve the centrality tag of bin $k (got '$t')"; fi; }
 LBL="$(fullsim_sample_label "$OVERLAY_KEY")" || fail "no label for $OVERLAY_KEY"
+# D29: trigger-chain weight tag from the C++ header (never retyped here)
+EVGEO_TAG_TRIG="$( cd "$A/MuonObjectsParamsAndHelpers" && root -l -b -q -e '#include "OverlayEventGeometryWeight.h"' \
+                   -e 'std::cout << "TRIGTAG=" << OverlayEvGeo::kTrigTag << std::endl;' 2>&1 | sed -n 's/^TRIGTAG=//p' || true )"
+[[ -n "$EVGEO_TAG_TRIG" ]] || fail "cannot resolve OverlayEvGeo::kTrigTag"
+echo "event-geometry weight tag: trig/drfit/closure = $EVGEO_TAG_TRIG, recoeff = helper default (D29)" >> "$L/provenance.txt"
+export OVERLAY_EVGEO_WEIGHT="$EVGEO_TAG_TRIG"   # trig, drfit, closure
 
 if has trig; then log "== trig"
   for k in $CTR_BINS; do
@@ -215,12 +226,19 @@ if has closure; then
 fi
 
 if has recoeff; then log "== recoeff"
+  unset OVERLAY_EVGEO_WEIGHT   # D29: the reco chain stays on the helper default tag
   TF=$([[ $IS_TEST == true ]] && echo true || echo false)
   if ! $IS_TEST; then
     RW="$( cd "$RE/reco_binned" && root -l -b -q -e '#include "pbpb_pair_eta_smoothness_common.h"' \
              -e 'std::cout << "RWFILE=" << PbPbRwCombinedFile(true, "") << std::endl;' 2>&1 | sed -n 's/^RWFILE=//p' || true )"
     [[ -n "$RW" ]] || fail "cannot resolve the Pb+Pb data rw target (PbPbRwCombinedFile)"
     [[ -s "$RW" ]] || fail "missing the Pb+Pb data rw target $RW (run reco_binned/fill_pbpb_data_pair_eta_smoothness.C for 23-26 + combine)"
+    # The rw target is filled with Pb+Pb trigger weights built from the overlay DeltaR fits: if those fits are newer, it carries the old
+    # trigger weights (e.g. after a trig/drfit rerun, D29). Recorded + warned, not fatal (rebuilding it is a separate, data-side step).
+    DRD="$(fullsim_mc_trig_eff_drcorr_dir "$SD")"
+    NEWER_DR="$(find "$DRD" -maxdepth 1 -name '*.root' -newer "$RW" 2>/dev/null | wc -l)"
+    echo "recoeff rw target: $RW (mtime $(date -r "$RW" '+%F %T')); DeltaR-fit files newer than it in $DRD: $NEWER_DR" >> "$L/provenance.txt"
+    [[ "$NEWER_DR" == 0 ]] || log "  WARNING: rw target $RW is older than $NEWER_DR DeltaR-fit file(s) in $DRD -- its trigger weights predate the current fits"
   fi
   for k in $CTR_BINS; do
     run "$RE/bin_migration" "mig_fill_$k" "fill_overlay_fullsim_pair_bin_migration.C+($OVERLAY_YEAR, $k, \"\", \"\", $TF)"

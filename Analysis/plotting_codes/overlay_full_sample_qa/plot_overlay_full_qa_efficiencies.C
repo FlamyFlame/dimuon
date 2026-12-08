@@ -60,7 +60,9 @@
 //   subplot (= all view-B canvases on one page), for zooming in.
 //
 // Usage (ROOT, after `source /usatlas/u/yuhanguo/setup.sh`, from any cwd):
-//   root -l -b -q 'plot_overlay_full_qa_efficiencies.C+("<reco_file>","<mu4_file>","<outdir>",true,-1)'
+//   D29: mu4 and reco need different weight tags -> one process each:
+//   OVERLAY_EVGEO_WEIGHT=<OverlayEvGeo::kTrigTag> root -l -b -q 'plot_overlay_full_qa_efficiencies.C+("<reco_file>","<mu4_file>","<outdir>",true,-1,"mu4")'
+//   root -l -b -q 'plot_overlay_full_qa_efficiencies.C+("<reco_file>","<mu4_file>","<outdir>",true,-1,"reco")'
 //   defaults = the FINAL full-sample files and the final output base.
 
 #include <TFile.h>
@@ -495,7 +497,9 @@ void plot_overlay_full_qa_efficiencies(
     std::string mu4_file  = ovqa::kDataDir + "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_mc_trig_cfgset_b0to12_mupt4_single_muon.root",
     std::string outdir    = ovqa::kPlotRoot + "hijing_overlay_full_sample_qa/",
     bool useTight = true,       // nominal WP = Tight; false -> Medium (pass_medium, Run 2 medium fits, medium_wp/ subdir)
-    int show_ctr50_80 = -1)     // -1 auto (usability rule), 0 never, 1 always
+    int show_ctr50_80 = -1,     // -1 auto (usability rule), 0 never, 1 always
+    std::string which = "")     // REQUIRED: "mu4" | "reco" (no default, no "both"): D29 (2026-12-07) -- the mu4 (trigger) and reco parts use DIFFERENT event-geometry
+                                // weight tags (mu4: OVERLAY_EVGEO_WEIGHT = OverlayEvGeo::kTrigTag; reco: default), one tag per process
 {
     using namespace ovqa;
     gROOT->SetBatch(kTRUE);
@@ -527,6 +531,12 @@ void plot_overlay_full_qa_efficiencies(
     EffSpec reco{"reco", "reco_eff", reco_file, "truth_pt", "truth_charge * truth_eta", "true", "reco_match && " + pass_wp,
                  "#it{p}_{T}^{truth} [GeV]", "#varepsilon_{reco}", pt_reco, true};
 
-    RunOne(mu4, outdir, wp, show_ctr50_80, sample_label);
-    RunOne(reco, outdir, wp, show_ctr50_80, sample_label);
+    if (which != "mu4" && which != "reco") throw std::runtime_error("which must be mu4 | reco (D29: the two parts need different weight tags, one per process), got '" + which + "'");
+    const std::string tag = OverlayEvGeo::Get().tag;
+    if (which != "reco" && tag != OverlayEvGeo::kTrigTag)
+        throw std::runtime_error("mu4 part needs OVERLAY_EVGEO_WEIGHT=" + std::string(OverlayEvGeo::kTrigTag) + " (D29), got '" + tag + "'");
+    if (which != "mu4" && tag != OverlayEvGeo::kDefaultTag)
+        throw std::runtime_error("reco part needs the default weight tag " + std::string(OverlayEvGeo::kDefaultTag) + " (D29), got '" + tag + "'");
+    if (which != "reco") RunOne(mu4, outdir, wp, show_ctr50_80, sample_label);
+    if (which != "mu4") RunOne(reco, outdir, wp, show_ctr50_80, sample_label);
 }

@@ -885,7 +885,15 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             gda->Draw("PZ same");
             gmc->Draw("PZ same");
 
-            DrawHeadline(headline1 + ", " + kChargeTex[ic], 0.14, 0.955, 0.05);
+            // The overlay headline ("Pythia8 + HIJING overlay, Pb+Pb ..., 50-80% (2024 conditions), Tight muons, mu+-")
+            // is too long even at DrawHeadline's 0.030 floor: the charge -- the only thing telling the two pads
+            // apart -- ran off the pad (plot review 2026-12-07). Wrap it onto two lines instead; the second line
+            // sits in the empty 1.0 < efficiency < 1.1 band of the frame.
+            {
+                const std::string h1 = headline1 + ", " + kChargeTex[ic];
+                if (GlyphLength(h1) * 0.030 > 34 * 0.05) DrawHeadlineWrapped(h1, 0.16, 0.955, 0.036, 55, 0.045);
+                else                                    DrawHeadline(h1, 0.14, 0.955, 0.05);
+            }
             // The overlay data label ("... P(2mu4 | mu4, DR > 0.8)") is long.
             // At 0.036 it ran past the right frame line and its closing bracket was cut off
             // (plot review, round 13): a legend entry that does not fit is a legend entry the

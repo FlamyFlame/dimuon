@@ -2,6 +2,8 @@
 // multiplies the NTP event weight (`weight` / `ev_weight`) so the MC matches Pb+Pb 2024 data in
 //   (1) primary-vertex z   : w_z(new) / w_vtxz(NTP) per (slice, beam, z config, b config)      [D7, D7b]
 //   (2) N_trk^{HI Tight}   : w(N_trk) in OCCUPANCY-matched centrality 0-50 % (N_trk >= occ threshold), 1 outside   [D8, D9, D13]
+//                            or, for a weights file of domain "full" (D18, 2026-12-07: MC all events vs data FCal 0-80 %), w(N_trk) on
+//                            EVERY event (threshold 0) -- read from the file's TNamed ntrk_weight_domain (absent = c050)
 // and (3) the MC CENTRALITY itself: OCCUPANCY-MATCHED (D13) -- OccupancyCentrality(N_trk) from the data quantile map
 //     N_trk -> FCal percentile. Every overlay-MC centrality binning (single-muon and pair) must use it INSTEAD of the MC FCal
 //     (HIJING's FCal-vs-N_trk relation differs from data). Data keep their FCal centrality.
@@ -19,6 +21,8 @@
 //   centrality (percent, 0..99) = OverlayEvGeo::OccupancyCentrality(ntrk_HItight);
 // Event-level inputs: single muons -> ev_kin, ev_beam, ev_cfg_vtxz, ev_cfg_b, ev_w_vtxz, ev_ntrk_HItight (MuonPbPbExtra, files
 // written from 2026-11-26); pairs -> m1.ev_kin ... m1.ev_w_vtxz, ntrk_HItight (pair level).
+// Tags in use (pbpb_overlay_full_efficiencies.md D29, USER 2026-12-07): TRIGGER chain = kTrigTag (full domain), reco chain = kDefaultTag
+// (c050); run_pbpb_overlay_mc_efficiencies.sh exports OVERLAY_EVGEO_WEIGHT per stage.
 // Switch: env OVERLAY_EVGEO_WEIGHT = unset (use the default tag) | <tag> | "off" (factor 1; only for the weight-derivation
 //         before/after views -- the FULL efficiency consumers (OverlayEventGeometryRDF.h, D26) throw on it).
 // Thread-safe after the first call (static local init; read-only tables; no TGraph in the event loop).
@@ -42,15 +46,16 @@
 namespace OverlayEvGeo {
 
 inline const char* kWeightDir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/hijing_overlay_event_geometry_weights/";
+inline const char* kTrigTag = "frozen20261125_sumkde_full";   // D29: full-range N_trk weight (ntp_qa D18) for every TRIGGER-efficiency product
 inline const char* kDefaultTag = "frozen20261125_sumkde";   // NTP of merging-record_frozen_20261125.txt; N_trk KDE of the summed MC (D14, 2026-12-02; was "frozen20261125" = per-b KDE sum)
 
 struct Tables {
     bool off = false;
-    std::string tag, farm_record, config_set;
+    std::string tag, farm_record, config_set, domain;   // domain: c050 | full (N_trk weight domain of the file)
     std::map<int, std::pair<double, double>> wz;   // key -> (w_vtxz NTP, w_vtxz new)
     std::vector<double> wn;                        // w(N_trk) on the integer grid
     int nmin = 0, nmax = -1;                       // validity range (MC support in occupancy 0-50 %)
-    int nthr = 0;                                  // occupancy 0-50 %: N_trk >= nthr
+    int nthr = 0;                                  // weight applied for N_trk >= nthr: occupancy 0-50 % (c050) or 0 (full)
     std::vector<double> occN;                      // [c] = N_trk lower edge of percentile c+1 (descending)
 };
 
@@ -77,13 +82,16 @@ inline const Tables& Get()
         auto* fr = dynamic_cast<TNamed*>(f->Get("farm_record"));
         auto* cs = dynamic_cast<TNamed*>(f->Get("config_set"));
         auto* tg = dynamic_cast<TTree*>(f->Get("w_vtxz_groups"));
-        auto* gw = dynamic_cast<TGraph*>(f->Get("w_ntrk_hitight_c050"));
+        auto* dn = dynamic_cast<TNamed*>(f->Get("ntrk_weight_domain"));   // absent in files before D18 = c050
+        r.domain = dn ? dn->GetTitle() : "c050";
+        if (r.domain != "c050" && r.domain != "full") throw std::runtime_error("OverlayEvGeo: unknown ntrk_weight_domain '" + r.domain + "' in " + path);
+        auto* gw = dynamic_cast<TGraph*>(f->Get(("w_ntrk_hitight_" + r.domain).c_str()));
         auto* p50 = dynamic_cast<TParameter<int>*>(f->Get("occ_ntrk_c050_threshold"));
         auto* vo = dynamic_cast<TVectorD*>(f->Get("occ_ntrk_edges"));
         auto* pmin = dynamic_cast<TParameter<int>*>(f->Get("w_ntrk_valid_min"));
         auto* pmax = dynamic_cast<TParameter<int>*>(f->Get("w_ntrk_valid_max"));
         if (!fr || !cs || !tg || !gw || !p50 || !vo || !pmin || !pmax) throw std::runtime_error("OverlayEvGeo: incomplete weights file " + path);
-        r.farm_record = fr->GetTitle(); r.config_set = cs->GetTitle(); r.nthr = p50->GetVal(); r.occN.assign(vo->GetMatrixArray(), vo->GetMatrixArray() + vo->GetNrows()); r.nmin = pmin->GetVal(); r.nmax = pmax->GetVal();
+        r.farm_record = fr->GetTitle(); r.config_set = cs->GetTitle(); r.nthr = r.domain == "full" ? 0 : p50->GetVal(); r.occN.assign(vo->GetMatrixArray(), vo->GetMatrixArray() + vo->GetNrows()); r.nmin = pmin->GetVal(); r.nmax = pmax->GetVal();
         Int_t k, bm, z, b; Double_t w0, w1;
         tg->SetBranchAddress("kin", &k); tg->SetBranchAddress("beam", &bm); tg->SetBranchAddress("cfg_vtxz", &z);
         tg->SetBranchAddress("cfg_b", &b); tg->SetBranchAddress("w_vtxz_ntp", &w0); tg->SetBranchAddress("w_vtxz_new", &w1);
@@ -131,7 +139,7 @@ inline int OccupancyCentrality(int ntrk)
     return (int)t.occN.size();
 }
 
-// N_trk part alone (occupancy 0-50 %, i.e. N_trk >= nthr; 1 outside). Outside the validity range the weight is CLAMPED to the edge
+// N_trk part alone (c050: occupancy 0-50 %, i.e. N_trk >= nthr, 1 outside; full: every event). Outside the validity range the weight is CLAMPED to the edge
 // value (the KDE-tail ratio is meaningless there); NTrkOutsideRange() lets a consumer count such objects.
 inline bool NTrkOutsideRange(int ntrk) { const Tables& t = Get(); return !t.off && ntrk >= t.nthr && (ntrk < t.nmin || ntrk > t.nmax); }
 inline double NTrkFactor(int ntrk)

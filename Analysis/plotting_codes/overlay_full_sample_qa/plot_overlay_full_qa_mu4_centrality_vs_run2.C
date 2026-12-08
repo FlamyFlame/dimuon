@@ -118,6 +118,9 @@ void plot_overlay_full_qa_mu4_centrality_vs_run2(
     const auto& qb = cfg.q_eta_proj_ranges_coarse_incl_gap_run2;
     const int nQ = qb.size(), nP = pt_int.size(), nC = cents.size();
 
+    // D29 (2026-12-07): mu4 = trigger efficiency -> the full-range N_trk weight tag
+    if (OverlayEvGeo::Get().tag != OverlayEvGeo::kTrigTag)
+        throw std::runtime_error("mu4 QA needs OVERLAY_EVGEO_WEIGHT=" + std::string(OverlayEvGeo::kTrigTag) + " (D29), got '" + OverlayEvGeo::Get().tag + "'");
     ROOT::RDataFrame d_raw("muon_tree", mu4_file);
     // D26: event-geometry weights + OCCUPANCY-matched centrality (ev_weight, ev_centrality redefined)
     ROOT::RDF::RNode d0 = OverlayEvGeo::ApplySingle(d_raw, mu4_file);
