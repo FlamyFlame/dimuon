@@ -106,6 +106,25 @@ None (step 4 is gated on user approval).
   `.../closure/`; 336 PNGs (ctr*) MOVED to `plots/reco_eff_pair/backup_ctr_occupancy_20261207/tight/`; data rw targets copied to
   `/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pbpb_combined_reco_eff_rw/backup_pre_ntrk_20261207/`.
 
+### 2026-12-07 step 4a review + 4c launch
+- /review-analysis-code APPROVED it.2 (`.claude/logs/review-analysis-code-20261207-201803-pbpb-reco-eff-ntrk.md`; it.1: legacy
+  truth-builder suffix, missing weights-tag guard → `PbPbRecoEffNtrk::kWeightsTag` + throw in GetPairRecoEffSample("overlay_ntrk"),
+  TEST default binning → "" (= ntrk FULL / ctr TEST); it.2 INFO IsZombie added). Legacy ctr0_5 truth + migration products rebuilt
+  from the new code == production (TNamed identical, hist diff ≤ 1.3e-15). Committed.
+- Driver NOT edited (session "nTrk HITight data/MC matching centrality range" holds uncommitted edits; message held/expired
+  undelivered). Its recoeff stage now fails loudly (tag guard) instead of mis-weighting. Production via the standalone runner
+  `pipelines/run_pbpb_overlay_ntrk_recoeff_interim.sh` (= driver recoeff commands per N_trk class, driver lock, tag
+  from kWeightsTag; data rw target 23–26 + combine first), logs `pipelines/logs_pbpb_overlay_eff/<ts>_ntrk_recoeff/`.
+
+### 2026-12-07 step 4c–d (production + checks)
+- Runner log `pipelines/logs_pbpb_overlay_eff/20261207_203259_ntrk_recoeff/` (113 steps ok, 18 min): data rw target 2023–26 refilled
+  (432 histograms per year = 6 ctr + 10 N_trk classes × (1 + 8 pT panels) × 3 weights) + combined; per class migration / truth /
+  reco-binned / plots / strict + split closures. Products `reco_eff/{pair_bin_migration,pair_reco_eff,pair_reco_eff_reco_binned}_hijing_overlay_pbpb24_full_ntrk<lo>_<hi>.root`,
+  `reco_eff/closure/pair_reco_eff_split_closure_..._ntrk*_tightWP[_strict_same_sample].root`; 530 PNGs in `plots/reco_eff_pair/tight/ntrk*/`.
+- Independent check (scratch indep.C): Σ over the 10 classes of the migration T / R_tight cells == the study filler's (N_trk × cell)
+  maps, max rel diff 9e-16 (two independent fillers, same NTP + weights).
+- Comparison plots `plots/reco_eff_pair/ntrk_vs_centrality_comparison/` (plot_reco_eff_ntrk_vs_ctr_compare.cxx).
+
 ## Results & Observations
 ### R1 — ε_reco(N_trk) shape (step 2)
 - PLATEAU for N_trk ≲ 900 (inclusive ε 0.455–0.465 over 0–870 in the 20 exploratory bins), then a near-LINEAR decrease to 0.353 at
@@ -115,6 +134,39 @@ None (step 4 is gated on user approval).
 - Statistics (step 1): the weighted (data-like) distribution peaks at N 1700–2300, but the Kish N_eff per 50 tracks peaks at N 250–500
   (MC over-produces peripheral events, weights < 1 there) and falls to ~3.5k / 50 trk at 2400 and ~1k at 3000 → the central end is
   the statistics-limiting region.
+### R3 — N_trk-binned reco efficiency (step 4, Tight, weights frozen20261125_sumkde_full)
+| class | truth-binned ε incl. | reco-binned ε incl. (D11) | reco cells measured | migration-in |
+|---|---|---|---|---|
+| [0, 450) | 0.4540 | 0.4602 ± 0.0020 | 534/540 | 1.33 % |
+| [450, 900) | 0.4460 | 0.4511 ± 0.0020 | 533 | 1.13 % |
+| [900, 1100) | 0.4400 | 0.4466 ± 0.0031 | 523 | 1.47 % |
+| [1100, 1300) | 0.4263 | 0.4336 ± 0.0035 | 521 | 1.70 % |
+| [1300, 1550) | 0.4132 | 0.4204 ± 0.0035 | 521 | 1.72 % |
+| [1550, 1800) | 0.4048 | 0.4109 ± 0.0036 | 519 | 1.49 % |
+| [1800, 2000) | 0.3864 | 0.3925 ± 0.0037 | 514 | 1.55 % |
+| [2000, 2250) | 0.3720 | 0.3792 ± 0.0034 | 527 | 1.90 % |
+| [2250, 2550) | 0.3640 | 0.3704 ± 0.0039 | 517 | 1.72 % |
+| [2550, ∞) | 0.3442 | 0.3509 ± 0.0044 | 518 | 1.91 % |
+- Monotonic decrease with N_trk (−24 % relative from the lowest to the highest class); reco-binned values = the step-3 census exactly.
+- The backed-up occupancy-centrality classes (c050 weight) lie ON the N_trk curve when placed at their class ⟨N_trk⟩ (inclusive and in
+  every pT / η^pair panel): the centrality-binned efficiency was already an occupancy average; the N_trk classes resolve it finer at
+  high occupancy (5 classes above N 1550 vs 3) and make the data assignment independent of the HIJING FCal–N_trk mismatch.
+
+### R4 — split closure vs N_trk class: low-statistics 1/ε̂ bias (plot review 2026-12-07) → USER
+Integrated split closure Σ corr / Σ truth (half B, ε from half A; replica 0 ± bootstrap rms ≈ 0.01–0.05), Tight, MC prior:
+| procedure | N_trk classes [0,450) … [2550,∞) | old centrality 50–80 … 0–5 % |
+|---|---|---|
+| coarse3D_m (coarse pT) | 1.024 1.010 1.010 1.038 0.997 0.996 1.054 1.027 0.995 1.051 (mean 1.020) | 1.011 1.012 1.014 0.991 1.024 1.003 |
+| ptfine3D_m | 1.036 1.026 1.054 1.093 1.037 1.073 1.137 1.102 1.106 1.166 | 1.032 1.026 1.029 1.008 1.057 1.068 |
+| ptfine3D_m_interp (nominal) | 1.030 1.018 1.027 1.063 1.007 1.034 1.087 1.057 1.048 1.105 | 1.020 1.020 1.021 0.999 1.038 1.035 |
+Strict same-sample closure = 1.000 in every class for the cell-wise procedures (the interpolated one is not a same-cell inversion:
+0.991 in > 2549, 1.000 in 0–449). The bootstrap-replica mean exceeds replica 0 (ptfine3D_m in > 2549: 1.316 vs 1.166) — the
+Poisson replicas add variance to ε̂ and bias 1/ε̂ further, as Jensen predicts. The excess is ordered by cell granularity (fine > interp > coarse) in BOTH binnings
+and grows where the per-class statistics are smallest (central N_trk classes: median cell N_eff 24–44 vs 50–132 before) → Jensen bias
+of Σ w/ε̂ with ε̂ from a half sample (E[1/ε̂] > 1/ε), not an N_trk effect and not a bookkeeping error. With the full-sample ε applied
+to data the bias is ~½ of the split value (∝ 1/N_eff). USER decision: accept as a closure systematic, or reduce it (coarser pT cells
+inside the N_trk classes, fewer classes at high N_trk, or a minimum-N_eff cell rule with fallback).
+
 ### R2 — binning proposal (step 3) → USER
 - Census (`census.txt`), per-cell Kish N_eff of the reco-binned 3D cells (540): CURRENT 6 occupancy classes: median cell N_eff
   53 (50–80 %) / 132 / 90 / 89 / 64 / 50 (0–5 %); T-yield fraction in cells with N_eff < 100: 0.46 / 0.09 / 0.17 / 0.17 / 0.42 / 0.63.
@@ -133,9 +185,13 @@ None (step 4 is gated on user approval).
 ## Remaining Work
 
 ## Latest Stage
-2026-12-07: USER approved proposal A → step 4 (plan item 3). Waiting for session "nTrk HITight data/MC matching centrality range"
-to commit its uncommitted D29 edits (OverlayEventGeometryWeight.h, run_pbpb_overlay_mc_efficiencies.sh) before touching them;
-meanwhile code in plotting_codes/reco_effcy/ + the new header.
+2026-12-07: step 4 DONE (R3, R4). /review-analysis-code APPROVED it.2; /review-plot APPROVED it.2
+(`.claude/logs/review-plot-20261207-205415-pbpb-reco-eff-ntrk-plots.md`; it.1: class-label rendering → plain "450-899 HI-Tight
+tracks", bin-migration header, "(D11)" removed; closure finding → R4). WAITING FOR THE USER: R4 (split-closure low-statistics
+bias). OPEN: driver `run_pbpb_overlay_mc_efficiencies.sh` recoeff stage still on the centrality loop (it now fails loudly via the
+weights-tag guard) — to be switched to the N_trk loop + kWeightsTag once session "nTrk HITight data/MC matching centrality range"
+commits its uncommitted edits to it; no propagation to Pb+Pb crossx / R_AA (separate user decision; crossx still reads the frozen
+centrality `_sf_` products; N_trk SF products not built yet).
 2026-12-07: steps 1–3 DONE (R1, R2). WAITING FOR THE USER: approve an N_trk binning (proposal A 10 bins / B 9 bins / other).
 Step 4 then: single-source N_trk edges; migration / truth-binned (RDF overlay class legs) / reco-binned / closure per N_trk bin;
 reco chain on tag frozen20261125_sumkde_full (supersedes D29's "reco stays on c050" for the reco chain); backup old products.

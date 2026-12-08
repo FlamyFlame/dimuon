@@ -226,9 +226,10 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
         // Kept as short as the pp headers (they share the canvas layout): "0-5%" is the centrality (FULL: occupancy-matched, D26; TEST: FCal);
         // overlay_ntrk: the N_trk^{HI Tight} class text.
         const std::string ctr_text = s.class_text;
-        const std::string cond = "Pb+Pb 20" + std::to_string(overlay_year) + " conditions";
+        const std::string cond = "Pb+Pb 20" + std::to_string(overlay_year) + (ntrk ? "" : " conditions");   // N_trk class text is longer
         s.text_reco_binned = "Pythia8+HIJING full simulation, " + cond + ", " + ctr_text;
-        s.text_bin_migration = "Pythia 8+HIJING Pb+Pb 20" + std::to_string(overlay_year) + ", " + ctr_text + ", opposite-sign pairs";   // 1D canvas is narrow
+        s.text_bin_migration = (ntrk ? std::string("Pythia 8+HIJING") : "Pythia 8+HIJING Pb+Pb 20" + std::to_string(overlay_year)) + ", " + ctr_text
+                             + ", opposite-sign pairs";   // 1D canvas is narrow (N_trk class text is longer: year dropped there)
         s.text_truth_binned = "Pythia8+HIJING, " + cond + ", " + ctr_text;
         s.evgeo_weighted = !is_test;
         s.ctr_kind = ntrk ? "N_trk^HI-Tight class" : is_test ? "FCal centrality" : OverlayEvGeo::kCentralityKind;

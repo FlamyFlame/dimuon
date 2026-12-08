@@ -95,6 +95,9 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   D21 (USER 2026-11-24, TEMPORARY, to be discussed with colleagues; NOT propagated): nominal = option B, i.e. NO ΔR correction for
   pair pT > 52.23 GeV (`kDrCorrD20NominalOption`).
 - Pair reco: ε^reco_j = N[R_j]/N[T_j] per reco 3D cell (pT, η^pair, m) per centrality class (pp D7 definition).
+  **SUPERSEDED for the event class (USER 2026-12-07, `pbpb_reco_eff_ntrk_binning.md`):** the pair reco eff is binned in 10
+  N_trk^{HI Tight} VALUE classes (key `overlay_ntrk`, weights frozen20261125_sumkde_full); the centrality-class products here are
+  frozen (crossx still reads their `_sf_` versions). Trigger efficiencies keep the centrality classes.
   Pair-pT axis = ParamsSet::pair_pt_reco_effcy_bins (pp fine low-pT axis); ε evaluated with the pp linear interpolation in ln pT
   between the per-cell N[R]-weighted mean-pT nodes (as pp, `pair_reco_eff_fine_low_pt_interp.md`) — D17 (USER 2026-11-23).
 ### 3. Steps

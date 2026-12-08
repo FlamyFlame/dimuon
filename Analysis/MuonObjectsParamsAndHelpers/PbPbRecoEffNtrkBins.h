@@ -36,7 +36,8 @@ inline std::string Tag(int k) { return "_ntrk" + std::to_string(Lo(k)) + "_" + H
 // canvas text
 inline std::string Text(int k)
 {
-    return Hi(k) == kOpen ? Form("N_{trk}^{HI Tight} #geq %d", Lo(k)) : Form("%d #leq N_{trk}^{HI Tight} < %d", Lo(k), Hi(k));
+    // integer N, inclusive range lo..hi-1; plain text: TLatex clips a superscript, detaches the subscript and pads #in/#geq/#leq in the shared headers in the shared plotters' top-line headers (plot review 2026-12-07)
+    return Hi(k) == kOpen ? Form("> %d HI-Tight tracks", Lo(k) - 1) : Form("%d-%d HI-Tight tracks", Lo(k), Hi(k) - 1);
 }
 // provenance text (plain ASCII), also the prefix the consumers check
 inline std::string Provenance(int k) { return "N_trk^HI-Tight [" + std::to_string(Lo(k)) + ", " + HiStr(k) + ")"; }

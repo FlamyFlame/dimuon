@@ -70,7 +70,13 @@ QA plots: `plotting_codes/overlay_full_sample_qa/`, tracking `hijing_overlay_pbp
   (per class: pT in η^pair panels, η^pair, m; full pT range) and `plot_pbpb_mc_trig_eff_closure.cxx` (vs centrality, 3 pT ranges), all
   under `mc_based/opposite_sign/closure/`. D21 (user 2026-11-24, TEMPORARY, not propagated): nominal = no ΔR correction for pair
   pT > 52.23 GeV (`kDrCorrD20NominalOption = 'B'`); closure figures show no trigger / ΔR-corrected (fits) / no ΔR correction.
-- Pair reco eff: 3D (pT, η^pair, m) cells per centrality on the pp FINE low-pT pair-pT axis `ParamsSet::pair_pt_reco_effcy_bins` +
+- Pair reco eff EVENT CLASSES (user 2026-12-07, `docs/tracking/pbpb_reco_eff_ntrk_binning.md`): N_trk^{HI Tight} VALUE classes
+  (`MuonObjectsParamsAndHelpers/PbPbRecoEffNtrkBins.h`: 0, 450, 900, 1100, 1300, 1550, 1800, 2000, 2250, 2550, ∞; pair-level
+  `ntrk_HItight`, no centrality cut) = NOMINAL, sample key `overlay_ntrk`, products `..._full_ntrk<lo>_<hi>`, plots
+  `reco_eff_pair/tight/ntrk<lo>_<hi>/`, weights tag `PbPbRecoEffNtrk::kWeightsTag` (full-range N_trk weight; enforced), truth-binned legs
+  written by the migration filler. The occupancy-centrality key `overlay` (`_ctr<lo>_<hi>`) is FROZEN (the current Pb+Pb crossx reads
+  its `_sf_` products) — entry-point argument `binning = "ctr"`. Trigger efficiencies stay centrality-binned.
+- Pair reco eff: 3D (pT, η^pair, m) cells per event class on the pp FINE low-pT pair-pT axis `ParamsSet::pair_pt_reco_effcy_bins` +
   the pp ln-pT interpolation (DEFAULT since D17, user 2026-11-23: the coarse cells miss the strong low-pT dependence and the pT-dependent
   η^pair shape); coarse axis = opt-in env `PAIR_RECO_EFF_OVERLAY_PTCOARSE=1` (`_ptcoarse` products, `reco_eff_pair_ptcoarse/` plots; used
   by `reco_binned/plot_overlay_fullsim_pair_reco_eff_pt_binning_compr.cxx` only); `PAIR_RECO_EFF_OVERLAY_PTFINE` is retired (throws);

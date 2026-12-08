@@ -133,23 +133,25 @@ void plot_reco_eff_ntrk_vs_ctr_compare()
     const std::string hdr = "Pythia8+HIJING, Pb+Pb 2024 conditions, Tight, all opposite-sign pairs, truth signal region";
     // inclusive
     {
-        TCanvas c("ci", "", 1200, 560); c.Divide(2, 1);
+        TCanvas c("ci", "", 1300, 620);
+        TPad top("ti", "", 0, 0.92, 1, 1), body("bi", "", 0, 0, 1, 0.92); top.Draw(); body.Draw();
+        top.cd(); { TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.32); t.DrawLatex(0.01, 0.3, (hdr + ";  track-multiplicity weight: data FCal 0-80% (HI-Tight track classes) / occupancy 0-50% (centrality classes)").c_str()); }
+        body.cd(); body.Divide(2, 1, 0.002, 0.002);
         int ip = 1;
         for (const auto& m : modes) {
-            c.cd(ip++); gPad->SetLeftMargin(0.14); gPad->SetTopMargin(0.2); gPad->SetBottomMargin(0.13);
+            body.cd(ip++); gPad->SetLeftMargin(0.15); gPad->SetTopMargin(0.08); gPad->SetBottomMargin(0.13); gPad->SetRightMargin(0.03);
             auto all = [](int, int, int) { return true; };
             auto* gn = graphs(m, news, kNew, all); auto* go = graphs(m, olds, kOld, all);
             style(gn, true); style(go, false);
             double lo, hi; yrange({gn, go}, lo, hi); frame(lo, hi);
             gn->Draw("P same"); go->Draw("P same");
             TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.04);
-            t.DrawLatex(0.14, 0.94, m.truth ? "truth-binned, inclusive" : "reco-binned (D11), inclusive");
-            TLegend* lg = new TLegend(0.16, 0.66, 0.9, 0.79); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.035);
-            lg->AddEntry(gn, "N_{trk}^{HI Tight} classes (N_{trk} weight: data FCal 0-80%)", "pe");
-            lg->AddEntry(go, "occupancy-centrality classes (N_{trk} weight: occupancy 0-50%)", "pe");
+            t.DrawLatex(0.17, 0.94, m.truth ? "truth-binned:  #varepsilon = N[T#wedgeR]/N[T], inclusive" : "reco-binned:  #varepsilon = N[R]/N[T], inclusive");
+            TLegend* lg = new TLegend(0.40, 0.74, 0.97, 0.88); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.033);
+            lg->AddEntry(gn, "HI-Tight track-multiplicity classes", "pe");
+            lg->AddEntry(go, "occupancy-centrality classes", "pe");
             lg->Draw();
         }
-        c.cd(0); TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.03); t.DrawLatex(0.01, 0.965, hdr.c_str());
         c.SaveAs((kOut + "inclusive.png").c_str());
     }
     // panels: pair pT (each product's own pT axis) and eta^pair
@@ -163,8 +165,8 @@ void plot_reco_eff_ntrk_vs_ctr_compare()
             TPad top("top", "", 0, 1 - 70.0 / (360 * nrow + 70), 1, 1), body("body", "", 0, 0, 1, 1 - 70.0 / (360 * nrow + 70));
             top.Draw(); body.Draw(); top.cd();
             TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.26);
-            t.DrawLatex(0.01, 0.58, (hdr + (m.truth ? ", truth-binned #varepsilon = N[T#wedgeR]/N[T]" : ", reco-binned #varepsilon = N[R]/N[T] (D11)")).c_str());
-            t.DrawLatex(0.01, 0.15, "filled: N_{trk}^{HI Tight} classes (N_{trk} weight: data FCal 0-80%);  open red: occupancy-centrality classes 50-80 ... 0-5% (N_{trk} weight: occupancy 0-50%)");
+            t.DrawLatex(0.01, 0.58, (hdr + (m.truth ? ",  truth-binned:  #varepsilon = N[T#wedgeR]/N[T]" : ",  reco-binned:  #varepsilon = N[R]/N[T]")).c_str());
+            t.DrawLatex(0.01, 0.15, "filled: HI-Tight track-multiplicity classes (track-multiplicity weight: data FCal 0-80%);  open red: occupancy-centrality classes 50-80 ... 0-5% (weight: occupancy 0-50%)");
             body.cd(); body.Divide(ncol, nrow, 0.002, 0.002);
             for (int i = 1; i <= np; ++i) {
                 body.cd(i); gPad->SetLeftMargin(0.15); gPad->SetBottomMargin(0.14); gPad->SetTopMargin(0.1); gPad->SetRightMargin(0.03);
