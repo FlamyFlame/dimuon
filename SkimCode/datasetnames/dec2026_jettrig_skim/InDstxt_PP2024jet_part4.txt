@@ -1,0 +1,5 @@
+# jet-trig part4: remaining GOOD-GRL runs only (non-GRL runs give empty output). 488239: f1529 ONLY --
+# f1532 is a second processing of the SAME LBs 77-282 (would duplicate every event).
+data24_5p36TeV:data24_5p36TeV.00488456.physics_Main.merge.AOD.f1529_m2259
+data24_5p36TeV:data24_5p36TeV.00488239.physics_Main.merge.AOD.f1529_m2259
+data24_5p36TeV:data24_5p36TeV.00488210.physics_Main.merge.AOD.f1529_m2259

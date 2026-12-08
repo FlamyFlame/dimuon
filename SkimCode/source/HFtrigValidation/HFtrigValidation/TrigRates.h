@@ -439,6 +439,11 @@ private:
    //Alg Properties
    bool        m_use_GRL        = true ;     //=true then use GRL
    float       m_MaxZvtx        = 250.f;     //max zvtx in mm
+   // Optional event filter, independent of the STORED chain lists (pp2024jet mode): if non-empty, the
+   // event is kept iff the OR of THESE chains passed (instead of the OR of all stored chains).
+   std::string m_event_filter_chains = "";
+   // Optional minimum number of entries in the offline Muons container (0 = no requirement).
+   int         m_min_num_muons = 0;
    bool        m_StoreAllEvents = true;     //=true then store all events,=false then store events that pass atleast one of the configured triggers
 
 

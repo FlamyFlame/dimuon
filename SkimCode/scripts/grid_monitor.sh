@@ -218,6 +218,8 @@ map_outds() {
 	elif [[ "$outds" == *PbPb2024* ]]; then dir="pbpb_2024"; prefix="data_pbpb24"
 	elif [[ "$outds" == *PbPb2025* ]]; then dir="pbpb_2025"; prefix="data_pbpb25"
 	elif [[ "$outds" == *PbPb2026* ]]; then dir="pbpb_2026"; prefix="data_pbpb26"
+	# pp2024jet (jet-triggered dimuon skim) MUST precede *pp2024*: that glob would map it onto pp_2024/
+	elif [[ "$outds" == *pp2024jet* ]]; then dir="pp_2024_jettrig"; prefix="data_pp24jet"
 	elif [[ "$outds" == *pp2024*   ]]; then dir="pp_2024";   prefix="data_pp24"
 	else
 		echo "UNKNOWN UNKNOWN"
@@ -426,6 +428,7 @@ chunked_hadd_fallback() {
 	local file_prefix
 	case "$target_subdir" in
 		pp_2024)   file_prefix="data_pp24" ;;
+		pp_2024_jettrig) file_prefix="data_pp24jet" ;;
 		pbpb_2023) file_prefix="data_pbpb23" ;;
 		pbpb_2024) file_prefix="data_pbpb24" ;;
 		pbpb_2025) file_prefix="data_pbpb25" ;;

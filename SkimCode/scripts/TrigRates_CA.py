@@ -18,6 +18,7 @@ from TrigDecisionTool.TrigDecisionToolConfig import TrigDecisionToolCfg
 do_pp2015 = False
 do_pp2017 = False
 do_pp2024 = False
+do_pp2024jet = False   # pp2024 + jet-trigger event filter (implies do_pp2024)
 do_hi2018 = False
 do_hi2015 = False
 do_hi2023 = False
@@ -41,16 +42,17 @@ _run_mode_arg = (os.environ.get("TRIGRATES_RUNMODE", "") or "").strip().lower()
 
 
 def _set_run_mode(mode):
-	global do_hi2023, do_hi2024, do_hi2025, do_hi2026, do_pp2024, do_pp_MC_fullsim_24
+	global do_hi2023, do_hi2024, do_hi2025, do_hi2026, do_pp2024, do_pp2024jet, do_pp_MC_fullsim_24
 	do_hi2023 = (mode == "hi2023")
 	do_hi2024 = (mode == "hi2024")
 	do_hi2025 = (mode == "hi2025")
 	do_hi2026 = (mode == "hi2026")
-	do_pp2024 = (mode == "pp2024")
+	do_pp2024 = (mode in ("pp2024", "pp2024jet"))
+	do_pp2024jet = (mode == "pp2024jet")   # only via TRIGRATES_RUNMODE, never inferred
 	do_pp_MC_fullsim_24 = (mode == "ppmcfullsim2024")
 
 
-if _run_mode_arg in ("hi2023", "hi2024", "hi2025", "hi2026", "pp2024", "ppmcfullsim2024"):
+if _run_mode_arg in ("hi2023", "hi2024", "hi2025", "hi2026", "pp2024", "pp2024jet", "ppmcfullsim2024"):
 	_set_run_mode(_run_mode_arg)
 elif _files_input_arg:
 	if "data23_hi" in _files_input_arg:
@@ -131,6 +133,8 @@ m_EvtMax        = -1
 dataSource = 'data'
 GRL = []
 MinBias_triggers = []
+EventFilter_triggers = []   # non-empty => keep events passing the OR of THESE chains only (TrigRates EventFilterChains)
+MinNumMuons = 0             # TrigRates MinNumMuons (min #entries of the offline Muons container)
 Muon_triggers = []
 DiMuon_triggers = []
 
@@ -209,6 +213,67 @@ elif do_pp2024:
 									 "HLT_mu15_L1MU8F",
 									 "HLT_mu15_L1MU14FCH"]
 	DiMuon_triggers = ["HLT_2mu3_L12MU3V", "HLT_2mu4_L12MU3V", "HLT_mu4_mu6_L12MU3V", "HLT_mu4_mu4noL1_L1MU3V"]
+	if do_pp2024jet:
+		# Jet-triggered dimuon skim (Analysis/docs/tracking/pp24_jet_triggered_dimuon_skim.md): events are
+		# SELECTED by the OR of jet-only chains (EventFilter_triggers) and >= 2 offline muons; the muon chain
+		# lists above are unchanged, so 2mu4 decision + per-muon/per-leg matching branches equal the nominal skim.
+		# List = every jet-only chain of physics_Main enabled (HLT and L1 PS > 0) in >= 1 LB of the good GRL,
+		# from the trigger DB (menus SMK 3411/3413 PhysicsP1_pp_lowMu_run3_v1; dump + script in
+		# ~/usatlasdata/dimuon_data/trigger_menu/pp24_jet_chains/).  No muon+jet chains.
+		EventFilter_triggers = [
+		"HLT_j100_L1jJ50",
+		"HLT_j100_L1jJ60",
+		"HLT_j110_a10_lcw_subjes_L1jJ60",
+		"HLT_j110_a10r_L1jJ60",
+		"HLT_j120_L1jJ60",
+		"HLT_j130_a10_lcw_subjes_L1jJ60",
+		"HLT_j130_a10r_L1jJ60",
+		"HLT_j140_L1jJ90",
+		"HLT_j15f_L1jTE5",
+		"HLT_j175_L1jJ90",
+		"HLT_j175_a10_lcw_subjes_L1jJ90",
+		"HLT_j175_a10r_L1jJ90",
+		"HLT_j20_L1RD0_FILLED",
+		"HLT_j20_L1jJ20",
+		"HLT_j25f_L1jTE10",
+		"HLT_j260_L1jJ125",
+		"HLT_j260_a10_lcw_subjes_L1jJ125",
+		"HLT_j260_a10r_L1jJ125",
+		"HLT_j30a_L1jTE20",
+		"HLT_j35f_L1jTE20",
+		"HLT_j40_L1jJ40",
+		"HLT_j40a_L1jTE20",
+		"HLT_j45f_L1jJ40p30ETA49",
+		"HLT_j50_L1jJ40",
+		"HLT_j60_L1jJ50",
+		"HLT_j60f_L1jJ50p30ETA49",
+		"HLT_j75_L1jJ50",
+		"HLT_j75f_L1jJ50p30ETA49",
+		"HLT_j85_L1jJ50",
+		"HLT_j85f_L1jJ50p30ETA49",
+		"HLT_noalg_L1jJ125",
+		"HLT_noalg_L1jJ160",
+		"HLT_noalg_L1jJ20",
+		"HLT_noalg_L1jJ40",
+		"HLT_noalg_L1jJ50",
+		"HLT_noalg_L1jJ55",
+		"HLT_noalg_L1jJ60",
+		"HLT_noalg_L1jJ80",
+		"HLT_noalg_L1jJ90"]
+		# b-jet (HLT GN2 / boffperf) chains: decisions STORED only, never in the filter (HLT GN2 inputs not
+		# verified muon-free).
+		MinBias_triggers = EventFilter_triggers + [
+		"HLT_j100_0eta290_020jvt_bgn260_pf_ftf_L1jJ60",
+		"HLT_j100_0eta290_020jvt_boffperf_pf_ftf_L1jJ60",
+		"HLT_j30_0eta290_020jvt_bgn260_pf_ftf_L1jTE50",
+		"HLT_j30_0eta290_020jvt_boffperf_pf_ftf_L1jTE50",
+		"HLT_j45_0eta290_020jvt_bgn260_pf_ftf_L1jJ40",
+		"HLT_j45_0eta290_020jvt_boffperf_pf_ftf_L1jJ40",
+		"HLT_j60_0eta290_020jvt_bgn260_pf_ftf_L1jJ50",
+		"HLT_j60_0eta290_020jvt_boffperf_pf_ftf_L1jJ50",
+		"HLT_j80_0eta290_020jvt_bgn260_pf_ftf_L1jJ60",
+		"HLT_j80_0eta290_020jvt_boffperf_pf_ftf_L1jJ60"]
+		MinNumMuons = 2
 elif do_pp_MC_fullsim_24:
 	dataSource = 'geant4'
 	InputFile = "/eos/user/y/yuhang/data/mc_powheg_fullsim/example_fullsim_AOD_files/AOD.36949837._016835.pool.root.1"
@@ -325,6 +390,8 @@ def build_cfg(evt_max=1000):
 	alg.TriggerChains = "|".join(MinBias_triggers)
 	alg.MuonTriggerChains = "|".join(Muon_triggers)
 	alg.DiMuonTriggerChains = "|".join(DiMuon_triggers)
+	alg.EventFilterChains = "|".join(EventFilter_triggers)
+	alg.MinNumMuons = MinNumMuons
 	alg.StoreEventInfo = 1
 	# StoreTracks bitmap: 1=trk_numqual only (all+PPMinBias+HILoose+HITight counts, with and without pt>400 cut)
 	#                     1+2=also per-track vectors (pt/eta/phi/charge/quality)

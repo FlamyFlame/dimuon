@@ -112,6 +112,7 @@ Supported modes:
 | `hi2025`                   | 2025  | data25_hi Pb+Pb                       | data      | HI2025_50ns                          | yes      | yes         |
 | `hi2026`                   | 2026  | data26_hi Pb+Pb                       | data      | HI2026_50ns_noIBL_updated‡           | yes      | yes         |
 | `pp2024`                   | 2024  | data24_5p36TeV pp reference           | data      | ppref2024_all_good‡ (v144-pro42-02)  | yes      | no          |
+| `pp2024jet`§               | 2024  | data24_5p36TeV pp, JET-triggered      | data      | ppref2024_all_good (v144-pro42-02)   | yes      | no          |
 | `ppmcfullsim2024`          | –     | Pythia8 pp fullsim MC                 | geant4    | (none)                               | **yes**† | no          |
 | `ppmcfullsim_hioverlay24`* | 2024  | Pythia8 pp fullsim + HIJING overlay   | geant4    | (none)                               | **yes**† | **off** — overlay AOD has no ZDC |
 
@@ -120,6 +121,19 @@ previous GRLs: `physics_HI2026_50ns_noIBL.xml` (35 runs) and `physics_2024ppRef_
 (now renamed `physics_2024ppRef_25ns_legend_old_lumi_calib.xml`; pp24 part13 too). Analysis-level
 exclusions on top of the GRLs are applied in the NTuple stage, not the skim (pp24 run 488456
 LB 84–220; Pb+Pb 2026 D8 runs 522200, 522041 → 31 analysed runs).
+
+§`pp2024jet` (2026-12-08, `Analysis/docs/tracking/pp24_jet_triggered_dimuon_skim.md`): selected ONLY via
+`TRIGRATES_RUNMODE=pp2024jet` (never inferred). Identical to `pp2024` (same muon chain lists → same 2mu4/mu4 decision and
+per-muon / per-leg matching branches) except the event selection: `alg.EventFilterChains` = OR of 39 jet-only chains of
+`physics_Main` (every jet-only chain with HLT and L1 PS > 0 in ≥ 1 good-GRL LB, from the trigger DB; no mu+jet chains)
+REPLACES the OR of the stored chains as the keep decision, and `alg.MinNumMuons = 2` (≥ 2 entries in the `Muons`
+container, any author/quality). Jet decisions are stored as `b_HLT_j…`/`b_HLT_noalg_L1jJ…` (+ L1 TBP/TAP/TAV); 10 b-jet
+chains are stored but not in the filter. Purpose: a muon-trigger-unbiased sample for the data check of the 2mu4 ΔR
+correction. Both `TrigRates` properties default OFF (every other mode unchanged). Submission:
+`run_24pp/grid_sub_jettrig.sh <part>` (inputs: `datasetnames/dec2026_jettrig_skim/`); outDS `…pp2024jetdata…` →
+`grid_monitor.sh` maps to `pp_2024_jettrig/data_pp24jet_partN.root` (explicitly before the `*pp2024*` glob).
+Validation (3000 events of run 488589): offline (jet OR ∧ ≥2 muons) on an all-events run selects exactly the 25 events
+the filter kept.
 
 *Lives in `run_pythia_fullsim_HIJING_overlay/TrigRates_CA.py`, not in
 `scripts/TrigRates_CA.py`. Uses a specialized config that adds the overlay run
@@ -445,6 +459,7 @@ NTupleProcessing code auto-update; internally they share the `IS_MC_FLAT` flag.
 | `PbPb2025data...partN._EXT0` | `pbpb_2025/` | `data_pbpb25_partN.root` |
 | `PbPb2026data...partN._EXT0` | `pbpb_2026/` | `data_pbpb26_partN.root` |
 | `pp2024data...partN._EXT0`   | `pp_2024/`   | `data_pp24_partN.root`   |
+| `pp2024jetdata...partN._EXT0` | `pp_2024_jettrig/` | `data_pp24jet_partN.root` |
 | `NTUP.Pythia_5p36TeV_<s>.FullSimPP24...._EXT0` | `pythia_fullsim_test_sample/` | `Pythia_5p36TeV_<s>.FullSimPP24.NTUP.root` |
 | `NTUP.Pythia_5p36TeV_<s>.FullSimHIJINGOverlayPbPb<yy>.<cfg>...._EXT0` | `pythia_fullsim_hijing_overlay_test_sample/` | `Pythia_5p36TeV_<s>.FullSimHIJINGOverlayPbPb<yy>.<cfg>.NTUP.root` |
 

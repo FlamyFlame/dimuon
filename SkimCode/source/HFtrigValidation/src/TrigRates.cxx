@@ -72,6 +72,8 @@ TrigRates::TrigRates(const std::string& name, ISvcLocator* pSvcLocator)
   declareProperty("RunYear"               ,  m_year                        =0          );
 
   declareProperty("StoreAllEvents"        ,  m_StoreAllEvents              =true          );//true,false
+  declareProperty("EventFilterChains"     ,  m_event_filter_chains         =""            );//"" = keep events passing the OR of all stored chains
+  declareProperty("MinNumMuons"           ,  m_min_num_muons               =0             );//min #entries of the Muons container; 0 = off
   declareProperty("UseTrigger"            ,  m_use_trigger                 =true          );//true,false
   declareProperty("StoreMCWeightNames"    ,  m_store_MC_weight_names       =false         );//true,false; should always be false for data
   declareProperty("StoreL1Decision"       ,  m_store_L1                    =0             );//set to 1 for storing L1 TBP/TAP/TAV values 
@@ -304,9 +306,20 @@ StatusCode TrigRates::execute(){
      bool pass_trigger_cuts =false;
      CHECK(ProcessTriggers(pass_trigger_cuts));
      //keep event even if it didnot pass any triggers if m_StoreAllEvents==true
+     // Dedicated filter chains (if configured) REPLACE the OR of the stored chains as the keep decision,
+     // so muon-chain decisions/matching can be stored without the muon chains selecting the events.
+     if(m_event_filter_chains!=""){
+       pass_trigger_cuts = m_trigTool->getChainGroup(m_event_filter_chains)->isPassed();
+     }
      if(m_StoreAllEvents==false && pass_trigger_cuts==false){
        return StatusCode::SUCCESS;
      }
+   }
+
+   if(m_min_num_muons>0 && m_is_evgen==false){
+     const xAOD::MuonContainer *l_muons_count = nullptr;
+     CHECK(evtStore()->retrieve(l_muons_count,m_muons_key));
+     if(static_cast<int>(l_muons_count->size()) < m_min_num_muons) return StatusCode::SUCCESS;
    }
 
    //Clear trigger matching
@@ -492,6 +505,14 @@ void TrigRates::AddTriggerBranches(){
      ATH_MSG_INFO("Found DiMuon Trigger : "<<trig.c_str());
    }
    ATH_MSG_INFO("FINISHED LISTING TRIGGERS ::"<<m_Trigger_Chains);
+   if(m_event_filter_chains!=""){
+     auto filter_list=m_trigTool->getChainGroup(m_event_filter_chains)->getListOfTriggers();
+     for(auto &trig : filter_list) ATH_MSG_INFO("Event-filter Trigger : "<<trig.c_str());
+     if(filter_list.empty()){
+       ATH_MSG_ERROR("EventFilterChains resolves to NO configured chain: "<<m_event_filter_chains);
+       throw std::runtime_error("EventFilterChains resolves to no configured chain");
+     }
+   }
 
 
 
