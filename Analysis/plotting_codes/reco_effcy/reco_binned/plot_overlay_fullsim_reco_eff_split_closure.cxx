@@ -137,12 +137,13 @@ void OffScaleArrows(const TH1D* h, Color_t col, std::vector<TObject*>& keep)
 }  // namespace ovl_split_plot
 
 void plot_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = true, bool strict_same_sample = false,
-                                                 bool ptfine = true, std::string out_dir = "")
+                                                 bool ptfine = true, std::string out_dir = "", std::string binning = "")
 {
     using namespace ovl_split_plot;
     gROOT->SetBatch(true);
     gStyle->SetOptStat(0);
-    const PairRecoEffSample S = GetPairRecoEffSample("overlay", 24, ctr_bin, out_dir);
+    // binning "ntrk" (default): ctr_bin = N_trk^{HI Tight} class; "ctr": frozen centrality classes
+    const PairRecoEffSample S = GetPairRecoEffSample(OverlayRecoEffKey(false, binning), 24, ctr_bin, out_dir);
     const std::string wp = use_tight ? "tight" : "medium";
     const std::string in = S.reco_dir + "closure/pair_reco_eff_split_closure_" + S.product_label + "_" + wp + "WP"
                          + (strict_same_sample ? "_strict_same_sample" : "") + (ptfine ? "" : "_ptcoarse") + ".root";

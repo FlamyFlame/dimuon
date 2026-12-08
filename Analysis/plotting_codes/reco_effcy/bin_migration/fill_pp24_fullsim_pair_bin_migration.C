@@ -76,6 +76,7 @@
 #include "../../../RDFBasedHistFilling/RDFBasedHistFillingPythia.h"
 #include "../pair_reco_eff_sample_cfg.h"
 #include "../../../Utilities/PairEtaReweightEvaluator.h"
+#include "../../../Utilities/PairRecoEffDefinition.h"
 #include "../../../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"   // D26 event-geometry weights (FULL overlay)
 
 namespace {
@@ -132,10 +133,7 @@ void FillPairBinMigration(const PairRecoEffSample& S0)
     // FULL overlay (D26): event-geometry weights + OCCUPANCY-matched centrality (weight, avg_centrality redefined; D17 study
     // variant honoured by OverlayEvGeo::ApplyPair). TEST samples: unchanged.
     if (S.evgeo_weighted) df0 = OverlayEvGeo::ApplyPair(df0, in_file, S.evgeo_study);
-    if (S.is_overlay) {
-        const int lo = S.ctr_lo, hi = S.ctr_hi;
-        df0 = df0.Filter([lo, hi](int ctr) { return ctr >= lo && ctr < hi; }, {"avg_centrality"});
-    }
+    if (S.is_overlay) df0 = S.ClassFilter(df0);   // event class: centrality (avg_centrality) or N_trk^{HI Tight} (overlay_ntrk)
 
     const BinIdx bpt(A.pt), beta(A.eta), bm(A.minv), bdr(A.dr);
     // Signal definitions: the RDF class's own strings (RDFBasedHistFillingPythiaFullsim.cxx).
@@ -222,6 +220,37 @@ void FillPairBinMigration(const PairRecoEffSample& S0)
         h1.push_back(dTR.Histo1D(model1(vars[4], "h_cell_minv_TRlnpt_" + wp), "r_cell_minv_d", "w_lnpt_reco"));
         h1.push_back(dR.Histo1D(model1(vars[4], "h_cell_minv_Rlnpt_" + wp), "r_cell_minv_d", "w_lnpt_reco"));   // D11 nodes
     }
+    // overlay_ntrk (DD4 of docs/tracking/pbpb_reco_eff_ntrk_binning.md): the TRUTH-binned eps_reco legs, i.e. the TH3D the RDF
+    // overlay class books per centrality (RDFBasedHistFillingPythiaFullsimOverlay.cxx: node filters pass_signal_truth and
+    // pair_pass_<wp> && pass_signal_truth && pass_signal_reco, vars (truth_pair_pt_coarse, truth_pair_eta_coarse, truth_{dr,minv}_effcy),
+    // weighted) -- here per N_trk class, on axes cloned from the RDF file's own centrality legs (identical binning by construction).
+    std::vector<ROOT::RDF::RResultPtr<TH3D>> h3;
+    if (S.truth_legs_in_migration) {
+        TFile frdf(S.rdf_hist_path.c_str(), "READ");
+        if (frdf.IsZombie()) throw std::runtime_error("truth legs: cannot open the RDF axis-reference file " + S.rdf_hist_path);
+        const std::string pfx_ref = "_vs_truth_pair_eta_coarse_vs_truth_pair_pt_coarse_op_ctr0_5_pass_signal_truth";
+        for (const std::string z : {"dr", "minv"}) {
+            auto* ref = dynamic_cast<TH3D*>(frdf.Get(("h_truth_" + z + "_effcy" + pfx_ref).c_str()));
+            if (!ref) throw std::runtime_error("truth legs: no axis reference h_truth_" + z + "_effcy" + pfx_ref + " in " + S.rdf_hist_path);
+            auto edges = [](const TAxis* ax) { std::vector<double> e; for (int i = 1; i <= ax->GetNbins() + 1; ++i) e.push_back(ax->GetBinLowEdge(i)); return e; };
+            const std::vector<double> ex = edges(ref->GetXaxis()), ey = edges(ref->GetYaxis()), ez = edges(ref->GetZaxis());
+            static const ParamsSet pms_ref{};
+            auto same = [](const std::vector<double>& a, const std::vector<double>& b) {
+                if (a.size() != b.size()) return false;
+                for (size_t i = 0; i < a.size(); ++i) if (std::fabs(a[i] - b[i]) > 1e-5 * std::max(1.0, std::fabs(b[i]))) return false;
+                return true; };
+            if (!same(ex, pms_ref.pair_pt_coarse_bins) || !same(ey, A.eta) || !same(ez, z == "dr" ? A.dr : A.minv))
+                throw std::runtime_error("truth legs: RDF reference axes differ from the canonical ones for " + z);
+            const std::string zcol = z == "dr" ? "truth_dr" : "truth_minv";
+            const std::string base = "h_truth_" + z + "_effcy_vs_truth_pair_eta_coarse_vs_truth_pair_pt_coarse_op" + S.ctr_tag;
+            auto model3 = [&](const std::string& n) {
+                return ROOT::RDF::TH3DModel(n.c_str(), "", (int)ex.size() - 1, ex.data(), (int)ey.size() - 1, ey.data(), (int)ez.size() - 1, ez.data()); };
+            h3.push_back(df.Filter("pass_signal_truth").Histo3D(model3(base + "_pass_signal_truth"), "truth_pair_pt", "truth_pair_eta", zcol, "w_ana"));
+            for (const std::string wp : {"tight", "medium"})
+                h3.push_back(df.Filter("pair_pass_" + wp + " && pass_signal_truth && pass_signal_reco")
+                                 .Histo3D(model3(base + "_pass_" + wp + "_and_signal_truth_and_reco"), "truth_pair_pt", "truth_pair_eta", zcol, "w_ana"));
+        }
+    }
     // Bookkeeping: T pairs outside the dR axis (must be 0: dR is kinematically bounded) and
     // Tight-selected reco pairs outside the (pT, eta, m) axes.
     auto n_T_dr_out  = dT.Filter("t_dr < 0").Sum<double>("w_ana");
@@ -232,6 +261,9 @@ void FillPairBinMigration(const PairRecoEffSample& S0)
     TFile fout(out_file.c_str(), "RECREATE");
     for (auto& h : h1) h->Write();   // RDF weighted fills already carry Sumw2
     for (auto& h : h2) h->Write();
+    for (auto& h : h3) h->Write();
+    if (S.truth_legs_in_migration)   // the truth-binned builder's definition guard reads it from this file (DD4)
+        TNamed(PairRecoEffDefinition::Key(), PairRecoEffDefinition::Value()).Write();
     // Axes and the definition, for the plotter (it re-verifies them against the canonical source).
     TNamed("definition",
            "T = truth signal region (truth mass window && truth pair pT) && truth (pT, eta^pair, m) inside "
@@ -243,8 +275,7 @@ void FillPairBinMigration(const PairRecoEffSample& S0)
     TNamed("pair_pt_binning", S.pt_binning_name.c_str()).Write();
     TNamed("reweight", S.rw_version.empty() ? "none" : (S.rw_version + " " + PairEtaReweightFile(S.rw_version, true)).c_str()).Write();
     if (S.is_overlay)
-        TNamed("centrality", Form("%s %d-%d %%: avg_centrality in [%d, %d) on every leg (T, R, M)",
-                                  S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
+        TNamed(S.class_key.c_str(), (S.ClassProvenance() + ": " + S.ClassRangeText() + " on every leg (T, R, M)").c_str()).Write();
     if (S.evgeo_weighted) TNamed("overlay_event_geometry_weight", OverlayEvGeo::Get().tag.c_str()).Write();
     if (!S.evgeo_study.empty())
         TNamed("overlay_evgeo_study", (S.evgeo_study + ", weights " + OverlayEvGeo::Get().tag).c_str()).Write();

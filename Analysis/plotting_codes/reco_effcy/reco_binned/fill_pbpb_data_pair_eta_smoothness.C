@@ -40,6 +40,7 @@
 // =================================================================================================
 #include "../../../RDFBasedHistFilling/RDFBasedHistFillingPbPb.cxx"
 #include "pbpb_pair_eta_smoothness_common.h"
+#include "../../../MuonObjectsParamsAndHelpers/PbPbRecoEffNtrkBins.h"
 
 class PairEtaSmoothnessPbPb : public RDFBasedHistFillingPbPb {
 public:
@@ -92,6 +93,19 @@ protected:
                 book(dc.Filter(Form("pair_pt >= %.10g && pair_pt < %.10g", ept[k], ept[k + 1])), ctr + Form("_pt%zu", k));
         }
         my_ctr_list = ctr_list;
+        // N_trk^{HI Tight} event classes of the Pb+Pb reco efficiency (PbPbRecoEffNtrkBins.h; docs/tracking/pbpb_reco_eff_ntrk_binning.md
+        // §6): the same crossx node (its FCal 0-80 % centrality acceptance included), pair-level ntrk_HItight in [lo, hi).
+        std::string ntrk_list;
+        for (int k = 0; k < PbPbRecoEffNtrk::NBins(); ++k) {
+            const std::string tag = PbPbRecoEffNtrk::Tag(k);
+            ntrk_list += (ntrk_list.empty() ? "" : ",") + tag.substr(1);
+            ROOT::RDF::RNode dn = df.Filter("ntrk_HItight >= " + std::to_string(PbPbRecoEffNtrk::Lo(k)) + " && ntrk_HItight < "
+                                            + std::to_string(PbPbRecoEffNtrk::Hi(k)));
+            book(dn, tag);
+            for (size_t j = 0; j + 1 < ept.size(); ++j)
+                book(dn.Filter(Form("pair_pt >= %.10g && pair_pt < %.10g", ept[j], ept[j + 1])), tag + Form("_pt%zu", j));
+        }
+        my_ntrk_list = ntrk_list;
         std::cout << "[pbpb smoothness] booked " << hist1d_rresultptr_map.size() << " histograms, centrality bins " << ctr_list << std::endl;
     }
 
@@ -102,15 +116,16 @@ protected:
         TNamed("input", input_files.front().c_str()).Write();
         TNamed("working_point", isTight ? "tight" : "medium").Write();
         TNamed("centrality_bins", my_ctr_list.c_str()).Write();
+        TNamed("ntrk_bins", my_ntrk_list.c_str()).Write();
         TNamed("definition",
                ("Pb+Pb 20" + std::to_string(run_year) + " single_mu4 data, RDFBasedHistFillingPbPb::FillHistogramsCrossx selection "
                 "(WP filter, centrality acceptance, signal_cuts) node df_single_b_crossx_weighted; counts / raw = weight / "
                 "trig = weight*w_trig (CURRENT crossx trigger weight; revisit when the Pb+Pb trigger efficiencies are final); "
-                "no lumi factor, no reco weight; eta^pair in pair_eta_fine_smoothness; per crossx centrality bin and coarse pair-pT "
+                "no lumi factor, no reco weight; eta^pair in pair_eta_fine_smoothness; per crossx centrality bin AND per N_trk^HI-Tight class (PbPbRecoEffNtrkBins.h), and coarse pair-pT "
                 "panel; target of the overlay reco-eff split closure rw prior (D6 2026-11-12)").c_str()).Write();
     }
 
-    std::string my_ctr_list;
+    std::string my_ctr_list, my_ntrk_list;
 };
 
 void fill_pbpb_data_pair_eta_smoothness(int year, bool tight_WP = true, std::string out_dir = "")
@@ -133,7 +148,7 @@ void combine_pbpb_data_pair_eta_smoothness(bool tight_WP = true, std::string out
 {
     std::map<std::string, TH1D*> sum;
     std::vector<TH1D*> per_year;
-    std::string ctr_ref, inputs;
+    std::string ctr_ref, ntrk_ref, inputs;
     for (int y : PbPbRwYears()) {
         const std::string fn = PbPbRwYearFile(y, tight_WP, out_dir);
         std::unique_ptr<TFile> f(TFile::Open(fn.c_str(), "READ"));
@@ -144,6 +159,10 @@ void combine_pbpb_data_pair_eta_smoothness(bool tight_WP = true, std::string out
         if (!ctn) throw std::runtime_error("combine: no centrality_bins in " + fn);
         if (ctr_ref.empty()) ctr_ref = ctn->GetTitle();
         else if (ctr_ref != ctn->GetTitle()) throw std::runtime_error("combine: centrality bins differ in " + fn);
+        auto* ntn = (TNamed*)f->Get("ntrk_bins");
+        if (!ntn) throw std::runtime_error("combine: no ntrk_bins in " + fn + " (filled before 2026-12-07) -- refill the year");
+        if (ntrk_ref.empty()) ntrk_ref = ntn->GetTitle();
+        else if (ntrk_ref != ntn->GetTitle()) throw std::runtime_error("combine: ntrk bins differ in " + fn);
         inputs += (inputs.empty() ? "" : ";") + fn;
         int n = 0;
         for (auto* k : *f->GetListOfKeys()) {
@@ -170,7 +189,8 @@ void combine_pbpb_data_pair_eta_smoothness(bool tight_WP = true, std::string out
     TNamed("inputs", inputs.c_str()).Write();
     TNamed("working_point", tight_WP ? "tight" : "medium").Write();
     TNamed("centrality_bins", ctr_ref.c_str()).Write();
-    TNamed("definition", "sum over Pb+Pb data years of h_pair_eta_fine_<w>_ctr<lo>_<hi>[_pt<k>] (fill_pbpb_data_pair_eta_smoothness.C; "
+    TNamed("ntrk_bins", ntrk_ref.c_str()).Write();
+    TNamed("definition", "sum over Pb+Pb data years of h_pair_eta_fine_<w>_{ctr<lo>_<hi>,ntrk<lo>_<hi>}[_pt<k>] (fill_pbpb_data_pair_eta_smoothness.C; "
                          "crossx selection, trig = weight*w_trig with the CURRENT trigger weight -- revisit when the Pb+Pb trigger "
                          "efficiencies are final); _y<yy> = per-year copies; D6 2026-11-12").Write();
     fo.Close();

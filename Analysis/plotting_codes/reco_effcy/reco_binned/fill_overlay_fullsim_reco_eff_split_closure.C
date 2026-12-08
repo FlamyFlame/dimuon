@@ -3,8 +3,9 @@
 //
 // HIJING-overlay port of fill_pp24_fullsim_reco_eff_split_closure.C: the SPLIT-SAMPLE and STRICT same-sample
 // closures of the bin-by-bin reco efficiency on the Pythia8 + HIJING overlay FULL production (Pb+Pb 2024
-// conditions, config set b0to12), ONE FCal centrality bin per run (ctr_bin of PbPbBaseClass's "default"
-// binning: 0 = 0-5 %, 1 = 5-10 %, ...; sample = GetPairRecoEffSample("overlay", 24, ctr_bin), ../pair_reco_eff_sample_cfg.h).
+// conditions, config set b0to12), ONE EVENT CLASS per run: binning "" / "ntrk" (DEFAULT, docs/tracking/pbpb_reco_eff_ntrk_binning.md)
+// = N_trk^{HI Tight} class ctr_bin of PbPbRecoEffNtrkBins.h (key overlay_ntrk); "ctr" = the frozen occupancy-centrality class ctr_bin
+// of PbPbBaseClass's "default" binning (key overlay); sample = GetPairRecoEffSample(OverlayRecoEffKey(false, binning), 24, ctr_bin).
 //
 // PROCEDURE = the pp macro's header, unchanged (halves by event hash; eps_A = N[R]/N[T] on the procedure's cells
 // with the D11 numerator (truth anywhere incl. out-of-T migration-in; reverts D7), evaluated like PairRecoEffRecoBinnedEvaluator::Eval: 3D -> 2D -> inclusive, floor kMinEff;
@@ -16,9 +17,9 @@
 // (SmoothnessDataFile, pp L329-337), a Tight-only guard (pp L151) and "Pythia pp24" texts hardcoded, so it cannot be
 // #included and parameterized without editing it. This file mirrors pp L91-145 (helpers) and L153-468 (core) line by
 // line; the ONLY differences are:
-//   (1) sample/paths: GetPairRecoEffSample("overlay", 24, ctr_bin, out_dir) -- input S.ntup_path, output
+//   (1) sample/paths: GetPairRecoEffSample(OverlayRecoEffKey(false, binning), 24, ctr_bin, out_dir) -- input S.ntup_path, output
 //       S.reco_dir + "closure/pair_reco_eff_split_closure_<S.product_label>_<wp>WP[_strict_same_sample][_ptcoarse].root";
-//   (2) population: tree muon_pair_tree_sign2 (all truth OS pairs), FCal centrality avg_centrality in [S.ctr_lo, S.ctr_hi)
+//   (2) population: tree muon_pair_tree_sign2 (all truth OS pairs), event class S.ClassFilter (S.class_col in [S.class_lo, S.class_hi))
 //       applied FIRST, exactly as the overlay migration filler (fill_pp24_fullsim_pair_bin_migration.C L117-122);
 //       then the SAME truth/reco signal builders (verbatim block). Weight `weight` (AMI x isospin x vertex-z x b-interval,
 //       set by the NTuple processing; PythiaAlgCoreT.c ProcessDataHook, config-set branch).
@@ -31,8 +32,8 @@
 //       varying weight / centrality / config, 0 (ev_num, weight) collisions. The integer key is preferred because it
 //       does not rely on float weights of different (kin, beam, config) never coinciding.
 //   (4) rw target D_k = Pb+Pb DATA (user decision D6, 2026-11-12): fill_pbpb_data_pair_eta_smoothness.C, crossx
-//       selection, years PbPbRwYears() SUMMED, the SAME centrality bin, weight * w_trig (the CURRENT Pb+Pb crossx
-//       per-pair trigger weight); histograms h_pair_eta_fine_trig_ctr<lo>_<hi>_pt<k> of PbPbRwCombinedFile(wp).
+//       selection, years PbPbRwYears() SUMMED, the SAME event class, weight * w_trig (the CURRENT Pb+Pb crossx
+//       per-pair trigger weight); histograms h_pair_eta_fine_trig<S.ctr_tag>_pt<k> (_ctr<lo>_<hi> | _ntrk<lo>_<hi>) of PbPbRwCombinedFile(wp).
 //       !! The rw target must be REVISITED once the Pb+Pb trigger efficiencies are finalized (user): it is filled with
 //       the trigger weight as it stands today. !!
 //       Both WPs are allowed (the Pb+Pb D_k exists per WP; pp has Tight only). In STRICT mode only the nom prior is
@@ -142,11 +143,12 @@ std::vector<int> g_group;                          // coarse pT bin -> group
 void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = true, bool strict_same_sample = false,
                                                  bool ptfine = true, std::string out_dir = "",
                                                  std::string ntup_override = "", long long max_entries = -1,
-                                                 std::string rw_data_dir = "")
+                                                 std::string rw_data_dir = "", std::string binning = "")
 {
     using namespace ovl_split;
     using EV = PairRecoEffRecoBinnedEvaluator;
-    const PairRecoEffSample S = GetPairRecoEffSample("overlay", 24, ctr_bin, out_dir);
+    // binning "ntrk" (default, docs/tracking/pbpb_reco_eff_ntrk_binning.md): ctr_bin = N_trk^{HI Tight} class; "ctr" = frozen centrality
+    const PairRecoEffSample S = GetPairRecoEffSample(OverlayRecoEffKey(false, binning), 24, ctr_bin, out_dir);
     const std::string wp = use_tight ? "tight" : "medium";
     const std::vector<double> ept = EV::PtEdges(), eeta = EV::EtaEdges(), em = EV::MinvEdges();   // views / D_k / groups (coarse)
     if (S.pt_edges != EV::PtEdgesRecoEffcy())
@@ -200,9 +202,9 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
     // FULL overlay (D26): event-geometry weights + OCCUPANCY-matched centrality (weight, avg_centrality redefined) -- as the
     // bin-migration filler, so eps and the closure populations are the weighted ones.
     if (S.evgeo_weighted) df_rng = OverlayEvGeo::ApplyPair(df_rng, in_file);
-    // ---- centrality: == fill_pp24_fullsim_pair_bin_migration.C (overlay branch) ----
-    const int lo = S.ctr_lo, hi = S.ctr_hi;
-    ROOT::RDF::RNode df0 = df_rng.Filter([lo, hi](int ctr) { return ctr >= lo && ctr < hi; }, {"avg_centrality"});
+    // ---- event class (centrality or N_trk^{HI Tight}): == fill_pp24_fullsim_pair_bin_migration.C (overlay branch) ----
+    const int lo = S.class_lo, hi = S.class_hi;
+    ROOT::RDF::RNode df0 = S.ClassFilter(df_rng);
     const BinIdx bpt(ept), beta(eeta), bm(em), bpt150(ept150), bfine(fine), bptF(eptF);
     // ---- verbatim from fill_pp24_fullsim_pair_bin_migration.C ----
     const std::string sig_truth = ParamsSet::SignalMinvCutExpr("truth_minv") + " && "
@@ -294,9 +296,9 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                       .Histo2D(fineModel("hB_Tfine"), "t_pt_d", "truth_pair_eta", "weight");
     auto nA = dA.Count(), nB = dB.Count(), nCtr = df0.Count(), nAll = df_rng.Count();
     std::cout << "[pass 1] running ...\n";
-    std::cout << "[pass 1] pairs in the tree (range) " << *nAll << ", in centrality [" << lo << ", " << hi << ") " << *nCtr
+    std::cout << "[pass 1] pairs in the tree (range) " << *nAll << ", in event class " << S.class_col << " [" << lo << ", " << hi << ") " << *nCtr
               << "; half A " << *nA << ", half B " << *nB << "\n";
-    if (*nCtr == 0) throw std::runtime_error("no pair in the centrality bin");
+    if (*nCtr == 0) throw std::runtime_error("no pair in the event class " + S.ClassProvenance());
     if (strict_same_sample ? (*nA != *nB) : (*nA < 0.45 * (*nA + *nB) || *nB < 0.45 * (*nA + *nB)))
         throw std::runtime_error(strict_same_sample ? "strict mode: eps and closure samples differ in size"
                                                     : "event split is not ~50/50: the event hash does not vary");
@@ -338,7 +340,7 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                   << ", inR outside cells " << *nR_out[ip] << "\n";
     }
 
-    // ---- reweighting w_k(group, fine eta): D_k = Pb+Pb data, SAME centrality bin (header (4))
+    // ---- reweighting w_k(group, fine eta): D_k = Pb+Pb data, SAME event class (header (4))
     g_w.assign(ngroup, std::vector<double>(nfine, 1.));
     std::string d_used = d_file;
     std::unique_ptr<TFile> fd(gSystem->AccessPathName(d_file.c_str()) ? nullptr : TFile::Open(d_file.c_str(), "READ"));
@@ -482,20 +484,19 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
     TNamed("working_point", wp.c_str()).Write();
     TNamed("sample", S.text_table.c_str()).Write();
     TNamed("pair_pt_binning", S.pt_binning_name.c_str()).Write();
-    TNamed("centrality", Form("%s %d-%d %%: avg_centrality in [%d, %d) on every pair (T, R, eps, closure)",
-                              S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
+    TNamed(S.class_key.c_str(), (S.ClassProvenance() + ": " + S.ClassRangeText() + " on every pair (T, R, eps, closure)").c_str()).Write();
     if (S.evgeo_weighted) TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();   // D26 provenance
     TNamed("mode", strict_same_sample ? "strict_same_sample: eps and closure on the SAME full sample (no split)"
                                       : "split: eps from half 0, closure on half 1").Write();
-    TNamed("definition", strict_same_sample ? "STRICT same-sample closure (HIJING overlay, one centrality bin): eps = N[R]/N[T] per procedure "
+    TNamed("definition", strict_same_sample ? "STRICT same-sample closure (HIJING overlay, one event class): eps = N[R]/N[T] per procedure "
                          "from the FULL sample, closure on the SAME full sample (no split; only the nom prior meaningful); T = inT, "
                          "R = pair_pass_<wp> && pass_signal_reco (D11, truth anywhere); 3D->2D->inclusive fallback, floor kMinEff; corr = sum_R weight/eps; "
                          "x = replica (0 nominal, 1..50 Poisson bootstrap)"
-                         : "Split closure (HIJING overlay, one centrality bin): half = ev_hash(m1.ev_kin,m1.ev_beam,m1.ev_num)&1; "
+                         : "Split closure (HIJING overlay, one event class): half = ev_hash(m1.ev_kin,m1.ev_beam,m1.ev_num)&1; "
                          "eps_A = N[R]/N[T] per procedure (coarse3D_m = canonical cells; fine3D_m, fine2D = fine eta^pair <= 0.25; "
                          "coarse3D_dR = dR third axis) from half 0 (3D->2D->inclusive fallback, floor kMinEff); truth = sum_{T in half 1} w*weight "
                          "(truth coords), corr = sum_{R in half 1} w*weight/eps_A (reco coords); T = inT, R = pair_pass_<wp> && pass_signal_reco "
-                         "(D11); nom: w=1; rw (legacy, not the pp procedure): w = D_k/R_{B,k} (D_k = Pb+Pb data 23-26 summed, same centrality, crossx selection, weight*w_trig; "
+                         "(D11); nom: w=1; rw (legacy, not the pp procedure): w = D_k/R_{B,k} (D_k = Pb+Pb data 23-26 summed, same event class, crossx selection, weight*w_trig; "
                          "fine truth eta^pair, pT groups, cell-normalised; w = 1 where N_eff(R_B) < 20 or data raw counts < 10); x = replica (0 nominal, 1..50 Poisson bootstrap per event). "
                          "No trigger, no SF.").Write();
     fout.Close();

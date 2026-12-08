@@ -302,8 +302,8 @@ void PlotPairRecoEffTruthBinned(const PairRecoEffSample& S, bool tight_WP, bool 
                                     ? "opposite-sign pairs" : cat->GetTitle();
     const std::string sample_text = S.text_truth_binned + ", " + category_text;
     if (S.is_overlay) {   // the product must be the SAME centrality bin
-        auto* tc = dynamic_cast<TNamed*>(fin->Get("centrality"));
-        const std::string want = Form("%s %d-%d %%", S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi);
+        auto* tc = dynamic_cast<TNamed*>(fin->Get(S.class_key.c_str()));
+        const std::string want = S.ClassProvenance();
         if (!tc || std::string(tc->GetTitle()).rfind(want, 0) != 0)
             throw std::runtime_error("plot_pp24_fullsim_pair_reco_eff: " + in_path
                                      + " centrality TNamed missing/different, expected '" + want + "'");

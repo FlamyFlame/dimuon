@@ -111,8 +111,8 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
     if (S.evgeo_weighted) OverlayEvGeo::RequireStamp(fin.get(), with_sf ? "BuildPairRecoEffRecoBinned (SF cells file)"
                                                                       : "BuildPairRecoEffRecoBinned (migration file)");   // D26
     if (S.is_overlay) {   // the migration file must be the SAME centrality bin
-        auto* tc = dynamic_cast<TNamed*>(fin->Get("centrality"));
-        const std::string want = Form("%s %d-%d %%", S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi);
+        auto* tc = dynamic_cast<TNamed*>(fin->Get(S.class_key.c_str()));
+        const std::string want = S.ClassProvenance();
         if (!tc || std::string(tc->GetTitle()).rfind(want, 0) != 0)
             throw std::runtime_error("migration file centrality TNamed missing/different, expected '" + want + "'");
     }
@@ -268,8 +268,7 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
     TNamed("reweight", S.rw_version.empty() ? "none" : (S.rw_version + " " + PairEtaReweightFile(S.rw_version, true)).c_str()).Write();
     if (write_nodes) TNamed(PairRecoEffRecoBinnedDefinition::InterpKey(), PairRecoEffRecoBinnedDefinition::InterpValue()).Write();
     if (S.is_overlay)
-        TNamed("centrality", Form("%s %d-%d %%: avg_centrality in [%d, %d)",
-                                  S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi)).Write();
+        TNamed(S.class_key.c_str(), (S.ClassProvenance() + ": " + S.ClassRangeText()).c_str()).Write();
     fout.Close();
 
     // Read-back through the evaluator: marker + canonical axes + a lookup.

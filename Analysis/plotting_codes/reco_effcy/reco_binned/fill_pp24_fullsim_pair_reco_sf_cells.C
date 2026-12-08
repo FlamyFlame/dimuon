@@ -85,7 +85,7 @@ void CompareIdentical(const TH1* mine, TFile* fmig, const std::string& name)
 // The overlay migration file's centrality TNamed (FillPairBinMigration), copied verbatim.
 std::string CentralityStamp(const PairRecoEffSample& S)
 {
-    return Form("%s %d-%d %%: avg_centrality in [%d, %d) on every leg (T, R, M)", S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi);
+    return S.ClassProvenance() + ": " + S.ClassRangeText() + " on every leg (T, R, M)";
 }
 
 }  // namespace
@@ -114,7 +114,7 @@ void FillPairRecoSFCells(const PairRecoEffSample& S)
         if (!tr || rw_tag != tr->GetTitle()) throw std::runtime_error("SF cells: migration file reweighting differs from '" + rw_tag + "'");
         if (S.evgeo_weighted) OverlayEvGeo::RequireStamp(fmg.get(), "FillPairRecoSFCells (migration file)");   // D26, nominal only
         if (S.is_overlay) {   // the SAME centrality class and centrality kind (identity check below proves the population)
-            auto* tc = dynamic_cast<TNamed*>(fmg->Get("centrality"));
+            auto* tc = dynamic_cast<TNamed*>(fmg->Get(S.class_key.c_str()));
             if (!tc || CentralityStamp(S) != tc->GetTitle())
                 throw std::runtime_error("SF cells: migration file centrality '" + std::string(tc ? tc->GetTitle() : "none")
                                          + "' != '" + CentralityStamp(S) + "'");
@@ -127,10 +127,7 @@ void FillPairRecoSFCells(const PairRecoEffSample& S)
     // weights + occupancy centrality (weight, avg_centrality redefined), then avg_centrality in [lo, hi). pp: the tree as is.
     ROOT::RDF::RNode df0 = df_all;
     if (S.evgeo_weighted) df0 = OverlayEvGeo::ApplyPair(df0, in_file);
-    if (S.is_overlay) {
-        const int lo = S.ctr_lo, hi = S.ctr_hi;
-        df0 = df0.Filter([lo, hi](int ctr) { return ctr >= lo && ctr < hi; }, {"avg_centrality"});
-    }
+    if (S.is_overlay) df0 = S.ClassFilter(df0);   // centrality or N_trk^{HI Tight} class
 
     const BinIdx bpt(ept), beta(eeta), bm(em);
     // Same strings as fill_pp24_fullsim_pair_bin_migration.C.
@@ -204,7 +201,7 @@ void FillPairRecoSFCells(const PairRecoEffSample& S)
     TNamed("reweight", rw_tag.c_str()).Write();
     TNamed("sf_release", MuonRecoSFMap::kRelease).Write();
     TNamed("sf_period", "2024").Write();
-    if (S.is_overlay) TNamed("centrality", CentralityStamp(S).c_str()).Write();
+    if (S.is_overlay) TNamed(S.class_key.c_str(), CentralityStamp(S).c_str()).Write();
     if (S.evgeo_weighted) TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();
     fout.Close();
 

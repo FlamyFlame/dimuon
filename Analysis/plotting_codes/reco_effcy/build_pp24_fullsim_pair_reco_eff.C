@@ -259,8 +259,9 @@ int BuildPairRecoEffTruthBinned(const PairRecoEffSample& S)
     TNamed(PairRecoEffDefinition::CategoryKey(),
            PairRecoEffDefinition::CategoryValue()).Write();
     if (S.is_overlay)
-        TNamed("centrality", Form("%s %d-%d %%: avg_centrality in [%d, %d) (RDF legs %s)",
-                                  S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi, S.ctr_lo, S.ctr_hi, S.ctr_tag.c_str())).Write();
+        TNamed(S.class_key.c_str(), (S.ClassProvenance() + ": " + S.ClassRangeText()
+                                     + (S.truth_legs_in_migration ? " (legs " + S.ctr_tag + " of the migration file, DD4)"
+                                                                  : " (RDF legs " + S.ctr_tag + ")")).c_str()).Write();
     fout->Close();
 
     std::cout << "\nWrote " << out_path << std::endl;

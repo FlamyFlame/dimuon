@@ -20,7 +20,8 @@
 // =================================================================================================
 #include "fill_pp24_fullsim_pair_reco_sf_cells.C"
 
-void fill_overlay_fullsim_pair_reco_sf_cells(int overlay_year = 24, int ctr_bin = 0)
+void fill_overlay_fullsim_pair_reco_sf_cells(int overlay_year = 24, int ctr_bin = 0,
+                                             std::string binning = "")   // "" = "ntrk" (N_trk^{HI Tight} class) for FULL; "ctr": frozen centrality
 {
-    FillPairRecoSFCells(GetPairRecoEffSample("overlay", overlay_year, ctr_bin));
+    FillPairRecoSFCells(GetPairRecoEffSample(OverlayRecoEffKey(false, binning), overlay_year, ctr_bin));
 }

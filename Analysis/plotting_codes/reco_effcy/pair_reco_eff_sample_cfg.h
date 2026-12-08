@@ -22,6 +22,11 @@
 //              files (..._no_data_resonance_cuts_cfgset_b0to12.root); product label
 //              hijing_overlay_pbpb24_full_ctr<lo>_<hi>.
 //              TODO (D39a, future agent): deliver every centrality bin over 0-80 % (loop ctr_bin).
+//   "overlay_ntrk"  the SAME FULL production, bin index = an N_trk^{HI Tight} EVENT CLASS (PbPbRecoEffNtrkBins.h; NOMINAL Pb+Pb
+//              reco-eff binning since 2026-12-07, docs/tracking/pbpb_reco_eff_ntrk_binning.md): pairs with ntrk_HItight in
+//              [lo, hi) on every leg, NO centrality cut; product label hijing_overlay_pbpb24_full_ntrk<lo>_<hi>. The TRUTH-binned
+//              legs come from the migration file (hist_path = MigrationFile(), DD4), not from the RDF overlay hist file.
+//              "overlay" (occupancy-centrality classes) is kept FROZEN: the current Pb+Pb crossx reads its _sf_ ctr products.
 //   "overlay_test"  the LEGACY overlay TEST samples, Pb+Pb <overlay_year> (24 or 23) conditions: every
 //              name and text exactly as the "overlay" key produced before 2026-11-11.
 //              The centrality selection is the RDF overlay class's own
@@ -59,12 +64,13 @@
 
 #include "../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
 #include "../../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"   // D26 event-geometry weights + D17 study switch
+#include "../../MuonObjectsParamsAndHelpers/PbPbRecoEffNtrkBins.h"         // N_trk^{HI Tight} event classes (overlay_ntrk)
 // DrCorrPairRecoEffFile: the ONE truth-binned name; GetDrCorrCtrBin: the FCal centrality bins of
 // PbPbBaseClass's "default" binning (the RDF overlay hist filling's), shared with the MC trig-eff chain.
 #include "../trig_effcy/mc_based/dr_correction_sample_cfg.h"
 
 struct PairRecoEffSample {
-    std::string key;            // "pp" | "pp_full" | "overlay" | "overlay_test"
+    std::string key;            // "pp" | "pp_full" | "overlay" | "overlay_ntrk" | "overlay_test"
     bool is_overlay = false;
     int overlay_year = 24;
     int ctr_bin = -1;           // overlay only
@@ -73,7 +79,8 @@ struct PairRecoEffSample {
     std::string sample_dir;     // the sample directory (raw NTUP level)
     std::string ntup_path;      // ntuple-processing output (muon_pairs_*)
     std::string ntup_mc_trig_path;   // its _mc_trig twin (SF cells, pp_full only)
-    std::string hist_path;      // RDF hist-filling output
+    std::string hist_path;      // RDF hist-filling output (overlay_ntrk: the migration file, which carries the truth-binned legs, DD4)
+    std::string rdf_hist_path;  // the RDF hist-filling output itself (axis reference of the overlay_ntrk truth legs)
     std::string reco_dir;       // ROOT products
     std::string plots_root;     // plot root (<sample>/plots/ or <out_dir>/plots/)
     std::string product_label;  // pp24_full | pp24 | hijing_overlay_pbpb24_full_ctr0_5 | hijing_overlay_pbpb24_ctr0_5 (test)
@@ -95,6 +102,26 @@ struct PairRecoEffSample {
     std::string ctr_kind;             // provenance / text: "Occupancy centrality" (FULL, D26) | "FCal centrality" (TEST samples)
     std::string evgeo_study;          // "" | "ntrk" | "ntrk_vtxz" (env OVERLAY_EVGEO_STUDY, overlay FULL only; D17 study of
                                       // hijing_overlay_pbpb24_full_sample_ntp_qa.md): event-geometry weight + OCCUPANCY centrality
+    // EVENT CLASS of the overlay keys (one per run): centrality ("overlay", "overlay_test": avg_centrality in [ctr_lo, ctr_hi)) or
+    // N_trk^{HI Tight} ("overlay_ntrk": ntrk_HItight in [class_lo, class_hi)). Every filter / provenance uses these, never ctr_* directly.
+    std::string class_kind;           // "" (pp) | "ctr" | "ntrk"
+    std::string class_col;            // "avg_centrality" | "ntrk_HItight"
+    int class_lo = -1, class_hi = -1;
+    std::string class_hi_str;         // class_hi as text ("inf" for the open last N_trk class)
+    // "<col> in [lo, hi)" for provenance texts
+    std::string ClassRangeText() const { return class_col + " in [" + std::to_string(class_lo) + ", " + class_hi_str + ")"; }
+    std::string class_key;            // TNamed key of the class provenance: "centrality" | "ntrk_class"
+    std::string class_text;           // canvas text: "0-5%" | "450 #leq N_{trk}^{HI Tight} < 900"
+    std::string class_prov;           // provenance prefix: "Occupancy centrality 0-5 %" | "N_trk^HI-Tight [450, 900)"
+    bool truth_legs_in_migration = false;   // overlay_ntrk: the truth-binned TH3D legs are written by the migration filler (DD4)
+    std::string ClassProvenance() const { return class_prov; }
+    // RDF filter on the event class (overlay keys only)
+    ROOT::RDF::RNode ClassFilter(ROOT::RDF::RNode df) const
+    {
+        if (class_kind.empty()) throw std::runtime_error("PairRecoEffSample::ClassFilter: no event class for " + key);
+        const int lo = class_lo, hi = class_hi;
+        return df.Filter([lo, hi](int v) { return v >= lo && v < hi; }, {class_col});
+    }
 
     std::string MigrationFile() const  { return reco_dir + "pair_bin_migration_" + product_label + ".root"; }
     std::string RecoBinnedFile() const { return reco_dir + "pair_reco_eff_reco_binned_" + product_label + ".root"; }
@@ -105,7 +132,7 @@ struct PairRecoEffSample {
     // with_sf is defined for pp_full and the FULL overlay on its default fine pT axis (not the TEST samples, not _ptcoarse)
     bool SFAllowed() const
     {
-        return key == "pp_full" || (key == "overlay" && evgeo_weighted && pt_binning_name == "pair_pt_reco_effcy_bins");
+        return key == "pp_full" || ((key == "overlay" || key == "overlay_ntrk") && evgeo_weighted && pt_binning_name == "pair_pt_reco_effcy_bins");
     }
     // view: "truth_binned" | "reco_binned" | "bin_migration"
     std::string PlotDir(const std::string& wp, const std::string& view) const
@@ -119,6 +146,20 @@ struct PairRecoEffSample {
         return plots_root + "reco_eff_pair" + ctr_tag_plot_suffix + "/" + wp + "/" + ctr_tag.substr(1) + "/" + view + "/";
     }
 };
+
+// Key of an overlay entry point's `binning` argument: "" (DEFAULT) = "ntrk" for the FULL overlay (N_trk^{HI Tight} classes, since
+// 2026-12-07) and "ctr" for the TEST samples (their only classes); "ntrk" | "ctr" explicit. "ctr" on FULL = the frozen
+// occupancy-centrality key "overlay". An explicit "ntrk" with a TEST sample throws.
+inline std::string OverlayRecoEffKey(bool overlay_test_sample, std::string binning)
+{
+    if (binning.empty()) binning = overlay_test_sample ? "ctr" : "ntrk";
+    if (binning != "ntrk" && binning != "ctr") throw std::runtime_error("OverlayRecoEffKey: binning must be '', 'ntrk' or 'ctr', got '" + binning + "'");
+    if (overlay_test_sample) {
+        if (binning != "ctr") throw std::runtime_error("OverlayRecoEffKey: the TEST overlay samples have centrality classes only (binning = \"ctr\")");
+        return "overlay_test";
+    }
+    return binning == "ntrk" ? "overlay_ntrk" : "overlay";
+}
 
 inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overlay_year = 24, int ctr_bin = -1,
                                               const std::string& out_dir = "", const std::string& hist_file = "")
@@ -141,18 +182,35 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
         s.text_truth_binned = std::string("Pythia8 full simulation, ")
                             + (full ? "pp 2024 conditions" : "pp 2024 conditions (test sample)");
         s.text_table = full ? "pp24 fullsim FULL" : "pp24 fullsim TEST";
-    } else if (DrCorrIsOverlay(key)) {
-        const bool is_test = DrCorrIsOverlayTest(key);
+    } else if (DrCorrIsOverlay(key) || key == "overlay_ntrk") {
+        const bool ntrk = (key == "overlay_ntrk");
+        const std::string dkey = ntrk ? "overlay" : key;   // the dR-corr sample registry knows the FULL sample as "overlay"
+        const bool is_test = DrCorrIsOverlayTest(dkey);
         FullSimCheckOverlaySample(is_test, overlay_year);
-        const DrCorrCtrBin cb = GetDrCorrCtrBin(ctr_bin, overlay_year);   // throws outside the binning
         s.is_overlay = true;
         s.overlay_year = overlay_year;
         s.ctr_bin = ctr_bin;
-        s.ctr_lo = cb.lo;
-        s.ctr_hi = cb.hi;
-        s.ctr_tag = cb.tag;   // "_ctr0_5": ALWAYS in the reco-eff product names (also for 0-5 %), unlike the
-                              // trig-eff chain's ctr_file_suffix, which is empty for ctr_bin 0
-        const DrCorrSample id = GetDrCorrSample(key, true, overlay_year);   // FULL ("overlay") | TEST ("overlay_test")
+        if (ntrk) {   // N_trk^{HI Tight} class ctr_bin (PbPbRecoEffNtrk, throws outside); no centrality
+            s.class_kind = "ntrk"; s.class_col = "ntrk_HItight";
+            if (OverlayEvGeo::Get().tag != PbPbRecoEffNtrk::kWeightsTag)
+                throw std::runtime_error("GetPairRecoEffSample: overlay_ntrk needs the event-geometry weights tag '" + std::string(PbPbRecoEffNtrk::kWeightsTag)
+                                         + "' (export OVERLAY_EVGEO_WEIGHT), got '" + OverlayEvGeo::Get().tag + "'");
+            s.class_lo = PbPbRecoEffNtrk::Lo(ctr_bin); s.class_hi = PbPbRecoEffNtrk::Hi(ctr_bin);
+            s.class_hi_str = PbPbRecoEffNtrk::HiStr(ctr_bin);
+            s.class_key = "ntrk_class"; s.class_text = PbPbRecoEffNtrk::Text(ctr_bin);
+            s.class_prov = PbPbRecoEffNtrk::Provenance(ctr_bin);
+            s.ctr_tag = PbPbRecoEffNtrk::Tag(ctr_bin);   // "_ntrk450_900": the event-class tag of every product / plot dir
+            s.truth_legs_in_migration = true;
+        } else {
+            const DrCorrCtrBin cb = GetDrCorrCtrBin(ctr_bin, overlay_year);   // throws outside the binning
+            s.ctr_lo = cb.lo;
+            s.ctr_hi = cb.hi;
+            s.ctr_tag = cb.tag;   // "_ctr0_5": ALWAYS in the reco-eff product names (also for 0-5 %), unlike the
+                                  // trig-eff chain's ctr_file_suffix, which is empty for ctr_bin 0
+            s.class_kind = "ctr"; s.class_col = "avg_centrality"; s.class_lo = cb.lo; s.class_hi = cb.hi; s.class_hi_str = std::to_string(cb.hi);
+            s.class_key = "centrality"; s.class_text = Form("%d-%d%%", cb.lo, cb.hi);
+        }
+        const DrCorrSample id = GetDrCorrSample(dkey, true, overlay_year);   // FULL ("overlay") | TEST ("overlay_test")
         s.sample_dir = id.sample_dir;
         // NTuple-processing / RDF stem (identical for TEST and FULL; the FULL files carry the config-set
         // token, FullSimOverlayNtpSetSuffix) vs the PRODUCT label (FULL: ..._full, never a TEST name).
@@ -165,18 +223,20 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
             throw std::runtime_error("GetPairRecoEffSample: overlay NTuple name mismatch");
         s.hist_path = s.sample_dir + "histograms_pythia_fullsim_" + label + cuts + set_sfx + ".root";   // RDF overlay class
         s.product_label = id.mc_label + s.ctr_tag;
-        // Kept as short as the pp headers (they share the canvas layout): "0-5%" is the centrality (FULL: occupancy-matched, D26; TEST: FCal).
-        const std::string ctr_text = Form("%d-%d%%", s.ctr_lo, s.ctr_hi);
+        // Kept as short as the pp headers (they share the canvas layout): "0-5%" is the centrality (FULL: occupancy-matched, D26; TEST: FCal);
+        // overlay_ntrk: the N_trk^{HI Tight} class text.
+        const std::string ctr_text = s.class_text;
         const std::string cond = "Pb+Pb 20" + std::to_string(overlay_year) + " conditions";
         s.text_reco_binned = "Pythia8+HIJING full simulation, " + cond + ", " + ctr_text;
         s.text_bin_migration = "Pythia 8+HIJING Pb+Pb 20" + std::to_string(overlay_year) + ", " + ctr_text + ", opposite-sign pairs";   // 1D canvas is narrow
         s.text_truth_binned = "Pythia8+HIJING, " + cond + ", " + ctr_text;
         s.evgeo_weighted = !is_test;
-        s.ctr_kind = is_test ? "FCal centrality" : OverlayEvGeo::kCentralityKind;
+        s.ctr_kind = ntrk ? "N_trk^HI-Tight class" : is_test ? "FCal centrality" : OverlayEvGeo::kCentralityKind;
+        if (!ntrk) s.class_prov = Form("%s %d-%d %%", s.ctr_kind.c_str(), s.ctr_lo, s.ctr_hi);
         s.text_table = label + (is_test ? " fullsim TEST" : " fullsim FULL (config set " + FullSimOverlayProductionConfigSet() + ")")
-                     + ", " + s.ctr_kind + " " + ctr_text + (is_test ? "" : " [event-geometry weights z_vtx x N_trk^HI-Tight]");
+                     + ", " + (ntrk ? s.class_prov : s.ctr_kind + " " + ctr_text) + (is_test ? "" : " [event-geometry weights z_vtx x N_trk^HI-Tight]");
     } else {
-        throw std::runtime_error("GetPairRecoEffSample: sample must be 'pp', 'pp_full', 'overlay' or 'overlay_test', got '" + key + "'");
+        throw std::runtime_error("GetPairRecoEffSample: sample must be 'pp', 'pp_full', 'overlay', 'overlay_ntrk' or 'overlay_test', got '" + key + "'");
     }
     {
         static const ParamsSet pms{};
@@ -194,7 +254,7 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
             throw std::runtime_error("GetPairRecoEffSample: PAIR_RECO_EFF_OVERLAY_PTCOARSE must be unset or \"1\"");
         if (ovl_coarse && key != "overlay")
             throw std::runtime_error("GetPairRecoEffSample: PAIR_RECO_EFF_OVERLAY_PTCOARSE applies to the FULL overlay only, not '" + key + "'");
-        const bool fine = (key == "pp_full") || (key == "overlay" && !ovl_coarse);
+        const bool fine = (key == "pp_full") || (key == "overlay" && !ovl_coarse) || key == "overlay_ntrk";
         if (ovl_coarse) { s.product_label += "_ptcoarse"; s.ctr_tag_plot_suffix = "_ptcoarse"; }
         s.pt_edges = fine ? pms.pair_pt_reco_effcy_bins : pms.pair_pt_coarse_bins;
         s.pt_binning_name = fine ? "pair_pt_reco_effcy_bins" : "pair_pt_coarse_bins";
@@ -218,6 +278,8 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
     const std::string od = (!out_dir.empty() && out_dir.back() != '/') ? out_dir + "/" : out_dir;
     s.reco_dir = od.empty() ? FullSimRecoEffDir(s.sample_dir) : od + "reco_eff/";
     s.plots_root = od.empty() ? FullSimPlotsDir(s.sample_dir) : od + "plots/";
+    s.rdf_hist_path = s.hist_path;
+    if (s.truth_legs_in_migration) s.hist_path = s.MigrationFile();   // DD4: truth-binned legs written by the migration filler
     if (!hist_file.empty()) s.hist_path = hist_file;
     if (!out_dir.empty() && out_dir.find("/usatlasdata/") != std::string::npos)
         throw std::runtime_error("GetPairRecoEffSample: out_dir is a TEST override and must not point into usatlasdata");

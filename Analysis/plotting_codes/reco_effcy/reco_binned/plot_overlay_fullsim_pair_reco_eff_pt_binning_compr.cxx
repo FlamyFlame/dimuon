@@ -240,11 +240,11 @@ void CheckProduct(const PairRecoEffSample& S, const MigrationCells& C, TFile* fm
     ev.Load(S.RecoBinnedFile(), tight_WP);
     if (ev.pt_binning != S.pt_binning_name)
         throw std::runtime_error("product pT binning '" + ev.pt_binning + "' != sample's '" + S.pt_binning_name + "'");
-    const std::string want = Form("%s %d-%d %%", S.ctr_kind.c_str(), S.ctr_lo, S.ctr_hi);
+    const std::string want = S.ClassProvenance();
     std::unique_ptr<TFile> fp(TFile::Open(S.RecoBinnedFile().c_str(), "READ"));
     if (!fp || fp->IsZombie()) throw std::runtime_error("cannot open product " + S.RecoBinnedFile());
     for (TFile* f : {fm, fp.get()}) {
-        auto* tc = dynamic_cast<TNamed*>(f->Get("centrality"));
+        auto* tc = dynamic_cast<TNamed*>(f->Get(S.class_key.c_str()));
         if (!tc || std::string(tc->GetTitle()).rfind(want, 0) != 0)
             throw std::runtime_error(std::string(f->GetName()) + ": centrality TNamed missing/different, expected '" + want + "'");
     }

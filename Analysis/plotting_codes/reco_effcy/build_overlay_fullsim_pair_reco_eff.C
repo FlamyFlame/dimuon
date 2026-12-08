@@ -18,8 +18,9 @@
 
 int build_overlay_fullsim_pair_reco_eff(int overlay_year = 24, int ctr_bin = 0,
                                         std::string out_dir = "", std::string hist_file = "",
-                                        bool overlay_test_sample = false)   // true = legacy TEST sample (key overlay_test)
+                                        bool overlay_test_sample = false,   // true = legacy TEST sample (key overlay_test; binning must be "ctr")
+    std::string binning = "")   // "" (default) = "ntrk" FULL (ctr_bin = N_trk^{HI Tight} class, PbPbRecoEffNtrkBins.h) / "ctr" TEST; "ctr" on FULL = frozen centrality classes
 {
-    return BuildPairRecoEffTruthBinned(GetPairRecoEffSample(overlay_test_sample ? "overlay_test" : "overlay",
+    return BuildPairRecoEffTruthBinned(GetPairRecoEffSample(OverlayRecoEffKey(overlay_test_sample, binning),
                                                             overlay_year, ctr_bin, out_dir, hist_file));
 }
