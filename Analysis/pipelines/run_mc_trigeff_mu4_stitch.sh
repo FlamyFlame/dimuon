@@ -29,6 +29,8 @@
 #   6  FillMCTrigEffClosure <g>       -> mc_trig_eff_closure_pp24_full<ptvar>_<g>.root
 #   7  closure plots                  -> <chain dir>/closure/{9,3}_paireta_bin/...
 #   8  (primary) 3-vs-9 comparisons   -> step3_dr_fit/compr_3_vs_9_paireta_bin/, closure/compr_3_vs_9_paireta_bin/
+#      + the APPLIED eps_dR (D11 cascade = the crossx call) -> step3_dr_fit/applied/ (needs the data signal-region dR quantile
+#        product of plot_dr_signal_region_quantiles.cxx; pp24_dr_fit_plateau_reach_highpt.md Stage 2)
 # The crossx procedure only: no plateau correction, expo / polyu / interp (interp = the hybrid's fallback). Both sign
 # series are fitted because the fit plotter overlays them; the closure and the crossx use opposite sign.
 #
@@ -101,7 +103,7 @@ log "PTVAR=${PTVAR} (suffix '${PSUF}'), compiling"
     root -l -b -q -e ".L ${m}.cxx+" >"${LOG_DIR}/compile_${m}.log" 2>&1 || exit 1; done ) || fail "compile (RDF)"
 ( cd "${PLOT_DIR}" && for m in plot_mc_trig_eff fit_dr_corrections plot_dr_correction_fits plot_mc_trig_eff_closure plot_mc_trig_eff_closure_eta_mass \
                                  plot_dr_fit_compr_3_vs_9_paireta plot_mc_trig_eff_closure_compr_3_vs_9_paireta plot_mc_trig_eff_closure_compare \
-                                 plot_mc_trig_eff_closure_regionB_compare; do
+                                 plot_mc_trig_eff_closure_regionB_compare plot_dr_fit_applied; do
     root -l -b -q -e ".L ${m}.cxx+" >"${LOG_DIR}/compile_${m}.log" 2>&1 || exit 1; done ) || fail "compile (plot)"
 grep -l "Error in <ACLiC>\|Compilation failed" "${LOG_DIR}"/compile_*.log && fail "ACLiC errors"
 
@@ -162,6 +164,7 @@ done
 
 if (( PRIMARY )); then
     run 8 "${PLOT_DIR}" compr_dr_fit 'plot_dr_fit_compr_3_vs_9_paireta.cxx+("pp_full", true)'
+    run 8 "${PLOT_DIR}" applied_dr_fit 'plot_dr_fit_applied.cxx+("pp_full", true)'
     for g in ${GROUPINGS}; do
         run 8 "${PLOT_DIR}" "regionB_compare_${g}" "plot_mc_trig_eff_closure_regionB_compare.cxx+(\"pp_full\", true, \"${g}\")"
     done
