@@ -34,6 +34,8 @@ const std::string kOutRootOrig = kPlotMu4 + "centrality_dependence_ctr_binned_or
 const std::string kOutRootStitch = kPlotMu4 + "centrality_dependence/";
 const std::string kOutRootSmooth = kPlotMu4 + "centrality_dependence_smooth/";
 const std::string kOutRootIso = kPlotMu4 + "centrality_dependence_isotonic/";
+const std::string kOutRootFullPt = kPlotMu4 + "centrality_dependence_fullpt_mono/";   // iso_fp_* (pbpb_mu4_fullpt_monotonic_fit.md)
+const std::string kMCFullPtDir = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/mc_trig_eff/singles_fits/fullpt_mono/";
 const double kStitchPt = 10.0;   // = fit_pbpb_mu4_highpt_stitch.cxx kPs (checked against the file's stitch_pt)
 // drawn equation of the stitched curves (%g = the low-pT pivot, as the default form)
 const std::vector<std::string>& StitchEq(const std::string& hform)
@@ -74,6 +76,26 @@ std::vector<std::string> IsoEq(TFile* fd)
     const double delta = std::stod(rd("iso_delta"));
     double glo = 0, ghi = 0; int gn = 0;
     if (sscanf(rd("iso_grid").c_str(), "%lf %lf %d", &glo, &ghi, &gn) != 3) throw std::runtime_error("bad iso_grid");
+    if (kind.rfind("fullpt_", 0) == 0) {   // docs/tracking/pbpb_mu4_fullpt_monotonic_fit.md: one full-range form per class
+        const std::string fm = kind.substr(7);
+        const bool sh = fm.size() > 3 && fm.substr(fm.size() - 3) == "_sh";
+        const std::string f = sh ? fm.substr(0, fm.size() - 3) : fm;
+        double slo = 0, shi = 0;
+        if (sscanf(rd("iso_scale_limits").c_str(), "%lf %lf", &slo, &shi) != 2) throw std::runtime_error("bad iso_scale_limits");
+        double wmax = 10.0;   // default-form limit; files of the w-bounded variants carry iso_width_max
+        if (auto* wm = dynamic_cast<TNamed*>(fd->Get("iso_width_max"))) wmax = std::stod(wm->GetTitle());
+        std::vector<std::string> v = {"#varepsilon_{c} = A / [1 + exp((x_{0}-p_{T})/w)] #times S(p_{T})", Form("0.2 #leq w #leq %g GeV", wmax)};
+        if (f == "D") { v.push_back("S = 1 + b u + d u^{2},  u = exp(-(p_{T}-4 GeV)/#lambda)"); v.push_back(Form("#lambda #leq %g GeV", shi)); }
+        else if (f == "E") { v.push_back("S = 1 + b [1 - exp(-(p_{T}-4 GeV)/#lambda)]"); v.push_back(Form("#lambda #leq %g GeV", shi)); }
+        else if (f == "H") { v.push_back("S = 1 + b p_{T}^{n} / (p_{T}^{n} + c^{n})"); v.push_back(Form("%g #leq c #leq %g GeV", slo, shi)); }
+        else if (f == "U") { v.push_back("S = 1 + b [p_{T} / (p_{T} + c)]^{a}"); v.push_back(Form("%g #leq c #leq %g GeV", slo, shi)); }
+        else if (f == "R") { v.push_back("S = 1 + b v + d v^{2},  v = c / (p_{T} - 4 GeV + c)"); v.push_back(Form("c #leq %g GeV", shi)); }
+        else throw std::runtime_error("unknown full-pT form " + f);
+        if (sh) v.push_back("shape parameters common to the 6 classes");
+        v.push_back(delta < 0 ? std::string("6 classes fitted independently (no ordering)")
+                              : Form("joint fit: #varepsilon_{j} #geq #varepsilon_{i} - %.2f for j more peripheral, %g-%g GeV", delta, glo, ghi));
+        return v;
+    }
     const std::string L1 = "L_{c} = P / [1 + exp((x_{0}-p_{T})/w)],  w #geq 0.2 GeV";
     const std::string L2 = "    #times [1 + b u + d u^{2}],  u = exp(-(p_{T}-%g)/#lambda),  #lambda #leq 15 GeV";
     std::vector<std::string> v;
@@ -205,8 +227,9 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc", std::string vari
     const bool stitched = !variant.empty();
     const bool smooth = variant.rfind("smooth10_", 0) == 0;
     const bool iso = variant.rfind("iso_", 0) == 0;
-    if (stitched && (is_mc || (!smooth && !iso && variant.rfind("stitch10_", 0) != 0)))
-        throw std::runtime_error("variant = stitch10_<hform> | smooth10_<hform> | iso_<method>, data samples only");
+    const bool fullpt = variant.rfind("iso_fp_", 0) == 0;   // full-pT monotonic fits: data AND mc
+    if (stitched && ((is_mc && !fullpt) || (!smooth && !iso && variant.rfind("stitch10_", 0) != 0)))
+        throw std::runtime_error("variant = stitch10_<hform> | smooth10_<hform> | iso_<method> (data), iso_fp_<method> (data, mc)");
     const std::string hform = stitched ? variant.substr(9) : "";
     std::vector<std::string> eqv;
     std::vector<double> vlines;
@@ -217,10 +240,10 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc", std::string vari
         if (year < 23 || year > 26) throw std::runtime_error("data year must be 23-26");
     }
     TFile* fd = nullptr;
-    if (!is_mc) {
+    if (!is_mc || fullpt) {
         const std::string ydir = is_comb ? "pbpb_2024_2025_2026" : Form("pbpb_20%d", year);
-        const std::string dpath = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/" + ydir + "/trig_eff_fit_form_study_0p1_q_eta/single_mu_effcy_pT_fit_"
-                                + (stitched ? variant : std::string(Mu4FineQEta::DefaultFormName())) + ".root";
+        const std::string dpath = (is_mc ? kMCFullPtDir : "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/" + ydir + "/trig_eff_fit_form_study_0p1_q_eta/")
+                                + "single_mu_effcy_pT_fit_" + (stitched ? variant : std::string(Mu4FineQEta::DefaultFormName())) + ".root";
         fd = Split::Open(dpath);
         if (!Mu4FineQEta::IsStamped(fd)) throw std::runtime_error("data fit file not Mu4FineQEta-stamped: " + dpath);
         auto* smp = dynamic_cast<TNamed*>(fd->Get("sample"));
@@ -252,31 +275,34 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc", std::string vari
     for (int k = 0; k < kNCtr; ++k) {
         ids.push_back(GetDrCorrSample("overlay", true, 24, k));
         ctrTex.push_back(Form("%d-%d%%", ids[k].ctr_lo, ids[k].ctr_hi));
-        if (is_mc) {
+        if (is_mc && !fullpt) {
             fm[k] = Split::Open(DrCorrSinglesFitFile(ids[k], true));
             MCTrigEffBinning::CheckStamp(fm[k], "plot_pbpb_mu4_centrality_shapes (MC)");
             if (!Mu4FineQEta::IsStamped(fm[k])) throw std::runtime_error("MC fit file not Mu4FineQEta-stamped");
         }
     }
-    const auto& qr = Mu4FineQEta::RangesOf(is_mc ? fm[0] : fd);
-    for (int k = 1; is_mc && k < kNCtr; ++k)
+    const bool mcprod = is_mc && !fullpt;   // the MC production files (one per class)
+    const auto& qr = Mu4FineQEta::RangesOf(mcprod ? fm[0] : fd);
+    for (int k = 1; mcprod && k < kNCtr; ++k)
         if (&Mu4FineQEta::RangesOf(fm[k]) != &qr) throw std::runtime_error("q*eta binning differs between centrality files");
     const std::string sampleTex = is_mc ? "Pythia8 + HIJING overlay MC, P(mu4 | reco #mu)"
                                         : "Pb+Pb " + std::string(is_comb ? "2024+25+26" : Form("20%d", year)) + " data, P(2mu4 | mu4, #DeltaR > 0.8)";
-    const std::string dir = (iso ? kOutRootIso + variant.substr(4) + "/" : smooth ? kOutRootSmooth : stitched ? kOutRootStitch : kOutRootOrig) + sample + "/";
+    const std::string dir = (fullpt ? kOutRootFullPt + variant.substr(4) + "/" : iso ? kOutRootIso + variant.substr(4) + "/" : smooth ? kOutRootSmooth : stitched ? kOutRootStitch : kOutRootOrig) + sample + "/";
     for (size_t ic = 0; ic < 2; ++ic) {
         std::vector<Unit> all;
         for (const auto& r : qr) {
             const std::string sfx = pairToSuffix(r);
             Unit u; u.r = r;
             for (int k = 0; k < kNCtr; ++k) {
-                TFile* f = is_mc ? fm[k] : fd;
-                const std::string nm = is_mc ? "mc_pt_vs_q_eta_" + kCharges[ic] + "_" + sfx
+                TFile* f = mcprod ? fm[k] : fd;
+                const std::string nm = mcprod ? "mc_pt_vs_q_eta_" + kCharges[ic] + "_" + sfx
                                              : "pt2nd_vs_q_eta2nd" + ids[k].ctr_tag + "_" + kDataSign[ic] + "_2mu4_sepr_py_" + sfx + "_divided";
                 u.g[k] = CloneG(Get<TGraphAsymmErrors>(f, "g_" + nm));
                 u.f[k] = Get<TF1>(f, "f_" + nm);
                 if (!stitched && !Mu4FineQEta::IsDefaultForm(u.f[k])) throw std::runtime_error("not the default form: " + nm);
-                if (iso && !(Mu4FineQEta::IsDefaultForm(u.f[k]) || std::string(u.f[k]->GetTitle()).find(")*(" + Mu4FineQEta::DefaultFormula(u.f[k]->GetXmin()) + ")+") != std::string::npos))
+                if (fullpt && std::string(u.f[k]->GetTitle()) != Get<TNamed>(fd, "iso_formula")->GetTitle())
+                    throw std::runtime_error("TF1 is not the file's full-pT formula: " + nm);
+                if (iso && !fullpt && !(Mu4FineQEta::IsDefaultForm(u.f[k]) || std::string(u.f[k]->GetTitle()).find(")*(" + Mu4FineQEta::DefaultFormula(u.f[k]->GetXmin()) + ")+") != std::string::npos))
                     throw std::runtime_error("not an isotonic default-form / blended TF1: " + nm);
                 if (stitched && !smooth && !iso && std::string(u.f[k]->GetTitle()).rfind("(x<10)*(" + Mu4FineQEta::DefaultFormula(u.f[k]->GetXmin()) + ")", 0) != 0)
                     throw std::runtime_error("not a stitched default-form TF1: " + nm);
