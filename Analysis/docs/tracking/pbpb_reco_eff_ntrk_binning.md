@@ -135,6 +135,13 @@ None (step 4 is gated on user approval).
   + `summary.txt` (inclusive ε per z, z-consistency χ²). Points need Kish N_eff(T) ≥ 10.
 - Null test (scratch, not kept): same filler/plotter with the split variable `rdfentry_ % 5` (random 5-way partition, all z mixed).
 
+### 2026-12-08 study plots: adopted N_trk classes drawn (user request; DIAGNOSIS, DD2)
+- `plot_overlay_reco_eff_ntrk_study.cxx` (edges read from `PbPbRecoEffNtrkBins.h`, never retyped): step-1
+  `ntrk_distribution_tight_reco_pairs.png` keeps the gray occupancy-centrality lines and adds the distribution averaged over the 10
+  N_trk classes (red histogram; last open class closed at the MC support) + red class edges in the Kish-N_eff pad; step-2 alternatives
+  `{truth,reco}_binned/eff_vs_ntrk_in_pair_{pt,eta}_bins_ntrk_edges.png` = same 20 exploratory points with red N_trk class edges in
+  place of the occupancy edges. Originals unchanged; `census.txt` restored after the rerun (the plotter appends to it).
+
 ## Results & Observations
 ### R1 — ε_reco(N_trk) shape (step 2)
 - PLATEAU for N_trk ≲ 900 (inclusive ε 0.455–0.465 over 0–870 in the 20 exploratory bins), then a near-LINEAR decrease to 0.353 at

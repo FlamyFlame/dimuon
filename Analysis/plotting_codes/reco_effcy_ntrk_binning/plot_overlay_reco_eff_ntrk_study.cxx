@@ -9,6 +9,8 @@
 //   step 3  Census(edges): per N_trk bin, Kish N_eff of every reco-binned 3D (pT_fine, eta^pair, m) cell (T truth cell and R reco
 //           cell) and inclusive eps; also for the current occupancy-centrality classes (edges from OverlayEvGeo occ map).
 // Vertical dashed lines on the step-1/2 plots = N_trk edges of the current occupancy-centrality classes 5/10/20/30/50/80 %.
+// Red = the ADOPTED 10 N_trk classes (PbPbRecoEffNtrkBins.h): step 1 overlays the class-averaged density (red histogram) and draws
+// the class edges in the N_eff pad; the step-2 "_ntrk_edges" alternatives draw the class edges (red) instead of the occupancy edges.
 // =================================================================================================
 #include <algorithm>
 #include <cmath>
@@ -31,6 +33,8 @@
 #include <TStyle.h>
 #include <TSystem.h>
 #include <TVectorD.h>
+
+#include "../../MuonObjectsParamsAndHelpers/PbPbRecoEffNtrkBins.h"
 
 namespace NS {
 const char* kIn = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/reco_eff/ntrk_binning_study/reco_eff_ntrk_study_hists.root";
@@ -125,6 +129,15 @@ void OccLines(const In& in, double ylo, double yhi, bool labels = true)
     }
 }
 
+// interior edges of the adopted N_trk classes (0 and the open upper edge are not drawn)
+void NtrkLines(double ylo, double yhi)
+{
+    for (int k = 1; k < PbPbRecoEffNtrk::NBins(); ++k) {
+        const double x = PbPbRecoEffNtrk::Lo(k);
+        TLine l(x, ylo, x, yhi); l.SetLineColor(kRed + 1); l.SetLineWidth(2); l.DrawClone();
+    }
+}
+
 // ---------- step 1 ----------
 void PlotNtrkDistribution(const In& in, const std::string& out)
 {
@@ -142,9 +155,27 @@ void PlotNtrkDistribution(const In& in, const std::string& out)
     h->SetMarkerStyle(20); h->SetMarkerSize(0.8); h->SetLineColor(kBlack);
     h->SetMaximum(1.25 * h->GetBinContent(h->GetMaximumBin())); h->SetMinimum(0); h->Draw("E");
     OccLines(in, 0, 1.12 * h->GetBinContent(h->GetMaximumBin()));
+    // same distribution averaged over the adopted N_trk classes (last, open class closed at the MC support xmax)
+    std::vector<double> ce;
+    for (int k = 0; k < PbPbRecoEffNtrk::NBins(); ++k) ce.push_back(PbPbRecoEffNtrk::Lo(k));
+    if (xmax <= ce.back()) throw std::runtime_error("MC N_trk support ends below the last N_trk class edge");
+    ce.push_back(xmax);
+    TH1D* hc = new TH1D("h_dist_ntrk_classes", "", (int)ce.size() - 1, ce.data());
+    for (int b = 1; b <= in.nR->GetNbinsX(); ++b) {
+        const double x = in.nR->GetXaxis()->GetBinCenter(b);
+        if (x >= xmax) continue;
+        const int k = hc->FindFixBin(x);
+        hc->SetBinContent(k, hc->GetBinContent(k) + in.nR->GetBinContent(b));
+        hc->SetBinError(k, std::hypot(hc->GetBinError(k), in.nR->GetBinError(b)));
+    }
+    hc->Scale(1.0 / hc->Integral(), "width");
+    hc->SetLineColor(kRed + 1); hc->SetLineWidth(2); hc->Draw("HIST same");
+    h->Draw("E same");
     Header(0.13, 0.93, std::string(kSample) + ", truth-matched reco pairs in the signal fiducial", 0.035);
     Header(0.96, 0.81, "event-geometry weighted (N_{trk} weight: data FCal 0-80%)", 0.035, 31);
     Header(0.96, 0.76, "dashed: occupancy-centrality edges", 0.035, 31);
+    {   TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.035); t.SetTextAlign(31); t.SetTextColor(kRed + 1);
+        t.DrawLatex(0.96, 0.71, "red: averaged over the 10 N_{trk}^{HI Tight} classes"); }
     // Kish N_eff per 50-track bin from the (N_trk x cell) R map (w, w^2)
     p2.cd();
     TH1D* hn = new TH1D("h_neff", "", (int)std::ceil(xmax / rb), 0, std::ceil(xmax / rb) * rb);
@@ -154,12 +185,15 @@ void PlotNtrkDistribution(const In& in, const std::string& out)
     for (TAxis* a : {hn->GetXaxis(), hn->GetYaxis()}) { a->SetTitleSize(0.085); a->SetLabelSize(0.075); }
     hn->GetYaxis()->SetTitleOffset(0.7); hn->GetXaxis()->SetTitleOffset(1.2); hn->GetYaxis()->SetNdivisions(505);
     hn->SetFillColor(kAzure - 9); hn->SetLineColor(kAzure + 2); hn->SetMinimum(0); hn->SetMaximum(1.2 * hn->GetMaximum()); hn->Draw("HIST");
+    NtrkLines(0, hn->GetMaximum());
     c.SaveAs(out.c_str());
 }
 
 // ---------- step 2 ----------
 // mode "truth": cells (ipt_coarse, ieta, idr) of h2_T_dr / h2_TR_dr ; mode "reco": (ipt_fine, ieta, im) of h2_T_minv / h2_R_minv
-void PlotEffPanels(const In& in, const std::string& mode, const std::string& axis, const std::vector<double>& xe, const std::string& out)
+// ntrk_lines = true: draw the adopted N_trk class edges (red) instead of the occupancy-centrality edges (gray dashed)
+void PlotEffPanels(const In& in, const std::string& mode, const std::string& axis, const std::vector<double>& xe, const std::string& out,
+                   bool ntrk_lines = false)
 {
     const bool truth = mode == "truth";
     const std::vector<double>& pt = truth ? in.ptc : in.ptf;
@@ -175,9 +209,15 @@ void PlotEffPanels(const In& in, const std::string& mode, const std::string& axi
     top.cd();
     Header(0.01, 0.55, std::string(kSample) + ", " + (truth ? "truth-binned #varepsilon = N[T#wedgeR]/N[T] (truth p_{T}, #eta^{pair}, #DeltaR)"
                                                            : "reco-binned #varepsilon = N[R]/N[T] (reco vs truth p_{T}, #eta^{pair}, m)"), 0.28);
-    {   std::string occ = "event-geometry weighted (N_{trk} weight: data FCal 0-80%); dashed lines: occupancy-centrality edges";
+    if (ntrk_lines) {
+        std::string s = "event-geometry weighted (N_{trk} weight: data FCal 0-80%); red lines: N_{trk}^{HI Tight} class edges";
+        for (int k = 1; k < PbPbRecoEffNtrk::NBins(); ++k) s += Form(" %d", PbPbRecoEffNtrk::Lo(k));
+        Header(0.01, 0.12, s, 0.28);
+    } else {
+        std::string occ = "event-geometry weighted (N_{trk} weight: data FCal 0-80%); dashed lines: occupancy-centrality edges";
         for (int c : {80, 50, 30, 20, 10, 5}) occ += Form(" %d%% (%.0f)", c, OccEdge(in, c));
-        Header(0.01, 0.12, occ, 0.28); }
+        Header(0.01, 0.12, occ, 0.28);
+    }
     body.cd(); body.Divide(ncol, nrow, 0.002, 0.002);
     std::vector<TGraphAsymmErrors*> keep;
     for (int ip = 0; ip < npan; ++ip) {
@@ -208,7 +248,8 @@ void PlotEffPanels(const In& in, const std::string& mode, const std::string& axi
         fr->SetXTitle("N_{trk}^{HI Tight}"); fr->SetYTitle("#varepsilon_{reco}^{pair}");
         for (TAxis* a : {fr->GetXaxis(), fr->GetYaxis()}) { a->SetTitleSize(0.055); a->SetLabelSize(0.05); }
         fr->GetYaxis()->SetTitleOffset(1.3); fr->GetXaxis()->SetNdivisions(505);
-        OccLines(in, fr->GetMinimum(), fr->GetMaximum(), false);
+        if (ntrk_lines) NtrkLines(fr->GetMinimum(), fr->GetMaximum());
+        else OccLines(in, fr->GetMinimum(), fr->GetMaximum(), false);
         g->SetMarkerStyle(20); g->SetMarkerSize(0.7); g->Draw("P same");
         const std::vector<double>& ax = by_pt ? pt : in.eta;
         Header(0.18, 0.915, by_pt ? Form("%.4g < p_{T}^{pair} < %.4g GeV", ax[ip], ax[ip + 1])
@@ -267,8 +308,10 @@ void plot_overlay_reco_eff_ntrk_study(int nexpl = 20, std::string edges_csv = ""
     if (plots) {
         PlotNtrkDistribution(in, od + "ntrk_distribution_tight_reco_pairs.png");
         for (const char* m : {"truth", "reco"})
-            for (const char* a : {"pt", "eta"})
+            for (const char* a : {"pt", "eta"}) {
                 PlotEffPanels(in, m, a, xe, od + m + "_binned/eff_vs_ntrk_in_pair_" + a + "_bins.png");
+                PlotEffPanels(in, m, a, xe, od + m + "_binned/eff_vs_ntrk_in_pair_" + a + "_bins_ntrk_edges.png", true);
+            }
     }
     std::ofstream os(od + "census.txt", std::ios::app);
     std::ostringstream ss;
