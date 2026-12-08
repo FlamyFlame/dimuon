@@ -158,6 +158,16 @@ category subdirs: `signed/` (1D SS/OS), `single_b_op_compr/`, `2d/`, `distr/`
 (reco_distr macro), and `ranged/`. Det-resp plots stay in `_det_resp_plots/`
 (not subdivided). See `docs/pythia_fullsim_overlay.md` for the full scheme.
 
+## MC 2mu4 ε_ΔR fits: what is applied (2026-12-07)
+
+Chain `pipelines/run_mc_trigeff_mu4_stitch.sh` (Step-3 fits `fit_dr_corrections.cxx`, plots `plot_dr_correction_fits.cxx`).
+ε_ΔR is fitted and applied ONLY per (coarse pair-pT, η^pair) cell — there is no inclusive fit (removed 2026-12-07). Expo
+reach limit T = 0.5 for every cell. The APPLIED curves (D11 cascade, the crossx's own `PairTrigEffCrossxEvaluator` call) are drawn
+by `plot_dr_fit_applied.cxx` (stitch stage 8) into `<plots>/pp_trigger_efficiency/mc_based/step3_dr_fit/applied/` — the figures
+for the note. Their dashed vertical line is the data signal-region ΔR window from `plot_dr_signal_region_quantiles.cxx`
+(product `pp_2024/dr_signal_region_quantiles_pp_2024_2mu4_tight.root`, rerun by hand when the data NTuples or the crossx
+selection change). Details: `docs/tracking/pp24_dr_fit_plateau_reach_highpt.md`.
+
 ## MC trigger efficiency: reco- vs truth-binned (2026-10-27)
 
 One switch, `MCTRIGEFF_BINNING` (`Utilities/MCTrigEffBinningSpace.h`), sets the binning space of the

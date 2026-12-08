@@ -12,7 +12,7 @@ USER 2026-12-03:
    at ΔR ≈ 0.25 (0.2–0.3). Plot; back up the previous ΔR fits and overwrite the main `step3_dr_fit` results. Compare the closure
    (> 74 GeV only) of this procedure with the single-value pair-ε procedure.
 2. All ΔR fits (9 and 3 η^pair groupings): the fitted curve must reach its plateau (slope ≤ 1e-3) at ΔR < T, T = 0.5 for the
-   |η^pair| 2–2.2 cells, 0.4 otherwise. Fixes the flagged unphysical fits (slow rise to large ΔR) and low-ΔR mismodelling.
+   |η^pair| 2–2.2 cells, 0.4 otherwise [SUPERSEDED 2026-12-07 by D12: T = 0.5 for every cell]. Fixes the flagged unphysical fits (slow rise to large ΔR) and low-ΔR mismodelling.
 3. SS gets its OWN ΔR fits below 74 GeV (replaces D2 there). If the new > 74 GeV ΔR procedure beats the single-value one, SS and
    OS both use the ΔR fit above 74 GeV too.
 
@@ -31,7 +31,7 @@ USER 2026-12-03:
        p ≥ 1 as before) is re-parametrized by its REACH RADIUS R: the ΔR beyond which f'(ΔR) ≤ ε_s = 1e-3 (f' decreases monotonically
        beyond its maximum for p ≥ 1, so "slope ≤ ε_s for all ΔR ≥ R" ⇔ f'(R) = ε_s on the falling side). With τ = (R/λ)^p:
        |A| p τ e^{-τ} / R = ε_s, τ > 1 branch ⇒ λ = R / τ^{1/p}. Fit parameters (A, R, p, C), box limit R ∈ [0.02, T(cell)].
-       T = 0.5 for cells inside |η^pair| ≥ 2.0 (the outer group of `DrEtaAbsMergeInteriorBoundaries()`), 0.4 otherwise. The stored
+       T = 0.5 for cells inside |η^pair| ≥ 2.0 (the outer group of `DrEtaAbsMergeInteriorBoundaries()`) AND, since D12 (USER 2026-12-07), for every other cell too (was 0.4). The stored
        TF1 is the SAME TFormula expo [A, λ, p, C] (consumers unchanged); R is persisted per cell. polyu_fixedRp: R_p = T(cell)
        (the quartic reaches C with zero slope at R_p by construction). interp: unchanged (not a fit).
    (b) Region A fit range ΔR [0, 1] (unchanged).
@@ -66,7 +66,7 @@ USER 2026-12-03:
 ## Design Decisions
 - D1 (agent, from the request) Slope reading: user wrote "slope tends to 1"; read as "slope → 0, up to ε_s = 1e-3" (absolute,
   per unit ΔR). Implemented EXACTLY via the reach-radius parametrization (box limit), not as a penalty.
-- D2 (agent) polyu: R_p = T(cell) (0.4 / 0.5) — exact reach at T with zero slope; was R_p = 0.5 everywhere (so |η|≥2 unchanged).
+- D2 (agent) polyu: R_p = T(cell) (0.4 / 0.5 until D12; 0.5 everywhere since 2026-12-07) — exact reach at T with zero slope; was R_p = 0.5 everywhere (so |η|≥2 unchanged).
 - D3 (agent, thresholds of a USER "try", reported for review) "C pinned" = fit valid ∧ C not at its limit ∧ σ_C ≤ 0.10 ∧ |C − 1| ≤ 0.30;
   "difficult" = not valid ∨ unphysical ∨ p < 1e-3 (= kDrCorrFitMinPValue).
 - D4 (agent; rationale CORRECTED after code review it.2) Region-B tier cells skip the C / measured-plateau consistency screen: the
@@ -93,6 +93,14 @@ USER 2026-12-03:
   Census on the 2026-12-03 fits (Tight): every region-A cell of both signs is served by its own 9-η fit; region B [105.5,150):
   OS η^pair 2.0–2.2 → OS 3-η [2.0,2.2); SS 1.5–2.0 → SS 3-η [1,2) (was interp); SS −2.2…−2.0 → OS 9-η (SS 3-η fails);
   SS 2.0–2.2 → OS 3-η [2.0,2.2) (SS 3-η and OS 9-η fail). No cell reaches (5).
+- D12 (USER 2026-12-07; resolves R4 / Remaining Work (c)) T = 0.5 for EVERY cell (kTOther 0.4 → 0.5; |η^pair| ≥ 2 already 0.5):
+  the R ≤ 0.4 limit nearly doubled χ²/ndf in the low-pT central OS cells. Agent reading: T is ONE threshold, so the polyu
+  R_p = T (D2) also returns to 0.5 everywhere, and the > 74 GeV H1/H2 tiers (R ≤ T) follow; H3 [0.2, 0.3] unchanged. Backup
+  of the T = 0.4 fits: mc_trig_eff/backup/pre_T05_20261207/, plots: plots/pp_trigger_efficiency/backup_pre_T05_20261207/.
+  Before/after C and χ²/ndf per cell → R5.
+- D13 (USER 2026-12-07) The inclusive (all pT, all η^pair) cell is no longer fitted or drawn (fit_dr_corrections.cxx,
+  plot_dr_correction_fits.cxx): ε_ΔR is only ever applied per cell. Verified: refit with T = 0.4 into a scratch dir reproduces all
+  576 per-cell (TF1 params, χ²/ndf, fit_ok) of the 12 pp files bit-for-bit.
 - D8 (agent) polyu keeps the [0,1] range above 74 GeV (the high-pT tiers are an expo procedure; polyu is not on the crossx path there).
 
 ## Implementation Plan
@@ -129,6 +137,39 @@ USER 2026-12-03:
   binomial variance estimated from the fired events only) that dominate any χ² fit → see R1.
 
 ## Results & Observations
+- Closure after T = 0.5 (stitch stages 4–8 rerun 2026-12-07, inclusive, cascade, 9-η, all pT): OS all-pairs 1.0019 → 1.0005, OS signal
+  0.9899 → 0.9946; SS all 1.0069, SS signal 0.9921.
+### R6 Stage 2 S1: signal-region ΔR window (data, 2026-12-07)
+pp24 data 2mu4 Tight crossx signal region (OS 509919 / SS 37508 pairs = the crossx counts exactly). One-sided 2.5σ upper-tail
+quantile q (P(ΔR > q) = 6.2e-3), OS η-integrated per coarse pT bin: 0.576, 0.433, 0.326, 0.255, 0.201, 0.166, 0.122, 0.070
+(crossx-weighted 0.584 … 0.079; SS 0.581, 0.436, 0.330, 0.254, 0.214, then N = 18/2/2). Lower 0.6 % quantile 0.18 → 0.02.
+Kinematic (ΔR_max ≈ m/√(pT_min(pT − pT_min)) at the window's top mass); NO sign dependence, NO η^pair dependence beyond
+statistics (ΔR is longitudinally boost-invariant) → reference = OS η-integrated, one line. Consequence: from 18 GeV up the
+signal never reaches ΔR > 0.33, i.e. only the turn-on (and the approach to C) matters; the far-ΔR plateau points only enter
+through C. Plots/table: plots/pp_trigger_efficiency/mc_based/step3_dr_fit/signal_region_dr_window/; product
+pp_2024/dr_signal_region_quantiles_pp_2024_2mu4_tight.root; macro plot_dr_signal_region_quantiles.cxx.
+### R7 Stage 2 S2/S3: N_eff gate (2026-12-07; fits = T 0.4 production)
+- S2: the D6 gate already applies > 74 GeV (same point graph feeds the H tiers): 147 OS / 151 SS 9-η points excluded in pT bins 7–8.
+- S3 (subagent, diag_dr_neff_pulled_baseline.cxx; plots + full table step3_dr_fit/diagnosis_neff_gate/): 140 accepted 9-η expo
+  cells, 10 with |C − 1| > 0.10, 16 with 0.05–0.10, 29 with a pull² > 9 point. SS [18.2,25.8)×(2,2.2) C 1.148: pulling ΔR 0.925
+  (N_eff 9.9) and 0.975 (8.8); gate 10 → C 0.985 ± 0.019, χ²/ndf 10 → 2.1 (17/20 points). But OS [18.2,25.8)×(−2.2,−2) pulling point
+  has N_eff 14.4 (needs gate 20), OS [25.8,36.7)×(2,2.2) is pulled by a HEALTHY ΔR 0.025 point (N_eff 268, shape misfit); the
+  leverage plateau points have N_eff 6–31, so gate ≥ 20 removes the plateau in 8/10 primary cells and guts > 74 GeV (≤ 5 points).
+  Discriminant that works: q = (σ/y)√N_eff (median 0.62, 10–90 % 0.35–1.06); the two ΔR 0.975 pullers have q = 0.03 / 0.05 (errors
+  20–30× below their own Poisson floor = R1 degenerate conditional error). → a stricter N_eff gate is NOT a clean fix; an
+  error-model floor / q-gate is (USER decision; fraction of points with q < 0.2 not yet counted).
+### R5 T = 0.4 → 0.5 (D12), 2026-12-07 — plateau C and χ²/ndf before/after (full table: scratch cmpT_table.txt, summary here)
+- Only cells whose R sat at the 0.4 limit move; |η^pair| ≥ 2 cells bit-identical. No accepted fit lost/gained in any expo file.
+- expo mean χ²/ndf (cells ok in both): OS 9-η 2.451 → 2.190, SS 9-η 1.391 → 1.356, OS 3-|η| 2.872 → 2.258, SS 3-|η| 1.838 → 1.817.
+  OS 9-η (−0.5,0.5): 10.89 → 5.47 (9–12.8), 5.45 → 2.95 (12.8–18.2), 3.19 → 1.53 (18.2–25.8), 2.91 → 1.96 (25.8–36.7),
+  2.71 → 1.88 (36.7–52.2). Plateaus move UP by +0.004…+0.024 (toward/above 1), e.g. OS (−0.5,0.5) 0.996 → 1.008, 0.969 → 0.986,
+  0.948 → 0.972. NO expo cell (either sign, either grouping) has C further from 1 by > 0.05, |ΔC| > 0.05 or χ² ×1.5. Several OS
+  central cells still sit at R = 0.5 (limit).
+- polyu (R_p = T is FIXED, not a bound): mean χ²/ndf WORSE, OS 9-η 1.817 → 1.963, SS 1.505 → 1.592, OS 3-|η| 2.040 → 2.311.
+  Applied polyu cells (OS D47: |η^pair| < 1 × 9–18.2 GeV; the 2.0–2.2 ones unchanged): χ²/ndf 1.70 → 0.82, 1.91 → 1.38, 1.20 → 1.12,
+  0.76 → 0.61, 2.30 → 2.35, 1.72 → 1.57; C shifts ≤ +0.011 → fine. Worse cells are all OFF the crossx path (SS polyu, OS polyu
+  > 52 GeV, polyu 3-|η|): e.g. OS polyu [105.5,150)×(−1,−0.5) C 0.712 → 0.230, SS polyu 3-|η| [9,12.8) and [12.8,18.2) × [0,1) and
+  SS 9-η [12.8,18.2)×(−1,−0.5) lose fit_ok.
 ### R2 Region-B closure (> 74.24 GeV), integrated and χ² vs 1 over 36 cells (conditional errors), 9 η^pair cells [3 |η| cells], after D9
 | sample | single value | ΔR fit (H tiers) |
 |---|---|---|
@@ -173,7 +214,20 @@ USER 2026-12-03:
   {opposite_sign,same_sign}/ (16 PNG); old OS region-A PNGs moved to backup_pre_d11_20261203/. /review-plot NOT run (user time rush).
   Visible (pre-existing fits, not D11): some region-B SS 9-η curves plateau above 1 (e.g. [105.5,150)×(−1.5,−1) ≈ 1.11).
 
+- 2026-12-07 Stage 2 DONE: S1 plot_dr_signal_region_quantiles.cxx (R6); S2 gate check (R7); S3 diag_dr_neff_pulled_baseline.cxx
+  (subagent, R7); D12 T = 0.5 (backups pre_T05_20261207; 12 fits refitted; R5; stitch FIRST_STAGE=4 rerun 19:51–20:10 rc 0: fit
+  plots, pair eff, closures os/ss × 9/3, closure plots, comparisons, applied); D13 inclusive removal (fitter + plotter; 576-cell
+  bit-identity check; 24 live pp inclusive PNGs deleted, backups untouched); S4 plot_dr_fit_applied.cxx → step3_dr_fit/applied/
+  (8 PNG, stitch stage 8). /review-analysis-code APPROVED it.2 (log .claude/logs/review-analysis-code-20261207-195123-pp-dr-fit-stage2.md).
+
 ## Remaining Work
+- (2026-12-07) IntNote: replace Fig. fig:eff:trig:epsdr (trigeff_epsdr_fit_inclusive.png, trigger_efficiency.tex ~409, "χ²/ndf = 7.9"
+  — no longer producible after D13) by the step3_dr_fit/applied/ figures + the signal-region ΔR window (R6). FUTURE TO-DO (user).
+- (2026-12-07) USER decisions: error-model fix for degenerate-error points (R7: q-gate / σ floor) vs stricter N_eff gate; optional
+  per-pT fit range tied to the data ΔR window (R6: ≥ 18 GeV the signal never exceeds ΔR 0.33, yet far-ΔR points set C).
+- (2026-12-07) Stale after D12: pp crossx (all versions) + R_AA input + reco-eff η^pair reweight target; truth-binned chain fits
+  (dr_correction_fits_pp24_full_truthbin_*, T = 0.4); Pb+Pb untouched. Quantile product is not regenerated by the stitch pipeline
+  (rerun plot_dr_signal_region_quantiles.cxx if the data NTuples or the crossx selection change).
 - D11 follow-ups: /review-analysis-code of step 7 (stopped by user); /review-plot of step 8 (not run);
   MC closure crossx_hybrid series stale vs D11 (rerun run_mc_trigeff_closure / stitch stage 7–8 when wanted).
 - Reviews DONE: /review-analysis-code APPROVED it.3, /review-plot APPROVED it.2 (logs .claude/logs/review-{analysis-code,plot}-20261203-*).
@@ -185,6 +239,23 @@ USER 2026-12-03:
   (uses the crossx trigger weight), R_AA input. Medium-WP dR fits predate the constraint (stale since 2026-09 anyway).
 - INFO left: fit_report header still prints "flat onset Rp = 0.5"; SS closure files keep the "all_os" histogram key names.
 
+## Stage 2 (USER 2026-12-07, session "pp dR fit") — signal-relevant ΔR window, N_eff gate, applied plots, inclusive removal
+Request: (1) per coarse pair-pT bin, the ΔR range populated by signal-region pairs: ΔR distribution with the signal selection + a
+vertical line at the one-sided 2.5σ upper-tail quantile q = Q(1 − p), p = 1 − Φ(2.5) = 6.21e-3 (distribution-free, no Gaussian
+assumption); compare OS vs SS and the 9 signed η^pair cells / 5 |η^pair| bins (0–0.5–1–1.5–2–2.2) in pair-pT subplots (diagnosis).
+(2) Is the D6 N_eff ≥ 5 gate applied > 74 GeV? if not apply + refit. (3) N_eff vs ΔR in cells with a pulled baseline (|C − 1| > 10 %,
+also listed > 5 %; e.g. SS [18.2,25.8)×(2,2.2) C = 1.15 from ΔR 0.975: 1.23 ± 0.0135) — can a stricter N_eff gate remove the
+pulling points? (diagnosis). (4) step3_dr_fit/applied/: the APPLIED ε_ΔR (D11 cascade, exactly the crossx evaluator) in the 9-η fit-plot
+layout + the 2.5σ lines; synced with the crossx code; IntNote update = future to-do. (5) Remove the inclusive (all pT, all η) ΔR fit
+plots AND code (fits are only ever applied per (pT, η^pair) cell).
+Agent readings: sample for (1) = pp24 DATA, 2mu4, Tight, crossx signal_cuts (ParamsSet SignalMinv/SignalPairPt/FiducialGap/
+PairFiducialEta), from the ntuple-processing output muon_pairs_pp_2024_2mu4_mindR_0_02.root (sign1 = SS, sign2 = OS) — the pairs the
+correction multiplies; unweighted counts, cross-checked (OS) against the crossx-weighted h3d_crossx_dr_vs_pair_eta_vs_pair_pt_w_signal_cuts.
+Plan: S1 macro plot_dr_signal_region_quantiles.cxx (diagnosis; ROOT product with q per sign × pT × η for S4); S2 code check + gexcl
+count in > 74 GeV cells; S3 diagnosis macro (N_eff vs ΔR, candidate thresholds); S4 plot_dr_fit_applied.cxx [/review-plot, §3f] wired
+into run_mc_trigeff_mu4_stitch.sh; S5 drop the inclusive cell from fit_dr_corrections.cxx + plot_dr_correction_fits.cxx, verify the
+per-cell fits unchanged, delete inclusive PNGs [/review-analysis-code].
+
 ## Latest Stage
-2026-12-03: D11 wiring (step 7) DONE + committed, unreviewed (user stopped review); crossx refill handed to the RAA rerun agent; step 8
+2026-12-07: Stage 2 S1–S5 + D12 DONE; reviews APPROVED (/review-analysis-code it.2, /review-plot it.2 — log review-plot-20261207-201835-pp-applied-dr-fit.md). Open: USER decisions in Remaining Work (error model, fit range vs data window); IntNote figure swap (future). Previous: 2026-12-03: D11 wiring (step 7) DONE + committed, unreviewed (user stopped review); crossx refill handed to the RAA rerun agent; step 8
 (applied plots) DONE, unreviewed.
