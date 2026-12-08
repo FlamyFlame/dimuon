@@ -197,6 +197,20 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 ## Progress Log
 
+### 2026-12-07 status check: re-merged (ATLHI-668) production nearly complete for b 0–12; ip12+ 70 %
+- 12 new re-merged clone tags since 11-29 (AMI: posZ + HITS `…e8613_s468x_s4688_s4688`): r18191 (72900), r18186 (72752), r18192–94
+  (72838/47/48), r18195 (72866), r18196–98 (72869/86/87), r18199–r18201 (72889/97/98) → requests.tsv (REMERGED_OF). With r18187–89 every
+  (z, b 0–12) has a re-merged tag. r18202 = re-merged ip12+ at z 61.6 (72899; HITS 860253 …s4687_s4688_s4688) NOT yet registered: 2 recon
+  AODs closed (28k ev), merges open, nothing ready. ip12+ for the other 4 z re-runs under the OLD tags (pile 539xxx/5386xxx, REMERGED note).
+- PRODUCTION-READY re-merged events (refresh 20:25 EST; nominal 506 000 per (z, b)): b 0–5 2 477 870 (97.9 %), b 5–9 2 475 600 (97.8 %)
+  → b 0–9 4 953 470 = 97.9 %; b 9–12 2 039 990 (80.6 %; z 61.6 only 77 990 = 5/24 configs, z 18.9 444 000); b 0–12 6 993 460 = 92.1 %
+  (old generation READY 7 477 890). Per (z, b): z −71.2 b0–5 457 900 (old 415 970: re-merged has chains the old never finished),
+  b5–9 452 000; everything else ≥ 502 000 except the two above.
+- ip12+ re-merged READY: 1 773 870 = 70.1 % of 2.53 M (z −71.2 504 000, −28.5 416 000, −4.8 367 000 + 4 running, 18.9 486 870, 61.6 0).
+  Old-HITS regenerated ip12+ (53813xxx) superseded; its 4 merges are gone from rucio (NAME-MISMATCH/CHANGED, ignore).
+- OUR SIDE lags (watcher down since 11-29 17:42, proxy expiry): re-merged b 0–12 farmed 144 000 only (r18187), 61 skims done unfarmed,
+  ~270 READY unskimmed; ip12+ 23 skims done unfarmed, 62 unskimmed. Proxy renewed (valid to 2026-12-11 17:51 EST).
+
 ### 2026-11-25 05:05 watcher stop (PanDA 503) → transient-safe; production retries the memory-failed merges
 - 304 farmed, 5 984 920 ev. Of the 55 skims of 11-24, ~30 were brokerage-stuck 12 h (input complete at ONE site only: TOKYO,
   IN2P3-CC, PIC …; none was caused by BAD_SITES) → inputs staged to BNL within ~30 min, 26 re-skimmed as v2.
@@ -541,6 +555,10 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 
 
 ## Latest Stage
+2026-12-07 20:45 EST: status check done (Progress Log 2026-12-07). Re-merged b 0–9 97.9 % / b 9–12 80.6 % / ip12+ 70.1 % production-ready;
+skims lag (watcher down since 11-29). NEXT (user go): register r18202, restart `AUTO_SUBMIT=1 overlay_full_watch.sh`, then the SWITCH
+(R9). OPEN for the user: R8.
+
 2026-11-29 17:48 EST: grid proxy EXPIRED (17:42) → watcher stopped (PanDA SSL errors), nothing broken. State at iter 9: old generation
 362 available_ok; RE-MERGED: 89 skims submitted (70 pending, 9 ready, 3 scouting, 2 running, 2 done), 5 farmed into
 merging-record_remerged.txt (117 000 events, each equal to its old twin). NEXT (after the user renews the proxy): restart
