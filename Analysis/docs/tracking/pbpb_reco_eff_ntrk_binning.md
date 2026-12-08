@@ -192,6 +192,80 @@ Coherent per-z offset, ⟨ε_z/ε_all − 1⟩ over the 10 N_trk classes (stat-w
   −4.8 from 0.38 to 0.192 → expected shift Σ ΔF_z·r_z ≈ 0.107·(−2.5 %) − 0.188·(+0.35 %) + 0.099·(+0.28 %) ≈ −0.3 %, consistent with D17's inclusive
   −0.2…−0.9 %; D17's up-to-20 % point-level ratios are the same statistical scatter as here.
 
+### R7 — mu4 trigger efficiency vs vertex z (2026-12-08, user request; diagnosis, subagent)
+Opt-in env `MCTRIGEFF_VTXZ_SPLIT=1` in `RDFBasedHistFilling/FillMCTrigEffHists.cxx` (overlay FULL, nominal Step 1 only, throws with any other
+mode; books h_mc_pt_vs_q_eta_{denom,num}_<chg>_vtxz<i>; Step 2 skipped; output `<sample>/mc_trig_eff/vtxz_split_study/mc_trig_eff_hists_hijing_overlay_pbpb24_full_ctr<lo>_<hi>_vtxz_split.root`,
+TNamed overlay_vtxz_split; unset = nominal), run with the driver's s12 arguments and the trigger tag frozen20261125_sumkde_full (kTrigTag),
+6 occupancy-centrality classes. Plotter NEW `plotting_codes/overlay_full_sample_qa/plot_mu4_vtxz_split.cxx` → 6 PNGs
+`<sample>/plots/mu4_vtxz_split/mu4_raw_eff_vtxz_split_ctr<lo>_<hi>.png` (10 coarse q·η panels, ε vs pT on Mu4FineQEta::PtEdges, μ⁺ and μ⁻
+summed in q·η, ratio to all z) + `summary.txt`. Checks: Σ_z per-z maps == all-z (0 difference); all-z == nominal Step-1 product (0);
+raw per-charge ε == nominal fit-file graphs (0 over 6864 points).
+- Plateau (pT > 6 GeV, all q·η) coherent offset over the 6 classes: −71.2 −0.02 ± 0.06 %, −28.5 +0.16 ± 0.06 %, −4.8 −0.08, +18.9 −0.13,
+  +61.6 +0.09 (± 0.06–0.07 %); χ² 36.5/24 → NO z effect at the level of the reco-eff offset (MS trigger has no ID/occupancy pattern).
+- Turn-on (pT ≲ 6 GeV, mostly 0.5 < q·η < 2.2): visual z ordering (negative z higher), within the statistical scatter, not quantified.
+
+### R6 — root cause of the R5 vertex-z offset (2026-12-08 investigation; scratch macros, diagnosis; review it.1–it.5 amended, loop ESCALATED at max iterations — it.5 fixes unreviewed)
+Scratch `/tmp/claude-101379/-gpfs-mnt-atlasgpfs01-usatlas-workarea-yuhanguo-dimuon-codes-Analysis/9efed373-a7da-4a68-a0c0-d3e1a78d8d41/scratchpad/inv/`
+(diag.C → diag.root + ana.C / mu.C: same T / R as the study filler, nominal weight, tag frozen20261125_sumkde_full; detb.C → detb{0,1,2}.root +
+etareg.C and rscan.C → rscan.root + prof.C: per-muon, UNWEIGHTED, T = truth signal region only (no axis / N_trk requirement) — diagnosis of the
+relative η pattern, the match being pT-flat; ami/*.txt). O/E = composition-standardized: E = Σ_cells T_g × ε_all z (N_trk class × truth pT_c, η^pair, ΔR).
+- H2 (composition) RULED OUT: −71.2 O/E per b: 0–5 −3.30 ± 1.20 %, 5–9 −2.78 ± 0.82 %, 9–12 −2.08 ± 0.82 % — b 5–9 and 9–12 have NO missing
+  groups at −71.2 and are still low. −28.5: +1.98 / +0.35 / +1.92 %.
+- Open features the mechanism must explain (−71.2 RELATIVE to the other four z in the same group: slices as the DIFFERENCE of (O/E − 1) to their mean, beams as the RATIO of O/E
+  to their mean; the two forms differ by ≤ 0.1 % absolute): pT-hat slice 1 −4.9 %,
+  2 −3.4 %, 3 −1.7 %, 4 +0.3 %, 5 −0.5 ± 0.6 % (deficit shrinks with pT-hat; slices 4–5 ≈ 3σ above (smaller deficit than) a uniform −2.5 %); beam pp −0.99 %
+  vs pn −3.99, np −3.08, nn −5.11 % (≈ 2.5σ tension; raw O/E of −71.2: pp −0.70 ± 0.88, pn/np/nn −3.32 / −3.02 / −3.96 %). Plausible but untested: harder muons are more central/straighter, so the η
+  distribution — and hence the overlap with fixed detector losses — differs between slices.
+- H3 (production) RULED OUT: AMI s4683–s4687 identical except beamcond.posZ; r17913, r18090–r18112 (15 valid configs) identical in
+  conditionsTag (OFLCOND-MC23-SDR-RUN3-09) / geometry / preInclude / preExec / postInclude / steering / cache, differing only in postExec
+  posZ and inputCavernHitsFile (HIJING HITS per (z, b), its s-tag z = posZ). r17913 (−71.2, b 0–5) is not special.
+- H1 (HIJING pools) RULED OUT for the coherent offset: the three b intervals are distinct HIJING EVNT (860250/1/2), yet the per-muon match
+  pattern vs truth η at each z repeats (−71.2 vs mean(−4.8, +18.9, +61.6), b 0–5 / 5–9 / 9–12; stat 0.2–0.8 %):
+  | truth η | [−2.4,−1.3] | [−1.3,−1.05] | [−1.05,−0.1] | [−0.1,0.1] | [0.1,1.05] | [1.05,1.3] | [1.3,2.4] | all |
+  |---|---|---|---|---|---|---|---|---|
+  | b 0–5 | −0.64 | +1.92 | +5.40 | +9.24 | −6.76 | −6.95 | −2.73 | −0.83 % |
+  | b 5–9 | −0.57 | +1.38 | +5.04 | +10.25 | −5.35 | −7.25 | −2.91 | −0.46 % |
+  | b 9–12 | −0.18 | +2.51 | +4.99 | +10.32 | −5.39 | −5.59 | −3.10 | −0.29 % |
+  (same sign and size in every pool; spreads up to 1.4 % = ~3σ in [0.1, 1.05], so "repeats within ~1–2 %"). Not separately excluded: a
+  per-z Pythia-HITS artefact; the detector-coordinate result below favours geometry.
+- LOCALIZED, DETECTOR-FIXED LOSSES (CONFIRMED) — all 15 configs share one conditions tag, and the per-muon match has narrow dips that sit at
+  fixed detector positions, so the vertex shift moves them in truth η: (i) the MS central crack stays at truth |η| < 0.03 for every vertex
+  (fixed at large R; it acts on the z dependence only through its overlap with other features); (ii) a barrel ID feature at R ≈ 125 mm,
+  z_det ≈ −20 mm (pixel layer 2 is at R = 122.5 mm) — dips at −71.2 η ≈ +0.40, +61.6 η ≈ −0.61, predicted and seen at +18.9 ≈ −0.3, −4.8
+  ≈ −0.12 (the last two overlap the crack); a second −71.2 dip at η ≈ +0.73–0.78 (z_det ≈ +30 mm at 123 mm); further localized dips in the
+  endcaps (e.g. −71.2 η ≈ −1.75: 0.523). Profiles: prof.C at R = 123 mm (−71.2: 0.649 in [−75, −60) = crack; 0.76–0.78 in [−30, 0) and
+  0.750 / 0.777 in [15, 45) vs 0.83–0.89 at |z_det| > 100 mm).
+- BUT the barrel features do NOT produce the net −71.2 deficit (review it.2 decomposition, weighted, contribution = (f_z − f_ref) × share,
+  ref = mean of the other four z; net per-muon match −0.72 %): |η| < 1.1 nets +0.08 % ([−1.1, −0.1] +0.81, [−0.1, 0.1] +0.25, [0.1, 1.1]
+  −0.97 %) — the R ≈ 0.12 m feature only moves loss from −η to +η; the net sits at η > +1.1: [1.1, 1.3] −0.37 %, [1.3, 2.4] −0.41 %
+  ([−2.4, −1.3] −0.13, [−1.3, −1.1] +0.12 %); unweighted the same (barrel +0.35 %, |η| > 1.05 −0.70 %). The +η transition / endcap cannot
+  reach the R ≈ 0.12 m feature (z_det > 84 mm). Per-muon |η| < 1.2 match by vertex: 0.8199 / 0.8087 / 0.8088 / 0.8185 / 0.8319 — −28.5 is
+  barrel-lowest yet has the pair-level excess. ORIGIN of the +η transition/endcap loss at −71.2 is OPEN (region [1.1, 1.3] weighted f = 0.757 vs ref 0.838;
+  unweighted 0.1-η bins: −71.2 0.704 / 0.699 at η 1.25 / 1.35 vs 0.73–0.84 (mean ≈ 0.80) at the other vertices. In 0.05-η bins the +η transition dip of the
+  other four vertices moves MONOTONICALLY with the vertex, as a fixed detector feature would: +61.6 at η 1.23–1.27 (0.754 / 0.746), +18.9 at
+  1.27–1.43 (0.717–0.769), −4.8 at 1.38–1.53 (0.764–0.807), −28.5 shallow at ≈ 1.48–1.57 (0.783–0.815); −71.2 BREAKS this trend: a broad dip
+  at 1.23–1.43 (0.69–0.73), where +61.6 / +18.9 dip, instead of beyond 1.55, plus a low 1.02–1.08 (0.81–0.82 vs 0.88–0.92) — so the
+  region that carries the net −71.2 deficit is NOT explained as a vertex-shifted fixed feature); untested idea: fixed-z endcap transform R_d = (z_d − z_v)/sinh η, or a factorized ε(η) × g(z_det) fit.
+- Chain decomposition (weighted, not standardized; vs mean of −4.8/+18.9/+61.6): −71.2 both-match −2.1 %, Tight|both-match −1.1 %,
+  selection|Tight −0.4 % → H4 PARTLY CONFIRMED: match ≈ 60 %, Tight ≈ 30 % of the deficit; all RELATIVE vs the mean of the other FOUR z: per-muon
+  match −0.89 % η-standardized (absolute −0.72 points) / −0.87 % raw → ≈ −1.75…−1.8 % for independent legs vs pair both-match −2.02 %
+  (difference ≈ 0.25 % < ~0.5 % stat → no significant leg correlation in the match step); Tight|match per muon −0.17 % standardized /
+  −0.25 % raw → −0.3…−0.5 % for independent legs vs pair −1.32 % → a LEG CORRELATION in the Tight step,
+  the Tight share is OPEN (per muon: match 0.8017 vs 0.8071–0.8099, Tight|match 0.8354 vs
+  0.8362–0.8394). −28.5: both-match −0.3 %, Tight|both-match +0.7 %, selection|Tight +0.3 %; per-muon unweighted match +0.49 / −0.42 / −0.01 %
+  (b 0–5 / 5–9 / 9–12) → the −28.5 EXCESS is NOT in the match and is UNEXPLAINED (open). Reco PV fine at every z (reco − truth vertex z rms
+  0.05 mm, 0 events with |Δz| > 1 mm).
+- Side observation (not z): O/E of pT-hat slice 5 (125–300 GeV) is −8.7 … −9.9 % at every z (± 0.6 %): at fixed truth (pT, η^pair, ΔR,
+  N_trk class) the highest-pT-hat events reconstruct ~9 % worse; slices 0–2 are above (+0…+4 %) except at −71.2.
+- Consequence: ESTABLISHED — the −71.2 deficit is not composition (H2), production configuration (H3) or HIJING pool (H1); it is a property
+  of this MC's detector response, and localized barrel losses (ID feature R ≈ 125 mm, MS crack) are confirmed to move with the vertex (but
+  net ≈ 0). NOT ESTABLISHED / OPEN — what makes the net deficit: it sits in the +η transition / endcap (η > 1.1), where −71.2 does NOT follow
+  the vertex-shift trend of the other four z (so a −71.2-specific effect, e.g. per-z Pythia-HITS simulation, is NOT excluded there); the
+  Tight|match share; the −28.5 excess.
+  The D7 data-z averaging is the right treatment IF data share these losses. OPEN: a
+  (z_det, φ) map (the pair tree has no φ; needs the single-muon tree or an NTP field) and whether the ID feature is in the MC conditions
+  (disabled modules) or the overlay — the same question as the open overlay match deficit (per-muon 0.80 vs pp 0.99).
+
 ### R4 — split closure vs N_trk class: low-statistics 1/ε̂ bias (plot review 2026-12-07) → USER
 Integrated split closure Σ corr / Σ truth (half B, ε from half A; replica 0 ± bootstrap rms ≈ 0.01–0.05), Tight, MC prior:
 | procedure | N_trk classes [0,450) … [2550,∞) | old centrality 50–80 … 0–5 % |
@@ -225,6 +299,14 @@ inside the N_trk classes, fewer classes at high N_trk, or a minimum-N_eff cell r
 ## Remaining Work
 
 ## Latest Stage
+2026-12-08 (INVESTIGATION ESCALATED after 5 review iterations — findings in R6, mu4 z split in R7; user "Yes, investigate"; /review-investigation log `.claude/logs/review-investigation-20261208-131536-vtxz-m71-reco-eff-offset.md`):
+ROOT CAUSE of the R5 z offset (−71.2 mm −2.5 %, −28.5 mm +1.7 %). Hypotheses: H1 per-(z, b) HIJING pools; H2 production composition;
+H3 production difference (note: −71.2/b 0–5 = r17913 = the TEST-sample r-tag, every other config r18090–r18113, skim doc table);
+H4 per-muon component. Plan: scratch diagnosis macro on the NTP pair tree (same T/R definitions + nominal weight): (a) composition-
+standardized O/E per (z, b) and per (z, pT-hat slice) with E from the all-z ε in the same (N_trk class × truth cell) → H2 vs H1/H3;
+(b) chain decomposition per z: both reco_match → both pass_tight | matched → reco signal sel | tight; (c) per-muon match / Tight vs truth
+η per z (η-localized?), reco-PV z vs truth vertex z (z0 cut) → H4. Parallel (subagent): mu4 ε z-split plots (user), outputs
+`plots/mu4_vtxz_split/`, code under plotting_codes/overlay_full_sample_qa/ only.
 2026-12-08 (DONE → R5, diagnosis; /review-analysis-code on the opt-in filler switch NOT run — offered to the user): VERTEX-Z SPLIT of the N_trk-binned reco efficiency. User: the reco eff with the old
 (Gaussian f_z) vs new (data hat F_z) vertex-z weight differs by up to 20 % point-by-point (ntp_qa D17 ratio plots) → suspected
 z_vtx dependence. Plan: (1) study filler `fill_overlay_reco_eff_ntrk_study.C` gets opt-in `split_vtxz` → per-z copies (`_vz<i>`,

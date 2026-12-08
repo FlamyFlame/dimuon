@@ -32,6 +32,10 @@
 // Opt-in env OVERLAY_EVGEO_STUDY = ntrk | ntrk_vtxz (overlay FULL, Step 1 only; D17 of
 // docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md): event-geometry weight + occupancy-matched centrality,
 // output _evgeo_<variant> (see OverlayEvGeo::StudyVariant).
+// Opt-in env MCTRIGEFF_VTXZ_SPLIT=1 (overlay FULL, nominal Step 1 only; diagnosis, 2026-12-08): ALSO books the Step-1
+// h_mc_pt_vs_q_eta_{denom,num}_<chg> per generated vertex-z config (suffix _vtxz<i>, i = ev_cfg_vtxz = index into
+// OverlayPbPb24VtxZmm()), same selection / weight / centrality; Step 2 skipped; output in the sibling dir
+// mc_trig_eff/vtxz_split_study/ with suffix _vtxz_split (nominal products untouched). Unset = nominal.
 //
 // MUON pT THRESHOLD 4.0 -> 4.5 GeV (user decision D4, 2026-09-08;
 // docs/tracking/mu_pt45_gap125_pairpt9_adoption.md §3(a),(d)): the reco threshold AND the truth
@@ -708,6 +712,13 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     // (vertex z + N_trk^{HI Tight}) and the OCCUPANCY-matched centrality on EVERY tree read here (Steps 1-4, sanity, kn split):
     // OverlayEvGeo::ApplySingle / ApplyPair redefine ev_weight / weight and ev_centrality / avg_centrality on the root node.
     const bool kEvGeo = (sample == "overlay");
+    // VERTEX-Z SPLIT DIAGNOSIS (opt-in env MCTRIGEFF_VTXZ_SPLIT; see header): nominal Step 1 of the overlay FULL sample only.
+    const bool vtxz_split = (gSystem->Getenv("MCTRIGEFF_VTXZ_SPLIT") != nullptr);
+    if (vtxz_split && (sample != "overlay" || do_step3 || do_step4 || do_sanity || corrected_mc || sf_closure ||
+                       book_kn_stats || !evgeo.empty() || MCTrigEffBinning::IsTruth() || gSystem->Getenv("MCTRIGEFF_NO_GAPCUT") ||
+                       SinglesPt80() || SinglesQEta002()))
+        throw std::invalid_argument("FillMCTrigEffHists: MCTRIGEFF_VTXZ_SPLIT is defined for the nominal Step 1 of the "
+                                    "overlay FULL sample only");
     const bool mu4_stitch = (sample == "pp" || sample == "pp_full") && !corrected_mc
                             && !MCTrigEffBinning::IsTruth();   // pp24 only: NOT noovl (Pb+Pb-conditions diagnostic)
 
@@ -1230,6 +1241,19 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                 // L1/HLT split reference (round-5 #3), for the Step-2 inclusive-singles line:
                 book_singles(dc.Filter("pass_l1", chg + " L1"), "numl1", "w");  // L1_MU3V RoI
                 book_singles(dc.Filter("passmu4 && pass_l1", chg + " HLT|L1"), "numhlt", "w");
+                if (vtxz_split) {   // MCTRIGEFF_VTXZ_SPLIT: the same 2D map per generated vertex-z config
+                    for (int iz = 0; iz < (int)OverlayPbPb24VtxZmm().size(); ++iz) {
+                        auto dz = dc.Filter([iz](int z) { return z == iz; }, {"ev_cfg_vtxz"}, chg + Form(" vtxz%d", iz));
+                        for (const auto& [nd, node] : std::vector<std::pair<std::string, ROOT::RDF::RNode>>{
+                                 {"denom", dz}, {"num", dz.Filter("passmu4", chg + Form(" mu4 vtxz%d", iz))}}) {
+                            const std::string hn = "h_mc_pt_vs_q_eta_" + nd + "_" + chg + Form("_vtxz%d", iz);
+                            acc2D.add(hn, ROOT::RDF::RNode(node).Histo2D({uniq(hn).c_str(), ";q#eta;p_{T} [GeV]",
+                                          static_cast<int>(bins.q_eta.size()) - 1, bins.q_eta.data(),
+                                          static_cast<int>(bins.pt.size()) - 1, bins.pt.data()},
+                                         "bin_q_eta", "bin_pt", "w"));
+                        }
+                    }
+                }
             } else {
                 // CORRECTED MC: the numerator (and ONLY the numerator) carries the per-muon
                 // SF = ε_data/ε_MC, so num/denom = ε_MC·<SF> ≈ ε_data. No L1-only / HLT|L1
@@ -1272,7 +1296,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
         // Also SKIPPED in truth space: Step 2 is a reco-binned factorization cross-check, not part
         // of the truth-binned deliverables (mc_trigeff_truth_binned.md D1).
         const std::vector<std::string> step2_trees =
-            (corrected_mc || truth_bin || !evgeo.empty()) ? std::vector<std::string>{} : pair_trees;   // D17 study: Step 1 only
+            (corrected_mc || truth_bin || !evgeo.empty() || vtxz_split) ? std::vector<std::string>{} : pair_trees;   // D17 study / vtxz split: Step 1 only
         for (const auto& tree : step2_trees) {
             rdf_store.emplace_back(std::make_unique<ROOT::RDataFrame>(tree, cfg.pair_file));
             MCTrigEffPairSel::RequirePairWpColumn(rdf_store.back()->GetColumnNames(), pair_wp_col,
@@ -1572,10 +1596,17 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     const std::string gap_tag = kApplyGapCut ? "" : "_nogapcut";
     const std::string ptbin_tag = MCTrigEffPairPt::FileSuffix() + (SinglesPt80() ? "_singles_pt80" : "")
                                    + (SinglesQEta002() ? "_singles_qeta002" : "");
-    const std::string out_name = DrCorrHistFile(cfg.products, use_tight_wp,
+    std::string out_name = DrCorrHistFile(cfg.products, use_tight_wp,
                                  corr_suf + gap_tag + ptbin_tag + OverlayEvGeo::StudySuffix(evgeo) +
+                                 (vtxz_split ? "_vtxz_split" : "") +
                                  (do_sanity ? "_sanity" : do_step4 ? "_step4"
                                   : do_step3 ? "_step3" : ""));
+    if (vtxz_split) {   // <...>/mc_trig_eff/hists/<f> -> <...>/mc_trig_eff/vtxz_split_study/<f>
+        const size_t s1 = out_name.find_last_of('/'), s0 = out_name.find_last_of('/', s1 - 1);
+        if (s1 == std::string::npos || s0 == std::string::npos || out_name.substr(s0, s1 - s0) != "/hists")
+            throw std::runtime_error("FillMCTrigEffHists: unexpected Step-1 product path " + out_name);
+        out_name = out_name.substr(0, s0) + "/vtxz_split_study" + out_name.substr(s1);
+    }
     gSystem->mkdir(gSystem->DirName(out_name.c_str()), kTRUE);
     TFile fout(out_name.c_str(), "RECREATE");
     if (fout.IsZombie()) throw std::runtime_error("FillMCTrigEffHists: cannot open output " + out_name);
@@ -1587,6 +1618,11 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     if (!evgeo.empty())
         TNamed("overlay_evgeo_study", (evgeo + ", weights " + OverlayEvGeo::Get().tag + ", occupancy centrality "
                                        + std::to_string(cfg.products.ctr_lo) + "-" + std::to_string(cfg.products.ctr_hi) + " %").c_str()).Write();
+    if (vtxz_split) {
+        std::string zs;
+        for (size_t iz = 0; iz < OverlayPbPb24VtxZmm().size(); ++iz) zs += Form("%s%d:%g", iz ? "," : "", (int)iz, OverlayPbPb24VtxZmm()[iz]);
+        TNamed("overlay_vtxz_split", ("ev_cfg_vtxz index:z[mm] " + zs).c_str()).Write();
+    }
     if (!do_step3 && !do_step4 && !do_sanity)   // the Step-1 single-muon threshold (D33), checked by FitMCSinglesEffcy
         TNamed(Mu4FineQEta::MCSingleMinPtKey(), Form("%g", kSingleMinPt)).Write();
     if (evaluator) {  // the eps_MC form the Step-3/4 numerator was inverse-weighted with + the forward MC exclusion (D28)
