@@ -141,6 +141,10 @@ None (step 4 is gated on user approval).
   N_trk classes (red histogram; last open class closed at the MC support) + red class edges in the Kish-N_eff pad; step-2 alternatives
   `{truth,reco}_binned/eff_vs_ntrk_in_pair_{pt,eta}_bins_ntrk_edges.png` = same 20 exploratory points with red N_trk class edges in
   place of the occupancy edges. Originals unchanged; `census.txt` restored after the rerun (the plotter appends to it).
+- Reco-binned pT panels also on the canonical 8 coarse pair-pT bins (pt_coarse_edges = pair_pt_coarse_bins; the 15 fine
+  reco-binned pT cells nest inside them, summed per coarse bin; 3 × 3 layout for presentation): `reco_binned/eff_vs_ntrk_in_pair_pt_coarse_bins[_ntrk_edges].png`
+  and `proposal_10bins/reco_binned/eff_vs_ntrk_in_pair_pt_coarse_bins.png` (edges from PbPbRecoEffNtrkBins.h, open class closed at
+  4000 as before). Truth-binned pT panels were already on the 8 coarse bins. Panels ≥ 25.85 GeV (1:1 fine = coarse) identical to the 15-panel plots.
 
 ## Results & Observations
 ### R1 — ε_reco(N_trk) shape (step 2)

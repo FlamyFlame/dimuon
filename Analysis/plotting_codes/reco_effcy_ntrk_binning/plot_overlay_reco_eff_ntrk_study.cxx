@@ -192,12 +192,28 @@ void PlotNtrkDistribution(const In& in, const std::string& out)
 // ---------- step 2 ----------
 // mode "truth": cells (ipt_coarse, ieta, idr) of h2_T_dr / h2_TR_dr ; mode "reco": (ipt_fine, ieta, im) of h2_T_minv / h2_R_minv
 // ntrk_lines = true: draw the adopted N_trk class edges (red) instead of the occupancy-centrality edges (gray dashed)
+// coarse_pt = true (reco mode, pT panels): panels = canonical pair_pt_coarse_bins (pt_coarse_edges); the fine reco-binned pT cells
+//   (pair_pt_reco_effcy_bins, nested 2:1 / 1:1 inside the coarse bins) are summed per coarse bin (same histogram, projected)
 void PlotEffPanels(const In& in, const std::string& mode, const std::string& axis, const std::vector<double>& xe, const std::string& out,
-                   bool ntrk_lines = false)
+                   bool ntrk_lines = false, bool coarse_pt = false)
 {
     const bool truth = mode == "truth";
-    const std::vector<double>& pt = truth ? in.ptc : in.ptf;
+    const std::vector<double>& pt = (truth || coarse_pt) ? in.ptc : in.ptf;
+    // cell pT index (fine for reco mode) -> panel pT index
+    std::vector<int> pt_map((truth ? in.ptc : in.ptf).size() - 1);
+    for (size_t i = 0; i < pt_map.size(); ++i) pt_map[i] = (int)i;
+    if (!truth && coarse_pt) {
+        for (size_t i = 0; i < pt_map.size(); ++i) {
+            const double lo = in.ptf[i], hi = in.ptf[i + 1];
+            int j = -1;
+            for (size_t c = 0; c + 1 < in.ptc.size(); ++c)
+                if (lo >= in.ptc[c] * (1 - 1e-9) && hi <= in.ptc[c + 1] * (1 + 1e-9)) j = (int)c;
+            if (j < 0) throw std::runtime_error(Form("fine pT bin [%g,%g) not nested in a coarse bin", lo, hi));
+            pt_map[i] = j;
+        }
+    }
     const int neta = in.eta.size() - 1, nz = truth ? (int)in.dr.size() - 1 : (int)in.mv.size() - 1, npt = pt.size() - 1;
+    if (coarse_pt && (truth || axis != "pt")) throw std::runtime_error("coarse_pt is for reco-binned pT panels only");
     const TH2D* D = truth ? in.Td : in.Tm;
     const TH2D* P = truth ? in.TRd : in.Rm;
     const bool by_pt = axis == "pt";
@@ -225,7 +241,7 @@ void PlotEffPanels(const In& in, const std::string& mode, const std::string& axi
         auto sel = [&](int cell) {
             if (cell < 0) return false;
             const int ipt = cell / (neta * nz), ieta = (cell / nz) % neta;
-            return by_pt ? ipt == ip : ieta == ip;
+            return by_pt ? pt_map.at(ipt) == ip : ieta == ip;
         };
         auto* g = new TGraphAsymmErrors(); keep.push_back(g);
         double ymin = 1, ymax = 0;
@@ -312,6 +328,9 @@ void plot_overlay_reco_eff_ntrk_study(int nexpl = 20, std::string edges_csv = ""
                 PlotEffPanels(in, m, a, xe, od + m + "_binned/eff_vs_ntrk_in_pair_" + a + "_bins.png");
                 PlotEffPanels(in, m, a, xe, od + m + "_binned/eff_vs_ntrk_in_pair_" + a + "_bins_ntrk_edges.png", true);
             }
+        // reco-binned pT panels on the canonical 8 coarse pair-pT bins (the truth-binned pT panels already are)
+        PlotEffPanels(in, "reco", "pt", xe, od + "reco_binned/eff_vs_ntrk_in_pair_pt_coarse_bins.png", false, true);
+        PlotEffPanels(in, "reco", "pt", xe, od + "reco_binned/eff_vs_ntrk_in_pair_pt_coarse_bins_ntrk_edges.png", true, true);
     }
     std::ofstream os(od + "census.txt", std::ios::app);
     std::ostringstream ss;
@@ -331,6 +350,7 @@ void plot_overlay_reco_eff_ntrk_study(int nexpl = 20, std::string edges_csv = ""
                 gSystem->mkdir((pd + m + "_binned").c_str(), true);
                 for (const char* a : {"pt", "eta"}) PlotEffPanels(in, m, a, ce, pd + m + "_binned/eff_vs_ntrk_in_pair_" + a + "_bins.png");
             }
+            PlotEffPanels(in, "reco", "pt", ce, pd + "reco_binned/eff_vs_ntrk_in_pair_pt_coarse_bins.png", false, true);
         }
     }
     std::cout << ss.str();
