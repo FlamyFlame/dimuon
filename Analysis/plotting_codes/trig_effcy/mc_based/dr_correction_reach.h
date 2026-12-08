@@ -13,7 +13,7 @@
 // the persisted TF1 is the unchanged TFormula expo in (A, lambda, p, C), so no consumer changes.
 //
 // T (user 2026-12-03): 0.5 for the cells inside |eta^pair| >= the OUTER interior boundary of the 3-group fold
-// (DrEtaAbsMergeInteriorBoundaries().back(), i.e. the 2.0-2.2 cells), 0.4 for every other cell. polyu_fixedRp
+// (DrEtaAbsMergeInteriorBoundaries().back(), i.e. the 2.0-2.2 cells), 0.5 for every other cell (0.4 until 2026-12-07, D12). polyu_fixedRp
 // reaches C with zero slope at R_p by construction, so there R_p = T.
 //
 // HIGH-pT TIERS (pair pT above the region split = coarse edge N-2 of ParamsSet::pair_pt_coarse_bins), expo only:
@@ -43,7 +43,8 @@ namespace DrReach {
 
 constexpr double kSlopeTol   = 1e-3;   // "slope -> 0 up to a small positive buffer" (user)
 constexpr double kTForward   = 0.5;    // |eta^pair| >= outer fold boundary (2.0-2.2 cells)
-constexpr double kTOther     = 0.4;    // every other cell
+constexpr double kTOther     = 0.5;    // every other cell (0.4 until 2026-12-07; USER: 0.4 nearly doubled chi2/ndf in the
+                                       // low-pT central OS cells, doc R4 -> D12)
 constexpr double kRMin       = 0.02;   // = the old lambda lower limit
 constexpr double kHiPtFitHi  = 0.5;    // H tiers: fit dR in [0, 0.5] only
 constexpr double kH3RLo      = 0.2;    // H3: reach the baseline between 0.2 and 0.3 (user's estimate ~0.25)

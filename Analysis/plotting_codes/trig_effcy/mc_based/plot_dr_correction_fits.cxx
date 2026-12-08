@@ -17,7 +17,8 @@
 // each function well outside its fit range and fails loudly if it collapses to 0 or drifts off 1.
 //
 // LAYOUT (user requirement): 1 PNG per pair-pT bin, 1 subplot per pair-eta bin (9 bins -> 3x3,
-// nrows >= ncols ~ sqrt(N)); plus one PNG for the inclusive cell.
+// nrows >= ncols ~ sqrt(N)). No inclusive (all p_T^pair, all eta^pair) figure: a dR
+// correction is only ever fitted and applied per (pair pT, eta^pair) cell (removed 2026-12-07).
 //
 // TWO dR VIEWS of the same cells (user, 2026-08-12), STEP 3 ONLY -- see `dr_view` and kXhiFull:
 //   <method>/          DEFAULT. dR in [0, 1] = the FIT DOMAIN, the window the correction is
@@ -194,7 +195,7 @@ TFile* OpenRead(const std::string& path)
 
 std::string CellSuffix(int iy, int iz)
 {
-    return (iy == 0 && iz == 0) ? "_incl" : Form("_pt%d_eta%d", iy, iz);
+    return Form("_pt%d_eta%d", iy, iz);
 }
 
 // One evaluator for both the parametric methods (TF1) and the interpolation (TGraph knots), so
@@ -245,7 +246,6 @@ struct Series {
     TH2D  *hplat = nullptr, *hchi = nullptr, *hok = nullptr;
     // plateau-reach constraint / high-pT tiers (pp24_dr_fit_plateau_reach_highpt.md); null in files without them
     TH2D  *hfithi = nullptr, *htier = nullptr, *hreachR = nullptr, *hreachT = nullptr;
-    TH1D  *hpinc = nullptr, *hokinc = nullptr;
 };
 
 void DrawUnity(double xlo, double xhi)
@@ -410,25 +410,16 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         // Keys inside a fit file are the same for every series (the sign is in the file name).
         s.hplat = GetObj<TH2D>(s.ffit, "h_" + tag + "_plateau");
         s.hchi  = GetObj<TH2D>(s.ffit, "h_" + tag + "_chi2ndf");
-        s.hpinc = GetObj<TH1D>(s.ffit, "h_" + tag + "_plateau_inclusive");
         // THE SCREEN THE ANALYSIS ITSELF APPLIES. fit_dr_corrections.cxx writes fit_ok = 0 for a
         // cell whose fit did not converge, whose plateau is outside the guard tolerance, or whose
         // fitted correction is not > 0 over [0, Rp] -- a NEGATIVE trigger correction. Consumers
         // must require fit_ok == 1, so a canvas that draws such a curve with its parameters and
-        // chi2/ndf is showing numbers the analysis will never use. The inclusive cell has no bin
-        // in the TH2D and carries its own flag (added 2026-08-11); a fit file written before that
-        // has none, in which case the inclusive fit is drawn unscreened and it is said so on
-        // stdout rather than silently assumed good.
+        // chi2/ndf is showing numbers the analysis will never use.
         s.hok    = GetObj<TH2D>(s.ffit, "h_" + tag + "_fit_ok");
-        s.hokinc = dynamic_cast<TH1D*>(s.ffit->Get(("h_" + tag + "_fit_ok_inclusive").c_str()));
         s.hfithi  = dynamic_cast<TH2D*>(s.ffit->Get(("h_" + tag + "_fit_hi").c_str()));
         s.htier   = dynamic_cast<TH2D*>(s.ffit->Get(("h_" + tag + "_hipt_tier").c_str()));
         s.hreachR = dynamic_cast<TH2D*>(s.ffit->Get(("h_" + tag + "_reach_R").c_str()));
         s.hreachT = dynamic_cast<TH2D*>(s.ffit->Get(("h_" + tag + "_reach_T").c_str()));
-        if (!s.hokinc)
-            std::cout << "  NOTE: no h_" << tag << "_fit_ok_inclusive in "
-                      << s.ffit->GetName() << " -- the inclusive fit is drawn UNSCREENED."
-                         " Re-run the fit stage.\n";
     }
 
     gSystem->mkdir(odir.c_str(), kTRUE);
@@ -484,26 +475,24 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     }
 
     auto plateau_of = [&](const Series& s, int iy, int iz) {
-        return (iy == 0 && iz == 0) ? s.hpinc->GetBinContent(1) : s.hplat->GetBinContent(iy, iz);
+        return s.hplat->GetBinContent(iy, iz);
     };
     auto plateau_err_of = [&](const Series& s, int iy, int iz) {
-        return (iy == 0 && iz == 0) ? s.hpinc->GetBinError(1) : s.hplat->GetBinError(iy, iz);
+        return s.hplat->GetBinError(iy, iz);
     };
-    // 1 = the analysis accepts this fit, 0 = it rejects it, -1 = the file predates the flag.
+    // 1 = the analysis accepts this fit, 0 = it rejects it.
     auto fit_ok_of = [&](const Series& s, int iy, int iz) -> int {
-        if (iy == 0 && iz == 0)
-            return s.hokinc ? (s.hokinc->GetBinContent(1) > 0.5 ? 1 : 0) : -1;
         return s.hok->GetBinContent(iy, iz) > 0.5 ? 1 : 0;
     };
 
     // pp24_dr_fit_plateau_reach_highpt.md: per-cell fitted dR range, high-pT tier (0 = region-A fit), reach radius R and
     // its bound T; the D6 point gate (denominator N_eff < DrReach::kMinPointNeff -> not fitted, drawn as excluded).
     auto fit_hi_of = [&](const Series& s, int iy, int iz) {
-        const double v = (s.hfithi && !(iy == 0 && iz == 0)) ? s.hfithi->GetBinContent(iy, iz) : kFitHi;
+        const double v = s.hfithi ? s.hfithi->GetBinContent(iy, iz) : kFitHi;
         return v > 0. ? v : kFitHi;   // 0 = cell skipped before the fit (no entry written)
     };
     auto tier_of = [&](const Series& s, int iy, int iz) {
-        return (s.htier && !(iy == 0 && iz == 0)) ? (int)std::lround(s.htier->GetBinContent(iy, iz)) : 0;
+        return s.htier ? (int)std::lround(s.htier->GetBinContent(iy, iz)) : 0;
     };
     const bool point_gate = DrReach::PointGateApplies(cfg.key, step, nocorr,
                                                       method == "expo_enh" || method == "polyu_enh_rp05");
@@ -676,16 +665,12 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         // the panel axis there runs 0 -> eta_max, not -eta_max -> eta_max, so an unsigned label
         // would misdescribe a range that is, in fact, unsigned.
         const char* eta_sym = etamerge ? "|#eta^{pair}|" : "#eta^{pair}";
-        const std::string cell_id = (iy == 0 && iz == 0)
-            ? std::string()
-            : std::string(Form("%s #in [%.1f,%.1f), ", eta_sym,
+        const std::string cell_id = std::string(Form("%s #in [%.1f,%.1f), ", eta_sym,
                                series[0].hplat->GetYaxis()->GetBinLowEdge(iz),
                                series[0].hplat->GetYaxis()->GetBinUpEdge(iz)));
         TLatex t;
         t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.045);
-        if (iy == 0 && iz == 0) {
-            t.DrawLatex(0.18, kStripTop, Form("inclusive (all p_{T}^{pair}, all %s)", eta_sym));
-        } else {
+        {
             t.DrawLatex(0.18, kStripTop, Form("%.1f < %s < %.1f",
                                          series[0].hplat->GetYaxis()->GetBinLowEdge(iz), eta_sym,
                                          series[0].hplat->GetYaxis()->GetBinUpEdge(iz)));
@@ -721,7 +706,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             // with the measured plateau (DrCorrBaselineConsistent; pp skips it for a > 15 % plateau, D49). Without them the
             // figure called a fit "accepted" that the analysis rejected (9-eta^pair [52.2,74.2) x (2.0,2.2), 2026-11-13).
             // Cells only, no-plateau-correction modes, the crossx forms whose free baseline C is the LAST parameter.
-            if (accepted[is] && F[is].valid() && nocorr && !(iy == 0 && iz == 0)
+            if (accepted[is] && F[is].valid() && nocorr
                 && (method == "expo" || method == "polyu_fixedRp" || method == "interp"
                     || method == "expo_enh" || method == "polyu_enh_rp05")) {   // D15: the Pb+Pb forms get the evaluator's screen too
                 const double C  = F[is].f ? F[is].f->GetParameter(F[is].f->GetNpar() - 1) : F[is].g->Eval(1.0);   // = DrCorrectionEvaluator::kDrMax
@@ -809,9 +794,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
 
         auto chi2_of = [&](size_t is) {
             if (!F[is].f) return -1.;
-            return (iy == 0 && iz == 0)
-                ? (F[is].f->GetNDF() > 0 ? F[is].f->GetChisquare() / F[is].f->GetNDF() : -1.)
-                : series[is].hchi->GetBinContent(iy, iz);
+            return series[is].hchi->GetBinContent(iy, iz);
         };
 
         // ---- annotation: ONLY the numbers that belong to THIS cell --------------------------
@@ -874,7 +857,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
                     ty -= kColStep;
                 }
                 // plateau-reach radius (expo) and, above the region split, the fitted dR range + tier
-                if (reach_file && method == "expo" && series[is].hreachR && !(iy == 0 && iz == 0)) {
+                if (reach_file && method == "expo" && series[is].hreachR) {
                     const double R = series[is].hreachR->GetBinContent(iy, iz), T = series[is].hreachT->GetBinContent(iy, iz);
                     const int tr = tier_of(series[is], iy, iz);
                     const double rlo = (tr == 3) ? DrReach::kH3RLo : DrReach::kRMin;
@@ -969,13 +952,15 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         // (atlas-plotting.md P1). C's per-cell VALUE is drawn in every panel, which is what the
         // reader needs; the fit domain is visible from where the curve is drawn.
     for (const auto& fl : fixed_line) {
-        // plateau-reach constraint: polyu R_p is PER CELL (= T), so the inclusive cell's value is not "the" R_p
+        // plateau-reach constraint: polyu R_p is PER CELL (= T), so no single R_p belongs in the header
         if (reach_file && method == "polyu_fixedRp" && fl.find("R_{p}") != std::string::npos) continue;
         eq_line2 += (eq_line2.empty() ? "" : ",   ") + fl;
     }
     if (reach_file) {
-        const std::string tdef = Form("T = %.1f (|#eta^{pair}| #geq %.1f), %.1f (other cells)", DrReach::kTForward,
-                                      DrEtaAbsMergeInteriorBoundaries().back(), DrReach::kTOther);
+        const std::string tdef = DrReach::kTForward == DrReach::kTOther
+            ? std::string(Form("T = %.1f", DrReach::kTOther))
+            : std::string(Form("T = %.1f (|#eta^{pair}| #geq %.1f), %.1f (other cells)", DrReach::kTForward,
+                               DrEtaAbsMergeInteriorBoundaries().back(), DrReach::kTOther));
         eq_line2 += (eq_line2.empty() ? "" : ",   ")
                   + (method == "expo" ? Form("f' #leq 10^{-3} for #DeltaR #geq R, R #leq T; ") : std::string("R_{p} = T; "))
                   + tdef;
@@ -1010,12 +995,11 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
     // them let one noisy cell dictate the axis, squashing all the real structure into a sliver.
     // Points whose central value still falls outside the capped range are marked with an arrow
     // by draw_cell(), so nothing is dropped silently.
-    // `row`: 0 = the inclusive cell; k > 0 = the cells of pair-pT row k (ONE PNG). Per PNG since 2026-11-12 (plot
+    // `row` k = the cells of pair-pT row k (ONE PNG). Per PNG since 2026-11-12 (plot
     // review): a range common to every PNG let one noisy high-pT cell squash the turn-on of every other PNG.
     auto compute_range = [&](int row) -> std::pair<double, double> {
         std::vector<std::pair<int, int>> cells;
-        if (row == 0) cells.push_back({0, 0});
-        else for (int iz = 1; iz <= neta_draw; ++iz) cells.push_back({row, iz});
+        for (int iz = 1; iz <= neta_draw; ++iz) cells.push_back({row, iz});
 
         double ylo = 1., yhi = 1.;
         for (const auto& s : series) {
@@ -1069,9 +1053,8 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         return {ylo, yhi};
     };
 
-    const std::pair<double, double> incl_rng = compute_range(0);
     std::cout << "  y range: one per pair-pT PNG (shared by its pair-eta panels; the fit annotation is in the strip "
-                 "above the frame);  inclusive canvas: [" << incl_rng.first << ", " << incl_rng.second << "]\n";
+                 "above the frame)\n";
 
     // ---- the canvas HEADER STRIP -------------------------------------------------------------
     // Everything the nine panels share: the sample/working point, the DEFINITION of the plotted
@@ -1178,28 +1161,6 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         return;
     }
 
-    // ---- the inclusive cell, on its own canvas ------------------------------------------------
-    {
-        const int    kInclHeaderPx = header_px(3);
-        const int    incl_h = 700 + kInclHeaderPx;
-        const double ihfrac = double(kInclHeaderPx) / incl_h;
-        TCanvas c(Form("c_%s_%s_%s_incl", tag.c_str(), method.c_str(), plateau_mode.c_str()), "",
-                  900, incl_h);
-        auto* ipad = new TPad("ipad", "", 0., 0., 1., 1. - ihfrac);
-        ipad->SetBottomMargin(0.13); ipad->Draw(); ipad->cd();
-        std::vector<std::string> offscale;
-        // The inclusive canvas uses the range built from the INCLUSIVE points (compute_range(true)
-        // above), not the directory-wide one: it is a stand-alone figure, nobody flips between it
-        // and the pair-pT files, and the shared range compressed its data into <10% of the frame.
-        // Still central values only, never y +- error.
-        draw_cell(0, 0, incl_rng.first, incl_rng.second, offscale);
-        c.cd(0);
-        draw_header(incl_h, "", offscale, 3, 2);   // 900 px wide: two entries fit on the line
-        const std::string png = odir + tag + "_dr_fit_" + method + "_inclusive.png";
-        c.SaveAs(png.c_str());
-        std::cout << "  wrote " << png << "  (" << offscale.size() << " points off scale)\n";
-    }
-
     // ---- SAME SIGN / OPPOSITE SIGN RATIO --------------------------------------------------
     // The sign split exists to answer ONE question -- does the dR correction depend on the charge
     // combination? -- so the two series are expected to agree and the figure owes the reader their
@@ -1239,15 +1200,11 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             return gr;
         };
 
-        // TWO ranges, for the same reason as the main panels above: the nine-panel pair-pT
-        // files share ONE range across the directory so the pair-pT dependence can be read by
-        // flipping between them, while the single-panel inclusive canvas is a stand-alone figure
-        // and is scaled to its OWN points -- the shared range put the inclusive ratio points
-        // (0.42-1.10) inside a 0-3.0 frame. Central values only in both cases.
-        auto ratio_range = [&](bool incl_only) -> std::pair<double, double> {
+        // ONE range shared across the nine-panel pair-pT files so the pair-pT dependence can be read by
+        // flipping between them. Central values only.
+        auto ratio_range = [&]() -> std::pair<double, double> {
             std::vector<std::pair<int, int>> cells;
-            if (incl_only) cells.push_back({0, 0});
-            else for (int iy = 1; iy <= npt; ++iy)
+            for (int iy = 1; iy <= npt; ++iy)
                      for (int iz = 1; iz <= neta; ++iz) cells.push_back({iy, iz});
             double lo = 1., hi = 1.;
             for (const auto& c : cells) {
@@ -1270,8 +1227,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             }
             return {lo, hi};
         };
-        const std::pair<double, double> rgrid = ratio_range(false);
-        const std::pair<double, double> rincl = ratio_range(true);
+        const std::pair<double, double> rgrid = ratio_range();
         double r_lo = rgrid.first, r_hi = rgrid.second;   // draw_ratio_cell captures these
 
         auto draw_ratio_cell = [&](int iy, int iz, std::vector<std::string>& offscale) {
@@ -1291,16 +1247,11 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             // has to carry its own pair-eta cell. The two charge combinations need no tag here --
             // this figure IS their ratio and every y axis on it says so.
             const char* eta_sym = etamerge ? "|#eta^{pair}|" : "#eta^{pair}";
-            const std::string cell_id = (iy == 0 && iz == 0)
-                ? std::string()
-                : std::string(Form("%s #in [%.1f,%.1f), ", eta_sym,
+            const std::string cell_id = std::string(Form("%s #in [%.1f,%.1f), ", eta_sym,
                                    series[0].hplat->GetYaxis()->GetBinLowEdge(iz),
                                    series[0].hplat->GetYaxis()->GetBinUpEdge(iz)));
             TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.045);
-            if (iy == 0 && iz == 0)
-                t.DrawLatex(0.18, 0.925, Form("inclusive (all p_{T}^{pair}, all %s)", eta_sym));
-            else
-                t.DrawLatex(0.18, 0.925, Form("%.1f < %s < %.1f",
+            t.DrawLatex(0.18, 0.925, Form("%.1f < %s < %.1f",
                                               series[0].hplat->GetYaxis()->GetBinLowEdge(iz), eta_sym,
                                               series[0].hplat->GetYaxis()->GetBinUpEdge(iz)));
             auto* g = cell_ratio(iy, iz);
@@ -1378,21 +1329,6 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             c.SaveAs(png.c_str());
             std::cout << "  wrote " << png << "  (" << offscale.size() << " points off scale)\n";
         }
-        {
-            const int    incl_h = 700 + kRatioHeaderPx;
-            const double ihfrac = double(kRatioHeaderPx) / incl_h;
-            TCanvas c(Form("cr_%s_%s_incl", tag.c_str(), method.c_str()), "", 900, incl_h);
-            auto* ipad = new TPad("ripad", "", 0., 0., 1., 1. - ihfrac);
-            ipad->SetBottomMargin(0.13); ipad->Draw(); ipad->cd();
-            std::vector<std::string> offscale;
-            r_lo = rincl.first; r_hi = rincl.second;   // this canvas is scaled to its own points
-            draw_ratio_cell(0, 0, offscale);
-            c.cd(0);
-            ratio_header(incl_h, "", offscale, 2);
-            const std::string png = rodir + tag + "_dr_fit_" + method + "_inclusive_ratio.png";
-            c.SaveAs(png.c_str());
-            std::cout << "  wrote " << png << "  (" << offscale.size() << " points off scale)\n";
-        }
     }
 
     // ---- READ-BACK VERIFICATION + FLATNESS AUDIT ----------------------------------------------
@@ -1453,15 +1389,13 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
            << (nocorr ? "  (C = the fitted/pinned baseline of that cell)" : "") << "\n\n";
         int nchecked = 0, nfail_persist = 0, nfail_flat = 0;
         double worst_flat = 0.;
-        for (int iy = 0; iy <= npt; ++iy) {
-            for (int iz = 0; iz <= neta; ++iz) {
-                if (!(iy == 0 && iz == 0) && (iy == 0 || iz == 0)) continue;
+        for (int iy = 1; iy <= npt; ++iy) {
+            for (int iz = 1; iz <= neta; ++iz) {
                 const FittedFunc F = LoadFunc(s.ffit, step, iy, iz, method);
                 if (!F.valid()) continue;
                 ++nchecked;
                 bool bad_persist = false, bad_flat = false;
-                std::string line = (iy == 0 && iz == 0) ? "inclusive"
-                                                        : Form("pt%d_eta%d", iy, iz);
+                std::string line = Form("pt%d_eta%d", iy, iz);
                 // PERSISTENCE uses the CELL's OWN support radius: `powerlaw_floatRp` fits R_p
                 // per cell and it may land above the nominal onset, so the function is
                 // legitimately != 1 just above the nominal Rp. FLATNESS keeps using the NOMINAL

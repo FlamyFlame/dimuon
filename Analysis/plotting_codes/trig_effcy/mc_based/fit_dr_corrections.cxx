@@ -13,8 +13,9 @@
 //   Step 3: eps_dR^cross(dR)  (PbPb, the cross term dressing eps1*eps2 in the union weight) or
 //           eps_dR^2mu4(dR)   (pp, the 2mu4 product correction).
 //   Step 4: eps_dR^single(dR) (the single-leg correction dressing the PbPb union LINEAR terms).
-//   Per (pair pT, pair eta) cell from the 3D histograms, plus the fully inclusive curve
-//   (cell index 0,0). Errors are the round-7 CONDITIONAL ones (dr_correction_ratio.h): with the
+//   Per (pair pT, pair eta) cell from the 3D histograms ONLY: a dR correction is only ever applied per
+//   (pair pT, eta^pair) cell, never inclusively, so no inclusive curve is fitted (removed 2026-12-07,
+//   pp24_dr_fit_plateau_reach_highpt.md Stage 2 S5). Errors are the round-7 CONDITIONAL ones (dr_correction_ratio.h): with the
 //   pre-round-7 errors every chi2/ndf was ~0.25 and every function looked good (R12).
 //
 // PLATEAU NORMALIZATION -- and why it is read from a ROOT file
@@ -440,8 +441,6 @@ std::string ParPlainName(const char* n)
 
 std::string CellName(const std::string& base, int step, int iy, int iz)
 {
-    // iy = 0 and iz = 0 is the fully inclusive cell.
-    if (iy == 0 && iz == 0) return Form("%s_step%d_incl", base.c_str(), step);
     return Form("%s_step%d_pt%d_eta%d", base.c_str(), step, iy, iz);
 }
 
@@ -1137,11 +1136,6 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     int n_unusable = 0;   // EVERY cell persisted with fit_ok = 0, by whichever route: no
                           // measurable plateau / too few points to fit / fit failed / plateau
                           // outside the guard tolerance / correction not > 0 over [0, Rp]
-    double chi2_incl = -1.;
-    // The inclusive cell has no bin in the per-cell TH2Ds, so its usability flag has to travel
-    // separately -- exactly as its plateau does (h_stepN_plateau_inclusive). Without it the plot
-    // stage had no way to know that the inclusive fit was rejected and drew it like any other.
-    double incl_fit_ok = 0.;
     // F6 bookkeeping: which cells ended with a free parameter pinned on a fit limit.
     std::vector<std::string> atlimit_cells;
     std::map<std::string, int> atlimit_par_count;
@@ -1152,15 +1146,11 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     std::vector<std::string> enh_flat_cells, enh_suspect_c;
     std::vector<std::string> lowdr_cap_cells;   // D27
 
-    // iy/iz = 0 is the inclusive cell, fitted first.
-    for (int iy = 0; iy <= npt; ++iy) {
-        for (int iz = 0; iz <= neta; ++iz) {
-            const bool inclusive = (iy == 0 && iz == 0);
-            if (!inclusive && (iy == 0 || iz == 0)) continue;   // only the full inclusive cell
-
-            const double plateau     = inclusive ? plat_incl : hplat->GetBinContent(iy, iz);
-            const double plateau_err = inclusive ? plat_incl_err : hplat->GetBinError(iy, iz);
-            const int    pnb     = inclusive ? 1         : (int)hpnb->GetBinContent(iy, iz);
+    for (int iy = 1; iy <= npt; ++iy) {
+        for (int iz = 1; iz <= neta; ++iz) {
+            const double plateau     = hplat->GetBinContent(iy, iz);
+            const double plateau_err = hplat->GetBinError(iy, iz);
+            const int    pnb     = (int)hpnb->GetBinContent(iy, iz);
             const std::string nm = CellName("r", step, iy, iz);
 
             // ONE DECIMAL, as the canvases and the PNG file names already use. The coarse
@@ -1171,18 +1161,15 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             // deliberately not repeated here: rule 1 forbids retyping them into a comment, and a
             // retyped list is precisely what goes stale when the axis moves (it did, 8 -> 9 GeV
             // on 2026-09-08). Label only; no fitted quantity depends on this string.
-            const char* ptlab  = inclusive ? "inclusive"
-                : Form("[%.1f,%.1f)", hplat->GetXaxis()->GetBinLowEdge(iy),
+            const char* ptlab  = Form("[%.1f,%.1f)", hplat->GetXaxis()->GetBinLowEdge(iy),
                                       hplat->GetXaxis()->GetBinUpEdge(iy));
-            const char* etalab = inclusive ? "inclusive"
-                : Form("[%.1f,%.1f)", hplat->GetYaxis()->GetBinLowEdge(iz),
+            const char* etalab = Form("[%.1f,%.1f)", hplat->GetYaxis()->GetBinLowEdge(iz),
                                       hplat->GetYaxis()->GetBinUpEdge(iz));
             // owned copy for the D13 bookkeeping below (Form's buffer is reused by later Form calls)
             const std::string cell_lab = std::string(ptlab) + " x " + etalab;
             // Plateau-reach threshold T and high-pT membership of THIS cell (DrReach; edges read off the fit-cell axes).
-            const double cell_T = inclusive ? DrReach::kTOther
-                : DrReach::Threshold(hplat->GetYaxis()->GetBinLowEdge(iz), hplat->GetYaxis()->GetBinUpEdge(iz));
-            const bool cell_hipt = reach_on && !inclusive && DrReach::IsHighPtCell(hplat->GetXaxis()->GetBinLowEdge(iy));
+            const double cell_T = DrReach::Threshold(hplat->GetYaxis()->GetBinLowEdge(iz), hplat->GetYaxis()->GetBinUpEdge(iz));
+            const bool cell_hipt = reach_on && DrReach::IsHighPtCell(hplat->GetXaxis()->GetBinLowEdge(iy));
 
             // Do not even attempt a fit on an unmeasurable cell -- the same screen the guard
             // and the plot stage use. Fitting one wastes the fit and writes chi2/parameters
@@ -1195,8 +1182,8 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 // that reach the end of the loop: it is the caption of the fit_ok map, and the
                 // two early exits used to write the flag without counting it, so the report
                 // under-stated its own map (same-sign expo said 25 for 32 zeroed cells).
-                if (!inclusive) ++n_unusable;
-                if (!inclusive) hstat->SetBinContent(iy, iz, 0.);
+                ++n_unusable;
+                hstat->SetBinContent(iy, iz, 0.);
                 rep << std::left << std::setw(22) << ptlab << std::setw(16) << etalab
                     << std::setw(12) << "--" << std::setw(10) << 0
                     << "  no plateau -> cell skipped\n";
@@ -1252,8 +1239,8 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             const int min_points = (cell_hipt && method == "expo") ? 5 : M.nfree + 2;
             if (k < min_points) {
                 // Persisted with fit_ok = 0 -> counted (see the "no plateau" branch above).
-                if (!inclusive) ++n_unusable;
-                if (!inclusive) hstat->SetBinContent(iy, iz, 0.);
+                ++n_unusable;
+                hstat->SetBinContent(iy, iz, 0.);
                 rep << std::left << std::setw(22) << ptlab << std::setw(16) << etalab
                     << std::setw(12) << Form("%.4f", plateau) << std::setw(10) << k
                     << "  too few points -> no fit\n";
@@ -1337,8 +1324,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                     ? interp_physical()
                     : (DrCorrPlateauUsable(plateau, plateau_err)
                        && std::fabs(plateau - 1.0) <= kPlateauGuardTol);
-                if (inclusive) incl_fit_ok = interp_ok ? 1. : 0.;
-                if (!inclusive) {
+                {
                     // An interpolation always "succeeds" numerically, but that says nothing about
                     // whether the CELL is usable. This branch used to write fit_ok = 1
                     // unconditionally, publishing 20 overlay cells (e.g. plateau 0.0078 +- 0.0051,
@@ -1518,7 +1504,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                         f->SetChisquare(sel.chi2); f->SetNDF(sel.ndf);
                     }
                     reach_done = true; reach_sel = sel;
-                    if (!inclusive && hreachR) {
+                    if (hreachR) {
                         hreachR->SetBinContent(iy, iz, sel.valid ? sel.R : -1.);
                         hreachR->SetBinError  (iy, iz, sel.valid ? sel.eR : 0.);
                         hreachT->SetBinContent(iy, iz, (tier == 3) ? kH3RHi : cell_T);
@@ -1680,7 +1666,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             if (enh && g->GetN() > 0) {
                 const double x1 = TMath::MinElement(g->GetN(), g->GetX());
                 if (TF1* fc = CapBelowFirstPoint(f, M.formula, x1)) {
-                    if (!inclusive) { hcap->SetBinContent(iy, iz, x1); lowdr_cap_cells.push_back(cell_lab + Form(
+                    { hcap->SetBinContent(iy, iz, x1); lowdr_cap_cells.push_back(cell_lab + Form(
                         " : x1 = %.4f, f(x1) = %.4f, uncapped f(0) = %.4f", x1, f->Eval(x1), f->Eval(0.))); }
                     delete f;
                     f = fc;
@@ -1717,9 +1703,8 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             const bool usable = ok && physical
                              && (nocorr || (DrCorrPlateauUsable(plateau, plateau_err)
                                             && std::fabs(plateau - 1.0) <= kPlateauGuardTol));
-            if (!usable && !inclusive) ++n_unusable;
-            if (inclusive) incl_fit_ok = usable ? 1. : 0.;
-            if (!inclusive) {
+            if (!usable) ++n_unusable;
+            {
                 hstat->SetBinContent(iy, iz, usable ? 1. : 0.);
                 hchi ->SetBinContent(iy, iz, chi2ndf);
                 for (int ip = 0; ip < M.npar && ip < (int)hpar.size(); ++ip) {
@@ -1730,8 +1715,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 hknot->SetBinContent(iy, iz, knot_rel);
             }
             if (ok) {
-                if (inclusive) chi2_incl = chi2ndf;
-                else {
+                {
                     chi2_all.push_back(chi2ndf);
                     // The "sane plateau" subset exists because a curve divided by a bad plateau
                     // has an inflated chi2. Nothing is divided in "nocorr", so the subset has no
@@ -1785,21 +1769,6 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     hf0->Write(); hstat->Write(); hknot->Write();
     if (enh) hcap->Write();
     if (hreachR) { hreachR->Write(); hreachT->Write(); hfithi->Write(); htier->Write(); }
-    {
-        auto* hi = new TH1D(("h_" + tag + "_plateau_inclusive").c_str(), "", 1, 0., 1.);
-        hi->SetDirectory(nullptr);
-        hi->SetBinContent(1, plat_incl);
-        hi->SetBinError(1, plat_incl_err);
-        hi->Write();
-        delete hi;
-        // Consumers must gate on fit_ok; the inclusive cell needs its own carrier.
-        auto* hk = new TH1D(("h_" + tag + "_fit_ok_inclusive").c_str(),
-                            ";;1 = fit usable, 0 = rejected", 1, 0., 1.);
-        hk->SetDirectory(nullptr);
-        hk->SetBinContent(1, incl_fit_ok);
-        hk->Write();
-        delete hk;
-    }
     // The plateau-mode stamp: the TOKEN itself, then what it does on each axis. Built from the
     // predicates, so a new mode cannot acquire a stamp that describes a different one.
     const std::string mode_prov = plateau_mode + " ("
@@ -1889,17 +1858,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     };
     const std::string line_all  = stats(chi2_all);
     const std::string line_sane = stats(chi2_sane);
-    const std::string line_incl = (chi2_incl >= 0.) ? Form("%.3f", chi2_incl) : "n/a";
-    // The parenthetical is SAMPLE-CONDITIONAL. It described the 10 000-event overlay, but it was
-    // written unconditionally, so every pp24 FULL-production report claimed its own sample was a
-    // 10k TEST one -- a wrong sample descriptor sitting next to the headline chi2 of a delivered
-    // artefact (2026-08-17 plot review).
-    rep << "\n# chi2/ndf, INCLUSIVE cell"
-        << (cfg.is_full_sample
-            ? ""
-            : " (the only statistically meaningful curve for a 10 000-event TEST sample)")
-        << " = " << line_incl << "\n"
-        << "# chi2/ndf over all converged cells:            " << line_all << "\n"
+    rep << "\n# chi2/ndf over all converged cells:            " << line_all << "\n"
         << (nocorr
             ? Form("# cells marked UNUSABLE (h_stepN_fit_ok = 0: too few points to fit, fit"
                    " failed, or the correction is not > 0 over [0, Rp] -- the plateau screens do"
@@ -1957,8 +1916,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
         << "\n";
     rep.close();
 
-    std::cout << "  chi2/ndf inclusive = " << line_incl << "\n"
-              << "  chi2/ndf all cells: " << line_all << "\n"
+    std::cout << "  chi2/ndf all cells: " << line_all << "\n"
               << "  chi2/ndf sane-plateau cells: " << line_sane << "\n"
               << "  wrote " << out_path << "\n"
               << "  wrote " << mdir << "fit_report" << sign_ftag << ".txt\n";
