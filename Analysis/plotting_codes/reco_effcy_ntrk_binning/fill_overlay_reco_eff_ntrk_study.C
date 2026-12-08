@@ -12,6 +12,10 @@
 //   h2_T_minv   N[T]      vs truth cell_minv (fine pT)        h2_R_minv  N[R]   vs reco cell_minv (fine pT)   (reco-binned, D11)
 //   h2_T_dr     N[T]      vs truth cell_dr (coarse pT)        h2_TR_dr   N[T&R] vs truth cell_dr (coarse pT)  (truth-binned)
 //   h_ntrk_R    N[R] vs ntrk_HItight (1-track bins)  -- R = Tight, reco signal fiducial (step-1 distribution)
+// split_vtxz (opt-in, 2026-12-08 vertex-z split study): additionally the four 2D maps per generated vertex-z point, suffix _vz<i>,
+//   i = m1.ev_cfg_vtxz = index into OverlayPbPb24VtxZmm() (FullSimSampleType.h); same cuts / axes / weight (the D7c w_z is constant
+//   inside one (slice, beam, b, z) group, so it only sets the group mix at that z); + h3_T_comp_vz: UNWEIGHTED T pairs per
+//   (z, pT-hat slice ev_kin, beam*4+b) for the per-z production composition.
 // =================================================================================================
 #include <iostream>
 #include <stdexcept>
@@ -32,6 +36,8 @@
 #include "../../RDFBasedHistFilling/RDFBasedHistFillingPythia.h"
 #include "../reco_effcy/pair_reco_eff_sample_cfg.h"
 #include "../../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"
+#include "../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
+#include <TH3D.h>
 
 namespace {
 struct BinIdx {
@@ -41,7 +47,7 @@ struct BinIdx {
 };
 }
 
-void fill_overlay_reco_eff_ntrk_study(std::string out_file)
+void fill_overlay_reco_eff_ntrk_study(std::string out_file, bool split_vtxz = false)
 {
     if (out_file.find("/usatlasdata/") == std::string::npos) throw std::runtime_error("out_file must be in the data area");
     const PairRecoEffSample S = GetPairRecoEffSample("overlay", 24, 0);   // ctr_bin only for the label; NOT used as a cut
@@ -79,7 +85,8 @@ void fill_overlay_reco_eff_ntrk_study(std::string out_file)
         .Define("t_cm", Form("(t_ptf >= 0 && t_eta >= 0 && t_m >= 0) ? (t_ptf * %d + t_eta) * %d + t_m + 0.5 : -0.5", neta, nm))
         .Define("r_cm", Form("(r_pt >= 0 && r_eta >= 0 && r_m >= 0) ? (r_pt * %d + r_eta) * %d + r_m + 0.5 : -0.5", neta, nm))
         .Define("t_cd", Form("(t_ptc >= 0 && t_eta >= 0 && t_dr >= 0) ? (t_ptc * %d + t_eta) * %d + t_dr + 0.5 : -0.5", neta, ndr))
-        .Define("nt", "double(ntrk_HItight)");
+        .Define("nt", "double(ntrk_HItight)")
+        .Define("vz", "int(m1.ev_cfg_vtxz)").Define("kin", "double(m1.ev_kin)").Define("bb", "double(m1.ev_beam * 4 + m1.ev_cfg_b)");
     // truth-binned (coarse pT, dR) legs: T = truth signal + truth (pT_coarse, eta, dR) in axes, as the RDF overlay class's TH3D legs
     auto dT = df.Filter("inT");
     auto dTd = df.Filter("pass_signal_truth && t_cd >= 0");
@@ -93,10 +100,31 @@ void fill_overlay_reco_eff_ntrk_study(std::string out_file)
     auto hN   = dR.Histo1D({"h_ntrk_R", ";N_{trk}^{HI Tight};", 4000, 0., 4000.}, "nt", "weight");
     auto hNu  = dR.Histo1D({"h_ntrk_R_unw", ";N_{trk}^{HI Tight};", 4000, 0., 4000.}, "nt");
     auto nOut = dR.Filter("nt >= 4000 || nt < 0").Count();
+    const int nvz = (int)OverlayPbPb24VtxZmm().size();
+    std::vector<ROOT::RDF::RResultPtr<TH2D>> hz;
+    ROOT::RDF::RResultPtr<TH3D> hComp;
+    ROOT::RDF::RResultPtr<ULong64_t> nBadZ;
+    if (split_vtxz) {
+        for (int i = 0; i < nvz; ++i) {
+            const std::string f = "vz == " + std::to_string(i), sfx = "_vz" + std::to_string(i);
+            hz.push_back(dT.Filter(f).Histo2D({("h2_T_minv" + sfx).c_str(), ";N_{trk}^{HI Tight};truth cell_minv", nx, x0, x1, ncm, 0., (double)ncm}, "nt", "t_cm", "weight"));
+            hz.push_back(dR.Filter(f).Histo2D({("h2_R_minv" + sfx).c_str(), ";N_{trk}^{HI Tight};reco cell_minv", nx, x0, x1, ncm, 0., (double)ncm}, "nt", "r_cm", "weight"));
+            hz.push_back(dTd.Filter(f).Histo2D({("h2_T_dr" + sfx).c_str(), ";N_{trk}^{HI Tight};truth cell_dr", nx, x0, x1, ncd, 0., (double)ncd}, "nt", "t_cd", "weight"));
+            hz.push_back(dTRd.Filter(f).Histo2D({("h2_TR_dr" + sfx).c_str(), ";N_{trk}^{HI Tight};truth cell_dr", nx, x0, x1, ncd, 0., (double)ncd}, "nt", "t_cd", "weight"));
+        }
+        hComp = dT.Histo3D({"h3_T_comp_vz", ";vtx z index;pT-hat slice index;beam*4+b index", nvz, 0., (double)nvz, 8, 0., 8., 16, 0., 16.}, "vz", "kin", "bb");
+        nBadZ = df.Filter(Form("vz < 0 || vz >= %d", nvz)).Count();
+    }
 
     gSystem->mkdir(gSystem->DirName(out_file.c_str()), true);
     TFile fo(out_file.c_str(), "RECREATE");
     hTm->Write(); hRm->Write(); hTd->Write(); hTRd->Write(); hN->Write(); hNu->Write();
+    if (split_vtxz) {
+        if (*nBadZ) throw std::runtime_error(Form("%llu pairs with ev_cfg_vtxz outside [0, %d)", *nBadZ, nvz));
+        for (auto& h : hz) h->Write();
+        hComp->Write();
+        TVectorD vz(nvz, OverlayPbPb24VtxZmm().data()); vz.Write("vtxz_mm");
+    }
     TVectorD vptf(ptf.size(), ptf.data()), vptc(ptc.size(), ptc.data()), veta(eta.size(), eta.data()), vm(mv.size(), mv.data()), vdr(drv.size(), drv.data());
     vptf.Write("pt_fine_edges"); vptc.Write("pt_coarse_edges"); veta.Write("eta_edges"); vm.Write("minv_edges"); vdr.Write("dr_edges");
     TVectorD vocc(OverlayEvGeo::Get().occN.size(), OverlayEvGeo::Get().occN.data()); vocc.Write("occ_ntrk_edges");

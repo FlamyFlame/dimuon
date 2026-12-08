@@ -125,6 +125,16 @@ None (step 4 is gated on user approval).
   maps, max rel diff 9e-16 (two independent fillers, same NTP + weights).
 - Comparison plots `plots/reco_eff_pair/ntrk_vs_centrality_comparison/` (plot_reco_eff_ntrk_vs_ctr_compare.cxx).
 
+### 2026-12-08 vertex-z split (user request; DIAGNOSIS, DD2)
+- Filler `fill_overlay_reco_eff_ntrk_study.C(out, split_vtxz = true)` (opt-in; default output unchanged) → per-z maps `_vz<i>` +
+  `h3_T_comp_vz` + `vtxz_mm` in `/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/reco_eff/ntrk_binning_study/reco_eff_ntrk_vtxz_study_hists.root`
+  (102 s). Checks: Σ_z of every per-z map == the all-z map (max rel 6.7e-16); 0 pairs with ev_cfg_vtxz outside [0, 5); T entries per z
+  182k/194k/190k/181k/171k. Missing (slice, beam, b) production groups (present at another z): z −71.2: 7 (b 0–5 fm, slices 0–2), −28.5: 0,
+  −4.8: 1, +18.9: 2, +61.6: 6.
+- Plotter NEW `plot_overlay_reco_eff_ntrk_vtxz.cxx` → 40 PNGs `/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/plots/reco_eff_pair_vtxz_split/ntrk<lo>_<hi>/{reco,truth}_binned/eff_vs_pair_{pt_in_pair_eta,eta_in_pair_pt}_bins.png`
+  + `summary.txt` (inclusive ε per z, z-consistency χ²). Points need Kish N_eff(T) ≥ 10.
+- Null test (scratch, not kept): same filler/plotter with the split variable `rdfentry_ % 5` (random 5-way partition, all z mixed).
+
 ## Results & Observations
 ### R1 — ε_reco(N_trk) shape (step 2)
 - PLATEAU for N_trk ≲ 900 (inclusive ε 0.455–0.465 over 0–870 in the 20 exploratory bins), then a near-LINEAR decrease to 0.353 at
@@ -151,6 +161,25 @@ None (step 4 is gated on user approval).
 - The backed-up occupancy-centrality classes (c050 weight) lie ON the N_trk curve when placed at their class ⟨N_trk⟩ (inclusive and in
   every pT / η^pair panel): the centrality-binned efficiency was already an occupancy average; the N_trk classes resolve it finer at
   high occupancy (5 classes above N 1550 vs 3) and make the data assignment independent of the HIJING FCal–N_trk mismatch.
+
+### R5 — vertex-z dependence of the N_trk-binned reco efficiency (2026-12-08, diagnosis)
+Coherent per-z offset, ⟨ε_z/ε_all − 1⟩ over the 10 N_trk classes (stat-weighted), Tight:
+| split | −71.2 mm | −28.5 mm | −4.8 mm | +18.9 mm | +61.6 mm | inclusive χ² (5 parts × 10 classes) |
+|---|---|---|---|---|---|---|
+| vertex z, truth-binned | −2.51 ± 0.50 % | +1.68 ± 0.47 % | +0.37 ± 0.47 % | −0.00 ± 0.48 % | +0.28 ± 0.53 % | 71.2/40 |
+| vertex z, reco-binned | −2.58 ± 0.49 % | +1.69 ± 0.46 % | +0.33 ± 0.47 % | +0.04 ± 0.48 % | +0.29 ± 0.52 % | 74.1/40 |
+| random 5-way (null), truth-binned | +0.35 | +0.51 | −0.89 | −0.11 | +0.05 (± 0.5 %) | 54.1/40 |
+- Point level (pT × η^pair, third axis integrated): χ²/ndf of the 5 z around their mean = 1.2–2.1 (truth-binned), 1.6–2.2 (reco-binned);
+  the RANDOM split gives 0.9–1.4 (truth) and 1.3–2.2 (reco) → the per-point errors are underestimated (reco-binned D11 ratio error is
+  approximate; sparse weighted cells non-Gaussian), so point-level differences of 10–20 % between z are mostly statistical. The z split
+  exceeds the null mainly at LOW N_trk (truth χ²/ndf 2.09/1.96 vs 1.37/1.13 in the two lowest classes).
+- The only significant effect is a coherent offset of two z points: −71.2 mm low by 2.5 % (≈ 5σ; ≈ 4σ with the null-test error inflation
+  √(54/40)), −28.5 mm high by 1.7 %; −4.8/+18.9/+61.6 consistent with the mean. NOT symmetric in |z| (+61.6 shows nothing) → not a plain
+  detector-acceptance-vs-z effect; candidates (untested): the per-(z, b) HIJING pools (~500 distinct events each, ntp_qa 2026-11-24),
+  the −71.2 production composition (7 missing b 0–5 fm groups at low pT-hat), or a production difference of the −71.2 datasets.
+- Link to D17 (old Gaussian f_z vs data hat F_z: inclusive ε −0.2…−0.9 %): the hat weight raises −71.2 from 0.08 to 0.187 and lowers
+  −4.8 from 0.38 to 0.192 → expected shift Σ ΔF_z·r_z ≈ 0.107·(−2.5 %) − 0.188·(+0.35 %) + 0.099·(+0.28 %) ≈ −0.3 %, consistent with D17's inclusive
+  −0.2…−0.9 %; D17's up-to-20 % point-level ratios are the same statistical scatter as here.
 
 ### R4 — split closure vs N_trk class: low-statistics 1/ε̂ bias (plot review 2026-12-07) → USER
 Integrated split closure Σ corr / Σ truth (half B, ε from half A; replica 0 ± bootstrap rms ≈ 0.01–0.05), Tight, MC prior:
@@ -185,6 +214,15 @@ inside the N_trk classes, fewer classes at high N_trk, or a minimum-N_eff cell r
 ## Remaining Work
 
 ## Latest Stage
+2026-12-08 (DONE → R5, diagnosis; /review-analysis-code on the opt-in filler switch NOT run — offered to the user): VERTEX-Z SPLIT of the N_trk-binned reco efficiency. User: the reco eff with the old
+(Gaussian f_z) vs new (data hat F_z) vertex-z weight differs by up to 20 % point-by-point (ntp_qa D17 ratio plots) → suspected
+z_vtx dependence. Plan: (1) study filler `fill_overlay_reco_eff_ntrk_study.C` gets opt-in `split_vtxz` → per-z copies (`_vz<i>`,
+i = index into OverlayPbPb24VtxZmm() = m1.ev_cfg_vtxz) of the T/R (reco-binned) and T/TR (truth-binned) (N_trk × cell) maps, same
+cuts/axes/weight (tag frozen20261125_sumkde_full, nominal Factor incl. D7c w_z — constant within a (slice, beam, b, z) group) +
+unweighted per-z (pT-hat slice × beam × b) T census for composition; output `reco_eff/ntrk_binning_study/reco_eff_ntrk_vtxz_study_hists.root`.
+(2) NEW plotter `plot_overlay_reco_eff_ntrk_vtxz.cxx`: per N_trk class (PbPbRecoEffNtrk::Edges()), truth- and reco-binned (m-integrated),
+ε vs pair pT in η^pair subplots and ε vs η^pair in pair-pT subplots, 5 z overlaid; summary.txt (inclusive ε per z, χ² of z-consistency
+per class). DIAGNOSIS plots (DD2) → no /review-plot. Plots `<sample>/plots/reco_eff_pair_vtxz_split/`.
 2026-12-07: step 4 DONE (R3, R4). /review-analysis-code APPROVED it.2; /review-plot APPROVED it.2
 (`.claude/logs/review-plot-20261207-205415-pbpb-reco-eff-ntrk-plots.md`; it.1: class-label rendering → plain "450-899 HI-Tight
 tracks", bin-migration header, "(D11)" removed; closure finding → R4). WAITING FOR THE USER: R4 (split-closure low-statistics
