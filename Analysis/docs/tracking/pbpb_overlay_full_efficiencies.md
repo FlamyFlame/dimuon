@@ -62,6 +62,11 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   vertex-z hat-function fractions of the Pb+Pb 2024 data, raked (hijing_overlay_pbpb24_full_sample_ntp_qa.md D7/D7b/D7c); N_trk KDE of the
   summed MC (D14), occupancy 0–50 %, 1 outside); MC centrality = OCCUPANCY-matched OverlayEvGeo::OccupancyCentrality(N_trk^{HI Tight}) (D13),
   same 6 crossx classes, on EVERY leg / numerator / denominator. Efficiency impact of the w_z change measured first (ntp_qa doc D17).
+- **D29 (USER 2026-12-07) TRIGGER chain on the FULL-RANGE N_trk weight:** every TRIGGER-efficiency product (mu4 Step 1 + fits, Steps 2–4,
+  ΔR fits, closure, their plots) uses tag `frozen20261125_sumkde_full` (ntp_qa doc D18: MC no centrality cut vs data FCal 0–80 %, applied
+  to every MC event, no w = 1 region); the RECO-efficiency chain stays on `frozen20261125_sumkde` (0–50 %) until its own additional
+  update (user). Vertex-z part and occupancy map identical in both tags. Within any class inside 0–50 % the two N_trk weights differ by a
+  constant (1.11) → those classes' efficiencies should not move; the 50–80 % class and the merged 0–80 % / 20–80 % ΔR units can.
 - Centrality: MC from FCal ΣE_T with the 2023 edges (placeholder for 2024, `docs/placeholder.md`); classes = the crossx
   classes of `PbPbBaseClass` (0–5, 5–10, 10–20, 20–30, 30–50, 50–80 %). MC 50–80 % is filled only by the b 9–12 tail
   (≈ 50–65 %): produced, flagged (USER 2026-11-12).
@@ -836,7 +841,56 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   Test first on SS 0–80 % S3 rp05 (7 capped). Rerun: driver STAGES="drfit closure" from the worktree (log
   `pipelines/logs_pbpb_overlay_eff/20261203_030905_overlay24` (run from the worktree; closure re-verified on the merged code: 20261203_040149_overlay24), exit 0) + plot_pbpb_dr_fit_centrality_shapes
   (3/4 × both forms, rc 0); 557 PNGs. Pre-change fit files / closure texts kept in the session scratchpad for the comparison (R14).
+- **2026-12-07 (session "nTrk full-range weight") D29 — trigger chain on the full-range N_trk weight** (user request; plan in Latest Stage).
+  Code: OverlayEventGeometryWeight.h `kTrigTag = "frozen20261125_sumkde_full"`, weights file domain (TNamed `ntrk_weight_domain`, absent = c050)
+  → `w_ntrk_hitight_<domain>`, threshold 0 for "full", unknown domain throws; driver: per-stage tag (EVGEO_TAG_TRIG resolved from the header
+  into provenance.txt, exported for trig/drfit/closure, unset for recoeff), inherited OVERLAY_EVGEO_WEIGHT and OVERLAY_EVGEO_STUDY refused,
+  recoeff records the rw target's mtime + count of newer ΔR-fit files (warning, not fatal); plot_overlay_full_qa_efficiencies.C `which` =
+  "mu4" | "reco" REQUIRED (mu4 requires kTrigTag, reco kDefaultTag); plot_overlay_full_qa_mu4_centrality_vs_run2.C requires kTrigTag.
+  Pre-D29 trigger products backed up: `<overlay FULL>/mc_trig_eff/backup_pre_d29_20261207/{closure,dr_correction,hists,singles_fits}` (162 files).
+  Rerun: driver STAGES="trig drfit closure" (log `pipelines/logs_pbpb_overlay_eff/20261207_182028_overlay24`, exit 0; stamps =
+  frozen20261125_sumkde_full); out of driver: plot_pbpb_mu4_mc_vs_data (6 × 12 PNG), plot_pbpb_dr_fit_centrality_shapes (3/4 × expo_enh /
+  polyu_enh_rp05, 32 PNG), plot_pbpb_mu4_centrality_shapes("mc") 12 PNG, fit_pbpb_mu4_forms("overlay", plots) (first pass killed externally
+  mid-write of fermi_invpt2_shift_pow — no error in the log, rc 15; the 4 unfinished forms rerun one per process; 528 units/form, not fitted/not converged: nominal fermi_expu_wmin0p2_lmax15 0, fermi_invpt2 1, fermi_linlog 1, fermi_invpt3 4, fermi_invpt2_shift_pow 36 = status −99 by design (7 points < npar + 1, q·η ∈ [−2.4, −2.1], 6 per class), 648 PNG), QA mu4 Tight 16 + Medium 16
+  PNG + mu4-vs-Run 2 1 PNG (OVERLAY_EVGEO_WEIGHT = kTrigTag). NOT rerun: recoeff, reco QA, isotonic MC closure, D17 `_evgeo_*` study, crossx/R_AA.
+  Plot review ESCALATED it.1 (`.claude/logs/review-plot-20261207-204402-d29-overlay-trig-replot.md`): header fix in plot_mc_trig_eff.cxx
+  (Step-1 pT overlay headline wrapped onto 2 lines; charge had been clipped), measurement plots rerun for all 6 classes; two items → USER (R15).
+  The plot_pbpb_dr_fit_centrality_shapes set was rerun but still reads the RETIRED 3-|η| `_os_nocorr` fits (2026-11-16) → its content is
+  NOT D29 (pending D27 item 4).
+  Results: R15.
 ## Results & Observations
+### R15 — D29 trigger chain on the full-range N_trk weight (2026-12-07; log 20261207_182028_overlay24)
+- Histograms: in every class inside 0–30 % every Step-1–4 histogram scales by exactly 1.1113 (= full/c050 weight ratio above N = 316) →
+  efficiencies bit-identical; 30–50 %: ×1.1088, ε identical to 3 decimals; 50–80 %: weight sum ×0.14 (the c050 tag had w = 1 there),
+  single-muon ε changes ≤ 0.01.
+- Closure (ratio corrected/true; old = 20261203_040149_overlay24, new):
+
+  | class | sample | nodr old→new | optA_nom old→new | optA_syst old→new | optB_nom old→new |
+  |---|---|---|---|---|---|
+  | 0–5 % | all_os | 0.9970→0.9970 | 1.00266→1.00270 | 1.00129→1.00132 | 1.00253→1.00254 |
+  | 0–5 % | signal | 0.9903→0.9903 | 1.00195→1.00203 | 1.00041→1.00041 | 1.00187→1.00188 |
+  | 5–10 % | all_os | 0.9950→0.9950 | 0.99921→0.99925 | 1.00167→1.00169 | 0.99907→0.99908 |
+  | 5–10 % | signal | 0.9881→0.9881 | 1.00479→1.00489 | 0.99887→0.99886 | 1.00469→1.00470 |
+  | 10–20 % | all_os | 0.9945→0.9945 | 0.99664→0.99670 | 1.00180→1.00182 | 0.99651→0.99652 |
+  | 10–20 % | signal | 0.9888→0.9888 | 1.00058→1.00068 | 0.99820→0.99819 | 1.00049→1.00049 |
+  | 20–30 % | all_os | 0.9940→0.9940 | 1.00024→1.00008 | 1.00207→1.00205 | 1.00009→0.99987 |
+  | 20–30 % | signal | 0.9908→0.9908 | 1.00332→1.00264 | 1.00009→1.00004 | 1.00321→1.00243 |
+  | 30–50 % | all_os | 0.9947→0.9947 | 0.99827→0.99810 | 1.00225→1.00223 | 0.99812→0.99791 |
+  | 30–50 % | signal | 0.9906→0.9906 | 1.00316→1.00255 | 0.99857→0.99852 | 1.00305→1.00235 |
+  | 50–80 % | all_os | 0.9955→0.9953 | 0.99815→1.00007 | 1.00111→0.99997 | 0.99800→0.99987 |
+  | 50–80 % | signal | 0.9944→0.9951 | 1.00029→1.00556 | 1.00019→0.99908 | 1.00019→1.00534 |
+
+  Raw ε and nodr move only in 50–80 % (own-class products); optA/optB move by ≤ 1e-3 in 0–50 % through the merged ΔR units
+  (20–80 % / 0–80 %) whose 50–80 % content changed. Largest change: 50–80 % signal optA_nom +0.5 % (now 1.0056).
+- → USER (plot review): Step-4 polyu_enh_rp05 20–80 % barrel 36.7–52.2 GeV cell (f_step4_pt5_eta1) was REJECTED before D29 (χ²/ndf 9.5,
+  ε_ΔR = 1) and is ACCEPTED now (A 0.118, C 0.899, χ²/ndf 3.86) with the plateau set by the single ΔR = 0.4 point (0.905 ± 0.005; the
+  ΔR 0.6/0.85 points 2.4–2.7σ above). Barrel closure in that bin optA_nom 1.030–1.037 for 20–30/30–50/50–80 % (overshoot pre-existing,
+  proxy 1.064 → 1.037 for 30–50 %). Needs a rule (minimum precision / large-ΔR consistency for C, or reject) — user decision.
+- Blast radius: crossx/R_AA (PbPbPairTrigEffCrossxEvaluator.h / RDFBasedHistFillingPbPb.cxx read these products in place, no stamp check)
+  are NOT rerun — a later crossx rerun picks the D29 products up. The reco chain's Pb+Pb data rw target
+  (pair_eta_smoothness_pbpb_combined_23_24_25_26_single_mu4.root, 2026-11-12) already predates 102 ΔR-fit files (D26/D27/D29) — part of
+  the reco "additional update".
+
 ### R14 — D27 cap below the first fitted point (2026-12-03; fits + closure rerun, log 20261203_030905_overlay24)
 - FITS: 48 fit files compared with the pre-D27 copies (scratch cmp_cap.C): 0 problems — parameters, errors, limits, fit_ok, GoF p,
   free-parameter count identical; f identical for ΔR ≥ ΔR_1; capped f ≤ f(ΔR_1) below. 426 capped cells in total: an enhancement form with
@@ -1152,6 +1206,17 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-12-07 (session "nTrk full-range weight") D29 DONE — trigger chain + its out-of-driver plots on `frozen20261125_sumkde_full`;
+Progress Log 2026-12-07 D29, R15. WAITING FOR THE USER: R15 one-point-plateau cell; centrality-shape set on retired fits (D27 item 4). Reco chain untouched (stays on frozen20261125_sumkde, awaiting its own update). Not propagated to crossx/R_AA.
+2026-12-07 (session "nTrk full-range weight") D29 PLAN — user: "update all HIJING overlay trigger efficiency plots" with the full-range
+N_trk weight (ntp_qa D18); reco eff NOT (needs an additional update). Steps: (1) OverlayEventGeometryWeight.h reads a domain-"full" weights
+file (w_ntrk_hitight_full, threshold 0); (2) run_pbpb_overlay_mc_efficiencies.sh: per-stage weight tag (trig/drfit/closure → full tag,
+recoeff → helper default), an external OVERLAY_EVGEO_WEIGHT refused; plot_overlay_full_qa_efficiencies.C: `which` = both|mu4|reco so the
+mu4 QA can be redone alone; /review-analysis-code; (3) driver STAGES="trig drfit closure"; out-of-driver trigger plots with the full tag:
+plot_pbpb_mu4_mc_vs_data (6), plot_pbpb_dr_fit_centrality_shapes (3/4 × 2 forms), fit_pbpb_mu4_forms("overlay", plots),
+plot_pbpb_mu4_centrality_shapes("mc"), QA mu4 (plot_overlay_full_qa_efficiencies mu4, _mu4_centrality_vs_run2); before/after numbers;
+/review-plot; (4) docs + commit. NOT: reco eff (all of recoeff stage, single-muon reco QA), crossx/R_AA (trig products are overwritten in
+place → a later crossx rerun picks them up; not rerun here).
 2026-12-03 (session "pbpb dR fits") D27 DONE — cap in the stored TF1 of every enhancement-form cell (426 capped), drfit + closure rerun
 (log pipelines/logs_pbpb_overlay_eff/20261203_030905_overlay24), R14; /review-analysis-code APPROVED it.1
 (`.claude/logs/review-analysis-code-20261203-030843-pbpb-dr-lowdr-cap.md`), /review-plot APPROVED it.2 (`.claude/logs/review-plot-*-pbpb-dr-lowdr-cap-plots.md`;

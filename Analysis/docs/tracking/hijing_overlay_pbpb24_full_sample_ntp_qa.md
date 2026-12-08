@@ -322,7 +322,7 @@ QA verdict for the 154 farmed datasets (2026-11-09): **no new production misconf
 ## Latest Stage
 
 2026-12-07: D18 (user) — N_trk weight over the FULL range (MC no centrality cut, data FCal 0–80 %) DERIVED (tag frozen20261125_sumkde_full,
-2026-12-07 RESULTS entry) + plots; NOT propagated (helper/consumers on frozen20261125_sumkde). Next: user decision on propagation.
+2026-12-07 RESULTS entry) + plots. 2026-12-07 (user): adopted for the TRIGGER-efficiency chain only (OverlayEvGeo::kTrigTag; pbpb_overlay_full_efficiencies.md D29, R15); reco chain + helper default stay on frozen20261125_sumkde pending the reco update; crossx/R_AA not rerun.
 
 2026-12-02: D17 user decision "Approve, wire it in" → the event-geometry weights (w_z + N_trk KDE, tag frozen20261125_sumkde) and the
 occupancy-matched centrality are APPLIED to every FULL-overlay efficiency consumer — implementation, reruns and reviews are owned by
