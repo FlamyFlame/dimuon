@@ -311,3 +311,10 @@ Open: user go-ahead for the PbPb23 NTuple/downstream rerun; audit of the other 1
 submitted. Open: audit every May-2026 task for orphaned outputs; recover the missing files of 463315/462759 (e.g. from
 53029101 once checked complete) → user decision on how to integrate (replace runs in part2/3, no double counting).
 Previous: R1 replotted (522336/522355 waiting for good-LB lumi); R2a–d delivered. Open: (1) good-LB lumitable from the updated GRL → redraw pbpb26; (2) rerun pbpb26 per-run + pair plots after the Step-17 NTuple hadd; (3) experts/user: 463315 skim bookkeeping, 2026 ZDC-time shift in 522041/522200.
+
+# Round 8 (2026-12-08, from `pp24_jet_triggered_dimuon_skim.md` R1): ROOT CAUSE of the 488239 excess
+Run 488239 exists as TWO AOD datasets, `...00488239.physics_Main.merge.AOD.f1529_m2259` and `...f1532_m2259`, both covering
+LB 77–282 (145 LBs); both are in `SkimCode/run_24pp/InDstxt_PP2024_5p36TeV{,_part3}.txt`, so the nominal skim processed the
+run twice. Nominal NTUP `pp_2024/data_pp24_part3.root`: 1 682 478 entries for 488239, 841 239 unique eventNumbers — every
+event duplicated once, in all 139 GRL LBs. Hence N_HLT_2mu4/L = 2.06× (R2/R6/R7). Fix (user decision, not applied): drop
+duplicates (keep one processing) at the NTuple stage or re-skim 488239 from f1529 only; the jet-trigger skim already uses f1529 only.
