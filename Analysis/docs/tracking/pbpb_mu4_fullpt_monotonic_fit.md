@@ -120,6 +120,11 @@ Try other strong candidates; recommend the best and most physical one, judged on
   + mc, 12 PNGs each) and `fp_D_l8_w2_d03/mc_vs_{data24,data24_25_26}/ctr<lo>_<hi>/`; metrics `procedure_comparison_fullpt_mono/<sample>_metrics.txt`.
   Plot fixes: equation box shows the w bound (centrality shapes) and the D form + limits + ordering (MC vs data; was the default-form text).
 
+- 2026-12-08 (USER question: why U fails) DIAGNOSIS plot `diag_pbpb_mu4_fullpt_form_u_vs_d.cxx` (free fits, data24, same points):
+  `procedure_comparison_fullpt_mono/diag_form_u_vs_d/data24_{summary,worst,typical}.png`. Mean χ²/point U vs D: 4.5–8 GeV 0.6–0.9 vs
+  0.3–0.8, 8–20 GeV 0.3–0.5 vs 0.2–0.4, ≥ 30 GeV U slightly lower (0.64–0.68 vs 0.71: it buys it with a slope); |ε(60) − ε(30)| > 0.02:
+  U c≤10 245/528, U c∈[10,60] 310/528, D λ≤8 32/528. Worst units: U rises to the cap by 40–60 GeV and misses the turn-on knee.
+
 ## Results & Observations
 - R1 FORM CHOICE (data, 2024 free + constrained, all samples for finalists; Σχ² on the same aligned D points):
   * The requested U = Fermi × {1 + b[pT/(pT+c)]^a} fails for every c bound (free 3672–3776, constrained 3956 (c≤10) / 4021 (c∈[10,60])
