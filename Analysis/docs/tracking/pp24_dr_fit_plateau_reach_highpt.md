@@ -223,6 +223,8 @@ pp_2024/dr_signal_region_quantiles_pp_2024_2mu4_tight.root; macro plot_dr_signal
 ## Remaining Work
 - (2026-12-07) IntNote: replace Fig. fig:eff:trig:epsdr (trigeff_epsdr_fit_inclusive.png, trigger_efficiency.tex ~409, "χ²/ndf = 7.9"
   — no longer producible after D13) by the step3_dr_fit/applied/ figures + the signal-region ΔR window (R6). FUTURE TO-DO (user).
+  USER 2026-12-09: the applied sets are THE note figures and must always follow the live crossx ΔR procedure (never legacy) — rule
+  recorded in academic_writing_workflow.md G4 (with the Pb+Pb twin, pbpb_overlay_full_efficiencies.md D30).
 - (2026-12-07) USER decisions: error-model fix for degenerate-error points (R7: q-gate / σ floor) vs stricter N_eff gate; optional
   per-pT fit range tied to the data ΔR window (R6: ≥ 18 GeV the signal never exceeds ΔR 0.33, yet far-ΔR points set C).
 - (2026-12-07) Stale after D12: pp crossx (all versions) + R_AA input + reco-eff η^pair reweight target; truth-binned chain fits

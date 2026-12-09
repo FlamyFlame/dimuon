@@ -364,6 +364,18 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   Implementation: the cap is baked into the STORED TF1 formula (x₁ and the same parameters; C stays the last parameter), so every
   consumer that Evals the TF1 (DrCorrectionEvaluator / PbPbDrCorrD20Evaluator / closure filler / plotters / neighbour-mean backup) gets it
   without a code change; map h_stepN_lowdr_cap_x1 (x₁ if capped, 0 otherwise) + report list. pp forms (expo / polyu_fixedRp, A ≤ 0) untouched.
+- **D30 — REQUEST (USER 2026-12-09, session "pbpb dR plots"): the Pb+Pb analogues of the pp Stage-2 plots
+  (`pp24_dr_fit_plateau_reach_highpt.md` S1 + S4).** (1) DIAGNOSIS: ΔR distribution of the Pb+Pb DATA signal-region pairs per coarse
+  pair-pT bin with the one-sided 2.5σ upper-tail quantile line, checked for sign / η^pair (9 signed + 5 |η^pair|) dependence; agent
+  addition: centrality dependence (the Pb+Pb ε_ΔR cells are centrality-dependent). (2) APPLIED ε_ΔR plots: exactly what the Pb+Pb
+  crossx / R_AA applies — `PbPbPairTrigEffCrossxEvaluator` (the crossx object itself; OS joint S3/S4 sources own / neighbour-mean /
+  single neighbour / 1, SS 0–80 % in the OS-corrected cells only), Steps 3 AND 4, with the data quantile line. These are the IntNote
+  figures and MUST always follow the live Pb+Pb crossx procedure (never legacy) — reminder recorded for the note-writing agent
+  (academic_writing_workflow.md) together with the pp equivalent. Agent readings: data = Pb+Pb 2023–2026 combined (the crossx years),
+  Tight, the crossx `signal_cuts` + centrality acceptance 0–80 % (RDFBasedHistFillingPbPb::FillHistogramsCrossx), input = the
+  ntuple-processing output `muon_pairs_pbpb_20YY_single_mu4_mindR_0_02.root` (sign2 = OS, sign1 = SS), raw counts; the plotter reads
+  the fit dir the crossx code reads (DrCorrFitDir: nominal unless MCTRIGEFF_DRCORR_FIT_DIR) and compares it with the `pbpb_dr_fit_dir`
+  stamp of every year's crossx output (mismatch = crossx stale vs the plotted fits, printed + provenance.txt; never on the figure — no prose on plots).
 ## Implementation Plan
 | # | Step | § | Review | Status |
 |---|---|---|---|---|
@@ -387,6 +399,22 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 | 17 | Full chain rerun (trig drfit closure recoeff) on the D23 NTP; census + comparison to 2.95 M | §3b–e | /review-plot | DONE (R13; plot review APPROVED it.2 after C4 investigation) |
 
 ## Progress Log
+### 2026-12-09 D30 (session "pbpb dR plots") — Pb+Pb data ΔR window + APPLIED ε_ΔR figures (results R16)
+- NEW plotting_codes/trig_effcy/mc_based/plot_pbpb_dr_signal_region_quantiles.cxx (diagnosis, pp S1 port + centrality panels): rc 0,
+  11 PNG + table in plots/pbpb_trigger_efficiency/mc_based/signal_region_dr_window/, product dimuon_data/pbpb_combined/
+  dr_signal_region_quantiles_pbpb_23_24_25_26_single_mu4_tight.root; selection cross-checked: raw OS counts per year = crossx `_counts`.
+- Utilities/PbPbPairTrigEffCrossxEvaluator.h: EvalSS(step, …) factored out of Eval (the plot entry point); Eval bit-identical
+  (old vs new header, 200k random pairs both signs / all classes, identical stats counters; scratch evt/).
+- NEW plot_pbpb_dr_fit_applied.cxx → plots/pbpb_trigger_efficiency/mc_based/applied_dr_correction/step{3_cross_term,4_single_leg}/
+  (32 PNG = 2 steps × 8 coarse pair-pT bins × barrel/endcap; 6 centrality panels, OS + SS) + provenance.txt (fit dir read vs the
+  crossx stamps: all four years DIFFERENT = frozen 12-03 set → crossx / R_AA stale vs the figures).
+- Driver run_pbpb_overlay_mc_efficiencies.sh: drfit stage (FULL, overlay 24) compiles + runs plot_pbpb_dr_fit_applied after the
+  per-unit plots (fresh-checks provenance.txt); not executed through the driver here (plotter run directly, same call).
+- IntNote rule: academic_writing_workflow.md G4 — the note's ΔR-fit figures are the APPLIED sets (pp + Pb+Pb), regenerated before
+  syncing, provenance mismatch flagged (USER 2026-12-09).
+- /review-plot on the applied set: log .claude/logs/review-plot-20261209-145141-pbpb-applied-dr-fit.md (it.1 FAIL: joint-rejection
+  wording + missing symbol definitions → amended; it.2 APPROVED, INFO only: central-class plateaus 0.86–0.92 below 1 set by
+  the ΔR 0.375–0.5 points, acting only beyond the data window).
 ### 2026-11-25 D22 + D23 code (session "hijing skim"; D22 by a subagent, scratch merged here then deleted)
 - D23: commit 1e86719 (+ worktree branch ntp_frozen_record_20261125 = 29deeba on 839738e): `PythiaAlgCoreT` member
   `overlay_farm_record` (default "merging-record.txt"), ReadOverlayMergingRecord(dir, fname) (basename only), stamp TNamed
@@ -862,6 +890,28 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   NOT D29 (pending D27 item 4).
   Results: R15.
 ## Results & Observations
+### R16 — D30 Pb+Pb signal-region ΔR window + applied ε_ΔR (2026-12-09, session "pbpb dR plots")
+- DATA ΔR window (Pb+Pb 23+24+25+26, HLT_mu4, Tight, 0–80 %, crossx signal_cuts; raw counts OS 44721 / 30454 / 89315 / 83082 per
+  year = the crossx `_counts` h3d integrals EXACTLY; SS 42838 in total): one-sided 2.5σ upper quantile q, OS η^pair/centrality-
+  integrated per coarse pair-pT bin: 0.586, 0.434, 0.325, 0.253, 0.195, 0.158, 0.115, 0.103 (crossx-weighted 0.592 … 0.114) — the
+  same as pp (0.576 … 0.070, pp R6): kinematic. NO centrality dependence (OS 9–12.8 GeV: 0.588 / 0.588 / 0.587 / 0.582 / 0.581 /
+  0.578 from 0–5 to 50–80 %; 12.8–18.2: 0.432–0.438), no η^pair dependence beyond statistics; SS ≈ 0.01 higher than OS in bins 1–4
+  (0.596 vs 0.586, outside the order-statistic bands; pp showed +0.005) — negligible on the fit scale. → ONE line (OS integrated)
+  in the applied figures, as pp. From 18 GeV up the signal never reaches ΔR > 0.33, i.e. only the enhancement region and the
+  approach to C matter (the fits' far-ΔR points only act through C).
+  Macro plot_pbpb_dr_signal_region_quantiles.cxx → plots/pbpb_trigger_efficiency/mc_based/signal_region_dr_window/ (11 PNG + table);
+  product dimuon_data/pbpb_combined/dr_signal_region_quantiles_pbpb_23_24_25_26_single_mu4_tight.root.
+- APPLIED ε_ΔR (plot_pbpb_dr_fit_applied.cxx → plots/pbpb_trigger_efficiency/mc_based/applied_dr_correction/, 32 PNG +
+  provenance.txt): curves = PbPbPairTrigEffCrossxEvaluator::EvalOS / EvalSS (EvalSS factored out of Eval; Eval bit-identical,
+  200k random pairs incl. stats counters). Reads the NOMINAL fit dir (D29 fits); every year's crossx output (12-03) is stamped
+  `frozen_raa202612_dr_correction/` (pre-D29) → provenance.txt flags the crossx / R_AA as stale relative to the figures.
+- **→ USER: the crossx evaluator's routing CHANGES on the D29 fits vs the frozen set (consequence of D29, not of D30; applies at
+  the next crossx refill):** (a) 52.23–74.24 GeV barrel, all 6 classes: 0–80 % fit applied → now REJECTED (D16 GoF p < 1e-3 on
+  the 0–80 % unit) → ε_ΔR = 1; (b) 25.85–36.74 barrel: 50–80 % now jointly rejected with NO accepted neighbour → ε_ΔR = 1 (was
+  its own fit); 30–50 % mean(20–30, 50–80) → the 20–30 % fit alone; (c) 36.74–52.23 barrel: 20–80 % unit now jointly accepted (the
+  R15 one-point-plateau Step-4 cell) → 20–30 / 30–50 / 50–80 % on it instead of the 10–20 % neighbour; (d) 12.79–18.18 endcap
+  50–80 %: own fit (was 30–50 %); (e) SS: 9–12.8 GeV endcap now applied (S4 accepted), 12.8–18.2 GeV endcap no longer (S4
+  rejected). Evaluator census on nominal: 7 (class, cell) with no backup → ε_ΔR = 1 (frozen: 0).
 ### R15 — D29 trigger chain on the full-range N_trk weight (2026-12-07; log 20261207_182028_overlay24)
 - Histograms: in every class inside 0–30 % every Step-1–4 histogram scales by exactly 1.1113 (= full/c050 weight ratio above N = 316) →
   efficiencies bit-identical; 30–50 %: ×1.1088, ε identical to 3 decimals; 50–80 %: weight sum ×0.14 (the c050 tag had w = 1 there),
@@ -1209,6 +1259,12 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-12-09 (session "pbpb dR plots") D30 DONE (/review-plot APPROVED it.2; results R16; USER items in R16). Was: PLAN — (1) NEW plot_pbpb_dr_signal_region_quantiles.cxx (diagnosis; pp S1 port + centrality
+panels; quantile product in the data area); (2) NEW plot_pbpb_dr_fit_applied.cxx: per (Step 3/4, coarse pair-pT bin, |η^pair| cell) one
+PNG, 6 centrality panels, OS + SS overlaid, curve = PbPbPairTrigEffCrossxEvaluator (EvalOS / SS path), points of the serving unit,
+source + form + χ²/ndf + D27 cap per panel, data 2.5σ line; out plots/pbpb_trigger_efficiency/mc_based/applied_dr_correction/;
+(3) wire into run_pbpb_overlay_mc_efficiencies.sh after drfit; /review-plot on the applied set (result plot; quantile set = diagnosis);
+(4) IntNote reminder (pp + Pb+Pb) in academic_writing_workflow.md; docs, INDEX, commit.
 2026-12-07 (session "nTrk full-range weight") D29 DONE — trigger chain + its out-of-driver plots on `frozen20261125_sumkde_full`;
 Progress Log 2026-12-07 D29, R15. WAITING FOR THE USER: R15 one-point-plateau cell; centrality-shape set on retired fits (D27 item 4). Reco chain untouched (stays on frozen20261125_sumkde, awaiting its own update). Not propagated to crossx/R_AA.
 2026-12-07 (session "nTrk full-range weight") D29 PLAN — user: "update all HIJING overlay trigger efficiency plots" with the full-range

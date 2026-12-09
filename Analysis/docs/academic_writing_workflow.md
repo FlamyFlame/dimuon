@@ -104,6 +104,21 @@ pre-flight/post-flight steps. A standalone support command can also be run alone
       `/sync-note-figures` provenance manifest shows source not newer than the copy,
       source present, and the figure is listed in the manifest.
 - [ ] Axis labels readable; units present; ATLAS style; no misleading scale. *(M7.)*
+- [ ] **ΔR trigger-correction figures = the APPLIED ε_ΔR only (USER 2026-12-09, BLOCKING).** The note's ΔR-fit
+      figures (pp 2mu4 ε_ΔR; Pb+Pb mu4 ε_ΔR^cross Step 3 and ε_ΔR^single Step 4) MUST be the "applied" sets, which
+      draw the crossx evaluator itself and so always follow the LIVE dR-fit procedure of the crossx / R_AA — never a
+      per-unit fit study, a retired grouping (3/9 |η^pair| for Pb+Pb, the removed pp inclusive fit), a backup dir, or a
+      legacy procedure:
+      - pp: `plotting_codes/trig_effcy/mc_based/plot_dr_fit_applied.cxx` (PairTrigEffCrossxEvaluator, D11 cascade) →
+        `plots/pp_trigger_efficiency/mc_based/step3_dr_fit/applied/`; data ΔR window from
+        `plot_dr_signal_region_quantiles.cxx` (`.../step3_dr_fit/signal_region_dr_window/`).
+      - Pb+Pb: `plot_pbpb_dr_fit_applied.cxx` (PbPbPairTrigEffCrossxEvaluator) →
+        `plots/pbpb_trigger_efficiency/mc_based/applied_dr_correction/step{3_cross_term,4_single_leg}/`; data ΔR window
+        from `plot_pbpb_dr_signal_region_quantiles.cxx` (`.../mc_based/signal_region_dr_window/`).
+      Before syncing: REGENERATE both applied sets (and the window products if the data NTuples or the selection changed),
+      then read `applied_dr_correction/provenance.txt` (Pb+Pb): if the crossx outputs were filled with other fits /
+      procedure than plotted, the note's R_AA and these figures disagree — flag it (G7), do not paper over it. Any change
+      to the ΔR fit procedure, cell routing, or fit form is a reason to resync these figures.
 
 ### G5 — Reviewer loop (anti-sycophancy)  (`/review-note` · `/review-paper`)
 - [ ] Reviewer subagent pre-commits its expected criteria/red-flags **before**
