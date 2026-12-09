@@ -23,6 +23,7 @@
 #            on the barrel / endcap |eta^pair| cells (nocorr_2eta): OPPOSITE sign in every centrality unit, SAME sign in 0-80 % (+ the
 #            pair-pT-integrated nocorr_2eta_ptint, both signs, 0-80 %) for the same-sign study; plots plot_pbpb_dr_fits_d18 (os + ss, with
 #            the D20 applied status per cell; ss_applied = the same-sign correction after joint S3/S4 rejection, BOTH forms (nominal, form_syst; user 2026-11-25), D20 (iv)).
+#            + plot_pbpb_dr_fit_applied (D30): the APPLIED eps_dR of the Pb+Pb crossx (IntNote figures).
 #            TEST: run_dr_correction_fits.sh Step 3 (expo, polyu_fixedRp, interp) x SS, OS x nocorr / nocorr_9eta + Step-4 fits
 #            (interp both modes, expo nocorr; OS + SS) and their plots (Step 4: view dr0_2 only)
 #   closure  [FULL only] FillPbPbMCTrigEffClosure (union eps_single (eps1+eps2) - eps1 eps2 eps_cross on the D20 cells: series no-dR,
@@ -94,7 +95,7 @@ compile(){ run "$1" "compile_${2%%.*}" -e ".L $2+"; }
 has trig    && { compile "$R" FillMCTrigEffHists.cxx; compile "$R" FitMCSinglesEffcy.cxx; }
 has drfit   && { compile "$M" fit_dr_corrections.cxx; compile "$M" plot_mc_trig_eff.cxx; }   # Stage 1 = plot_mc_trig_eff
 has drfit   && $IS_TEST && compile "$M" plot_dr_correction_fits.cxx
-has drfit   && ! $IS_TEST && { compile "$M" merge_pbpb_dr_ctr_hists.cxx; compile "$M" plot_pbpb_dr_fits_d18.cxx; }
+has drfit   && ! $IS_TEST && { compile "$M" merge_pbpb_dr_ctr_hists.cxx; compile "$M" plot_pbpb_dr_fits_d18.cxx; compile "$M" plot_pbpb_dr_fit_applied.cxx; }
 if has closure && ! $IS_TEST; then
   for m in FillPbPbMCTrigEffClosure.cxx; do compile "$R" $m; done
   for m in plot_pbpb_mc_trig_eff_closure.cxx plot_pbpb_mc_trig_eff_closure_views.cxx; do compile "$M" $m; done
@@ -180,6 +181,14 @@ if has drfit && ! $IS_TEST; then log "== drfit (FULL, D18)"
   for st in 3 4; do for r in nominal form_syst; do   # D20 (iv): the same-sign correction as applied, BOTH forms (user 2026-11-25)
     run "$M" "plot_d20_ss_applied_${st}_$r" "plot_pbpb_dr_fits_d18.cxx+($st, \"$r\", \"ss_applied\")"
   done; done
+  # D30 (USER 2026-12-09): the APPLIED eps_dR (Steps 3 + 4, both signs) = PbPbPairTrigEffCrossxEvaluator itself, i.e. what the Pb+Pb
+  # crossx / R_AA applies with THESE fits -- the internal-note figures (academic_writing_workflow.md G4). Needs the data dR-window
+  # product of plot_pbpb_dr_signal_region_quantiles.cxx (data-side; rerun that only when the data NTuples / selection change).
+  # Reads the nominal fit dir unless MCTRIGEFF_DRCORR_FIT_DIR is set; provenance.txt compares it with the crossx output stamps.
+  if [[ "$OVERLAY_KEY" == "overlay" && "$OVERLAY_YEAR" == "24" ]]; then
+    run "$M" "plot_d30_applied" "plot_pbpb_dr_fit_applied.cxx+"
+    fresh "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based/applied_dr_correction/provenance.txt"
+  fi
 fi
 
 if has drfit && $IS_TEST; then log "== drfit (TEST, legacy methods)"

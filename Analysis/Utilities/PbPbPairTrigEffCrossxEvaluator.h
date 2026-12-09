@@ -150,6 +150,18 @@ struct PbPbPairTrigEffCrossxEvaluator {
         }
     }
 
+    // eps_dR of one step for a SAME-SIGN pair (centrality-independent: the 0-80 % SS fits). D10 (USER 2026-12-03): the SAME
+    // high-pT restriction as OS -- SS fits only in the OS-corrected (pT, |eta|) cells; *restricted set when it does not apply.
+    // Also the entry point of the applied-eps_dR figures (plot_pbpb_dr_fit_applied.cxx), so they draw what Eval applies.
+    double EvalSS(int step, double dr, double pair_pt, double pair_eta, bool* restricted = nullptr)
+    {
+        const int ib = pt_axis->FindBin(pair_pt);
+        const int iz = (std::fabs(pair_eta) < EtaCellUpEdgeBarrel()) ? 1 : 2;
+        if (ib >= 1 && ib <= kDrCorrD20NPtBins && OSCellCorrected(ib, iz)) return ss.Eval(step, dr, pair_pt, pair_eta);
+        if (restricted) *restricted = true;
+        return 1.0;
+    }
+
     // eps^pair (capped at 1). e1, e2 = data single-muon mu4 efficiencies; c = centrality class index (0..n_classes-1).
     double Eval(double dr, double pair_pt, double pair_eta, double e1, double e2, int c, bool same_sign)
     {
@@ -157,13 +169,10 @@ struct PbPbPairTrigEffCrossxEvaluator {
         if (c < 0 || c >= n_classes) throw std::runtime_error("PbPbPairTrigEffCrossxEvaluator: centrality class out of range");
         double f3, f4;
         if (same_sign) {
-            // D10 (USER 2026-12-03): the SAME high-pT restriction as OS -- SS fits only in the OS-corrected (pT, |eta|) cells
             ++n_ss;
-            const int ib = pt_axis->FindBin(pair_pt);
-            const int iz = (std::fabs(pair_eta) < EtaCellUpEdgeBarrel()) ? 1 : 2;
-            if (ib >= 1 && ib <= kDrCorrD20NPtBins && OSCellCorrected(ib, iz)) {
-                f3 = ss.Eval(3, dr, pair_pt, pair_eta); f4 = ss.Eval(4, dr, pair_pt, pair_eta);
-            } else { f3 = f4 = 1.0; ++n_ss_restricted; }
+            bool restricted = false;
+            f3 = EvalSS(3, dr, pair_pt, pair_eta, &restricted); f4 = EvalSS(4, dr, pair_pt, pair_eta);
+            if (restricted) ++n_ss_restricted;
         }
         else { f3 = EvalOS(3, c, dr, pair_pt, pair_eta); f4 = EvalOS(4, c, dr, pair_pt, pair_eta); }
         double p = f4 * (e1 + e2) - e1 * e2 * f3;
