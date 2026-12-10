@@ -5,6 +5,7 @@
 #include "../Utilities/PairTrigEffCrossxEvaluator.h"
 #include "../Utilities/Mu4FineQEta.h"
 #include "../Utilities/PairRecoEffRecoBinnedEvaluator.h"
+#include "../Utilities/PPJetTrigConfig.h"
 
 void RDFBasedHistFillingPP::SetIOPathsHook(){
     infile_var1D_json = "var1D_pp.json";
@@ -13,6 +14,21 @@ void RDFBasedHistFillingPP::SetIOPathsHook(){
     // NOMINAL/crossx (2mu4, trigger_mode==3) prefers the V1 file (_mindR_0_02, empty res suffix);
     // TRIGGER-EFFICIENCY (single mu4) prefers _res_cut_v2 (V2). V1==V2 after the signal selection;
     // they differ only for generic / low-mass (0–4 GeV) histograms.
+    if (jettrig_sample) { // pp24 jet-triggered sample, method 2 (pp24_jettrig_mu4_dr_data_check.md D2): I/O only
+        if (run_year != 24 || trigger_mode != 1 || !trigger_effcy_calc || low_mass_template_calc || !pair_reco_eff_rw.empty()
+            || !apply_fiducial_gap_cut || isForSoumya)
+            throw std::runtime_error("RDFBasedHistFillingPP: jettrig_sample = the nominal mu4 tag-and-probe only "
+                                     "(run_year 24, trigger_mode 1, gap cut on, no template/crossx/reweighting options)");
+        const std::string in = JetTrigCfg::NtpFile("muon_pairs", base_trig_suffix);
+        if (gSystem->AccessPathName(in.c_str()))
+            throw std::runtime_error("RDFBasedHistFillingPP: jet-triggered input not found: " + in);
+        input_files.push_back(in);
+        output_file = JetTrigCfg::Dir() + "histograms_real_pairs_pp_2024_jettrig" + out_file_suffix + ".root";
+        if (output_file != JetTrigCfg::TagProbeHistFile(isTight))
+            throw std::runtime_error("RDFBasedHistFillingPP: jet output " + output_file + " != JetTrigCfg::TagProbeHistFile() "
+                                     + JetTrigCfg::TagProbeHistFile(isTight) + " (suffix convention changed?)");
+        return;
+    }
     const std::string pp_base =
         "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/muon_pairs_pp_2024" + base_trig_suffix;
     std::string in_path;

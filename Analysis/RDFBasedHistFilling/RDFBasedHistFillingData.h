@@ -348,6 +348,11 @@ public:
     // Nominal crossx pass only.
     std::string pair_reco_eff_rw = "";
 
+    // pp24 JET-TRIGGERED sample (docs/tracking/pp24_jettrig_mu4_dr_data_check.md D2): trigger_mode 1 ONLY = the NOMINAL
+    // mu4 tag-and-probe P(2mu4 | mu4, dR > 0.8) on the jet-sample pairs (method 2). Switches ONLY the I/O to
+    // JetTrigCfg::Dir() (Utilities/PPJetTrigConfig.h); every selection is the nominal one.
+    bool jettrig_sample = false;
+
     explicit RDFBasedHistFillingPP(int run_year_input, bool isForSoumya_input = false)
     : RDFBasedHistFillingData (run_year_input, isForSoumya_input){
         std::cout << "constructor for pp called" << std::endl; 
