@@ -9,6 +9,7 @@ pipeline structure:
 |--------|---------|
 | `pipeline_pp_crossx.sh` | Crossx/nominal: mass spectra, differential distributions (trigger_mode=3, 2mu4) |
 | `pipeline_pp_trig_eff.sh` | Single-muon trigger efficiency (trigger_mode=1, single_mu4, erf+log fitting) |
+| `pipeline_pp_jettrig_trig_eff.sh` | JET-TRIGGERED pp24 sample (no muon trigger): data check of the mu4 efficiency (2 methods vs nominal) and RAW data 2mu4 ε_ΔR vs MC. Not a crossx input. See the section at the end |
 
 Unlike PbPb, PP has **no event selection** (no ZDC, no FCal centrality, no
 nTrk_HITight, no preamp cuts) and **no centrality binning**. The only pp event-level
@@ -149,3 +150,52 @@ on triggered samples, same as PbPb. The code exists as reference only.
 13 condor jobs per pipeline (12 pp24 parts from the May 2026 skim + part13, the Sep-2026
 recovery of run 488534, first NTuple-processed in the 2026-10-13 rerun). Queue count is set in
 both pipeline scripts (`QUEUE_COUNT`), the `.sub` files and `PPExtras.c` (`file_batch_max`).
+
+
+## Pipeline 3: Jet-triggered sample, trigger-efficiency data check (`pipeline_pp_jettrig_trig_eff.sh`)
+
+Tracking doc (the reasoning): `docs/tracking/pp24_jettrig_mu4_dr_data_check.md`. Skim:
+`docs/tracking/pp24_jet_triggered_dimuon_skim.md` (`physics_Main`, OR of jet-only chains, ≥ 2 reco muons, run mode `pp2024jet`).
+
+- **Purpose.** Events not selected by any muon trigger. This allows (1) the mu4 efficiency measured directly,
+  P[mu4 | offline Tight muon] (prescale-weighted: HLT_mu4_L1MU3V is prescaled in pp24, total L1×HLT prescale per LB ≈ 1–50, up to 2588), and by the nominal
+  tag-and-probe P(2mu4 | mu4, ΔR > 0.8), both compared with the nominal fit; (2) RAW data ε_ΔR with the MC Step-3 inverse
+  weight (nominal data mu4 fits; selection = `MCTrigEffPairSel::Step3PairSelection` verbatim), compared with the pp MC
+  raw values and the APPLIED (crossx) fits. No fit on data, no crossx.
+- **One I/O definition:** `Utilities/PPJetTrigConfig.h` (dir `pp_2024_jettrig/`, never `pp_2024/`; env `JETTRIG_DIR` =
+  dev/stand-in override only; dev plots go to `jettrig_check_devtest/`).
+- **Stages.**
+  1. NTuple: `NTupleProcessingCode/run_pp_24_jettrig.sh <part> <tp|pairs|singles>`, PPAnalysis with `jettrig_sample = true`.
+     The three passes run in parallel locally:
+     - `tp` = trigger_mode 1 pairs;
+     - `pairs` = trigger_mode 0 pairs (suffix `_notrig`);
+     - `singles` = trigger_mode 0 single-muon tree.
+     Extra event branches: `ev_pass_HLT_mu4`, `ev_pass_HLT_2mu4`, `ev_mu4_prescale`.
+  2. hadd per pass.
+  3. `RDFBasedHistFillingPP(24)` with `trigger_mode = 1`, `jettrig_sample = true` (the nominal tag-and-probe, I/O only).
+  4. `RDFBasedHistFilling/FillPPJetTrigEffHists.cxx` (method 1 + data Step-3 hists).
+  5. Plots `plotting_codes/trig_effcy/jettrig/plot_jettrig_mu4_compare.cxx`, `plot_jettrig_dr_data_vs_mc.cxx`.
+- **Options** (env vars):
+  - `SKIP_NTP=1`: reuse the hadded NTuple outputs, checked for integrity and objects;
+  - `SKIP_RDF=1`: reuse the Stage-3/4 hist files, checked the same way, plus the tripwires;
+  - `JET_PARTS` (default 4), `NEVENTS_MAX` (0 = all), `RDF_NTHREADS` (2, Stage 3 only);
+  - `WP=tight|medium` (default tight; Stages 3–5; `docs/muon_wp_registry.md`);
+  - `JETTRIG_DIR`: a dev/stand-in directory under the data area, never `pp_2024/` or below it. Its plots go to
+    `jettrig_check_devtest[_medium_wp]/`.
+- **Outputs** (`pp_2024_jettrig/`):
+  - NTuple: `muon_pairs_pp_2024_jettrig_{single_mu4,notrig}_mindR_0_02_res_cut_v2.root`,
+    `single_muon_trees_pp_2024_jettrig_notrig_mindR_0_02_res_cut_v2.root`;
+  - Stage 3: `histograms_real_pairs_pp_2024_jettrig_single_mu4_coarse_q_eta_bin_qeta_fid[_medium_wp].root`;
+  - Stage 4: `jettrig_trig_eff_hists_{tight,medium}.root`;
+  - logs: `logs/`;
+  - plots: `plots/pp_trigger_efficiency/jettrig_check[_medium_wp]/{mu4/, dr/9eta/{os,ss}/, dr/3eta/{os,ss}/}`.
+- **Verify / re-run.**
+  - Every stage is validated by artefact: fresh, non-zombie, required trees/histograms non-empty.
+  - Tripwires: the TNamed `jettrig_tripwires` in the Stage-4 file must read 0 for all three counts (prescale ≤ 0;
+    mu4 match without the HLT_mu4 decision; pass2mu4 without the HLT_2mu4 decision).
+  - Tight produces 12 mu4 PNGs (2 charges × 6 groups of 0.1 q·η bins) and 32 ΔR PNGs (2 groupings × 2 signs × 8 coarse
+    pair-pT bins). Medium produces fewer mu4 PNGs (coarse q·η list).
+  - Medium ΔR plots are REFUSED until the pp MC Medium ε_ΔR fits are regenerated on the 9 GeV pair-pT axis (tracking
+    doc R3). Until then a `WP=medium` run ends in a Stage-5 failure (non-zero rc), after the Medium mu4 PNGs are written.
+  - Re-run only the plots: `SKIP_NTP=1 SKIP_RDF=1`. Re-run the RDF and the plots: `SKIP_NTP=1`.
+  - Inspect `<dir>/logs/{ntp_part*_*,hadd_*,rdf_tagprobe,fill_jettrig_eff,plot_jettrig_*}.log`.

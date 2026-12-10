@@ -69,6 +69,20 @@ branch `MuonObj` = `MuonPbPb`) + bookkeeping histogram `h_single_mu_only_evt_cou
 Produced 2026-11-13 for Pb+Pb 2024 only (hadded `single_muon_trees_pbpb_2024_single_mu4_mindR_0_02[_tight]_single_mu_only_evts.root`:
 Medium 34 653 842 muons, Tight 32 803 538; ≥ 84 k muons in every 5 % centrality class up to 85 %).
 
+## pp24 jet-triggered sample (`jettrig_sample`)
+
+The trigger-efficiency DATA check on events selected by jet-only triggers + ≥ 2 reco muons, i.e. by NO muon trigger
+(`docs/tracking/pp24_jettrig_mu4_dr_data_check.md`; skim `pp24_jet_triggered_dimuon_skim.md`). Flag
+`PPAnalysis::jettrig_sample = true`: pp 24 only, `trigger_mode` 0 or 1, incompatible with `isMinBias`. It switches only
+I/O and bookkeeping; every selection is the nominal trig-eff one.
+- Input `pp_2024_jettrig/data_pp24jet_part<N>.root` (N ≤ `PPExtras::kJetTrigFileBatchMax`); outputs in the same
+  directory, with run suffix `_pp_2024_jettrig`. Mode 0 gets the suffix `_notrig`, not `_min_bias`. The single-muon pass
+  writes its own `hists_cut_acceptance_single_muon_trees_*`.
+- Extra event-level branches beside `MuonObj` / `MuonPairObj`: `ev_pass_HLT_mu4`, `ev_pass_HLT_2mu4`, `ev_mu4_prescale`
+  (from the skim's `f_HLT_mu4_L1MU3V_prescale`). The single-muon pass throws without it.
+- One I/O definition: `Utilities/PPJetTrigConfig.h`. Env `JETTRIG_DIR` overrides the directory for dev/stand-in tests only.
+- Usage: `run_pp_24_jettrig.sh <part> <tp|pairs|singles>`, or `pipelines/pipeline_pp_jettrig_trig_eff.sh`.
+
 ## PbPb event selection
 
 **Five cuts, applied in this order.** The order and the names are fixed by the

@@ -86,6 +86,18 @@ sites (marked ⚠) move the number; **cosmetic** sites (labels) do not but must 
   The info line on the canvas is built from `run_year` and the WP, so it cannot go stale
   against the file actually read. Same ⚠ as above: the Medium data file does not exist yet.
   (Added 2026-09-03, `docs/tracking/pp24_stats_and_powheg_fullsim_compr.md`.)
+- **pp24 jet-triggered trigger-efficiency DATA check** (`docs/tracking/pp24_jettrig_mu4_dr_data_check.md`). One switch,
+  **default Tight**, `WP=tight|medium` in `pipelines/pipeline_pp_jettrig_trig_eff.sh`. It reaches every site:
+  - `RDFBasedHistFillingPP::isTight` with `jettrig_sample` (method 2; output `..._qeta_fid[_medium_wp].root`);
+  - `FillPPJetTrigEffHists.cxx(bool use_tight_wp)`:
+    - pair WP: `pair_pass_tight`, or every NTuple pair for Medium;
+    - method-1 probe bit: 16 or 8;
+    - inverse-weight fit: `PPDataFitFile("" | "_medium_wp")`;
+    - output `jettrig_trig_eff_hists_{tight,medium}.root`;
+  - `plot_jettrig_mu4_compare.cxx(bool)` and `plot_jettrig_dr_data_vs_mc.cxx(bool)`: the nominal fit / hist file, the
+    MC Step-3 hists and the applied fits are all at that WP; plots go to `jettrig_check[_medium_wp]/`.
+  The NTuple jet mode is WP-independent: Medium pairs, with the Tight flags stored. Medium nominal mu4 fits are on the
+  coarse q·η list, so the Medium mu4 figure uses those ranges (`Mu4FineQEta::RangesOf`). (Added 2026-12-10.)
 
 ### 4. Reco-efficiency ⚠ (Tight input EXISTS; active placeholder built from MEDIUM)
 - Active placeholder: `plotting_codes/reco_effcy/build_run2_reco_eff_placeholder.C:85` reads
