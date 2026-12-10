@@ -132,6 +132,7 @@ Try other strong candidates; recommend the best and most physical one, judged on
     ≈ 500 χ², E vs D); (ii) its tail b·a·c/pT keeps a slope to 60 GeV (46 % of curves change > 0.02 between 30 and 60 GeV at c ≤ 10).
     A lower bound c > 10 makes the 1/pT tail LONGER (worse). Any 1/pT-tail form (U, R = two-term rational) loses to the exponential
     approach; Hill (H, tail (c/pT)^n) is between; a curvature (1/pT) Fermi is worse than the pT Fermi.
+- 2026-12-10 PROPAGATED (USER 2026-12-10, crossx_raa_propagation_20261210.md): fp_D_l8_w2_d03 is the Pb+Pb crossx / R_AA data mu4 (RDFBasedHistFillingPbPb.cxx kPbPbMu4IsoMethod), replacing split_sb_d03; effect on the Pb+Pb yield ≤ 0.05 % except 50–80 % −0.45 %. /review-plot of the fullpt plot sets still not run.
   * RECOMMENDED: D = A/[1 + exp((x0 − pT)/w)] × [1 + b u + d u²], u = exp(−(pT − 4)/λ), λ ≤ 8 GeV, w ≤ 2 GeV, joint 6-class fit with
     ε̂_j ≥ ε̂_i − 0.03 over 4.5–80 GeV (tag fp_D_l8_w2_d03). = the existing default form with the two physical bounds: λ ≤ 8 makes every
     curve flat above ~30 GeV (u(30) = 0.04); w ≤ 2 removes the slow-Fermi channel to a high-pT slope. Cost vs λ ≤ 15: Δχ² ≈ +5…+15/sample

@@ -135,6 +135,7 @@ USER 2026-12-03:
   (χ² 6.4/6, f(0) 0.29 vs first point 0.46±0.06 — free [0,1] fit 100/16) and SS [18.2,25.8)×(2,2.2) on [0,0.5] (7.7/6). OS [105.5,150)×(0.5,1)
   and SS [105.5,150)×(−1,−0.5) contain DEGENERATE-ERROR points (0.0136 ± 0.0135, 0.099 ± 0.041, 1.23 ± 0.0135: few heavy events, conditional
   binomial variance estimated from the fired events only) that dominate any χ² fit → see R1.
+- 2026-12-10 PROPAGATED (crossx_raa_propagation_20261210.md): pp crossx (12-10 02:00, pinned dr_correction_fitrange_window_add0p4/) replotted (stage 6, stage 8) and in R_AA; closure made while nominal == window set snapshotted to mc_trig_eff/backup/closure_window_add0p4_20261210/. pp integrated ×1.0023 vs the 12-03 file.
 
 ## Results & Observations
 - Closure after T = 0.5 (stitch stages 4–8 rerun 2026-12-07, inclusive, cascade, 9-η, all pT): OS all-pairs 1.0019 → 1.0005, OS signal

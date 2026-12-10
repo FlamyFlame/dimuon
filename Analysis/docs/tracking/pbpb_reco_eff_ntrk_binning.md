@@ -146,6 +146,7 @@ None (step 4 is gated on user approval).
   and `proposal_10bins/reco_binned/eff_vs_ntrk_in_pair_pt_coarse_bins.png` (edges from PbPbRecoEffNtrkBins.h, open class closed at
   4000 as before). Truth-binned pT panels were already on the 8 coarse bins. Panels ≥ 25.85 GeV (1:1 fine = coarse) identical to the 15-panel plots.
 
+- 2026-12-10 PROPAGATED (USER 2026-12-10, crossx_raa_propagation_20261210.md): SF_2024 products per N_trk class built and read by the Pb+Pb crossx (lookup by the event's ntrk_HItight). Builder fix DD6: write_nodes now includes overlay_ntrk (the 12-07 products were CELL-WISE; SF products rebuilt interpolated; MC-only ntrk products still cell-wise until the next production). R4 excess not corrected (USER: later, offline). Effect on the Pb+Pb yield: +1.2 % (0–5 %) … −0.5 % (50–80 %).
 ## Results & Observations
 ### R1 — ε_reco(N_trk) shape (step 2)
 - PLATEAU for N_trk ≲ 900 (inclusive ε 0.455–0.465 over 0–870 in the 20 exploratory bins), then a near-LINEAR decrease to 0.353 at

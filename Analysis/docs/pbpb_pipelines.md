@@ -122,6 +122,14 @@ histograms are also saved with `_no_trig_corr` suffix for comparison.
   available year files, sums histograms, and produces combined PbPb plots
 - PbPb crossx plots are always combined across all years; per-year plots
   are not produced
+- Efficiencies applied (2026-12-10, `docs/tracking/crossx_raa_propagation_20261210.md` §2; PRELIMINARY):
+  trigger = union ε_ΔR^(4)(ε1+ε2) − ε1ε2 ε_ΔR^(3) per CENTRALITY class, ε_i = the year's data mu4 fit
+  `trig_eff_fit_form_study_0p1_q_eta/single_mu_effcy_pT_fit_iso_<kPbPbMu4IsoMethod>.root` (= `fp_D_l8_w2_d03`),
+  ε_ΔR = overlay FULL fits read from `DrCorrFitDir` (nominal `mc_trig_eff/dr_correction/`, or the env
+  `MCTRIGEFF_DRCORR_FIT_DIR` pin — the 12-10 refill pinned the D29 set `mc_trig_eff/backup_pre_d31_20261210/dr_correction/`;
+  the scripts do NOT set it, so export it when the nominal dir is being refitted); reco = overlay FULL SF_2024 product of the
+  event's **N_trk^{HI Tight} class** (`PbPbRecoEffNtrkBins.h`, branch `ntrk_HItight`, stamps checked), no reweighting.
+  Every output carries the stamps `pbpb_mu4_fit_file`, `pbpb_dr_fit_dir`, `pbpb_reco_eff_products`, `pbpb_reco_eff_version`.
 
 ### OS-SS subtracted TAA-weighted / counts crossx (optional add-on, not a pipeline stage)
 
