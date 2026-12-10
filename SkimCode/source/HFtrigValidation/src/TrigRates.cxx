@@ -4,6 +4,7 @@
 #include "HFtrigValidation/Module_Jets.h"
 
 
+#include <set>
 #include <GaudiKernel/ITHistSvc.h>
 #include <GaudiKernel/ServiceHandle.h>
 
@@ -74,6 +75,7 @@ TrigRates::TrigRates(const std::string& name, ISvcLocator* pSvcLocator)
   declareProperty("StoreAllEvents"        ,  m_StoreAllEvents              =true          );//true,false
   declareProperty("EventFilterChains"     ,  m_event_filter_chains         =""            );//"" = keep events passing the OR of all stored chains
   declareProperty("MinNumMuons"           ,  m_min_num_muons               =0             );//min #entries of the Muons container; 0 = off
+  declareProperty("StorePrescaleChains"   ,  m_store_prescale_chains       =""            );//chains whose f_*_prescale / b_*_isPrescaled branches are written; "" = none
   declareProperty("UseTrigger"            ,  m_use_trigger                 =true          );//true,false
   declareProperty("StoreMCWeightNames"    ,  m_store_MC_weight_names       =false         );//true,false; should always be false for data
   declareProperty("StoreL1Decision"       ,  m_store_L1                    =0             );//set to 1 for storing L1 TBP/TAP/TAV values 
@@ -521,6 +523,17 @@ void TrigRates::AddTriggerBranches(){
    if(m_store_single_muon   ) TriggerList.insert(TriggerList.end(),m_ListOfMuonTriggers.begin()  ,m_ListOfMuonTriggers.end()  );
    if(m_store_acoplanar_muon) TriggerList.insert(TriggerList.end(),m_ListOfDiMuonTriggers.begin(),m_ListOfDiMuonTriggers.end());
 
+   std::set<std::string> prescale_chains;
+   if(m_store_prescale_chains!=""){
+     for(auto &trig : m_trigTool->getChainGroup(m_store_prescale_chains)->getListOfTriggers()){
+       prescale_chains.insert(trig);
+       ATH_MSG_INFO("Store-prescale Trigger : "<<trig.c_str());
+     }
+     if(prescale_chains.empty()){
+       ATH_MSG_ERROR("StorePrescaleChains resolves to NO configured chain: "<<m_store_prescale_chains);
+       throw std::runtime_error("StorePrescaleChains resolves to no configured chain");
+     }
+   }
    for(auto trigger_name: TriggerList){
       //Branch storing trigger decision
       std::string BranchName="b_";BranchName+=trigger_name;
@@ -529,18 +542,19 @@ void TrigRates::AddTriggerBranches(){
 
       bool save =false;
       bool save1=false;
+      const bool savePS = prescale_chains.count(trigger_name)>0;//prescale + isPrescaled only (StorePrescaleChains)
       if(m_store_L1) save1=true;
       //if(trigger_name.find("mu4")!=std::string::npos) save=true;
 
       //Branch storing trigger prescale
       std::string BranchName1="f_"+trigger_name+"_prescale";
       std::string BranchType1=BranchName1+"/F";
-      if(save) m_OutTree->Branch(BranchName1.c_str(), &m_trigger_prescale_Value[itrig],BranchType1.c_str());
+      if(save || savePS) m_OutTree->Branch(BranchName1.c_str(), &m_trigger_prescale_Value[itrig],BranchType1.c_str());
 
       //Branch storing if trigger was prescaled in this event
       BranchName1="b_"+trigger_name+"_isPrescaled";
       BranchType1=BranchName1+"/O";
-      if(save) m_OutTree->Branch(BranchName1.c_str(), &m_trigger_isPrescaled_Flag[itrig],BranchType1.c_str());
+      if(save || savePS) m_OutTree->Branch(BranchName1.c_str(), &m_trigger_isPrescaled_Flag[itrig],BranchType1.c_str());
 
       //Branch storing L1-trigger before prescale in this event
       BranchName1="b_"+trigger_name+"_L1TBP";

@@ -135,6 +135,7 @@ GRL = []
 MinBias_triggers = []
 EventFilter_triggers = []   # non-empty => keep events passing the OR of THESE chains only (TrigRates EventFilterChains)
 MinNumMuons = 0             # TrigRates MinNumMuons (min #entries of the offline Muons container)
+Prescale_triggers = []      # TrigRates StorePrescaleChains: chains whose f_*_prescale / b_*_isPrescaled branches are written
 Muon_triggers = []
 DiMuon_triggers = []
 
@@ -274,6 +275,9 @@ elif do_pp2024:
 		"HLT_j80_0eta290_020jvt_bgn260_pf_ftf_L1jJ60",
 		"HLT_j80_0eta290_020jvt_boffperf_pf_ftf_L1jJ60"]
 		MinNumMuons = 2
+		# Per-event prescale of the PRESCALED single-muon chain (the jet-sample mu4 efficiency weights each matched
+		# muon by it; USER 2026-12-09); 2mu4 (unprescaled) stored as the PS = 1 sanity reference.
+		Prescale_triggers = ["HLT_mu4_L1MU3V", "HLT_2mu4_L12MU3V"]
 elif do_pp_MC_fullsim_24:
 	dataSource = 'geant4'
 	InputFile = "/eos/user/y/yuhang/data/mc_powheg_fullsim/example_fullsim_AOD_files/AOD.36949837._016835.pool.root.1"
@@ -392,6 +396,7 @@ def build_cfg(evt_max=1000):
 	alg.DiMuonTriggerChains = "|".join(DiMuon_triggers)
 	alg.EventFilterChains = "|".join(EventFilter_triggers)
 	alg.MinNumMuons = MinNumMuons
+	alg.StorePrescaleChains = "|".join(Prescale_triggers)
 	alg.StoreEventInfo = 1
 	# StoreTracks bitmap: 1=trk_numqual only (all+PPMinBias+HILoose+HITight counts, with and without pt>400 cut)
 	#                     1+2=also per-track vectors (pt/eta/phi/charge/quality)

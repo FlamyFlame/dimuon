@@ -4,7 +4,7 @@
 # Tracking doc: Analysis/docs/tracking/pp24_jet_triggered_dimuon_skim.md
 # Usage (from SkimCode/run_24pp, after `source ../setup_25.sh && lsetup panda`):  bash grid_sub_jettrig.sh <part> [<part> ...]
 # outDS contains "pp2024jet" -> grid_monitor maps it to pp_2024_jettrig/data_pp24jet_partN.root (never pp_2024/).
-VER=v1
+VER=v2
 for part in "$@"; do
   pathena --trf "TRIGRATES_RUNMODE=pp2024jet athena.py TrigRates_CA.py --filesInput=%IN --evtMax=-1" \
           --inDsTxt InDstxt_PP2024jet_part${part}.txt \

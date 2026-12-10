@@ -444,6 +444,9 @@ private:
    std::string m_event_filter_chains = "";
    // Optional minimum number of entries in the offline Muons container (0 = no requirement).
    int         m_min_num_muons = 0;
+   // Optional chains (regex group, "" = none) whose per-event prescale (f_<chain>_prescale) and
+   // isPrescaled flag (b_<chain>_isPrescaled) are written; all other chains keep these branches off.
+   std::string m_store_prescale_chains = "";
    bool        m_StoreAllEvents = true;     //=true then store all events,=false then store events that pass atleast one of the configured triggers
 
 
