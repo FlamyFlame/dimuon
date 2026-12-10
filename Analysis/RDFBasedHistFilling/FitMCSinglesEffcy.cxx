@@ -238,6 +238,10 @@ void FitMCSinglesEffcy(const std::string& sample = "pp", bool use_tight_wp = tru
     // sf_closure: the SF ≡ 1 closure variant of the corrected chain (see FillMCTrigEffHists).
     const std::string corr_suf = corrected_mc ? (sf_closure ? "_corrected_sfclosure" : "_corrected")
                                               : "";
+    // the variant singles (MCTRIGEFF_MU4_SINGLES_VARIANT) are converted joint-fit curves (make_mc_mu4_singles_variant_files.cxx):
+    // a refit here would silently overwrite them with per-class fits
+    if (!DrCorrMu4SinglesVariant().empty())
+        throw std::runtime_error("FitMCSinglesEffcy: MCTRIGEFF_MU4_SINGLES_VARIANT is set -- the variant singles are not refitted; unset it");
     const std::string infile_name  = DrCorrHistFile(cfg, use_tight_wp, corr_suf);
     const std::string outfile_name = DrCorrSinglesFitFile(cfg, use_tight_wp, corr_suf);
     gSystem->mkdir(gSystem->DirName(outfile_name.c_str()), kTRUE);

@@ -46,6 +46,7 @@ double ProvValue(TFile* f, const char* key)
 
 void plot_pbpb_dr_fit_centrality_shapes(int step = 3, std::string form = "expo_enh")
 {
+    DrCorrRequireNoMu4Variant("plot_pbpb_dr_fit_centrality_shapes");   // reads overlay chain products, writes a FIXED nominal path
     using namespace DrCtrShapes;
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0); gStyle->SetOptTitle(0);

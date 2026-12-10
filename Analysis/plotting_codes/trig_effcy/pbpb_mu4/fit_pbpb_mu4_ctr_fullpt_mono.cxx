@@ -316,6 +316,7 @@ void fit_pbpb_mu4_ctr_fullpt_mono(const std::string& sample, const std::string& 
     TFile* fL = nullptr; std::vector<TFile*> fmc;
     TH2 *hn[2][kNC], *hd[2][kNC];
     if (mc) {
+        DrCorrRequireNoMu4Variant("fit_pbpb_mu4_ctr_fullpt_mono (MC)");   // inputs = the production singles; output path is fixed
         odir = kMCDir + "fullpt_mono/";
         gSystem->mkdir(odir.c_str(), kTRUE);
         for (int c = 0; c < kNC; ++c) {

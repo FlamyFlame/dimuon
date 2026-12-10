@@ -276,6 +276,7 @@ void plot_pbpb_mu4_centrality_shapes(std::string sample = "mc", std::string vari
         ids.push_back(GetDrCorrSample("overlay", true, 24, k));
         ctrTex.push_back(Form("%d-%d%%", ids[k].ctr_lo, ids[k].ctr_hi));
         if (is_mc && !fullpt) {
+            DrCorrRequireNoMu4Variant("plot_pbpb_mu4_centrality_shapes (MC)");   // nominal MC singles, fixed output path
             fm[k] = Split::Open(DrCorrSinglesFitFile(ids[k], true));
             MCTrigEffBinning::CheckStamp(fm[k], "plot_pbpb_mu4_centrality_shapes (MC)");
             if (!Mu4FineQEta::IsStamped(fm[k])) throw std::runtime_error("MC fit file not Mu4FineQEta-stamped");

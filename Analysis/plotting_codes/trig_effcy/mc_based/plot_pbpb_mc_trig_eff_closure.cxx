@@ -10,6 +10,10 @@
 // (ParamsSet::pair_pt_coarse_bins edges): 9-74.24 GeV, 52.2-150 GeV (fits vs none above 52.23 = the D21 question), 9-150 GeV. Left pad: all opposite-sign pairs; right pad: single-b signal region.
 // Output (PNG): <plots>/pbpb_trigger_efficiency/mc_based/opposite_sign/closure/closure_vs_centrality/closure_vs_centrality_pair_pt_<lo>_<hi>.png
 // Usage: root -l -b -q 'plot_pbpb_mc_trig_eff_closure.cxx+'
+// MU4-SINGLES COMPARISON (opt-in, docs/tracking/pbpb_mu4_fullpt_monotonic_fit.md step 6, USER 2026-12-10): with
+//   MCTRIGEFF_MU4_SINGLES_VARIANT=<v>, 'plot_pbpb_mc_trig_eff_closure.cxx+(true)' draws no-dR and nominal-form dR-corrected closures of
+//   the ORIGINAL chain (production MC mu4 fits; filled markers) and of the VARIANT chain (MC mu4 = <v>, its own dR fits; open markers,
+//   lighter shade). Output: <plots>/pbpb_trigger_efficiency/mu4_singles_<v>/mc_based/opposite_sign/closure/closure_vs_centrality_vs_original/
 // =================================================================================================
 #include <TCanvas.h>
 #include <TFile.h>
@@ -54,7 +58,7 @@ std::pair<double, double> Closure(TFile& f, const std::string& ver, const std::s
     return {R, std::sqrt(std::max(0.0, A - R * B)) / D};
 }
 // the series (D20) and their legend texts; combo_<key> in the file must match (checked)
-struct Series { std::string key, combo, legend; Color_t col; int mk; };
+struct Series { std::string key, combo, legend; Color_t col; int mk; bool orig = false; };
 const std::vector<Series>& AllSeries()
 {
     const std::string nom = DrCorrPbPbNominalForm();
@@ -66,12 +70,22 @@ const std::vector<Series>& AllSeries()
          kMagenta + 1, 21}};
     return v;
 }
+// comparison mode: original vs variant chain, no-dR + nominal form
+std::vector<Series> CompareSeries(const std::string& v)
+{
+    const std::string nom = DrCorrPbPbNominalForm();
+    const std::string cnom = nom + "|" + nom + "|A", lnom = "#DeltaR-corrected (" + DrCorrFormShortText(nom) + ")";
+    return {{"nodr", "", "no #DeltaR correction, original #varepsilon_{mu4}^{MC}", kOrange + 7, 22, true},
+            {"nodr", "", "no #DeltaR correction, #varepsilon_{mu4}^{MC} " + v, kOrange - 3, 26, false},
+            {"optA_nom", cnom, lnom + ", original #varepsilon_{mu4}^{MC}", kBlue + 1, 20, true},
+            {"optA_nom", cnom, lnom + ", #varepsilon_{mu4}^{MC} " + v, kAzure + 6, 24, false}};
+}
 // axis-bin version: one line, starred for 50-80 %; the caveat is the corner footnote kCtrFootnote (D3)
 std::string CtrAxisLabel(int lo, int hi) { return hi == 80 ? Form("%d-%d%%*", lo, hi) : Form("%d-%d%%", lo, hi); }
 const char* kCtrFootnote = DrCorrMCCtrFootnote();
 }  // namespace PbPbClosurePlot
 
-void plot_pbpb_mc_trig_eff_closure()
+void plot_pbpb_mc_trig_eff_closure(bool compare_original = false)
 {
     using namespace PbPbClosurePlot;
     gROOT->SetBatch(kTRUE);
@@ -84,7 +98,9 @@ void plot_pbpb_mc_trig_eff_closure()
     const std::vector<std::pair<int, int>> ranges = {{0, ncp - 2}, {ncp - 3, ncp}, {0, ncp}};   // edge indices into cpt
 
     const int nctr = DrCorrNCtrClasses(24);
-    const auto& S = AllSeries();
+    const std::string mu4v = DrCorrMu4SinglesVariant();
+    if (compare_original && mu4v.empty()) throw std::invalid_argument("compare_original needs MCTRIGEFF_MU4_SINGLES_VARIANT (the variant chain)");
+    const std::vector<Series> S = compare_original ? CompareSeries(mu4v) : AllSeries();
     std::vector<std::vector<std::vector<std::vector<std::pair<double, double>>>>> C(ranges.size(),
         std::vector<std::vector<std::vector<std::pair<double, double>>>>(2, std::vector<std::vector<std::pair<double, double>>>(S.size(),
         std::vector<std::pair<double, double>>(nctr))));   // [range][version][series][ctr]
@@ -101,20 +117,32 @@ void plot_pbpb_mc_trig_eff_closure()
         if (ib == 0) cfg0 = cfg;
         clo.push_back(cfg.ctr_lo); chi.push_back(cfg.ctr_hi);
         const std::string in = DrCorrClosureFile(cfg, true, "_union_d20_" + std::string(DrCorrD18Mode()));
-        TFile f(in.c_str(), "READ");
-        if (f.IsZombie()) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: cannot open " + in);
-        {
-            const double be = barrel_edge_of(f, in);
+        std::string in_orig = in;
+        if (compare_original) {   // the ORIGINAL chain's file: the same identity with the variant env unset
+            DrCorrMu4VariantEnvGuard env(true);
+            in_orig = DrCorrClosureFile(GetDrCorrSample("overlay", true, 24, ib), true, "_union_d20_" + std::string(DrCorrD18Mode()));
+            if (in_orig == in) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: original and variant closure files coincide");
+        }
+        TFile f(in.c_str(), "READ"), fo(in_orig.c_str(), "READ");
+        if (f.IsZombie() || fo.IsZombie()) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: cannot open " + in + " / " + in_orig);
+        for (TFile* fx : {&f, &fo}) {
+            const double be = barrel_edge_of(*fx, fx->GetName());
             if (barrel_edge < 0.0) barrel_edge = be;
-            else if (std::fabs(be - barrel_edge) > 1e-6) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: centrality classes evaluated on different barrel edges");
+            else if (std::fabs(be - barrel_edge) > 1e-6) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: closures evaluated on different barrel edges");
         }
         for (const auto& s : S) {
             if (s.combo.empty()) continue;
-            auto* fc = dynamic_cast<TNamed*>(f.Get(("combo_" + s.key).c_str()));
+            TFile& fs = s.orig ? fo : f;
+            auto* fc = dynamic_cast<TNamed*>(fs.Get(("combo_" + s.key).c_str()));
             if (!fc || std::string(fc->GetTitle()) != s.combo)
-                throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: combo_" + s.key + " missing or != " + s.combo + " in " + in);
+                throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: combo_" + s.key + " missing or != " + s.combo + " in " + fs.GetName());
         }
         const TAxis* ax = Get2(f, "h_closure_all_os_den")->GetXaxis();
+        {   // both chains must share the pair-pT axis
+            const TAxis* axo = Get2(fo, "h_closure_all_os_den")->GetXaxis();
+            if (axo->GetNbins() != ax->GetNbins() || std::fabs(axo->GetXmin() - ax->GetXmin()) > 1e-9 || std::fabs(axo->GetXmax() - ax->GetXmax()) > 1e-9)
+                throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: closure axes differ between the chains");
+        }
         auto edge_bin = [&](double e, bool upper) {
             for (int b = 1; b <= ax->GetNbins() + 1; ++b)
                 if (std::fabs(ax->GetBinLowEdge(b) - e) < 1e-6 * e) return upper ? b - 1 : b;
@@ -123,11 +151,11 @@ void plot_pbpb_mc_trig_eff_closure()
         for (size_t ir = 0; ir < ranges.size(); ++ir) {
             const int b1 = edge_bin(cpt.at(ranges[ir].first), false), b2 = edge_bin(cpt.at(ranges[ir].second), true);
             for (int iv = 0; iv < 2; ++iv)
-                for (size_t k = 0; k < S.size(); ++k) C[ir][iv][k][ib] = Closure(f, iv == 0 ? "all_os" : "signal", S[k].key, b1, b2);
+                for (size_t k = 0; k < S.size(); ++k) C[ir][iv][k][ib] = Closure(S[k].orig ? fo : f, iv == 0 ? "all_os" : "signal", S[k].key, b1, b2);
         }
     }
 
-    const std::string sdir = DrCorrD18PlotBase(cfg0, true) + "opposite_sign/closure/closure_vs_centrality/";
+    const std::string sdir = DrCorrD18PlotBase(cfg0, true) + "opposite_sign/closure/" + (compare_original ? "closure_vs_centrality_vs_original/" : "closure_vs_centrality/");
     if (sdir.rfind("/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/", 0) != 0) throw std::runtime_error("output outside the data area: " + sdir);
     gSystem->mkdir(sdir.c_str(), kTRUE);
     const char* vname[2] = {"all opposite-sign pairs", "single-b signal region"};
@@ -158,7 +186,7 @@ void plot_pbpb_mc_trig_eff_closure()
             for (size_t k = 0; k < S.size(); ++k) {
                 auto* g = new TGraphErrors();
                 for (int ib = 0; ib < nctr; ++ib) {
-                    g->SetPoint(ib, ib + 0.35 + 0.15 * k, C[ir][iv][k][ib].first);
+                    g->SetPoint(ib, ib + (compare_original ? 0.2 + 0.2 * k : 0.35 + 0.15 * k), C[ir][iv][k][ib].first);
                     g->SetPointError(ib, 0, C[ir][iv][k][ib].second);
                 }
                 g->SetMarkerStyle(S[k].mk); g->SetMarkerColor(S[k].col); g->SetLineColor(S[k].col); g->SetMarkerSize(1.5);
@@ -178,7 +206,8 @@ void plot_pbpb_mc_trig_eff_closure()
             const std::string nom = DrCorrPbPbNominalForm();
             const std::string sys = DrCorrPbPbFormSystForm();
             h.DrawLatex(0.01, 0.66, ("p = #varepsilon_{#DeltaR}^{single}(#varepsilon_{1}+#varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}#varepsilon_{#DeltaR}^{cross};   "
-                                     + DrCorrFormShortText(nom) + ": " + DrCorrEnhFormEqText(nom) + ";   " + DrCorrFormShortText(sys) + ": " + DrCorrEnhFormEqText(sys)
+                                     + DrCorrFormShortText(nom) + ": " + DrCorrEnhFormEqText(nom)
+                                     + (compare_original ? std::string() : ";   " + DrCorrFormShortText(sys) + ": " + DrCorrEnhFormEqText(sys))
                                      + ";   A #geq 0;   #DeltaR < #DeltaR_{1} (first point): min[f(#DeltaR), f(#DeltaR_{1})]").c_str());   // D27
         }
         h.DrawLatex(0.01, 0.50, cA.at(0).c_str());
@@ -190,7 +219,7 @@ void plot_pbpb_mc_trig_eff_closure()
         c.SaveAs(png.c_str());
         for (int iv = 0; iv < 2; ++iv)
             for (size_t k = 0; k < S.size(); ++k) {
-                std::cout << Form("%.4g-%.4g GeV | ", plo, phi) << vname[iv] << " | " << S[k].key << ":";
+                std::cout << Form("%.4g-%.4g GeV | ", plo, phi) << vname[iv] << " | " << S[k].key << (compare_original ? (S[k].orig ? " [original]" : " [" + mu4v + "]") : std::string()) << ":";
                 for (int ib = 0; ib < nctr; ++ib) std::cout << Form(" %d-%d%% %.4f+-%.4f", clo[ib], chi[ib], C[ir][iv][k][ib].first, C[ir][iv][k][ib].second);
                 std::cout << std::endl;
             }

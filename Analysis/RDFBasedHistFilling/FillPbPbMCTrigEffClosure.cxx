@@ -289,9 +289,10 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
     std::string series_prov;
     for (const auto& kv : pexpr) series_prov += kv.first + ": p = " + kv.second + "; ";
     TNamed("provenance", Form("pair file %s:%s | selection: %s | weight = MC weight x event-geometry factor (D26) | %s| eps_MC: %s (%s) | eps_dR: FITTED only "
-                              "(D15: no interp/raw fallback, no C/plateau screen), mode %s, D20 cells (units per pair-pT x |eta| cell, options A/B, neighbour-mean backup) | pairs %llu, fired %llu",
+                              "(D15: no interp/raw fallback, no C/plateau screen), mode %s, D20 cells (units per pair-pT x |eta| cell, options A/B, neighbour-mean backup) | pairs %llu, fired %llu%s",
                               pair_file.c_str(), kPairTree, base_sel.c_str(), series_prov.c_str(), DrCorrSinglesFitFile(cfg, use_tight_wp).c_str(),
-                              eps->Token().c_str(), plateau_mode.c_str(), nd, nf)).Write();
+                              eps->Token().c_str(), plateau_mode.c_str(), nd, nf,
+                              DrCorrMu4SinglesVariant().empty() ? "" : (" | mu4 singles variant: " + DrCorrMu4SinglesVariant()).c_str())).Write();
     {   // the series keys, for the plotters (never retyped there)
         std::string keys;
         for (const auto& fc : FormCombos()) keys += (keys.empty() ? "" : ",") + fc.key;

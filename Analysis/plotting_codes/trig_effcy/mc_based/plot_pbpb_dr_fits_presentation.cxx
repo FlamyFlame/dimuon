@@ -13,6 +13,11 @@
 // Output: <plots>/pbpb_trigger_efficiency/mc_based/opposite_sign/presentation/<step fit dir>/<form>/pair_pt_<lo>_<hi>.png
 // Usage (from plotting_codes/trig_effcy/mc_based/):
 //   root -l -b -q 'plot_pbpb_dr_fits_presentation.cxx+(3, "nominal")'     // step 3|4, form or D22 role
+// MU4-SINGLES COMPARISON (opt-in, docs/tracking/pbpb_mu4_fullpt_monotonic_fit.md step 6, USER 2026-12-10): run with
+//   MCTRIGEFF_MU4_SINGLES_VARIANT=<v> and compare_original = true: every unit is drawn TWICE -- the nominal-chain fits (production
+//   per-class MC mu4 fits; solid line, filled markers) and the variant-chain fits (MC mu4 = <v>; dashed line, open markers, a lighter
+//   shade of the same colour). One line per series (fit status, chi2/ndf, C). Output in the VARIANT tree:
+//   <plots>/pbpb_trigger_efficiency/mu4_singles_<v>/mc_based/opposite_sign/presentation_vs_original/<step fit dir>/<form>/
 // =================================================================================================
 #include "plot_pbpb_dr_fits_d18.cxx"   // D18Plot::Load / GetCell / Extend / FinalRange (one source for points + fits)
 #include <TMarker.h>
@@ -33,10 +38,12 @@ inline bool ParOnBound(TF1* f, int k)
     const double p = f->GetParameter(k);
     return std::fabs(p - lo) < 1e-4 || std::fabs(p - hi) < 1e-4;
 }
-struct PresSeries { std::string label; D18Plot::Cell cell; Color_t col; Style_t mk; };
+const Color_t kColV[3] = {kRed - 7, kAzure + 6, kGreen - 3};   // the variant: lighter shade of kCol (comparison mode)
+const Style_t kMkV[3]  = {24, 25, 27};
+struct PresSeries { std::string label; D18Plot::Cell cell; Color_t col; Style_t mk; bool dashed = false; };
 }  // namespace D31Pres
 
-void plot_pbpb_dr_fits_presentation(int step = 3, std::string form = "nominal", bool use_tight_wp = true)
+void plot_pbpb_dr_fits_presentation(int step = 3, std::string form = "nominal", bool use_tight_wp = true, bool compare_original = false)
 {
     using namespace D18Plot;
     using namespace D31Pres;
@@ -53,9 +60,12 @@ void plot_pbpb_dr_fits_presentation(int step = 3, std::string form = "nominal", 
     for (int k = 0; k < nc; ++k) split_ok = split_ok || (GetDrCorrCtrBin(k, 24).lo == (int)kRowSplitCtr);
     if (!split_ok) throw std::runtime_error("plot_pbpb_dr_fits_presentation: 20 % is not a centrality class edge");
 
+    const std::string mu4v = DrCorrMu4SinglesVariant();
+    if (compare_original && mu4v.empty()) throw std::invalid_argument("compare_original needs MCTRIGEFF_MU4_SINGLES_VARIANT (the variant chain)");
     const DrCorrSample c0 = GetDrCorrSampleCtrUnit("overlay", use_tight_wp, 24, 0);
     const std::string wp_text = use_tight_wp ? "Tight muons" : "Medium muons";
-    const std::string base = DrCorrD18PlotBase(c0, use_tight_wp) + "opposite_sign/presentation/" + DrCorrFitDir(c0.key, step) + "/" + form + "/";
+    const std::string base = DrCorrD18PlotBase(c0, use_tight_wp) + "opposite_sign/" + (compare_original ? "presentation_vs_original/" : "presentation/")
+                           + DrCorrFitDir(c0.key, step) + "/" + form + "/";
     if (base.rfind("/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/", 0) != 0) throw std::runtime_error("output outside the data area: " + base);
     gSystem->mkdir(base.c_str(), kTRUE);
     const std::string qtex = step == 3 ? c0.eps_dr_text : std::string("#varepsilon_{#DeltaR}^{single}");
@@ -68,14 +78,16 @@ void plot_pbpb_dr_fits_presentation(int step = 3, std::string form = "nominal", 
     const int U8 = DrCorrD18IntegratedUnit();
 
     for (int iy = 1; iy <= kDrCorrD20NPtBins; ++iy) {
-        std::map<int, std::unique_ptr<Src>> srcs;
-        auto src = [&](int u) -> Src& {
-            if (!srcs.count(u)) {
-                srcs[u] = Load(u, step, form, "os", DrCorrD18Mode(), use_tight_wp);
-                if (std::fabs(srcs[u]->Gpt.edges[iy - 1] - pte[iy - 1]) > 1e-6 * pte[iy - 1]) throw std::runtime_error("pair-pT edge mismatch");
-                if (srcs[u]->Geta.n != kDrCorrD20NEtaCells) throw std::runtime_error("fit cells are not barrel / endcap");
+        std::map<std::pair<int, bool>, std::unique_ptr<Src>> srcs;   // (unit, original chain?)
+        auto src = [&](int u, bool orig = false) -> Src& {
+            const auto key = std::make_pair(u, orig);
+            if (!srcs.count(key)) {
+                DrCorrMu4VariantEnvGuard env(orig);
+                srcs[key] = Load(u, step, form, "os", DrCorrD18Mode(), use_tight_wp);
+                if (std::fabs(srcs[key]->Gpt.edges[iy - 1] - pte[iy - 1]) > 1e-6 * pte[iy - 1]) throw std::runtime_error("pair-pT edge mismatch");
+                if (srcs[key]->Geta.n != kDrCorrD20NEtaCells) throw std::runtime_error("fit cells are not barrel / endcap");
             }
-            return *srcs[u];
+            return *srcs[key];
         };
         // panels[row][col]
         std::vector<PresSeries> panels[2][kDrCorrD20NEtaCells];
@@ -95,7 +107,13 @@ void plot_pbpb_dr_fits_presentation(int step = 3, std::string form = "nominal", 
                 const int row = (s.cfg.ctr_lo < kRowSplitCtr) ? 0 : 1;
                 if (nrow[row] >= 3) throw std::runtime_error("plot_pbpb_dr_fits_presentation: more than 3 units in one row");
                 const int k = nrow[row]++;
-                panels[row][iz - 1].push_back({Form("%d-%d%%", s.cfg.ctr_lo, s.cfg.ctr_hi), c, kCol[k], kMk[k]});
+                if (!compare_original) { panels[row][iz - 1].push_back({Form("%d-%d%%", s.cfg.ctr_lo, s.cfg.ctr_hi), c, kCol[k], kMk[k]}); continue; }
+                Src& so = src(u, true);
+                if (std::fabs(so.Geta.edges[1] - s.Geta.edges[1]) > 1e-9) throw std::runtime_error("barrel edge differs between the two chains");
+                Cell co = GetCell(so, step, iy, iz);
+                Extend(lo, hi, co);
+                panels[row][iz - 1].push_back({Form("%d-%d%% original #varepsilon_{mu4}^{MC}", s.cfg.ctr_lo, s.cfg.ctr_hi), co, kCol[k], kMk[k]});
+                panels[row][iz - 1].push_back({Form("%d-%d%% #varepsilon_{mu4}^{MC} %s", s.cfg.ctr_lo, s.cfg.ctr_hi, mu4v.c_str()), c, kColV[k], kMkV[k], true});
             }
         }
         FinalRange(lo, hi);
@@ -137,11 +155,11 @@ void plot_pbpb_dr_fits_presentation(int step = 3, std::string form = "nominal", 
                 auto* l1 = new TLine(kDrLo, 1., kDrHi, 1.); l1->SetLineStyle(2); l1->SetLineColor(kGray + 2); l1->Draw();
                 TLatex q; q.SetNDC(); q.SetTextFont(43);
                 q.SetTextSize(26); q.DrawLatex(0.13, 0.935, eta_title[col].c_str());
-                double ty = 0.885;
+                double ty = compare_original ? 0.89 : 0.885;
                 for (const auto& s : ser) {
                     const Cell& cl = s.cell;
                     auto* gin = new TGraphErrors();
-                    gin->SetMarkerStyle(s.mk); gin->SetMarkerColor(s.col); gin->SetLineColor(s.col); gin->SetMarkerSize(1.4);
+                    gin->SetMarkerStyle(s.mk); gin->SetMarkerColor(s.col); gin->SetLineColor(s.col); gin->SetMarkerSize(compare_original ? 1.2 : 1.4);
                     for (int i = 0; i < cl.g->GetN(); ++i) {
                         const double x = cl.g->GetX()[i], y = cl.g->GetY()[i], e = cl.g->GetEY()[i];
                         if (y >= lo && y <= hi) { const int k = gin->GetN(); gin->SetPoint(k, x, y); gin->SetPointError(k, 0., e); continue; }
@@ -154,7 +172,7 @@ void plot_pbpb_dr_fits_presentation(int step = 3, std::string form = "nominal", 
                     if (cl.accepted) {
                         auto* fc = new TGraph();   // the stored TF1 evaluated (D27 cap is inside the stored function)
                         for (int k = 0; k <= 400; ++k) { const double x = kDrLo + (kDrHi - kDrLo) * k / 400.; fc->SetPoint(k, x, cl.f->Eval(x)); }
-                        fc->SetLineColor(s.col); fc->SetLineWidth(3); fc->Draw("L same");
+                        fc->SetLineColor(s.col); fc->SetLineWidth(3); if (s.dashed) fc->SetLineStyle(2); fc->Draw("L same");
                     }
                     // per-series line: marker + label, then the fit parameters (or why there is no curve)
                     auto* mk = new TMarker(0.145, ty + 0.012, s.mk); mk->SetNDC(); mk->SetMarkerColor(s.col); mk->SetMarkerSize(1.5); mk->Draw();
@@ -173,11 +191,16 @@ void plot_pbpb_dr_fits_presentation(int step = 3, std::string form = "nominal", 
                         }
                         if (cl.chi2ndf >= 0.) txt += Form(",  #chi^{2}/ndf = %.2f", cl.chi2ndf);
                         if (cl.cap_x1 > 0.) txt += Form(",  capped below #DeltaR_{1} = %.3f", cl.cap_x1);
+                        if (compare_original) {   // one line per series: the plateau C only (all parameters would not fit 6 series)
+                            for (int k = 0; k < f->GetNpar(); ++k)
+                                if (std::string(f->GetParName(k)) == "C") txt += Form(",  C = %.3f #pm %.3f", f->GetParameter(k), f->GetParError(k));
+                            par.clear();
+                        }
                     }
-                    q.SetTextSize(18); q.SetTextColor(s.col); q.DrawLatex(0.165, ty, txt.c_str());
+                    q.SetTextSize(compare_original ? 16 : 18); q.SetTextColor(s.col); q.DrawLatex(0.165, ty, txt.c_str());
                     if (!par.empty()) { q.SetTextSize(16); q.DrawLatex(0.165, ty - 0.04, par.c_str()); }
                     q.SetTextColor(kBlack);
-                    ty -= 0.085;
+                    ty -= compare_original ? 0.046 : 0.085;   // compare: 6 one-line series fit above the frame (top margin 0.36)
                 }
                 pad->RedrawAxis();
             }
