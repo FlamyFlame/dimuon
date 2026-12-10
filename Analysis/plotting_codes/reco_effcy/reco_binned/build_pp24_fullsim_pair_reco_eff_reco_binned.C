@@ -81,7 +81,10 @@ void BuildPairRecoEffRecoBinned(const PairRecoEffSample& S, bool with_sf)
     const std::vector<double> ept = S.pt_edges, eeta = EV::EtaEdges(), em = EV::MinvEdges();
     // D3: interpolation for the pp24 MC-only product; the FULL overlay gets the SAME procedure (fine axis + ln-pT
     // interpolation) on its default fine axis (pbpb_overlay_full_efficiencies.md D17); opt-in _ptcoarse stays cell-wise
-    const bool write_nodes = (S.key == "pp_full") || (S.key == "overlay" && S.pt_binning_name == "pair_pt_reco_effcy_bins");
+    // overlay_ntrk (N_trk^{HI Tight} classes, same FULL production + fine axis): same interpolation (pbpb_reco_eff_ntrk_binning.md R4
+    // "ptfine3D_m_interp (nominal)"; the key was missing here until 2026-12-10, crossx_raa_propagation_20261210.md DD6)
+    const bool write_nodes = (S.key == "pp_full")
+                          || ((S.key == "overlay" || S.key == "overlay_ntrk") && S.pt_binning_name == "pair_pt_reco_effcy_bins");
     const int npt = ept.size() - 1, neta = eeta.size() - 1, nm = em.size() - 1;
 
     const std::string reco_dir   = S.reco_dir;
