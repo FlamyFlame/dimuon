@@ -238,7 +238,9 @@ pp_2024/dr_signal_region_quantiles_pp_2024_2mu4_tight.root; macro plot_dr_signal
   figures); /review-analysis-code APPROVED it.2 (log review-analysis-code-20261210-011431-pp-dr-fit-window-range.md). R8.
 
 ## Remaining Work
-- (2026-12-10) USER: adopt the data-window fit range (R8) as nominal? If yes: default the rule on (or make the env the pipeline
+- (2026-12-10) USER: adopt the D16 capped expected-variance error model (R9)? If yes: kDefaultErrModel = "expected", refit, install,
+  stitch 4–8 + truth-binned chain (closure rule), pp crossx refill. pp crossx itself NOT refilled after D15 (other agent / user).
+- [DONE 2026-12-10, D15] USER: adopt the data-window fit range (R8) as nominal? If yes: default the rule on (or make the env the pipeline
   default), refit, rerun stitch stages 4–8 (closures!) and hand the crossx refill over; decide polyu behaviour at x_hi = 0.5.
 - (2026-12-07) IntNote: replace Fig. fig:eff:trig:epsdr (trigeff_epsdr_fit_inclusive.png, trigger_efficiency.tex ~409, "χ²/ndf = 7.9"
   — no longer producible after D13) by the step3_dr_fit/applied/ figures + the signal-region ΔR window (R6). FUTURE TO-DO (user).
@@ -290,6 +292,60 @@ nominal vs variant, both signs → step3_dr_fit/fit_range_window_compr/ (impleme
   x_hi = 0.98/0.83/0.73/0.66/0.60/0.57 (9–74 GeV) → ≥ 2–9 points (0.05 bins) beyond 0.5 everywhere in region A, and 0.52/0.50 above 74
   GeV (= the tiers' current [0, 0.5]). q × 2 gives 1.0/0.87/0.65/0.51/0.50/0.50 → no plateau point beyond 0.5 from 25.8 GeV up.
 
+## Stage 4 (USER 2026-12-10) — adopt the data-window fit range; fix the ε_ΔR point-error model
+Request: (1) use the ΔR ≤ max(0.5, q + 0.4) range (NOMINAL now); x_hi line on the plots in a lighter colour. (2) fix the error
+function and compare directly with the current one, both with the window range.
+- D15 (USER) window rule NOMINAL for pp Step-3 expo/polyu (incl. > 74 GeV tiers): MCTRIGEFF_DRFIT_RANGE unset = window_add:0.4;
+  "none" = the old [0,1] / [0,0.5].
+- D16 (agent; USER asked for "fix") ERROR MODEL. Old ("fired"): Var(N) = A − R·B = Σ_FIRED a_i²(1 − p_i), p_i = ε1ε2·R — a plug-in
+  estimate built from the pairs that happened to fire; for a bin carried by 1–2 heavy events it is itself very noisy and can come out
+  ~0 by cancellation (R1/R7: 1.23 ± 0.0135 at N_eff 8.8). New ("expected"): the SAME binomial model, but its expectation evaluated
+  over ALL pairs of the bin: Var(N) = Σ_ALL a_i² p_i(1 − p_i) = R·Σ_all a_i² ε_n,i − R²·Σ_all a_i² ε_n,i² (errC, errD: new Step-3
+  histograms on the DENOMINATOR node; nominal SF = 1 ⇒ errC = Σ w²/(ε1ε2), errD = Σ w²) [AMENDED: p capped at ε1ε2·min(R,1), see R9]. It does
+  not depend on which heavy events fired → no degenerate errors. Same boundary fallback (var ≈ 0 → max(R,1)/N_eff). pp only
+  (DrReach::Applies); Pb+Pb untouched. Env MCTRIGEFF_DR_ERR_MODEL = expected | fired; code default kDefaultErrModel = "fired"
+  (= the installed crossx files) until USER adoption — a default ahead of the installed files would switch the crossx on any stage-3 rerun.
+- 2026-12-10 (USER, mid-task: "update the root file for applying to crossx") D15 INSTALLED: the 12 nominal pp fit files in
+  mc_trig_eff/dr_correction/ replaced (atomic cp+mv) by the window_add:0.4 fits (byte-identical to dr_correction_fitrange_window_add0p4/,
+  i.e. window range + the OLD fired-only errors; error model D16 not yet validated). Crossx evaluator load: D11 cascade 144 cells, OS 1 /
+  SS 3 off own 9-η, 0 none (unchanged). Pre-switch fits: backup/pre_window_experr_20261210/. Stitch stages 4–8 re-sync launched (closure
+  rule). pp crossx refill = the other agent (pp MC/data comparison) / user.
+- 2026-12-10 02:08 stitch 4–8 re-sync on the D15 fits DONE (rc 0, log scratchpad stitch_window.log): closure 9-η crossx_hybrid
+  OS all-pairs 1.00039, signal 0.99654 (12-09: 1.0001 / 0.9966); region A 1711366 evaluations own 9-η (75.2 % expo, 24.8 % polyu),
+  192 own 3-|η|. Applied plots now show the fit-range upper end as a light (kViolet−9) dotted line with its value in the legend.
+Plan: back up fits/plots/hists (tag pre_window_experr_20261210); filler errC/errD (Step 3); ratio helper optional (errC, errD);
+fitter + fit plotter pass them for pp; refill Step 3 (verify old histograms bit-identical); fits: nominal (window + expected) and
+comparison (window + fired → dr_correction_window_fired_err/); error-ratio diagnosis + applied comparison plots; stitch 3–8 +
+truth-binned chain (closure rule 2026-12-09); /review-analysis-code (+ /review-plot for the applied figures).
+
+### R9 Stage 4: ratio-error model — fired (round 7) vs expected (D16), both with the D15 window range (2026-12-10)
+- Implementation: FillMCTrigEffHists.cxx books errC/errD on the Step-3 DENOMINATOR node (also for Pb+Pb refills — unused there,
+  Applies() false); refill 02:11: all 69 pre-existing objects content-identical to backup/pre_window_experr_20261210/hists/, +24 new.
+  Ratio helper DrCellRatioMultiRange/DrGroupCellRatio optional (errC, errD) → SetExpectedRatioErrors; fitter switch
+  DrReach::UseExpectedErrors (env MCTRIGEFF_DR_ERR_MODEL; code default kDefaultErrModel = "fired" = installed files; pp only);
+  fit files stamp `ratio_error_model` (missing stamp = fired); plot_dr_correction_fits draws points with the stamped model.
+- D16 AMENDED (review it.1, 2026-12-10): with p_i = ε1ε2·R the expected bracket R·C − R²·Dq = R·C(1 − ⟨p⟩) ALSO cancels when R > 1
+  (536/1372 OS, 559/1350 SS 9-η bins; one heavy fired pair gives R = 1/ε, ⟨p⟩ = 1 exactly) — the first version's headline examples
+  were the 1/n fallback, not the variance. Fix: p_i = ε1ε2·min(R, 1) (physical boundary) ⇒ ⟨p⟩ ≤ max ε < 1, Var > 0. Fallback
+  now only reached for R = 0 in practice (19 bins, none fitted); 0 fitted points use it (fired form: 2). Cap bias (review it.2): for a
+  true R > 1 the errors over-cover; for an upward fluctuation of a true R < 1 they under-cover mildly (~16 % at R_true 0.9, ⟨ε⟩ 0.85).
+  Variant files carry the pre-amendment stamp text (prefix "expected" is what the plotter reads). Installed expo_os_nocorr_9eta was
+  rewritten 02:22 by a default-path check refit — content-identical (+ fired stamp).
+- Refits: mc_trig_eff/dr_correction_window_fired_err/ = content-identical to the installed crossx files (12/12; stamp key only)
+  → the code change is a no-op on the current path; mc_trig_eff/dr_correction_window_expected_err/ = the capped D16 variant.
+- Point errors (diag_dr_ratio_error_model.cxx, 1799 fitted points, step3_dr_fit/error_model_compr/): σ_fired/σ_expected median
+  0.96–1.00 per pT bin and sign; 33 points < 0.5 (OS 27, SS 6), concentrated ≥ 36.7 GeV opposite sign. Examples: OS [105.5,150) cell 8 ΔR 0.275
+  1.128 ± 0.018 → ± 0.114 (N_eff 9.8); OS [74.2,105.5) central ΔR 0.025 ± 0.0035 → ± 0.0165 (N_eff 785: the fired plug-in misses the
+  a²-weight of heavy pairs that did not fire); R1 example SS [18.2,25.8)×(2,2.2) ΔR 0.975 (outside the window range now):
+  1.231 ± 0.0135 → ± 0.149.
+- Fits (table fired_vs_expected_err_plateau_chi2_table.txt): mean χ²/ndf expo OS 9-η 2.28 → 1.46, SS 1.14 → 0.92; polyu OS 9-η 2.21 →
+  1.66 (χ² not like-for-like). fit_ok: 2 polyu fits gained, none lost. expo 9-η |ΔC| > 0.05 in 11 cells (all ≥ 25.8 GeV forward or
+  ≥ 52 GeV, plus SS 9–12.8 GeV (2,2.2)): 7 move toward 1 (e.g. OS [52.2,74.2)×(−0.5,0.5) 0.894 → 0.957; SS [74.2,105.5)×(−1,−0.5)
+  0.840 → 0.966; OS [36.7,52.2)×(−2,−1.5) 1.048 → 0.990), 4 further (OS [52.2,74.2)×(2,2.2) 1.024 → 0.951; SS [52.2,74.2)×(−2.2,−2)
+  1.055 → 0.909; and two leaving the fixed C ≡ 1 tier for 0.944/0.947: OS (−1,−0.5), SS (0.5,1) at 74–105 GeV).
+  Applied overlay: step3_dr_fit/error_model_compr/dr_fit_applied_*.png (points drawn with the nominal = fired errors).
+- Crossx files NOT switched to D16 (awaiting USER).
+
 ## Latest Stage
-2026-12-10: Stage 3 (data-window fit range, study) DONE + approved; awaiting USER adoption decision. 2026-12-07: Stage 2 S1–S5 + D12 DONE; reviews APPROVED (/review-analysis-code it.2, /review-plot it.2 — log review-plot-20261207-201835-pp-applied-dr-fit.md). Open: USER decisions in Remaining Work (error model, fit range vs data window); IntNote figure swap (future). Previous: 2026-12-03: D11 wiring (step 7) DONE + committed, unreviewed (user stopped review); crossx refill handed to the RAA rerun agent; step 8
+2026-12-10: Stage 4 DONE — D15 window fit range NOMINAL (crossx fit files installed, closure re-synced, applied plots /review-plot APPROVED it.1); D16 capped expected-variance error model implemented OPT-IN + compared (R9, /review-analysis-code APPROVED it.2); awaiting USER: adopt D16? (then default kDefaultErrModel = expected, refit stage 3, stitch 4–8, truth chain, crossx refill). Stage 3 (study) superseded by D15. 2026-12-07: Stage 2 S1–S5 + D12 DONE; reviews APPROVED (/review-analysis-code it.2, /review-plot it.2 — log review-plot-20261207-201835-pp-applied-dr-fit.md). Open: USER decisions in Remaining Work (error model, fit range vs data window); IntNote figure swap (future). Previous: 2026-12-03: D11 wiring (step 7) DONE + committed, unreviewed (user stopped review); crossx refill handed to the RAA rerun agent; step 8
 (applied plots) DONE, unreviewed.

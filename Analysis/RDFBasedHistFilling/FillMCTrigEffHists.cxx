@@ -1514,6 +1514,19 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                            .Define("w_errB", "w_inv*w_inv*epsn1*epsn2");
             book_step3(dnerr, "errA", "w_errA");
             book_step3(dnerr, "errB", "w_errB");
+
+            // EXPECTED-VARIANCE ERROR TERMS (pp24_dr_fit_plateau_reach_highpt.md D16, 2026-12-10). The SAME binomial model
+            // (pair i fires with p_i = epsn1*epsn2*R) but its expectation over ALL pairs of the bin, not the plug-in over the
+            // pairs that happened to fire:  Var(N) = sum_ALL a_i^2 p_i (1 - p_i) = R*errC - R^2*errD,
+            //   errC = sum_all a^2 * epsn1*epsn2 ,  errD = sum_all a^2 * (epsn1*epsn2)^2 ,  a = w*SF1*SF2/(eps1 eps2)
+            // (nominal SF = 1, eps = epsn: errC = sum w^2/(eps1 eps2), errD = sum w^2). Booked on the DENOMINATOR node.
+            // The fired-only A - R*B estimate is itself noisy for bins carried by 1-2 heavy events and can cancel to ~0.
+            auto dallerr = add_pair_eps(add_pair_eps(dp, "1", "b1_pt", "b1_eta", "b1_charge"), "2", "b2_pt", "b2_eta", "b2_charge")
+                               .Define("a_all", "weight * sf1 * sf2 / (eps1 * eps2)")
+                               .Define("w_errC", "a_all*a_all*epsn1*epsn2")
+                               .Define("w_errD", "a_all*a_all*epsn1*epsn2*epsn1*epsn2");
+            book_step3(dallerr, "errC", "w_errC");
+            book_step3(dallerr, "errD", "w_errD");
         }
 
         // ---- STATISTICS BOOKKEEPING, per-pTHat-slice (2026-09-03, user request) --------------

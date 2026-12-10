@@ -227,7 +227,9 @@ inline bool TierGood(const Fit& f) { return ShapeSane(f) && f.pval >= kTierMinP;
 // the nominal fits keep [0, 1] / the tiers' [0, 0.5]). The window q(pT) = the one-sided 2.5 sigma upper-tail DeltaR quantile of
 // pp24 data in the crossx signal region (opposite sign, eta^pair-integrated, R6), written by plot_dr_signal_region_quantiles.cxx.
 // Per coarse pair-pT bin: x_hi = clamp(g(q), kWindowXhiMin, kWindowXhiMax), g = q + c ("window_add:c") or q * c ("window_mul:c").
-// Selected by env MCTRIGEFF_DRFIT_RANGE (unset / "" = nominal). The D6 point gate is applied independently (unchanged).
+// NOMINAL since 2026-12-10 (USER, D15): env MCTRIGEFF_DRFIT_RANGE unset/"" = kDefaultWindowRule; "none" = the pre-D15 ranges
+// ([0, 1], tiers [0, kHiPtFitHi]); window_add:<c> / window_mul:<c> = studies. The D6 point gate is applied independently.
+constexpr const char* kDefaultWindowRule = "window_add:0.4";
 inline const char* SignalRegionDrQuantileFile()
 {
     return "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/dr_signal_region_quantiles_pp_2024_2mu4_tight.root";
@@ -254,8 +256,8 @@ inline WindowFitRange LoadWindowFitRange()
 {
     WindowFitRange r;
     const char* ev = std::getenv("MCTRIGEFF_DRFIT_RANGE");
-    if (!ev || !*ev) return r;
-    const std::string t(ev);
+    const std::string t = (ev && *ev) ? std::string(ev) : std::string(kDefaultWindowRule);
+    if (t == "none") return r;
     const size_t colon = t.find(':');
     const std::string mode = t.substr(0, colon);
     if (colon == std::string::npos || (mode != "window_add" && mode != "window_mul"))
@@ -268,6 +270,21 @@ inline WindowFitRange LoadWindowFitRange()
     r.q.reset((TH1D*)h->Clone("drreach_h_q_os_pt"));
     r.q->SetDirectory(nullptr);
     return r;
+}
+
+// RATIO-ERROR MODEL of the pp Step-3 points (D16, 2026-12-10): "expected" (opt-in until USER adoption) = Var(N) over ALL pairs of the bin
+// (errC/errD histograms, dr_correction_ratio.h SetExpectedRatioErrors); "fired" = the round-7 plug-in A - R*B over the fired pairs.
+// Env MCTRIGEFF_DR_ERR_MODEL. Pb+Pb (not Applies) always "fired" (its histograms carry no errC/errD).
+// default = the model of the INSTALLED crossx fit files; flip only together with refit + install (doc D16)
+constexpr const char* kDefaultErrModel = "fired";
+inline bool UseExpectedErrors(const std::string& sample_key)
+{
+    if (!Applies(sample_key)) return false;
+    const char* ev = std::getenv("MCTRIGEFF_DR_ERR_MODEL");
+    const std::string m = (ev && *ev) ? std::string(ev) : std::string(kDefaultErrModel);
+    if (m != "expected" && m != "fired")
+        throw std::invalid_argument("MCTRIGEFF_DR_ERR_MODEL = '" + m + "': expected | fired");
+    return m == "expected";
 }
 
 }  // namespace DrReach

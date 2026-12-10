@@ -249,7 +249,7 @@ inline std::string DrGroupsDescribe(const DrAxisGroups& G, const char* axis_name
 // disjoint source sub-range (the sign-independent |eta| groups) via DrCellRatioMultiRange.
 inline TH1D* DrGroupCellRatio(TH3D* hn, TH3D* hd, TH3D* ha, TH3D* hb, TH3D* hp, TH3D* hq,
                               const DrAxisGroups& Gpt, const DrAxisGroups& Geta,
-                              int iy, int iz, const char* nm)
+                              int iy, int iz, const char* nm, TH3D* hc = nullptr, TH3D* hdq = nullptr)
 {
     if (iy < 0 || iy > Gpt.n)
         throw std::runtime_error("DrGroupCellRatio: pair-pT group " + std::to_string(iy)
@@ -261,7 +261,7 @@ inline TH1D* DrGroupCellRatio(TH3D* hn, TH3D* hd, TH3D* ha, TH3D* hb, TH3D* hp, 
         (iy == 0) ? std::vector<std::pair<int,int>>{} : Gpt.ranges[iy - 1];
     const std::vector<std::pair<int,int>> zranges =
         (iz == 0) ? std::vector<std::pair<int,int>>{} : Geta.ranges[iz - 1];
-    return DrCellRatioMultiRange(hn, hd, ha, hb, hp, hq, yranges, zranges, nm);
+    return DrCellRatioMultiRange(hn, hd, ha, hb, hp, hq, yranges, zranges, nm, hc, hdq);
 }
 
 // A (pair pT, pair eta) map on the GROUPED axes. Used for every per-cell map the fit stage writes,

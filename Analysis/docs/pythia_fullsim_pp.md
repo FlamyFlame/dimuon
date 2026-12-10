@@ -168,6 +168,12 @@ for the note. Their dashed vertical line is the data signal-region ΔR window fr
 (product `pp_2024/dr_signal_region_quantiles_pp_2024_2mu4_tight.root`, rerun by hand when the data NTuples or the crossx
 selection change). Details: `docs/tracking/pp24_dr_fit_plateau_reach_highpt.md`.
 
+Since 2026-12-10 (D15): each pair-pT row is fitted over ΔR ≤ max(0.5, q + 0.4), q = that data window (`DrReach::WindowFitRange`;
+env `MCTRIGEFF_DRFIT_RANGE` unset = this rule, `none` = the old [0, 1] / [0, 0.5]); the applied plots draw the upper end as a light
+dotted line. That quantile product is therefore an INPUT of the fits: it must exist before stage 3. Point-error model: env
+`MCTRIGEFF_DR_ERR_MODEL` = `fired` (default, round 7) | `expected` (D16, needs the Step-3 `errC`/`errD` histograms; opt-in pending
+adoption).
+
 ## MC trigger efficiency: reco- vs truth-binned (2026-10-27)
 
 One switch, `MCTRIGEFF_BINNING` (`Utilities/MCTrigEffBinningSpace.h`), sets the binning space of the

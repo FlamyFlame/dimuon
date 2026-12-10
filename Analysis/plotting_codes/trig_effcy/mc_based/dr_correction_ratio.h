@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -74,6 +75,32 @@ inline void SetConditionalRatioErrors(TH1D* r, const TH1D* den, const TH1D* A, c
     }
 }
 
+// EXPECTED-VARIANCE form (pp24_dr_fit_plateau_reach_highpt.md D16, 2026-12-10; pp Step 3 only, opt-in by passing C/Dq).
+// The SAME binomial model as above (pair i fires with p_i = epsn_i * R), but Var(N) = sum_ALL a_i^2 p_i (1 - p_i) is evaluated
+// as its expectation over ALL pairs of the bin (C = sum_all a^2 epsn, Dq = sum_all a^2 epsn^2, booked on the denominator node)
+// instead of the plug-in sum over the FIRED pairs (A - R*B).
+// The trigger probability is capped at the physical boundary: p_i = epsn_i * min(R, 1). The inverse-weighted R exceeds 1 in
+// ~40 % of the bins (statistical fluctuation or eps_MC mis-modelling); with p_i = epsn_i * R the bracket R*C - R^2*Dq =
+// R*C*(1 - <p>) then cancels to ~0 or below (review 2026-12-10: e.g. one heavy fired pair gives R = 1/eps, <p> = 1 exactly).
+// With Rp = min(R, 1): <p> = Rp*Dq/C <= max(epsn) < 1, so Var > 0 whenever any pair in the bin has epsn < 1.
+inline void SetExpectedRatioErrors(TH1D* r, const TH1D* den, const TH1D* C, const TH1D* Dq)
+{
+    for (int i = 1; i <= r->GetNbinsX(); ++i) {
+        const double D = den->GetBinContent(i);
+        if (D <= 0.) { r->SetBinError(i, 0.); continue; }
+        const double R = r->GetBinContent(i);
+        const double Rp = std::min(R, 1.0);   // physical trigger probability scale (see above)
+        const double c = C->GetBinContent(i), dq = Dq->GetBinContent(i);
+        const double var = Rp * c - Rp * Rp * dq;
+        const double scale = Rp * c + Rp * Rp * dq;
+        if (var > 1e-6 * scale) { r->SetBinError(i, std::sqrt(var) / D); continue; }
+        // only R = 0 or every pair at epsn = 1: same "1/n rule" as SetConditionalRatioErrors
+        const double eD = den->GetBinError(i);
+        const double neff = (eD > 0.) ? (D / eD) * (D / eD) : 1.0;
+        r->SetBinError(i, (neff > 0.) ? std::max(R, 1.0) / neff : 0.);
+    }
+}
+
 // eps_dR(dR) (Step 3) or eps_single(dR) (Step 4) for ONE (pair pT, pair eta) cell of the 3D
 // histograms. `hp`/`hq` (the Step-4 leg-leg covariance terms) may be null; the returned TH1D is
 // detached from any file and owned by the caller.
@@ -90,13 +117,15 @@ inline void SetConditionalRatioErrors(TH1D* r, const TH1D* den, const TH1D* A, c
 inline TH1D* DrCellRatioMultiRange(TH3D* hn, TH3D* hd, TH3D* ha, TH3D* hb, TH3D* hp, TH3D* hq,
                                    std::vector<std::pair<int,int>> yranges,
                                    std::vector<std::pair<int,int>> zranges,
-                                   const char* nm)
+                                   const char* nm, TH3D* hc = nullptr, TH3D* hdq = nullptr)
 {
+    // hc/hdq (both or neither): the expected-variance terms -> SetExpectedRatioErrors; default (null) = the fired-only form
+    if ((hc == nullptr) != (hdq == nullptr)) throw std::invalid_argument("DrCellRatioMultiRange: pass both errC and errD, or neither");
     const int npt = hn->GetYaxis()->GetNbins(), neta = hn->GetZaxis()->GetNbins();
     if (yranges.empty()) yranges.push_back({1, npt});
     if (zranges.empty()) zranges.push_back({1, neta});
 
-    TH1D *n = nullptr, *d = nullptr, *a = nullptr, *b = nullptr, *p = nullptr, *q = nullptr;
+    TH1D *n = nullptr, *d = nullptr, *a = nullptr, *b = nullptr, *p = nullptr, *q = nullptr, *c = nullptr, *dq = nullptr;
     int idx = 0;
     for (const auto& y : yranges) {
         for (const auto& z : zranges) {
@@ -109,20 +138,24 @@ inline TH1D* DrCellRatioMultiRange(TH3D* hn, TH3D* hd, TH3D* ha, TH3D* hb, TH3D*
                           : nullptr;
             TH1D* qq = hq ? hq->ProjectionX((tag + "_q").c_str(), y.first, y.second, z.first, z.second, "e")
                           : nullptr;
-            if (!n) { n = nn; d = dd; a = aa; b = bb; p = pp; q = qq; }
+            TH1D* cc = hc ? hc->ProjectionX((tag + "_c").c_str(), y.first, y.second, z.first, z.second, "e") : nullptr;
+            TH1D* qd = hdq ? hdq->ProjectionX((tag + "_dq").c_str(), y.first, y.second, z.first, z.second, "e") : nullptr;
+            if (!n) { n = nn; d = dd; a = aa; b = bb; p = pp; q = qq; c = cc; dq = qd; }
             else {
                 n->Add(nn); d->Add(dd); a->Add(aa); b->Add(bb);
                 if (p) p->Add(pp);
                 if (q) q->Add(qq);
-                delete nn; delete dd; delete aa; delete bb; delete pp; delete qq;
+                if (c) { c->Add(cc); dq->Add(qd); }
+                delete nn; delete dd; delete aa; delete bb; delete pp; delete qq; delete cc; delete qd;
             }
         }
     }
     auto* r = (TH1D*)n->Clone(nm);
     r->SetDirectory(nullptr);
     r->Divide(d);
-    SetConditionalRatioErrors(r, d, a, b, p, q);
-    delete n; delete d; delete a; delete b; delete p; delete q;
+    if (c) SetExpectedRatioErrors(r, d, c, dq);
+    else   SetConditionalRatioErrors(r, d, a, b, p, q);
+    delete n; delete d; delete a; delete b; delete p; delete q; delete c; delete dq;
     return r;
 }
 

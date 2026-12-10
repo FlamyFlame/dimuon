@@ -637,6 +637,12 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     TH3D* h3b = GetObj<TH3D>(fh, S.h_prefix + "zoom_vs_pt_eta_errB");
     TH3D* h3p = S.has_cov ? GetObj<TH3D>(fh, S.h_prefix + "zoom_vs_pt_eta_covP") : nullptr;
     TH3D* h3q = S.has_cov ? GetObj<TH3D>(fh, S.h_prefix + "zoom_vs_pt_eta_covQ") : nullptr;
+    // D16 (2026-12-10): pp Step-3 point errors from the EXPECTED binomial variance over all pairs (errC/errD); THROWING
+    // accessors -- a Step-3 file filled before D16 must be refilled, never silently fall back to the fired-only form.
+    const bool exp_err = (step == 3) && DrReach::UseExpectedErrors(cfg.key);
+    TH3D* h3c  = exp_err ? GetObj<TH3D>(fh, S.h_prefix + "zoom_vs_pt_eta_errC") : nullptr;
+    TH3D* h3dq = exp_err ? GetObj<TH3D>(fh, S.h_prefix + "zoom_vs_pt_eta_errD") : nullptr;
+    std::cout << "  ratio-error model: " << (exp_err ? "expected (all pairs, D16)" : "fired-only (round 7)") << "\n";
 
     // The plateau map and the histograms MUST describe the same cells, or a cell would be
     // normalized by another cell's plateau. Check the binning, do not assume it.
@@ -696,6 +702,8 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
         // silently too small instead of failing.
         TH3D* f3p = S.has_cov ? GetObj<TH3D>(fh, S.h_prefix + "full_vs_pt_eta_covP") : nullptr;
         TH3D* f3q = S.has_cov ? GetObj<TH3D>(fh, S.h_prefix + "full_vs_pt_eta_covQ") : nullptr;
+        TH3D* f3c  = exp_err ? GetObj<TH3D>(fh, S.h_prefix + "full_vs_pt_eta_errC") : nullptr;
+        TH3D* f3dq = exp_err ? GetObj<TH3D>(fh, S.h_prefix + "full_vs_pt_eta_errD") : nullptr;
 
         TH2D* mplat = BookDrGroupMap(G, Geta, "plat_merged_" + ptag, "plateau");
         TH2D* mpnb  = BookDrGroupMap(G, Geta, "pnb_merged_"  + ptag, "n #DeltaR bins in the window");
@@ -703,7 +711,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
         for (int iy = 1; iy <= G.n; ++iy) {
             for (int iz = 1; iz <= Geta.n; ++iz) {
                 TH1D* rf = DrGroupCellRatio(f3n, f3d, f3a, f3b, f3p, f3q, G, Geta, iy, iz,
-                                            Form("mplat_%s_%d_%d", ptag.c_str(), iy, iz));
+                                            Form("mplat_%s_%d_%d", ptag.c_str(), iy, iz), f3c, f3dq);
                 const PlateauCell pc = PlateauFromRatio(rf);
                 delete rf;
                 // Same convention as the producer: an unmeasurable cell is written as 0 with 0
@@ -715,7 +723,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             }
         }
         if (overlay_full) {   // D18: the inclusive plateau, measured here (no plateau file), same estimator
-            TH1D* rf = DrGroupCellRatio(f3n, f3d, f3a, f3b, f3p, f3q, G, Geta, 0, 0, Form("mplat_%s_incl", ptag.c_str()));
+            TH1D* rf = DrGroupCellRatio(f3n, f3d, f3a, f3b, f3p, f3q, G, Geta, 0, 0, Form("mplat_%s_incl", ptag.c_str()), f3c, f3dq);
             const PlateauCell pc = PlateauFromRatio(rf);
             delete rf;
             plat_incl = pc.nb > 0 ? pc.mean : 0.; plat_incl_err = pc.nb > 0 ? pc.err : 0.;
@@ -1226,7 +1234,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                 for (int i = 0; i < k; ++i)
                     if (g->GetY()[i] > 0.) knot_rel += g->GetErrorY(i) / g->GetY()[i];
             } else {
-            TH1D* r = DrGroupCellRatio(h3n, h3d, h3a, h3b, h3p, h3q, G, Geta, iy, iz, nm.c_str());
+            TH1D* r = DrGroupCellRatio(h3n, h3d, h3a, h3b, h3p, h3q, G, Geta, iy, iz, nm.c_str(), h3c, h3dq);
             if (!nocorr) r->Scale(1.0 / plateau);   // scales contents AND errors
             // D6 point gate: denominator N_eff < DrReach::kMinPointNeff -> excluded (kept in gexcl_* for the figure)
             TH1D* rneff = point_gate ? DrReach::CellDenNeff(h3d, G, Geta, iy, iz, (nm + "_neff").c_str()) : nullptr;
@@ -1796,6 +1804,8 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     if (enh) hcap->Write();
     if (hreachR) { hreachR->Write(); hreachT->Write(); htier->Write(); }
     if (hfithi) hfithi->Write();
+    TNamed("ratio_error_model", exp_err ? "expected: Var(N) = Rp*errC - Rp^2*errD, Rp = min(R,1), over ALL pairs of the bin (D16)"
+                                        : "fired: Var(N) = errA - R*errB over the fired pairs (round 7)").Write();
     if (wrange.on) TNamed("fit_range_rule", (wrange.token + " : x_hi = clamp(q + c | q * c, 0.5, 1), q = data signal-region one-sided "
                           "2.5 sigma DeltaR quantile (h_q_os_pt of " + std::string(DrReach::SignalRegionDrQuantileFile()) + ")").c_str()).Write();
     // The plateau-mode stamp: the TOKEN itself, then what it does on each axis. Built from the

@@ -52,6 +52,8 @@ const char* kDataArea = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/";
 const char* kQuantileFile = DrReach::SignalRegionDrQuantileFile();   // the one definition (dr_correction_reach.h)
 const Color_t kCol[2] = {kRed + 1, kAzure + 2};      // 0 = opposite sign, 1 = same sign (kBlue+1 open markers read as black when downscaled)
 const Color_t kColCmp[2] = {kOrange + 7, kGreen + 2};   // study mode: the comparison series (opposite / same sign)
+const Color_t kColXhi = kViolet - 9;      // upper end of the fitted range: LIGHT (user 2026-12-10), distinct from the data-window line
+const Color_t kColXhiCmp = kSpring - 9;   // the comparison's upper end, drawn only where it differs from the nominal one
 
 TFile* OpenR(const std::string& p)
 {
@@ -141,6 +143,19 @@ void plot_dr_fit_applied(const std::string& sample = "pp_full", bool use_tight_w
         const double ptlo = g9->GetXaxis()->GetBinLowEdge(iy), pthi = g9->GetXaxis()->GetBinUpEdge(iy);
         const double ptc = std::sqrt(ptlo * pthi);
         const double qline = hq->GetBinContent(iy);
+        // upper end of the fitted dR range of this pair-pT row (the window rule depends on pair pT only; max over the row's
+        // 9-eta expo cells of both signs, so it exists even where one panel's cell has no fit). -1 = no map in the files.
+        auto row_xhi = [&](TFile* (&fx)[2][2][2]) {
+            double v = -1.;
+            for (int s = 0; s < 2; ++s)
+                if (fx[s][0][0])
+                    if (auto* h = dynamic_cast<TH2D*>(fx[s][0][0]->Get("h_step3_fit_hi")))
+                        for (int jz = 1; jz <= h->GetNbinsY(); ++jz) v = std::max(v, h->GetBinContent(iy, jz));
+            return v;
+        };
+        const double xhi_nom = row_xhi(ff);
+        const double xhi_cmp = cmp ? row_xhi(ffc) : -1.;
+        const bool draw_xhi_cmp = cmp && xhi_cmp > 0. && std::fabs(xhi_cmp - xhi_nom) > 1e-6;
         const double head = 0.115;
         TCanvas cv("cv", "", 520 * ncol, (int)(560 * nrow / (1.0 - head)));
         cv.cd();
@@ -177,9 +192,13 @@ void plot_dr_fit_applied(const std::string& sample = "pp_full", bool use_tight_w
                                   cmp ? "nominal " : ""), "p");
             auto* oq = new TLine(); oq->SetLineStyle(2); oq->SetLineWidth(2); oq->SetLineColor(kGray + 2); keep.push_back(oq);
             lg->AddEntry(oq, Form("data signal region: P(#DeltaR > %.2f) = %.1f%%", qline, 100. * ROOT::Math::normal_cdf_c(2.5)), "l");
-            if (cmp) {
-                auto* ox = new TLine(); ox->SetLineStyle(3); ox->SetLineWidth(2); ox->SetLineColor(kBlack); keep.push_back(ox);
-                lg->AddEntry(ox, ("upper end of the " + cmp_label).c_str(), "l");
+            if (xhi_nom > 0.) {
+                auto* ox = new TLine(); ox->SetLineStyle(3); ox->SetLineWidth(2); ox->SetLineColor(kColXhi); keep.push_back(ox);
+                lg->AddEntry(ox, Form("upper end of the fit range%s: #DeltaR = %.2f", cmp ? " (nominal)" : "", xhi_nom), "l");
+            }
+            if (draw_xhi_cmp) {
+                auto* ox2 = new TLine(); ox2->SetLineStyle(3); ox2->SetLineWidth(2); ox2->SetLineColor(kColXhiCmp); keep.push_back(ox2);
+                lg->AddEntry(ox2, ("upper end of the " + cmp_label).c_str(), "l");
             }
             lg->Draw();
         }
@@ -197,7 +216,6 @@ void plot_dr_fit_applied(const std::string& sample = "pp_full", bool use_tight_w
             double ylo = 1e9, yhi = -1e9;
             TGraph* curve[2] = {nullptr, nullptr};
             TGraph* curve2[2] = {nullptr, nullptr};   // study mode: the comparison's applied curves
-            double xhi_cmp = -1.;
             bool other_src[2] = {false, false};
             TGraphErrors *pf[2] = {nullptr, nullptr}, *px[2] = {nullptr, nullptr};
             std::vector<std::string> lines[2];
@@ -297,10 +315,6 @@ void plot_dr_fit_applied(const std::string& sample = "pp_full", bool use_tight_w
                     }
                     c2->SetLineColor(kColCmp[s]); c2->SetLineWidth(2);
                     curve2[s] = c2;
-                    // the comparison's fitted range (the window rule depends on pair pT only): max over the pT row of both signs'
-                    // 9-eta expo cells, so the line is drawn even where this panel's own cell has no fit
-                    if (auto* hfc = dynamic_cast<TH2D*>(ffc[s][0][0]->Get("h_step3_fit_hi")))
-                        for (int jz = 1; jz <= hfc->GetNbinsY(); ++jz) xhi_cmp = std::max(xhi_cmp, hfc->GetBinContent(iy, jz));
                 }
             }
             // text pad
@@ -332,8 +346,12 @@ void plot_dr_fit_applied(const std::string& sample = "pp_full", bool use_tight_w
             for (int s = 0; s < 2; ++s) if (!other_src[s]) curve[s]->Draw("L SAME");
             for (int s = 0; s < 2; ++s) if (other_src[s])  curve[s]->Draw("L SAME");
             for (int s = 0; s < 2; ++s) if (curve2[s]) curve2[s]->Draw("L SAME");
-            if (cmp && xhi_cmp > 0.) {
-                TLine xl; xl.SetLineStyle(3); xl.SetLineWidth(2); xl.SetLineColor(kBlack);
+            if (xhi_nom > 0.) {
+                TLine xl; xl.SetLineStyle(3); xl.SetLineWidth(2); xl.SetLineColor(kColXhi);
+                xl.DrawLine(xhi_nom, ylo - pad, xhi_nom, yhi + pad);
+            }
+            if (draw_xhi_cmp) {
+                TLine xl; xl.SetLineStyle(3); xl.SetLineWidth(2); xl.SetLineColor(kColXhiCmp);
                 xl.DrawLine(xhi_cmp, ylo - pad, xhi_cmp, yhi + pad);
             }
             TLine ql; ql.SetLineStyle(2); ql.SetLineWidth(2); ql.SetLineColor(kGray + 2);

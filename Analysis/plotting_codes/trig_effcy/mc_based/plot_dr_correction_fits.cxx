@@ -243,6 +243,7 @@ struct Series {
     TFile* ffit = nullptr;
     TH3D  *zn = nullptr, *zd = nullptr, *za = nullptr, *zb = nullptr, *zp = nullptr, *zq = nullptr;
     TH3D  *fn = nullptr, *fd = nullptr, *fa = nullptr, *fb = nullptr, *fp = nullptr, *fq = nullptr;
+    TH3D  *zc = nullptr, *zdq = nullptr, *fc = nullptr, *fdq = nullptr;   // D16 expected-variance terms (null = fired-only errors)
     TH2D  *hplat = nullptr, *hchi = nullptr, *hok = nullptr;
     // plateau-reach constraint / high-pT tiers (pp24_dr_fit_plateau_reach_highpt.md); null in files without them
     TH2D  *hfithi = nullptr, *htier = nullptr, *hreachR = nullptr, *hreachT = nullptr;
@@ -407,6 +408,11 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         s.fb = GetObj<TH3D>(fh, pref + "full_vs_pt_eta_errB");
         s.fp = has_cov ? GetObj<TH3D>(fh, pref + "full_vs_pt_eta_covP") : nullptr;
         s.fq = has_cov ? GetObj<TH3D>(fh, pref + "full_vs_pt_eta_covQ") : nullptr;
+        // D16: draw the points with the error model the FIT used (stamp in the fit file), so drawn errors = fitted errors
+        if (auto* em = dynamic_cast<TNamed*>(s.ffit->Get("ratio_error_model")); em && std::string(em->GetTitle()).rfind("expected", 0) == 0) {
+            s.zc = GetObj<TH3D>(fh, pref + "zoom_vs_pt_eta_errC"); s.zdq = GetObj<TH3D>(fh, pref + "zoom_vs_pt_eta_errD");
+            s.fc = GetObj<TH3D>(fh, pref + "full_vs_pt_eta_errC"); s.fdq = GetObj<TH3D>(fh, pref + "full_vs_pt_eta_errD");
+        }
         // Keys inside a fit file are the same for every series (the sign is in the file name).
         s.hplat = GetObj<TH2D>(s.ffit, "h_" + tag + "_plateau");
         s.hchi  = GetObj<TH2D>(s.ffit, "h_" + tag + "_chi2ndf");
@@ -530,7 +536,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
             delete gc;
         } else {
         TH1D* rz = DrGroupCellRatio(s.zn, s.zd, s.za, s.zb, s.zp, s.zq, G, Geta, iy, iz,
-                                    Form("pz_%s_%d_%d", s.sign.c_str(), iy, iz));
+                                    Form("pz_%s_%d_%d", s.sign.c_str(), iy, iz), s.zc, s.zdq);
         for (int i = 1; i <= rz->GetNbinsX(); ++i) {
             const double e = rz->GetBinError(i);
             if (e <= 0.) continue;
@@ -541,7 +547,7 @@ void plot_dr_correction_fits(const std::string& sample = "pp_full", bool use_tig
         delete rz;
         }
         TH1D* rf = DrGroupCellRatio(s.fn, s.fd, s.fa, s.fb, s.fp, s.fq, G, Geta, iy, iz,
-                                    Form("pf_%s_%d_%d", s.sign.c_str(), iy, iz));
+                                    Form("pf_%s_%d_%d", s.sign.c_str(), iy, iz), s.fc, s.fdq);
         for (int i = 1; i <= rf->GetNbinsX(); ++i) {
             const double x = rf->GetBinCenter(i), e = rf->GetBinError(i);
             if (x <= kFitHi || x > kXhi || e <= 0.) continue;   // only the dR > 1 check region
