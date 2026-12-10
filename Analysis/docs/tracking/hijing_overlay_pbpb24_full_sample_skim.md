@@ -555,6 +555,27 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 
 
 ## Latest Stage
+2026-12-09 PLAN (user 2026-12-09: "register r18202, restart the auto-skim watcher, catch up the skims, switch from old to re-merged;
+no missed or duplicated events; be very careful with bookkeeping"; + R8 questions → subagent scratch `_sub_r8_pvless_1.md`):
+ 1. requests.tsv: 72899 r18202 (re-merged ip12+, z 61.6; AMI-verified 2026-12-07).
+ 2. overlay_full_bookkeeping.py: (a) stage `superseded` = old-generation chain (incl. old-HITS regenerated ip12+ 53813xxx) whose
+    Pythia simul task has a READY re-merged chain → no skim / re-skim / lgd, no NAME-MISMATCH/CHANGED warnings (production deletes
+    those AODs; the 4 warnings of 12-07); (b) lgd: a `done` skim (all files processed) with fewer entries than AOD events = events
+    dropped by the skim's PV cut (R8) → `skim_short.tsv` + stage `held:skim_short`, never farmed until the user decides R8
+    (gives the exact per-b PV-less fraction); n > AOD → ENTRY-MISMATCH (stop). watch.sh OVERLAP_BASELINE 10 → 16 (the 6 new = the
+    restarted ip12+ simul tasks, R1 pattern).
+ 3. refresh (no warnings) → watcher AUTO_SUBMIT=1 (harness-owned) until DONE.
+ 2b. (independent review 2026-12-09, CHANGES REQUIRED → applied) hold only after 2 identical counts and deficit ≤ 5 % (else
+    ENTRY-MISMATCH); count_entries retries on ROOT errors; a b 0–12 hold stops the watcher; held count in summary/watch line; overlaps
+    checked against the VERBATIM list `known_overlaps.txt` (16) instead of a count; freeze ERRORS (not notes) on READY-but-unfarmed,
+    on re-merged < old twin (farmed entries; `--deficit accept|keep-old` = USER), on CHANGED / AOD≠farmed, on any non-known refresh
+    warning, on record mtime change; audit D fails on unresolvable chains and on READY re-merged simul tasks missing (unless held);
+    resubmit/release_holds refuse superseded. OPEN → USER: 8 partial re-merged chains (430 ev < old twins); NTP ip12+ guard tid
+    53813025 → 53867003 (lets the old-HITS ip12+ through today).
+ 4. SWITCH = `freeze`: merging-record_frozen_<date>.txt, per Pythia simul task exactly ONE dataset: the re-merged one if farmed,
+    else the old one (R9 rule); old-HITS ip12+ never; per-simul coverage report; independent audit (separate script, PanDA parent
+    chain + HIJING HITS + rucio) + independent review. NTP/analysis inputs NOT repointed (user decision, blast radius).
+
 2026-12-07 20:45 EST: status check done (Progress Log 2026-12-07). Re-merged b 0–9 97.9 % / b 9–12 80.6 % / ip12+ 70.1 % production-ready;
 skims lag (watcher down since 11-29). NEXT (user go): register r18202, restart `AUTO_SUBMIT=1 overlay_full_watch.sh`, then the SWITCH
 (R9). OPEN for the user: R8.

@@ -34,6 +34,16 @@ RECORD = os.path.join(NTUP_DIR, 'merging-record.txt')
 # ("clone rXXXXX with remerged overlay files") REPLACES the old datasets. Its farm records go to a SEPARATE file so no reader of the
 # live record (the NTP) ever sees old + re-merged of one Pythia simul task together; the switch builds a frozen record (later).
 RECORD_REMERGED = os.path.join(NTUP_DIR, 'merging-record_remerged.txt')
+# A `done` skim (every input file processed) whose NTUP holds FEWER entries than the AOD: events dropped inside the skim (R8: the
+# PV requirement of TrigRates CleaningCuts, seen in b > 12 fm) -- or output lost in the merge step (JEDI --mergeOutput orphans).
+# Never farmed: held here (one line per skim task) until the cause is classified and the user decides (doc R8).
+SKIM_SHORT = os.path.join(BK_DIR, 'skim_short.tsv')     # merge_tid, skim_tid, outDS_EXT0, ntup entries, AOD events, date, state
+# state: `candidate` (first count) -> `held` only after a SECOND identical count on a later pass (a transient xrootd failure
+# undercounts once, review 2026-12-09); a deficit above SHORT_MAX_FRAC (whole job outputs: merge orphans) is never held -> ACTION.
+SHORT_MAX_FRAC = 0.05
+# EVNT overlaps between started simul tasks that are KNOWN and accepted (doc R1: one shared EVNT file between neighbouring requests,
+# pTH70_125 pp/pn; duplicates removed in the NTP by FindPythiaDuplicates). Any OVERLAP warning line not listed here -> ACTION.
+KNOWN_OVERLAPS = os.path.join(BK_DIR, 'known_overlaps.txt')
 
 
 def is_remerged(row_or_rq):
@@ -194,6 +204,17 @@ def read_skim_state():
             d = dict(zip(SKIM_STATE_COLS, line.rstrip('\n').split('\t')))
             st.setdefault(d['merge_tid'], []).append(d)   # a re-skim appends a second line
     return st
+
+
+def read_skim_short():
+    out = {}
+    if os.path.exists(SKIM_SHORT):
+        for line in open(SKIM_SHORT):
+            if line.strip() and not line.startswith('#'):
+                f = line.rstrip('\n').split('\t')
+                out[f[1]] = dict(merge_tid=f[0], skim_tid=f[1], did=f[2], entries=int(f[3]), aod=int(f[4]), date=f[5],
+                                 state=f[6] if len(f) > 6 else 'candidate')
+    return out
 
 
 def simul_params(tid):
@@ -381,6 +402,15 @@ def refresh(args):
             # no old twin (e.g. re-merged ip12+ whose old-HITS chain was aborted by production) = new statistics, nothing to
             # replace: no duplication risk -> listed in the summary, not a warning
             remerged_pairs.append((r, olds))
+    # SUPERSEDED (switch rule, user 2026-11-29 / 2026-12-09): an old-generation chain whose Pythia simul task has a READY re-merged
+    # chain is replaced by it -> never skimmed/re-skimmed/farmed again; production deletes such AODs (NAME-MISMATCH) or empties
+    # them (CHANGED): expected, no warning. Its existing farm stays in the live record until the frozen switched record is built.
+    remerged_ready_simul = {r['simul_tid'] for r in rows
+                            if is_remerged(r) and r['merge_status'] in READY and r['simul_tid']}
+
+    def superseded(r):
+        return (not is_remerged(r) and not r['note'].startswith('OBSOLETE') and r['merge_status'] != 'aborted'
+                and r['simul_tid'] in remerged_ready_simul)
     # a merge that has JUST finished has no rucio event count until its dataset is closed: not ready yet (stage
     # not_ready:no_event_count below), never skimmed with an unknown AOD event count
 
@@ -396,14 +426,15 @@ def refresh(args):
                 warnings.append(f"RUCIO-UNAVAILABLE for {rq['r_tag']} (name check skipped)")
                 continue
             for r in have:
-                if r['note'].startswith('OBSOLETE'):
-                    continue            # obsolete (b = 0) datasets are being deleted by production: expected
+                if r['note'].startswith('OBSOLETE') or superseded(r):
+                    continue            # obsolete (b = 0) / superseded datasets are being deleted by production: expected
                 if r['aod_dataset'] not in names:
                     warnings.append(f"NAME-MISMATCH merge {r['merge_tid']}: {r['aod_dataset']} not in rucio")
 
     # ---- skim + download state
     skim = read_skim_state()
     rec = read_record()
+    short = read_skim_short()
     skim_status = {}
     sk_tids = [(e['skim_tid']) for v in skim.values() for e in v]
     # skim (user) task statuses: ONE listing query by task-name prefix (all VER_TAGs). Also the
@@ -433,6 +464,9 @@ def refresh(args):
             # request declared wrong/obsolete (e.g. the "12+" b=0 requests, doc R3/R5): never skim/farm/use
             r['stage'] = 'obsolete'
             continue
+        if superseded(r):
+            r['stage'] = 'superseded'
+            continue
         if r['merge_status'] == 'aborted':
             r['stage'] = 'aborted'
         elif r['merge_status'] not in READY:
@@ -441,6 +475,8 @@ def refresh(args):
             r['stage'] = 'not_ready:no_event_count'
         elif not last:
             r['stage'] = 'READY_unskimmed'
+        elif ent is None and short.get(last['skim_tid'], {}).get('state') == 'held':
+            r['stage'] = 'held:skim_short'
         elif ent is None:
             r['stage'] = f"skim:{r['skim_status']}"
         elif mism or ent != int(last['aod_events']):
@@ -493,7 +529,7 @@ def refresh(args):
         n_pair += 1
         if r['stage'].startswith('available_ok'):
             n_done += 1; ev_new += r['nevents_used']
-            o = sum(x['nevents_used'] for x in olds)
+            o = sum(int(x['ntup_entries']) if x['ntup_entries'] != '' else x['nevents_used'] for x in olds)
             ev_old += o
             if r['nevents_used'] != o:
                 deficits.append(f"{r['merge_tid']} ({r['nevents_used']} ev) vs old {[x['merge_tid'] for x in olds]} ({o} ev)")
@@ -502,6 +538,12 @@ def refresh(args):
     lines += ['  ' + d for d in deficits[:20]]
     lone = [r['merge_tid'] for r, olds in remerged_pairs if not olds]
     lines += [f'  re-merged chains without an old twin (new statistics, nothing replaced): {len(lone)}']
+    held = [r for r in rows if r['stage'].startswith('held:')]
+    sh_ = read_skim_short()
+    lost = sum(sh_[r['skim_tid']]['aod'] - sh_[r['skim_tid']]['entries'] for r in held if r['skim_tid'] in sh_)
+    lines += [f"HELD short skims (skim_short.tsv, never farmed; doc R8): {len(held)} datasets, "
+              f"{sum(int(sh_[r['skim_tid']]['aod']) for r in held if r['skim_tid'] in sh_)} AOD events, {lost} missing in the NTUP; "
+              f"by b: {dict(collections.Counter(re.search(r'_b(.*)fm', r['cfg']).group(1) for r in held))}"]
     lines += ['', 'TOTAL (old generation): ' + ', '.join(f'{k} {v} [{tev[k]}]' for k, v in sorted(tot.items())), '',
               f'EVNT ranges checked: {len(todo)} simul tasks over {len(rng)} EVNT datasets: overlaps between STARTED '
               f'simul tasks (duplicated events!): {n_overlap}; overlaps involving not-started placeholders: {n_soft}',
@@ -534,8 +576,8 @@ def submit(args):
         if not args.ver_tag or args.ver_tag == VER_TAG:
             sys.exit('--resubmit needs --ver-tag different from ' + VER_TAG)
         todo = [r for r in rows if r['merge_tid'] in set(args.resubmit)]
-        if any(r['stage'] == 'obsolete' for r in todo):
-            sys.exit('refusing to resubmit an OBSOLETE request (requests.tsv note)')
+        if any(r['stage'] in ('obsolete', 'superseded') for r in todo):
+            sys.exit('refusing to resubmit an OBSOLETE request (requests.tsv note) / a chain superseded by its re-merged twin')
         for r in todo:
             if r['skim_status'] not in ('failed', 'broken', 'exhausted', 'aborted'):
                 sys.exit(f"merge {r['merge_tid']}: last skim status '{r['skim_status']}' is not terminal-bad; refusing")
@@ -644,6 +686,8 @@ def count_entries(urls, timeout=1200):
         rc, out = sh(['root', '-l', '-b', '-q', '-e', code], timeout=timeout)
     except subprocess.TimeoutExpired:
         return None
+    if re.search(r'^Error|\bError in <', out, re.M):
+        return None                 # an unreadable file would silently undercount the chain -> retry next pass
     m = re.findall(r'NENT (\d+)', out)
     return int(m[-1]) if m else None
 
@@ -653,9 +697,12 @@ def lgd(args):
     skim = read_skim_state()
     rules = read_rules()
     rec = read_record()
+    short = read_skim_short()
     for r in rows:
-        if not r['skim_tid'] or r['skim_status'] not in SKIM_OK or r['stage'] == 'obsolete':
+        if not r['skim_tid'] or r['skim_status'] not in SKIM_OK or r['stage'] in ('obsolete', 'superseded'):
             continue
+        if short.get(r['skim_tid'], {}).get('state') == 'held':
+            continue                                   # held short skim (R8): never farmed, never re-counted
         outds = skim[r['merge_tid']][-1]['outDS']
         did = f'{outds}_EXT0'
         if r['ntup'] in rec and rec[r['ntup']][2] == did:
@@ -705,8 +752,37 @@ def lgd(args):
             # remove the links, no record; `autofix` retries the skim task, the next pass links the full output
             for old in glob.glob(os.path.join(NTUP_DIR, f'{base}.part*.root')):
                 os.remove(old)
-            print(f"PARTIAL-SKIM merge {r['merge_tid']}: {n} entries of {aod} AOD events (skim {r['skim_tid']}); "
-                  f"links removed, not recorded")
+            if n > aod:
+                print(f"ENTRY-MISMATCH merge {r['merge_tid']}: {n} entries > {aod} AOD events (skim {r['skim_tid']}); "
+                      f"links removed, not recorded")
+            elif r['skim_status'] == 'done' and aod - n > SHORT_MAX_FRAC * aod:
+                # whole job outputs missing (e.g. JEDI --mergeOutput orphans): never held, a human looks (watcher greps MISMATCH)
+                print(f"ENTRY-MISMATCH merge {r['merge_tid']}: {n} entries of {aod} AOD events (skim {r['skim_tid']} done): "
+                      f"deficit > {SHORT_MAX_FRAC:.0%}, links removed, not recorded")
+            elif r['skim_status'] == 'done':
+                # every input file processed, still short: dropped inside the skim (R8 PV cut) or lost in the output merge.
+                # First count -> `candidate` (lgd re-counts next pass); a SECOND identical count -> `held` (never farmed).
+                c = short.get(r['skim_tid'])
+                if c is None:
+                    with open(SKIM_SHORT, 'a') as f:
+                        f.write(f"{r['merge_tid']}\t{r['skim_tid']}\t{did}\t{n}\t{aod}\t{time.strftime('%F')}\tcandidate\n")
+                    print(f"SKIM-SHORT candidate merge {r['merge_tid']}: {n} of {aod} (skim {r['skim_tid']}); re-count next pass")
+                elif c['entries'] != n:
+                    print(f"ENTRY-MISMATCH merge {r['merge_tid']}: short skim {r['skim_tid']} counted {c['entries']} then {n}")
+                else:
+                    lines_ = open(SKIM_SHORT).readlines()
+                    with open(SKIM_SHORT + '.tmp', 'w') as f:
+                        for l in lines_:
+                            x = l.rstrip('\n').split('\t')
+                            f.write('\t'.join(x[:6] + ['held']) + '\n' if len(x) > 1 and x[1] == r['skim_tid'] else l)
+                    os.replace(SKIM_SHORT + '.tmp', SKIM_SHORT)
+                    # PV-less events were never seen in b 0-12 (7.4 M events, doc R8): a hold there is unexpected -> stop
+                    tag = 'HELD' if '_b12pfm' in r['cfg'] else 'HELD-UNEXPECTED-MISMATCH (b 0-12)'
+                    print(f"SKIM-SHORT {tag} merge {r['merge_tid']}: {n} of {aod} AOD events twice (skim {r['skim_tid']}); "
+                          f"not recorded")
+            else:
+                print(f"PARTIAL-SKIM merge {r['merge_tid']}: {n} entries of {aod} AOD events (skim {r['skim_tid']}); "
+                      f"links removed, not recorded")
             continue
         tag = ''
         with open(record_of(r), 'a') as f:
@@ -816,6 +892,8 @@ def release_holds(holds, rows, skim, dry_run):
         age = (time.time() - time.mktime(time.strptime(h[3], '%Y-%m-%d %H:%M:%S'))) / 3600
         if st == 'STUCK' and age < HOLD_STUCK_HOURS and r is not None and last is not None:
             print(f'HOLD merge {m}: input rule {h[1]} STUCK ({age:.0f} h; escalates after {HOLD_STUCK_HOURS} h)'); keep.add(m); continue
+        if r and r['stage'] == 'superseded':
+            print(f"HOLD merge {m}: superseded by its re-merged twin -> hold dropped, no re-skim"); release.append(m); continue
         if r and r['merge_status'] not in READY:
             print(f"HOLD merge {m}: production reopened the merge ({r['merge_status']})"); keep.add(m); continue
         if st not in ('OK', 'REPLICATING') or r is None or last is None:     # STUCK/SUSPENDED/gone/unreadable
@@ -874,7 +952,7 @@ def autofix(args):
     rows = [r for r in rows if not r['stage'].startswith('not_ready')]     # nothing to fix until READY again
     # brokerage-stuck skims still pending/ready (no failed jobs; the status never turns bad on its own)
     for r in rows:
-        if r['skim_status'] not in ('pending', 'ready') or 'CHANGED' in r['stage'] or r['stage'] == 'obsolete':
+        if r['skim_status'] not in ('pending', 'ready') or 'CHANGED' in r['stage'] or r['stage'] in ('obsolete', 'superseded'):
             continue
         if skim[r['merge_tid']][-1]['skim_tid'] != r['skim_tid']:
             continue
@@ -886,8 +964,8 @@ def autofix(args):
     for r in rows:
         if r['skim_status'] not in ('failed', 'broken', 'exhausted', 'aborted'):
             continue
-        if 'CHANGED' in r['stage'] or r['stage'] == 'obsolete':
-            continue            # re-skim path of `submit` / OBSOLETE request (never resubmit)
+        if 'CHANGED' in r['stage'] or r['stage'] in ('obsolete', 'superseded'):
+            continue            # re-skim path of `submit` / OBSOLETE request / replaced by a re-merged chain (never resubmit)
         lines = skim[r['merge_tid']]
         if lines[-1]['skim_tid'] != r['skim_tid']:
             continue            # already resubmitted; bookkeeping.tsv predates it (next refresh updates)
@@ -971,6 +1049,172 @@ def autofix(args):
     sys.exit(1 if other else 0)
 
 
+# ------------------------------------------------------------------------------------------------
+# SWITCH old -> re-merged (ATLHI-668; user 2026-11-29 "always replace old", 2026-12-09 "switch; no missed or duplicated events").
+# Builds a FROZEN record for the NTP (OVERLAY_FARM_RECORD): per Pythia simul task (= one set of Pythia events) EXACTLY ONE dataset:
+# the re-merged one if farmed, else the old one (old chain kept only while its re-merged replacement is not farmed). Never: OBSOLETE
+# (b = 0 ip12+), old-HITS regenerated ip12+ (pile on the pre-ATLHI-668 HITS; deleted by production), held/short skims. Both
+# generations of one simul task in one record would hold the SAME Pythia events (the NTP's FindPythiaDuplicates would silently
+# keep the first copy) -> refused here. Lines are copied verbatim from the live / re-merged records.
+def parse_record_file(path):
+    out = {}
+    if not os.path.exists(path):
+        return out
+    for line in open(path):
+        if not line.strip():
+            continue
+        if 'MISMATCH' in line:
+            raise RuntimeError(f'MISMATCH line in {path}: {line.strip()}')
+        ntup = line.split(' | ')[0].strip()
+        did = line.split(' | ')[1].split(' -> ')[0].strip()
+        n = int(re.search(r'\|\s*(\d+) entries\s*$', line).group(1))
+        if ntup in out:
+            raise RuntimeError(f'duplicate record line for {ntup} in {path}')
+        out[ntup] = dict(line=line if line.endswith('\n') else line + '\n', did=did, entries=n, path=path)
+    return out
+
+
+def freeze(args):
+    rows = read_bk()
+    stamp = open(BK_FILE).readline()
+    age_h = (time.time() - os.path.getmtime(BK_FILE)) / 3600
+    if age_h > 3:
+        sys.exit(f'bookkeeping.tsv is {age_h:.1f} h old: run refresh first')
+    skim = read_skim_state()
+    mt0 = [os.path.getmtime(f) if os.path.exists(f) else 0 for f in (RECORD, RECORD_REMERGED)]
+    rec_old, rec_rem = parse_record_file(RECORD), parse_record_file(RECORD_REMERGED)
+    both = set(rec_old) & set(rec_rem)
+    errors, info = [f'NTUP in both records: {x}' for x in sorted(both)], []
+    # the refresh this freeze is based on must be clean: every warning except the KNOWN accepted EVNT overlaps (R1) blocks
+    summ = open(SUMMARY).read().splitlines()
+    if summ[0].split('refreshed ')[-1] != stamp.split('refreshed ')[-1].split(';')[0].strip():
+        errors.append(f'summary.txt ({summ[0]}) is not from the same refresh as bookkeeping.tsv ({stamp.strip()})')
+    known = {l.rstrip('\n') for l in open(KNOWN_OVERLAPS)} if os.path.exists(KNOWN_OVERLAPS) else set()
+    w0 = summ.index(next(l for l in summ if l.startswith('WARNINGS (')))
+    errors += [f'refresh warning: {l.strip()}' for l in summ[w0 + 1:] if l.strip() and l not in known]
+    short = read_skim_short()
+    by_ntup = {}
+    for r in rows:
+        if r['ntup'] in by_ntup:
+            errors.append(f"two bookkeeping rows with NTUP {r['ntup']}")
+        by_ntup[r['ntup']] = r
+    farmed = {}     # merge tid -> record entry (verified)
+    for rec, gen in ((rec_old, False), (rec_rem, True)):
+        for ntup, e in rec.items():
+            r = by_ntup.get(ntup)
+            if r is None:
+                errors.append(f'record line without bookkeeping row: {ntup}'); continue
+            if is_remerged(r) != gen:
+                errors.append(f"{ntup}: generation {'re-merged' if is_remerged(r) else 'old'} but in {os.path.basename(e['path'])}"); continue
+            last = skim.get(r['merge_tid'], [None])[-1]
+            if last is None or e['did'] != f"{last['outDS']}_EXT0":
+                errors.append(f"{ntup}: record DID {e['did']} is not the latest skim"); continue
+            if e['entries'] != int(last['aod_events']):
+                errors.append(f"{ntup}: record entries {e['entries']} != AOD events at skim {last['aod_events']}"); continue
+            if r['stage'] == 'obsolete':
+                if gen:
+                    errors.append(f'{ntup}: OBSOLETE row in the re-merged record')
+                continue            # obsolete b = 0 in the live record: never selected (below)
+            farmed[r['merge_tid']] = e
+    valid = [r for r in rows if r['stage'] not in ('obsolete', 'aborted')]
+    groups = collections.defaultdict(list)
+    for r in valid:
+        if not r['simul_tid']:
+            errors.append(f"merge {r['merge_tid']}: no simul task"); continue
+        groups[r['simul_tid']].append(r)
+    chosen, cat = [], collections.Counter()
+    ev = collections.defaultdict(lambda: collections.Counter())          # cfg -> category -> events
+    deficits, notes = [], []
+    for st, rs in sorted(groups.items()):
+        rem = [r for r in rs if is_remerged(r)]
+        old = [r for r in rs if not is_remerged(r)]
+        remF = [r for r in rem if r['merge_tid'] in farmed]
+        oldF = [r for r in old if r['merge_tid'] in farmed and r['note'] != 'regenerated_ip12p']
+        for r in old:
+            if r['merge_tid'] in farmed and r['note'] == 'regenerated_ip12p':
+                notes.append(f"excluded old-HITS regenerated ip12+ {r['merge_tid']} ({r['ntup']})"); cat['excluded_oldhits_ip12p'] += 1
+        if len(remF) > 1 or len(oldF) > 1:
+            errors.append(f"simul {st}: {len(remF)} re-merged + {len(oldF)} old farmed datasets (same events twice)"); continue
+        rem_ready = [r for r in rem if r['merge_status'] in READY]
+        if remF:
+            r = remF[0]
+            k = 'remerged_replacing_old' if [o for o in old if o['merge_status'] in READY] else 'remerged_new_statistics'
+            # reference = the old twin's FARMED entries (rucio events drop to 0 once production deletes the old AOD)
+            o_ev = sum(farmed[o['merge_tid']]['entries'] for o in oldF)
+            n_ev = farmed[r['merge_tid']]['entries']
+            if oldF and n_ev < o_ev:
+                msg = f"simul {st}: re-merged {r['merge_tid']} {n_ev} ev < old {oldF[0]['merge_tid']} {o_ev} ev"
+                if args.deficit == 'keep-old':
+                    deficits.append(msg + ' -> OLD kept'); r = oldF[0]; k = 'old_kept_remerged_short'
+                elif args.deficit == 'accept':
+                    deficits.append(msg + ' -> re-merged (deficit accepted)')
+                else:
+                    errors.append(msg + ' (choose --deficit accept|keep-old)')
+        elif oldF:
+            r = oldF[0]
+            if not rem:
+                k = 'old_no_remerged_chain'
+            elif not rem_ready:
+                k = 'old_remerged_not_ready'
+            else:
+                k = 'old_REMERGED_READY_NOT_FARMED'
+                msg = f"simul {st}: old {r['merge_tid']} kept; re-merged {[(x['merge_tid'], x['stage']) for x in rem_ready]} READY, not farmed"
+                (notes if args.allow_partial_switch else errors).append(msg)
+        else:
+            k = 'none'
+            ready = [x for x in rs if x['merge_status'] in READY]
+            # allowed only when every READY chain is accounted for: held short skim (R8), superseded by a held/excluded twin,
+            # or old-HITS ip12+ (never used); anything else READY but unfarmed = events silently missing -> error
+            ok = all(x['stage'] == 'held:skim_short' or x['note'] == 'regenerated_ip12p' or
+                     (x['stage'] == 'superseded' and all(y['stage'] == 'held:skim_short' for y in rem_ready)) for x in ready)
+            if ready:
+                msg = f"simul {st}: nothing farmed: {[(x['merge_tid'], 'rem' if is_remerged(x) else 'old', x['stage']) for x in rs]}"
+                (notes if ok else errors).append(msg)
+                k = 'none_held' if ok else 'NONE_READY_UNFARMED'
+            cat[k] += 1
+            continue
+        if 'CHANGED' in r['stage']:
+            errors.append(f"chosen {r['merge_tid']} is {r['stage']}: production changed it after the farmed skim (re-skim first)")
+        aod_now = int(r['nevents_used'] or 0)      # 0 = AOD deleted by production (superseded old datasets): snapshot stands
+        if aod_now and aod_now != farmed[r['merge_tid']]['entries']:
+            errors.append(f"chosen {r['merge_tid']}: farmed {farmed[r['merge_tid']]['entries']} entries, production AOD now {aod_now} events")
+        chosen.append(r); cat[k] += 1
+        ev[r['cfg']][k] += farmed[r['merge_tid']]['entries']
+    for key in ('merge_tid', 'pile_tid', 'simul_tid', 'ntup'):
+        for v, n in collections.Counter(r[key] for r in chosen).items():
+            if n > 1:
+                errors.append(f'chosen datasets share {key} {v} ({n}x)')
+    day = time.strftime('%Y%m%d')
+    out = os.path.join(NTUP_DIR, f'merging-record_frozen_{day}{args.suffix}.txt')
+    rep = os.path.join(BK_DIR, f'freeze_report_{day}{args.suffix}.txt')
+    lines = [f'# freeze {time.strftime("%F %T %Z")} -> {out}', f'# from {stamp.strip()}',
+             f'# records: {os.path.basename(RECORD)} ({len(rec_old)} lines), {os.path.basename(RECORD_REMERGED)} ({len(rec_rem)} lines)',
+             f'# chosen {len(chosen)} datasets, {sum(farmed[r["merge_tid"]]["entries"] for r in chosen)} events; '
+             f'per simul task: ' + ', '.join(f'{k} {v}' for k, v in sorted(cat.items())), '',
+             '# per config: events by category (nominal 506000 per config = 24 (beam, pT-hat) x their EVNT share)']
+    for c in sorted(ev):
+        t = sum(ev[c].values())
+        lines.append(f'{c:<22} total {t:>7} ({100 * t / 506000:5.1f} %) | ' + ', '.join(f'{k} {v}' for k, v in sorted(ev[c].items())))
+    lines += ['', f'# re-merged with FEWER events than its old twin ({len(deficits)}):'] + ['  ' + d for d in deficits]
+    lines += ['', f'# notes ({len(notes)}):'] + ['  ' + n for n in notes]
+    lines += ['', f'# ERRORS ({len(errors)}):'] + ['  ' + e for e in errors]
+    print('\n'.join(lines))
+    if [os.path.getmtime(f) if os.path.exists(f) else 0 for f in (RECORD, RECORD_REMERGED)] != mt0:
+        sys.exit('a farm record changed during freeze (lgd running?): nothing written; stop the watcher and rerun')
+    if errors:
+        sys.exit(f'{len(errors)} errors: nothing written')
+    if args.dry_run:
+        return
+    if os.path.exists(out):
+        sys.exit(f'{out} exists: frozen records are never overwritten (use --suffix)')
+    with open(out, 'w') as f:
+        for r in sorted(chosen, key=lambda r: r['ntup']):
+            f.write(farmed[r['merge_tid']]['line'])
+    os.chmod(out, 0o444)
+    open(rep, 'w').write('\n'.join(lines) + '\n')
+    print(f'wrote {out} ({len(chosen)} lines, read-only) and {rep}')
+
+
 def read_bk():
     hdr, rows = None, []
     for line in open(BK_FILE):
@@ -993,5 +1237,10 @@ if __name__ == '__main__':
     a.add_argument('--resubmit', nargs='*', help='merge tids whose last skim failed/broken/exhausted/aborted')
     a.add_argument('--ver-tag'); a.add_argument('--nfiles-per-job', type=int, default=2)
     a.add_argument('--extra', action='append', default=[], help='extra pathena option (repeatable), e.g. --extra=--excludedSite=X')
+    a = sp.add_parser('freeze'); a.add_argument('--dry-run', action='store_true'); a.add_argument('--suffix', default='')
+    a.add_argument('--deficit', choices=['error', 'accept', 'keep-old'], default='error',
+                   help='a farmed re-merged dataset with FEWER events than its farmed old twin (partial re-merged merge)')
+    a.add_argument('--allow-partial-switch', action='store_true',
+                   help='keep old datasets whose re-merged twin is READY but not farmed yet (default: error)')
     args = ap.parse_args()
-    {'refresh': refresh, 'submit': submit, 'lgd': lgd, 'autofix': autofix}[args.cmd](args)
+    {'refresh': refresh, 'submit': submit, 'lgd': lgd, 'autofix': autofix, 'freeze': freeze}[args.cmd](args)

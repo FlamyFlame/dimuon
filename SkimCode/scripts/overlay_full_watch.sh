@@ -16,7 +16,8 @@
 #   `source ../setup_25.sh; lsetup panda rucio` in the calling shell).
 POLL_MIN=${1:-30}
 MAX_ITER=${2:-96}
-OVERLAP_BASELINE=10   # 2026-11-12: 16 -> 10 after production aborted 12+ (obsolete) chains (doc R1)
+# EVNT overlaps: every OVERLAP warning must be listed VERBATIM in ${BK}/known_overlaps.txt (accepted R1 one-file pTH70_125 pattern,
+# 16 on 2026-12-09 incl. the restarted ip12+ simul tasks); a count baseline hid a swap of one known for one new overlap (review 2026-12-09)
 BK=pbpb24_full_sample
 LOG=${BK}/watch.log
 
@@ -45,7 +46,8 @@ for ((i = 1; i <= MAX_ITER; i++)); do
 			fi
 		done < ${BK}/holds.tsv
 	fi
-	ov=$(grep -oP 'duplicated events!\): \K[0-9]+' ${BK}/summary.txt)
+	ov=$(grep '^  OVERLAP' ${BK}/summary.txt | grep -c -v -x -F -f ${BK}/known_overlaps.txt)
+	held=$(awk -F'\t' 'NR>2 && $19 ~ /^held:/' ${BK}/bookkeeping.tsv | wc -l)
 	# CHANGED (production retried a merge we skimmed) is handled automatically: re-skim once READY again
 	warn=$(grep -c -E "ORPHAN|NAME-MISMATCH|TAG-MISMATCH|ENTRY-MISMATCH|UNPARSED" ${BK}/summary.txt)
 	changed=$(grep -c "^  CHANGED" ${BK}/summary.txt)
@@ -53,7 +55,7 @@ for ((i = 1; i <= MAX_ITER; i++)); do
 	ready=$(awk -F'\t' 'NR>2 && ($19 == "READY_unskimmed" || ($19 ~ /\+CHANGED$/ && $12 ~ /^(done|finished)$/ && $21 !~ /^(|ready|pending|running|scouting)$/))' ${BK}/bookkeeping.tsv | wc -l)
 	pend=$(awk -F'\t' 'NR>2 && $19 ~ /^skim:/' ${BK}/bookkeeping.tsv | wc -l)
 	ok=$(awk -F'\t' 'NR>2 && $19 ~ /^available_ok/' ${BK}/bookkeeping.tsv | wc -l)
-	echo "iter $i: available_ok $ok, skim-in-flight $pend, READY_unskimmed $ready, skim-bad $bad, warnings $warn, changed $changed, overlaps $ov" >> "$LOG"
+	echo "iter $i: available_ok $ok, skim-in-flight $pend, READY_unskimmed $ready, skim-bad $bad, warnings $warn, changed $changed, unknown-overlaps $ov, held-short $held" >> "$LOG"
 	if [[ "${AUTO_SUBMIT:-0}" == 1 ]]; then
 		# every pass: site-side failed skims -> resubmit; partial 'finished' skims -> retryTask; else stop
 		fx=$(python3 ../scripts/overlay_full_bookkeeping.py autofix 2>&1); frc=$?; echo "$fx" >> "$LOG"
@@ -63,8 +65,8 @@ for ((i = 1; i <= MAX_ITER; i++)); do
 		echo "iter $i: autofix resubmitted $(echo "$fx" | grep -c 'skim jediTaskID'), retried $(echo "$fx" | grep -c '^RETRY')" >> "$LOG"
 		bad=0
 	fi
-	if [[ "${ov:-0}" -gt $OVERLAP_BASELINE || "$warn" -gt 0 || "$bad" -gt 0 ]]; then
-		echo "ACTION: ok=$ok inflight=$pend ready=$ready skim-bad=$bad warnings=$warn overlaps=$ov"; exit 1
+	if [[ "${ov:-0}" -gt 0 || "$warn" -gt 0 || "$bad" -gt 0 ]]; then
+		echo "ACTION: ok=$ok inflight=$pend ready=$ready skim-bad=$bad warnings=$warn unknown-overlaps=$ov held-short=$held"; exit 1
 	fi
 	if [[ "$ready" -gt 0 ]]; then
 		if [[ "${AUTO_SUBMIT:-0}" == 1 ]]; then
@@ -78,7 +80,7 @@ for ((i = 1; i <= MAX_ITER; i++)); do
 		fi
 	fi
 	if [[ "$pend" -eq 0 ]]; then
-		echo "DONE: all $ok skimmed datasets available_ok on LGD"; exit 0
+		echo "DONE: $ok skimmed datasets available_ok on LGD; $held HELD short skims (skim_short.tsv, not farmed)"; exit 0
 	fi
 	sleep $((POLL_MIN * 60))
 done
