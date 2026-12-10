@@ -59,12 +59,14 @@ QA plots: `plotting_codes/overlay_full_sample_qa/`, tracking `hijing_overlay_pbp
   the FULL overlay; the TEST samples keep the legacy methods.) Plot dirs per centrality: `step1_single_mu4`, `step2_dr_binned_single_mu4`,
   `step3_cross_term_dr_correction`, `step4_single_mu4_dr_correction`, `step3_cross_term_dr_fit`, `step4_single_mu4_dr_fit`
   (single source `DrCorrStepDir` in `dr_correction_sample_cfg.h`; pp keeps `step<N>_dr_fit` etc.).
-- Pb+Pb ΔR cells (D18 + D20, `tracking/pbpb_overlay_full_efficiencies.md`): barrel |η^pair| < 1 / endcap 1–2.2 × coarse pair pT × centrality
+- Pb+Pb ΔR cells (D18 + D20 + D31, `tracking/pbpb_overlay_full_efficiencies.md`): barrel |η^pair| < 1.05 / endcap 1.05–2.2 (D31, 2026-12-10; the
+  FULL Step-3/4 hists are filled on {−2.2, −1.05, 1.05, 2.2}, `DrCorrBarrelEndcapFilledEtaEdges`; evaluators read the edge from the fit files) × coarse pair pT × centrality
   unit per (pT, |η|) cell (`DrCorrD20CellRules` in `dr_correction_sample_cfg.h`: own class < 36.74 GeV with the neighbour-mean backup of an
   isolated rejected class; merged units 0–10/10–20/20–80 % or 0–80 % above; high-pT options A = fit / B = ε_ΔR = 1; endcap ≥ 74.24 GeV
-  none). Nominal form expo_enh (Steps 3 + 4); rp05/rp05 = temporary form systematic. Applied by `PbPbDrCorrD20Evaluator`; same sign
+  none). Nominal form polyu_enh_rp05 (D22; Steps 3 + 4), expo_enh = form systematic. Applied by `PbPbDrCorrD20Evaluator`; same sign
   (preliminary) by `PbPbDrCorrSSD20Evaluator` (0–80 % per-pT fits, joint S3/S4 rejection). Fit plots `plot_pbpb_dr_fits_d18.cxx`
-  (`mc_based/{opposite_sign,same_sign}/`).
+  (`mc_based/{opposite_sign,same_sign}/`); compact OS presentation set (D31, one 2×2 PNG per step × pair-pT bin: barrel | endcap ×
+  0–20 % | 20–80 % units) `plot_pbpb_dr_fits_presentation.cxx` → `mc_based/opposite_sign/presentation/`.
 - Pb+Pb union MC closure `RDFBasedHistFilling/FillPbPbMCTrigEffClosure.cxx`: p = ε_ΔR^single(ε1+ε2) − ε1ε2 ε_ΔR^cross, series nodr /
   expo option A / expo option B / rp05 option A (product `_union_d20_nocorr_2eta`); plots `plot_pbpb_mc_trig_eff_closure_views.cxx`
   (per class: pT in η^pair panels, η^pair, m; full pT range) and `plot_pbpb_mc_trig_eff_closure.cxx` (vs centrality, 3 pT ranges), all

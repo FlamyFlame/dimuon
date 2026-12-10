@@ -86,6 +86,10 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   ε_ΔR = 1 (option B); ≥ 74.2 GeV barrel 0–80 % (A) or 1 (B), endcap ε_ΔR = 1. Below 36.7 GeV an isolated rejected class (both
   neighbours accepted) takes ε_ΔR = ½(f_{k−1} + f_{k+1}) per step. SS: the 0–80 % per-pT fits with JOINT S3/S4 cell rejection (→ 1 in
   both steps), preliminary.
+  **D31 (USER 2026-12-10; supersedes the D18 edge 1.0): barrel / endcap boundary |η^pair| = 1.05** (end of the RPC/TGC overlap
+  1.0–1.05), OS AND SS, Steps 3 AND 4. 1.05 is not an edge of the 9-bin crossx η^pair axis, so the overlay-FULL Step-3/4 histograms are
+  FILLED on the signed axis {−2.2, −1.05, 1.05, 2.2} (outer edges = ParamsSet::pair_eta_fiducial_max) and folded in |η^pair| as before;
+  every consumer assigns a pair to a cell with the edge read from the fit file it evaluates (a frozen 1.0 snapshot stays self-consistent).
   D22 (USER 2026-11-25; supersedes the D20 (i) form choice): NOMINAL form = polyu_enh_rp05 (Steps 3 + 4, OS + SS); form systematic =
   expo_enh. The D20 cells / options / backups / SS joint rejection are unchanged (only the form is swapped).
   D27 (USER 2026-12-03): below the cell's first fitted ΔR point x₁ the correction may NOT rise: f̃(ΔR) = min(f(ΔR), f(x₁)) for ΔR < x₁
@@ -376,6 +380,19 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   ntuple-processing output `muon_pairs_pbpb_20YY_single_mu4_mindR_0_02.root` (sign2 = OS, sign1 = SS), raw counts; the plotter reads
   the fit dir the crossx code reads (DrCorrFitDir: nominal unless MCTRIGEFF_DRCORR_FIT_DIR) and compares it with the `pbpb_dr_fit_dir`
   stamp of every year's crossx output (mismatch = crossx stale vs the plotted fits, printed + provenance.txt; never on the figure — no prose on plots).
+- **D31 — DECISION + REQUEST (USER 2026-12-10, session "pbpb dR barrel endcap 1.05").** (1) "actually perform the barrel / endcap split
+  using 1.05 not 1.0, both OS + SS; rerun the full fit" (Steps 3 + 4). Old: fold of the 9-bin crossx axis at its existing ±1.0 edges
+  (D18, because 1.05 was not an edge). New: the overlay-FULL Step-3/4 hists are FILLED on {−2.2, −1.05, 1.05, 2.2} (edge from
+  DrCorrD18EtaBoundaries = {1.05}, outer from ParamsSet::pair_eta_fiducial_max; never retyped), the fold logic unchanged; pp and the
+  overlay TEST keep the 9-bin axis. Physics reason: 1.05 is the end of the RPC-barrel / TGC-endcap overlap (KB
+  ATLAS_Run2_muon_reconstruction.md), so pairs at 1.0–1.05 are barrel-triggered. Cell assignment in every evaluator (closure, crossx
+  PbPbPairTrigEffCrossxEvaluator, SS) reads the edge from the fit file (was: compared to the constant) → the R_AA doc's frozen 1.0
+  snapshot (MCTRIGEFF_DRCORR_FIT_DIR) keeps evaluating on its own cells. Rerun: trig (Steps 3/4 only; Step 1/2 and mu4 fits are
+  η^pair-independent → reused), drfit, closure. Pre-D31 products backed up to `<overlay FULL>/mc_trig_eff/backup_pre_d31_20261210/`.
+  NOT propagated to crossx / R_AA (unchanged negative constraint). (2) NEW presentation plot set, OS only: per (step, coarse pair-pT bin)
+  ONE 2×2 PNG — columns barrel | endcap, rows {0–5, 5–10, 10–20 %} | {20–30, 30–50, 50–80 %}, each class raw points + its fit overlaid
+  (USER 2026-12-10 answers: 2×2 per step; where the D20 rule merges centrality, plot ONLY the merged unit — raw + unit fit; a unit
+  spanning both rows is drawn in the top row). Curve = the stored unit fit (D27 cap included), rejected fit → raw only.
 ## Implementation Plan
 | # | Step | § | Review | Status |
 |---|---|---|---|---|
@@ -399,6 +416,29 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
 | 17 | Full chain rerun (trig drfit closure recoeff) on the D23 NTP; census + comparison to 2.95 M | §3b–e | /review-plot | DONE (R13; plot review APPROVED it.2 after C4 investigation) |
 
 ## Progress Log
+### 2026-12-10 D31 (session "pbpb dR fit") — barrel / endcap edge 1.05 + OS presentation set (results R17)
+- Code (worktree `../dimuon_codes_wt_d31`, branch `pbpb_dr_be105`, from HEAD 368e396 — a sibling pp session had uncommitted edits in
+  FillMCTrigEffHists / fit_dr_corrections / dr_correction_{cell_groups,ratio,reach}.h that must not enter this run):
+  dr_correction_sample_cfg.h DrCorrD18EtaBoundaries {1.05} + DrCorrBarrelEndcapFilledEtaEdges + DrCorrClosureBarrelEdgeKey +
+  DrCorrD20CellText(edge); FillMCTrigEffHists.cxx overlay-FULL pair-η axis {−2.2, −1.05, 1.05, 2.2} (Steps 3/4 + pair-count stats);
+  PbPbPairTrigEffCrossxEvaluator.h + dr_correction_apply.h cell edge READ from the fit files (consistency over units / steps / signs);
+  FillPbPbMCTrigEffClosure.cxx stamps `dr_cell_barrel_edge`, both closure plotters label from it; η labels %.1f/%.2g → %.3g (1.05 printed
+  "1.1") in plot_mc_trig_eff, fit_dr_corrections, plot_pbpb_dr_fit_applied, write_mc_pair_statistics_tables(_projected); NEW
+  plot_pbpb_dr_fits_presentation.cxx (wired into the driver drfit stage, Steps 3 + 4, nominal form).
+- Backup: `<overlay FULL>/mc_trig_eff/backup_pre_d31_20261210/{closure,dr_correction,hists,singles_fits}` (367 files).
+- Run: driver STAGES="trig drfit closure", log `pipelines/logs_pbpb_overlay_eff/20261210_020558_overlay24` (worktree), exit 0. (A first
+  attempt failed at compile: my own parallel compile check raced the driver's ACLiC build in the same dir — nothing was produced.)
+- Checks: Step-3 hist η axis = {−2.2, −1.05, 1.05, 2.2}, total integral 2.58909 = pre-D31 (same pairs); 528 mu4 TF1s bit-identical to the
+  backup (Step 1 η^pair-independent, as expected); every nocorr_2eta fit file barrel edge 1.05 (was 1.0); closure stamp 1.05.
+- Presentation PNGs: `plots/pbpb_trigger_efficiency/mc_based/opposite_sign/presentation/{step3_cross_term_dr_fit,step4_single_mu4_dr_fit}/polyu_enh_rp05/pair_pt_<lo>_<hi>.png` (8 + 8).
+- Reviews: /review-analysis-code APPROVED it.3 (it.1: labels printed 1.05 as "1.1", closure header vs evaluated edge; it.2: parameter text
+  clipping) `.claude/logs/review-analysis-code-20261210-015551-pbpb-dr-be105.md`; /review-plot (presentation set) APPROVED it.2 (it.1:
+  ParAtLimit tolerance 0.05 flagged real A ≈ 0.04 as "(lim.)" → ParOnBound |p − bound| < 1e-4; empty panels no frame)
+  `.claude/logs/review-plot-20261210-024810-pbpb-dr-presentation-d31.md`.
+- Merge: commit 8de694d, merged --no-ff into master 460be3b (on top of the sibling's pp commit bba632f, whose fit changes are pp-gated by
+  DrReach::Applies); the merged code refits ctr0_5 S3 rp05 OS and ctr0_80 S4 rp05 SS bit-identically (max |Δf| = 0). Worktree removed,
+  run log copied to the main checkout `pipelines/logs_pbpb_overlay_eff/20261210_020558_overlay24`.
+- Deferred (text only): fit_dr_corrections.cxx r_etamerge_note report text still says "three |eta| bins" / "filled histograms UNCHANGED".
 ### 2026-12-09 D30 (session "pbpb dR plots") — Pb+Pb data ΔR window + APPLIED ε_ΔR figures (results R16)
 - NEW plotting_codes/trig_effcy/mc_based/plot_pbpb_dr_signal_region_quantiles.cxx (diagnosis, pp S1 port + centrality panels): rc 0,
   11 PNG + table in plots/pbpb_trigger_efficiency/mc_based/signal_region_dr_window/, product dimuon_data/pbpb_combined/
@@ -890,6 +930,17 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   NOT D29 (pending D27 item 4).
   Results: R15.
 ## Results & Observations
+### R17 — D31 barrel / endcap edge 1.05 (2026-12-10, session "pbpb dR fit"; log 20261210_020558_overlay24)
+- Closure, signal region, D21 nominal (optB_nom), 9–74.24 GeV, old (edge 1.0) → new: 0–5 % 1.0019 → 1.0045 (±0.0037), 5–10 % 1.0047 → 1.0049,
+  10–20 % 1.0005 → 1.0004, 20–30 % 1.0025 → 1.0026, 30–50 % 1.0024 → 1.0027, 50–80 % 1.0054 → 1.0083 (±0.0015). Per coarse pT bin moves ≤ 0.01
+  except 50–80 % 25.85–36.74 GeV 1.033 → 1.004 (its barrel Step-4 fit is now accepted) and 0–5 % 9–12.79 GeV 0.994 → 1.003.
+- Applied-source census changes (closure logs, option A nominal; F fit, M neighbour mean, 1 none, S3 S4):
+  NEW rejections without backup: 0–5 % barrel 9–12.79 GeV Step 3 (points scatter 0.75–1.55 at 0.1–0.35; edge class → ε_ΔR = 1 in S3 only);
+  30–50 % and 50–80 % endcap 12.79–18.18 GeV Step 3 (both rejected → no neighbour mean for 30–50 %, 50–80 % edge class).
+  RESOLVED: barrel 52.23–74.24 GeV 0–80 % Step 4 (was rejected) now accepted; 50–80 % barrel 25.85–36.74 Step 4 now accepted.
+  Unchanged: 30–50 % barrel 25.85–36.74 Step 3 neighbour-mean backup. S3/S4-inconsistent cells (one step corrected) per class 2–6 (was 1–3),
+  incl. the form-systematic series. → USER (Scenario I/II-type decisions are the user's).
+- fit_ok (converged) counts per file move by ≤ 2 cells; SS 0–80 % Step 4 one more converged cell.
 ### R16 — D30 Pb+Pb signal-region ΔR window + applied ε_ΔR (2026-12-09, session "pbpb dR plots")
 - DATA ΔR window (Pb+Pb 23+24+25+26, HLT_mu4, Tight, 0–80 %, crossx signal_cuts; raw counts OS 44721 / 30454 / 89315 / 83082 per
   year = the crossx `_counts` h3d integrals EXACTLY; SS 42838 in total): one-sided 2.5σ upper quantile q, OS η^pair/centrality-
@@ -1232,6 +1283,9 @@ bin → fine low-pT axis not supported (D9). Both axes: migration closure vs the
 Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<hi>[_ptfine].root`.
 
 ## Remaining Work
+- D31 → USER (2026-12-10, R17): new S3 rejections with no D20 backup on the 1.05 cells — 0–5 % barrel 9–12.79 GeV (edge class),
+  30–50 % and 50–80 % endcap 12.79–18.18 GeV (both neighbours rejected / edge class) → ε_ΔR^cross = 1 there while S4 is applied;
+  S3/S4-inconsistent cells now 2–6 per class. Crossx / R_AA rerun on the D31 fits = user decision (blast radius: Pb+Pb crossx + R_AA).
 - D27 → USER (2026-12-03): (1) scope — the cap binds in essentially every enhanced cell (A > 0 ⇒ f rises toward 0), not only the
   pathological ones; changes are tiny where f is smooth (closure ≤ 0.002 inclusive) — keep universal, or cap only above a rise threshold?
   (2) SS expo S3 36.7–52.2 endcap: capped at f(0.025) = 1.76, but the curve still climbs 1.0 → 1.76 within ΔR 0.07 → 0.025 on ONE point
@@ -1261,6 +1315,17 @@ Product files `reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<h
   ≈ (Step 4)² (1.17² = 1.37 vs 1.46 at ΔR < 0.05, 0–5 %).
 
 ## Latest Stage
+2026-12-10 (session "pbpb dR fit") D31 DONE — edge 1.05 in fits + closure (R17), presentation set (16 PNGs), reviews APPROVED, merged
+460be3b. WAITING FOR THE USER: R17 new rejected cells without backup (0–5 % barrel 9–12.79 S3; 30–50 / 50–80 % endcap 12.79–18.18 S3).
+NOT propagated to crossx / R_AA (the live crossx reading the nominal fit dir picks up 1.05 at its next rerun; the R_AA doc's frozen
+snapshot keeps 1.0, self-consistently). Data-side D30 applied plots (plot_d30_applied) regenerated by the driver on the new fits.
+2026-12-10 (session "pbpb dR barrel endcap 1.05") D31 PLAN — per §2 D31 / Design Decision D31. Work in git worktree
+`../dimuon_codes_wt_d31` (branch `pbpb_dr_be105`) from HEAD: a sibling pp session has UNCOMMITTED edits in FillMCTrigEffHists.cxx,
+fit_dr_corrections.cxx, dr_correction_{cell_groups,ratio,reach}.h that must not enter this production run. Steps:
+(1) code: DrCorrD18EtaBoundaries 1.05; FillMCTrigEffHists overlay-FULL Step-3/4 η^pair axis; evaluators read the edge from the fit file;
+small test (fold builds, 1.0 throws); /review-analysis-code (§2 D31); (2) backup pre-D31 products; driver STAGES="trig drfit closure"
+(trig: Steps 3/4 only); census vs pre-D31; (3) NEW plot_pbpb_dr_fits_presentation.cxx (2×2 per step × pT bin), /review-plot;
+(4) docs (Progress Log, R17, INDEX), commit by hunk into master.
 2026-12-09 (session "pbpb dR plots") D30 DONE (/review-plot APPROVED it.2; results R16; USER items in R16). Was: PLAN — (1) NEW plot_pbpb_dr_signal_region_quantiles.cxx (diagnosis; pp S1 port + centrality
 panels; quantile product in the data area); (2) NEW plot_pbpb_dr_fit_applied.cxx: per (Step 3/4, coarse pair-pT bin, |η^pair| cell) one
 PNG, 6 centrality panels, OS + SS overlaid, curve = PbPbPairTrigEffCrossxEvaluator (EvalOS / SS path), points of the serving unit,
