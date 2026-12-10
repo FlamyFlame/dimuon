@@ -234,6 +234,17 @@ nominal fit may be used in (d).
 - R2 (stand-in) Method-1 χ² is huge on the stand-in, as expected: muon-triggered events and a fake PS. No physics
   conclusion.
 
+- 2026-12-10 Skim agent confirmation.
+  - P1: the v2 output will be exactly `pp_2024_jettrig/data_pp24jet_part{1..4}.root`, one merged file per task, so it
+    matches kJetTrigFileBatchMax = 4 and JET_PARTS = 4.
+  - P2: every part carries `f_HLT_mu4_L1MU3V_prescale`.
+  - Tasks 54071972/76/79/83 (code f15fb79), ETA ~2026-12-11/12. Part 4 = runs 488456, 488239 (f1529 only, so not
+    duplicated) and 488210.
+  - v1 test, run 488589: 846 709 events, 4224 with ≥ 2 Tight muons (pT > 4.5, |η| < 2.4), 2041 of which pass 2mu4.
+  - The skim agent will report when all 4 parts are merged and validated. It considers RUNNING the pipeline outside its
+    scope unless the user asks, which contradicts the original assignment that the skimming agent runs it. Who runs
+    it is OPEN, for the user to decide.
+
 ## Remaining Work
 - At skim completion: P1, P2 (branch present in every v2 part), P2b, P3, P4 (skimming agent).
 - Optional (only if the Medium ε_ΔR view is wanted): regenerate the pp MC Medium ε_ΔR fits (R3).
