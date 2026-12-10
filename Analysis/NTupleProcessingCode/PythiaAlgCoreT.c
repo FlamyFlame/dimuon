@@ -802,10 +802,10 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
                     const std::string cpre = pre + OverlayPbPb24ConfigTag(cfg_list[ic].first, cfg_list[ic].second) + ".tid";
                     for (const auto& [base, r] : farm_rec) {
                         if (base.rfind(cpre, 0) != 0) continue;
-                        if (OverlayPbPb24BTags().at(cfg_list[ic].second) == "b12pfm") {   // b12pfm: only the REGENERATED 12+ (the b = 0 production is obsolete, D25)
-                            const long long tid = std::stoll(base.substr(base.rfind(".tid") + 4));
+                        if (OverlayPbPb24BTags().at(cfg_list[ic].second) == "b12pfm") {   // b12pfm: only the RE-MERGED regenerated 12+ (obsolete b = 0 and old-HIJING-HITS 12+ refused; skim doc R9)
+                            const long long tid = std::stoll(base.substr(base.rfind(".tid") + 4));   // MERGE tid of the NTUP base name
                             if (tid < OverlayPbPb24FirstValidIp12pTid())
-                                throw std::runtime_error("InitInputFullsim: " + base + " is the OBSOLETE b = 0 \"12+\" production (merge tid < "
+                                throw std::runtime_error("InitInputFullsim: " + base + " is an OBSOLETE (b = 0) or SUPERSEDED (old HIJING HITS) \"12+\" dataset (merge tid < "
                                     + std::to_string(OverlayPbPb24FirstValidIp12pTid()) + ")");
                         }
                         glob_t g;

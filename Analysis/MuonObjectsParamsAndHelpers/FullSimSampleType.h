@@ -256,9 +256,11 @@ inline const std::vector<std::string>& OverlayPbPb24VtxZTags() { static const st
 inline const std::vector<double>&      OverlayPbPb24VtxZFrac() { static const std::vector<double> v = {0.08, 0.23, 0.38, 0.23, 0.08}; return v; }
 inline const std::vector<std::string>& OverlayPbPb24BTags()    { static const std::vector<std::string> v = {"b0_5fm", "b5_9fm", "b9_12fm", "b12pfm"}; return v; }
 inline const std::vector<std::string>& OverlayPbPb24BLabels()  { static const std::vector<std::string> v = {"b 0-5 fm", "b 5-9 fm", "b 9-12 fm", "b > 12 fm"}; return v; }
-// First pile task of the regenerated 12+ chains (skim doc R6; = FIRST_REGENERATED_PILE_TID of overlay_full_bookkeeping.py). A
-// b12pfm dataset with a merge tid below it is the obsolete b = 0 production.
-inline long long OverlayPbPb24FirstValidIp12pTid() { return 53813025; }
+// First valid b12pfm MERGE tid = the lowest merge of the RE-MERGED regenerated 12+ chains (ATLHI-668, skim doc R9; user 2026-12-09).
+// Below it: the obsolete b = 0 production (merge tids <= 53440925, skim doc R3/R5) AND the regenerated 12+ on the OLD HIJING HITS
+// (merge tids 53813027-53813069, same HIJING-pool bug as the old b 0-12 chains; superseded, deleted by production). Was 53813025
+// (first regenerated pile tid) until 2026-12-09, which let the old-HITS 12+ through.
+inline long long OverlayPbPb24FirstValidIp12pTid() { return 53867003; }
 // Config set: "b0to12" = the 15 (z, b in {0-5, 5-9, 9-12}) configs; "b0to12p" = the 20 configs incl. b > 12 fm (D25);
 // "b12p" = the 5 b > 12 fm configs alone (QA).
 // Returns (z index, b index) pairs; the config tag is OverlayPbPb24VtxZTags()[iz] + "_" + OverlayPbPb24BTags()[ib].

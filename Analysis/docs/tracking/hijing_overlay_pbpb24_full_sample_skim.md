@@ -12,8 +12,10 @@ modifying analysis code (another agent's job).
 
 > **ip12+ (b > 12 fm):** the b = 0 datasets (pile task < 53813025) are WRONG and OBSOLETE, never use them (R3, R5). Since
 > 2026-11-24 production RE-RUNS the overlay on regenerated HIJING (b in [12, 26] fm, verified) INSIDE the same requests with
-> the SAME r-tags and the same Pythia HITS (R6): valid chains = pile task >= 53813025; same NTUP cfg tag `b12pfm`, new
-> merge tid. No regenerated merge has finished yet (2026-11-24).
+> the SAME r-tags and the same Pythia HITS (R6): regenerated chains = pile task >= 53813025; same NTUP cfg tag `b12pfm`, new
+> merge tid. **Since 2026-12-09 only the RE-MERGED regenerated chains (ATLHI-668 HIJING HITS `…_s4688_s4688`, R9; incl. r18202) are
+> valid**: the regenerated chains on the OLD HITS (merge tids 53813027–53813069) are superseded; the NTP refuses every b12pfm merge
+> tid < 53867003 (`OverlayPbPb24FirstValidIp12pTid`, user 2026-12-09).
 
 ## Physics Procedure
 
@@ -570,8 +572,11 @@ no missed or duplicated events; be very careful with bookkeeping"; + R8 question
     checked against the VERBATIM list `known_overlaps.txt` (16) instead of a count; freeze ERRORS (not notes) on READY-but-unfarmed,
     on re-merged < old twin (farmed entries; `--deficit accept|keep-old` = USER), on CHANGED / AOD≠farmed, on any non-known refresh
     warning, on record mtime change; audit D fails on unresolvable chains and on READY re-merged simul tasks missing (unless held);
-    resubmit/release_holds refuse superseded. OPEN → USER: 8 partial re-merged chains (430 ev < old twins); NTP ip12+ guard tid
-    53813025 → 53867003 (lets the old-HITS ip12+ through today).
+    resubmit/release_holds refuse superseded.
+    USER 2026-12-09: (i) the 8 partial re-merged chains (53867552, 53927337, 53927604, 53927608, 53927720, 53927814, 53928002, 53928006;
+    430 ev fewer than their old twins) → RE-MERGED, loss accepted (`freeze --deficit accept`); (ii) NTP ip12+ guard
+    OverlayPbPb24FirstValidIp12pTid 53813025 → 53867003 (lowest re-merged ip12+ merge; old-HITS 53813027–53813069 and b = 0 ≤ 53440925
+    now refused) — /review-analysis-code APPROVED (iter 2); NTP .so must be rebuilt before the next NTP run.
  4. SWITCH = `freeze`: merging-record_frozen_<date>.txt, per Pythia simul task exactly ONE dataset: the re-merged one if farmed,
     else the old one (R9 rule); old-HITS ip12+ never; per-simul coverage report; independent audit (separate script, PanDA parent
     chain + HIJING HITS + rucio) + independent review. NTP/analysis inputs NOT repointed (user decision, blast radius).

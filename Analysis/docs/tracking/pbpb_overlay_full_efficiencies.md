@@ -338,7 +338,7 @@ covers 0–~65 % and replaces the placeholders (Run 2 fits / pp-anchored).
   frozen-record rerun (no regenerated 12+ dataset is in the 2026-11-25 frozen record; only vertex −71.2 mm has started). The vertex-z and
   N_trk^{HI Tight} MC weights (other session) are PAUSED (HIJING event-reuse issue) — not part of this. Code: config set "b0to12p" =
   z × {0–5, 5–9, 9–12, > 12} fm; production set stays "b0to12" until that rerun (switch = FullSimOverlayProductionConfigSet + the shell
-  twin, together); b12pfm datasets with merge tid < 53813025 (the obsolete b = 0 production) THROW in the NTP; a (slice, b) interval with
+  twin, together); b12pfm datasets with merge tid < 53867003 (obsolete b = 0 production or superseded old-HIJING-HITS 12+; 53813025 until 2026-12-09) THROW in the NTP; a (slice, b) interval with
   NO farmed beam is FATAL in production (was a warning: it changes the pT-hat mixture of that centrality range; QA via
   allow_missing_slices). Old b = 0 NTP output `..._cfgset_b12p.root` moved to `<sample>/backup/obsolete_b0_ip12p_ntp/`.
   SWITCH LIST for b0to12 → b0to12p (code review 2026-11-25; do ALL at the switch): FullSimSampleType.h FullSimOverlayProductionConfigSet

@@ -22,7 +22,7 @@ from pandaclient import Client as P
 D = '/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/'
 STAG_Z = {'s4684': '-71_2', 's4685': '-28_5', 's4683': '-4_8', 's4686': '18_9', 's4687': '61_6'}
 HITS_B = {'ip0_5': '0_5', 'op5_9': '5_9', 'ip9_12': '9_12', 'ip12p': '12p'}
-FIRST_VALID_IP12P = 53813025
+FIRST_VALID_IP12P = 53867003   # = OverlayPbPb24FirstValidIp12pTid() (FullSimSampleType.h): lowest re-merged ip12+ merge
 rc = RC()
 bad, info = [], []
 

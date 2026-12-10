@@ -37,7 +37,7 @@ Reused HIJING events are kept (each overlaid event counts). Details: `tracking/h
 **FULL production (Pb+Pb 2024, since 2026-11-09): NTP config-set mode** — `NTupleProcessingCode/run_pythia_fullsim_overlay_full_sample.sh MODE SET [KIN]`
 (Condor: `submit_pythia_fullsim_overlay_full_sample_condor.sh`, frozen code snapshot, per-slice jobs → hadd). SET = `b0to12` (5 z × b 0–5/5–9/9–12, the
 PRODUCTION set), `b0to12p` (+ the REGENERATED b > 12 fm, 4 intervals 1/4 each; D25, production from the next frozen-record rerun) or `b12p`
-(b > 12 fm alone, QA). b12pfm merge tids < 53813025 = the obsolete b = 0 production → fatal; a (slice, b) interval with no farmed beam →
+(b > 12 fm alone, QA). b12pfm merge tids < 53867003 (obsolete b = 0 production or superseded old-HIJING-HITS 12+; user 2026-12-09) → fatal; a (slice, b) interval with no farmed beam →
 fatal in production. Input = every dataset recorded in the farm record of `pythia_fullsim_hijing_overlay_full_sample/` (LGD farm, read over
 xrootd), with part-count and entry checks; unrecorded farm files are reported `EXCLUDED`. The record is the LIVE `merging-record.txt` by default
 or a FROZEN copy via `OVERLAY_FARM_RECORD` / `overlay_farm_record` (2026-11-25 analysis pass: `merging-record_frozen_20261125.txt`, 345 merges,
