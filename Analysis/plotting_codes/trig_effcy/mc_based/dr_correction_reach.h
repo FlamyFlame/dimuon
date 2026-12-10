@@ -33,7 +33,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <memory>
+#include <stdexcept>
 #include <string>
+#include <TFile.h>
 #include <vector>
 
 #include "dr_correction_cell_groups.h"
@@ -217,6 +221,54 @@ inline bool CPinned(const Fit& f)
 }
 inline bool ShapeSane(const Fit& f) { return f.valid && f.physical && f.f0_over_first >= kMinF0OverFirst; }
 inline bool TierGood(const Fit& f) { return ShapeSane(f) && f.pval >= kTierMinP; }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// FIT-RANGE RULE tied to the DATA signal-region DeltaR window (pp24_dr_fit_plateau_reach_highpt.md Stage 3, D14; OPT-IN STUDY,
+// the nominal fits keep [0, 1] / the tiers' [0, 0.5]). The window q(pT) = the one-sided 2.5 sigma upper-tail DeltaR quantile of
+// pp24 data in the crossx signal region (opposite sign, eta^pair-integrated, R6), written by plot_dr_signal_region_quantiles.cxx.
+// Per coarse pair-pT bin: x_hi = clamp(g(q), kWindowXhiMin, kWindowXhiMax), g = q + c ("window_add:c") or q * c ("window_mul:c").
+// Selected by env MCTRIGEFF_DRFIT_RANGE (unset / "" = nominal). The D6 point gate is applied independently (unchanged).
+inline const char* SignalRegionDrQuantileFile()
+{
+    return "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/dr_signal_region_quantiles_pp_2024_2mu4_tight.root";
+}
+constexpr double kWindowXhiMin = 0.5;   // never below the plateau-reach limit T (points beyond the turn-on must exist)
+constexpr double kWindowXhiMax = 1.0;   // the measured / application domain
+struct WindowFitRange {
+    bool on = false;
+    bool additive = true;
+    double c = 0.;
+    std::string token;                  // the env value, stamped into the fit file
+    std::unique_ptr<TH1D> q;            // h_q_os_pt (pair_pt_coarse_bins axis)
+    // x_hi for the coarse pair-pT bin whose LOW edge is pt_lo (axis checked by the caller against the fit cells)
+    double XHi(double pt_lo) const
+    {
+        const int ib = q->GetXaxis()->FindBin(pt_lo + 1e-6);
+        const double qv = q->GetBinContent(ib);
+        if (!(qv > 0.)) throw std::runtime_error(Form("DrReach::WindowFitRange: no signal-region quantile for pT bin at %.2f GeV", pt_lo));
+        const double g = additive ? qv + c : qv * c;
+        return std::min(kWindowXhiMax, std::max(kWindowXhiMin, g));
+    }
+};
+inline WindowFitRange LoadWindowFitRange()
+{
+    WindowFitRange r;
+    const char* ev = std::getenv("MCTRIGEFF_DRFIT_RANGE");
+    if (!ev || !*ev) return r;
+    const std::string t(ev);
+    const size_t colon = t.find(':');
+    const std::string mode = t.substr(0, colon);
+    if (colon == std::string::npos || (mode != "window_add" && mode != "window_mul"))
+        throw std::invalid_argument("MCTRIGEFF_DRFIT_RANGE = '" + t + "': expected window_add:<c> or window_mul:<c>");
+    r.on = true; r.additive = (mode == "window_add"); r.c = std::stod(t.substr(colon + 1)); r.token = t;
+    std::unique_ptr<TFile> f(TFile::Open(SignalRegionDrQuantileFile(), "READ"));
+    if (!f || f->IsZombie()) throw std::runtime_error(std::string("DrReach: cannot open ") + SignalRegionDrQuantileFile());
+    auto* h = dynamic_cast<TH1D*>(f->Get("h_q_os_pt"));
+    if (!h) throw std::runtime_error(std::string("DrReach: h_q_os_pt missing in ") + SignalRegionDrQuantileFile());
+    r.q.reset((TH1D*)h->Clone("drreach_h_q_os_pt"));
+    r.q->SetDirectory(nullptr);
+    return r;
+}
 
 }  // namespace DrReach
 

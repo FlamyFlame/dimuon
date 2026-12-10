@@ -139,6 +139,19 @@ USER 2026-12-03:
 ## Results & Observations
 - Closure after T = 0.5 (stitch stages 4–8 rerun 2026-12-07, inclusive, cascade, 9-η, all pT): OS all-pairs 1.0019 → 1.0005, OS signal
   0.9899 → 0.9946; SS all 1.0069, SS signal 0.9921.
+### R8 Stage 3: fit range ΔR ≤ clamp(q + 0.4, 0.5, 1) (study, 2026-12-10)
+- x_hi per pair-pT bin: 0.976, 0.833, 0.726, 0.655, 0.601, 0.566, 0.522, 0.500. Fits: mc_trig_eff/dr_correction_fitrange_window_add0p4/
+  (12 files, stamp `fit_range_rule`); nominal untouched (env-unset refit = 576/576 cells identical). Table (all cells):
+  plots/.../step3_dr_fit/fit_range_window_compr/nominal_vs_window_plateau_chi2_table.txt; overlays (applied curves, both signs,
+  D11 cascade) in the same dir: plot_dr_fit_applied.cxx+("pp_full", true, <variant dir>, "fit range #DeltaR #leq max(0.5, q + 0.4)", "fit_range_window_compr").
+- expo (the applied form almost everywhere): the far-ΔR-pulled baselines go away — SS [18.2,25.8)×(2,2.2) C 1.148 → 0.972, χ²/ndf
+  10.03 → 2.18; OS [18.2,25.8)×(−2.2,−2) 1.107 → 0.995; OS 3-|η| [25.8,36.7)×[2,2.2) 1.124 → 1.010. No expo fit lost/gained; mean
+  χ²/ndf OS 9-η 2.190 → 2.279, SS 1.356 → 1.143. Cells whose far points are already D6-gated are unchanged (e.g. 52–74 GeV forward).
+- polyu (R_p = 0.5 FIXED): applied OS D47 cells move little except OS 9-η [18.2,25.8)×(−2.2,−2) C 1.117 → 1.034 and [25.8,36.7)×(2,2.2)
+  1.146 → 1.064; ≥ 36.7 GeV polyu plateaus become poorly pinned (x_hi 0.52–0.60 leaves ≤ 2 points beyond R_p) and drop (e.g. OS
+  [52.2,74.2)×(−0.5,0.5) 0.938 → 0.808) — all OFF the crossx path (OS polyu only in D47 cells ≤ 36.7 GeV; SS = expo everywhere).
+  In the top pT bin x_hi = 0.5 = T = polyu R_p: no point beyond the reach, C is extrapolated (e.g. polyu OS 3-|η| [105.5,150)×[0,1)
+  C 0.487 → 0.263, fit_ok 1) — off the crossx path, but a caveat of the rule's 0.5 floor. Upper end inclusive (ΔR ≤ x_hi).
 ### R6 Stage 2 S1: signal-region ΔR window (data, 2026-12-07)
 pp24 data 2mu4 Tight crossx signal region (OS 509919 / SS 37508 pairs = the crossx counts exactly). One-sided 2.5σ upper-tail
 quantile q (P(ΔR > q) = 6.2e-3), OS η-integrated per coarse pT bin: 0.576, 0.433, 0.326, 0.255, 0.201, 0.166, 0.122, 0.070
@@ -220,7 +233,13 @@ pp_2024/dr_signal_region_quantiles_pp_2024_2mu4_tight.root; macro plot_dr_signal
   bit-identity check; 24 live pp inclusive PNGs deleted, backups untouched); S4 plot_dr_fit_applied.cxx → step3_dr_fit/applied/
   (8 PNG, stitch stage 8). /review-analysis-code APPROVED it.2 (log .claude/logs/review-analysis-code-20261207-195123-pp-dr-fit-stage2.md).
 
+- 2026-12-10 Stage 3 DONE (study): WindowFitRange (dr_correction_reach.h) + cell_xhi in fit_dr_corrections.cxx; variant fits
+  dr_correction_fitrange_window_add0p4/; comparison mode of plot_dr_fit_applied.cxx (+ legend-style bug fix in the nominal applied
+  figures); /review-analysis-code APPROVED it.2 (log review-analysis-code-20261210-011431-pp-dr-fit-window-range.md). R8.
+
 ## Remaining Work
+- (2026-12-10) USER: adopt the data-window fit range (R8) as nominal? If yes: default the rule on (or make the env the pipeline
+  default), refit, rerun stitch stages 4–8 (closures!) and hand the crossx refill over; decide polyu behaviour at x_hi = 0.5.
 - (2026-12-07) IntNote: replace Fig. fig:eff:trig:epsdr (trigeff_epsdr_fit_inclusive.png, trigger_efficiency.tex ~409, "χ²/ndf = 7.9"
   — no longer producible after D13) by the step3_dr_fit/applied/ figures + the signal-region ΔR window (R6). FUTURE TO-DO (user).
   USER 2026-12-09: the applied sets are THE note figures and must always follow the live crossx ΔR procedure (never legacy) — rule
@@ -258,6 +277,19 @@ count in > 74 GeV cells; S3 diagnosis macro (N_eff vs ΔR, candidate thresholds)
 into run_mc_trigeff_mu4_stitch.sh; S5 drop the inclusive cell from fit_dr_corrections.cxx + plot_dr_correction_fits.cxx, verify the
 per-cell fits unchanged, delete inclusive PNGs [/review-analysis-code].
 
+## Stage 3 (USER 2026-12-10) — fit range tied to the data ΔR window (STUDY; nominal untouched)
+Request: restrict each pp Step-3 fit to ΔR ≤ x_hi with x_hi = clamp(g(q), 0.5, 1), q = the R6 data signal-region quantile of the cell's
+pair-pT bin (OS, η-integrated), g = q + const or q × const — not too tight, so points beyond the turn-on still pin the plateau. D6
+gate unchanged. Plot nominal vs tightened fits, SS + OS, overlaid. Error model: explain only, do not touch.
+Plan (agent): g = q + 0.4 (D14 below); opt-in env MCTRIGEFF_DRFIT_RANGE=window_add:0.4 (also window_mul:<k>) in fit_dr_corrections.cxx
+→ cell fit_hi used by the expo region-A fit, the > 74 GeV tiers (replaces their fixed 0.5) and polyu (TF1 range during the fit only);
+interp untouched (not a fit); written with MCTRIGEFF_DRCORR_FIT_DIR = mc_trig_eff/dr_correction_fitrange_window_add0p4/ (12 files);
+comparison = plot_dr_fit_applied.cxx STUDY mode (optional args cmp_fit_dir, cmp_label, out_sub): APPLIED curves (D11 cascade)
+nominal vs variant, both signs → step3_dr_fit/fit_range_window_compr/ (implemented that way instead of a new macro: one code path). [/review-analysis-code + /review-plot]
+- D14 (agent, from the request's two options) g = q + 0.4, not q × k: with T = 0.5 a plateau needs points beyond R ≤ 0.5. q + 0.4 gives
+  x_hi = 0.98/0.83/0.73/0.66/0.60/0.57 (9–74 GeV) → ≥ 2–9 points (0.05 bins) beyond 0.5 everywhere in region A, and 0.52/0.50 above 74
+  GeV (= the tiers' current [0, 0.5]). q × 2 gives 1.0/0.87/0.65/0.51/0.50/0.50 → no plateau point beyond 0.5 from 25.8 GeV up.
+
 ## Latest Stage
-2026-12-07: Stage 2 S1–S5 + D12 DONE; reviews APPROVED (/review-analysis-code it.2, /review-plot it.2 — log review-plot-20261207-201835-pp-applied-dr-fit.md). Open: USER decisions in Remaining Work (error model, fit range vs data window); IntNote figure swap (future). Previous: 2026-12-03: D11 wiring (step 7) DONE + committed, unreviewed (user stopped review); crossx refill handed to the RAA rerun agent; step 8
+2026-12-10: Stage 3 (data-window fit range, study) DONE + approved; awaiting USER adoption decision. 2026-12-07: Stage 2 S1–S5 + D12 DONE; reviews APPROVED (/review-analysis-code it.2, /review-plot it.2 — log review-plot-20261207-201835-pp-applied-dr-fit.md). Open: USER decisions in Remaining Work (error model, fit range vs data window); IntNote figure swap (future). Previous: 2026-12-03: D11 wiring (step 7) DONE + committed, unreviewed (user stopped review); crossx refill handed to the RAA rerun agent; step 8
 (applied plots) DONE, unreviewed.

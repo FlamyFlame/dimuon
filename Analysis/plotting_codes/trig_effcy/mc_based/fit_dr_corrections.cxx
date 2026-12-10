@@ -929,10 +929,28 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     const bool reach_on = DrReach::Applies(cfg.key) && step == 3 && nocorr && !enh
                           && (method == "expo" || method == "polyu_fixedRp");
     TH2D* hreachR = nullptr; TH2D* hreachT = nullptr; TH2D* hfithi = nullptr; TH2D* htier = nullptr;
+    // Stage 3 (D14, OPT-IN STUDY): fit range tied to the data signal-region DeltaR window (env MCTRIGEFF_DRFIT_RANGE).
+    DrReach::WindowFitRange wrange;
+    if (reach_on) wrange = DrReach::LoadWindowFitRange();
+    if (wrange.on) {
+        const TAxis* ax = hplat->GetXaxis();
+        const TAxis* qx = wrange.q->GetXaxis();
+        if (qx->GetNbins() != ax->GetNbins())
+            throw std::runtime_error("fit_dr_corrections: signal-region quantile pT axis != fit-cell pT axis");
+        for (int i = 1; i <= ax->GetNbins() + 1; ++i)
+            if (std::fabs(qx->GetBinLowEdge(i) - ax->GetBinLowEdge(i)) > 1e-3)
+                throw std::runtime_error("fit_dr_corrections: signal-region quantile pT edges != fit-cell edges (pair_pt_coarse_bins)");
+        std::cout << "  FIT-RANGE RULE " << wrange.token << ": x_hi per pair-pT bin =";
+        for (int i = 1; i <= ax->GetNbins(); ++i) std::cout << Form(" %.3f", wrange.XHi(ax->GetBinLowEdge(i)));
+        std::cout << "\n";
+    }
     if (reach_on && method == "expo") {   // the reach / tier maps describe the expo reach fit only (polyu: R_p = T, see report)
         hreachR = BookLike(hplat, "h_" + tag + "_reach_R", "plateau-reach radius R (slope #leq 10^{-3} beyond)");
         hreachT = BookLike(hplat, "h_" + tag + "_reach_T", "reach threshold T (R #leq T)");
+    }
+    if ((reach_on && method == "expo") || wrange.on)
         hfithi  = BookLike(hplat, "h_" + tag + "_fit_hi",  "upper end of the fitted #DeltaR range");
+    if (reach_on && method == "expo") {
         htier   = BookLike(hplat, "h_" + tag + "_hipt_tier",
                            "0 = region A fit, 1/2/3 = high-p_{T} tier H1/H2/H3, -1 = no tier converged");
     }
@@ -1170,6 +1188,9 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             // Plateau-reach threshold T and high-pT membership of THIS cell (DrReach; edges read off the fit-cell axes).
             const double cell_T = DrReach::Threshold(hplat->GetYaxis()->GetBinLowEdge(iz), hplat->GetYaxis()->GetBinUpEdge(iz));
             const bool cell_hipt = reach_on && DrReach::IsHighPtCell(hplat->GetXaxis()->GetBinLowEdge(iy));
+            // upper end of this cell's fitted dR range: nominal [0, 1] (tiers [0, kHiPtFitHi]); Stage-3 study: the window rule
+            const double cell_xhi = wrange.on ? wrange.XHi(hplat->GetXaxis()->GetBinLowEdge(iy))
+                                              : (cell_hipt ? DrReach::kHiPtFitHi : kFitHi);
 
             // Do not even attempt a fit on an unmeasurable cell -- the same screen the guard
             // and the plot stage use. Fitting one wastes the fit and writes chi2/parameters
@@ -1237,7 +1258,9 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             // High-pT expo cells: the C = 1 tiers have 3 free parameters, so 5 points suffice (ndf 2); the D6 gate leaves
             // only dR < ~0.3 populated there (the m < 10 GeV samples, rerun doc R5).
             const int min_points = (cell_hipt && method == "expo") ? 5 : M.nfree + 2;
-            if (k < min_points) {
+            int k_in = k;   // points inside the fitted range (the Stage-3 window rule can cut the graph)
+            if (wrange.on) { k_in = 0; for (int i = 0; i < g->GetN(); ++i) if (g->GetX()[i] <= cell_xhi + 1e-9) ++k_in; }
+            if (k_in < min_points) {
                 // Persisted with fit_ok = 0 -> counted (see the "no plateau" branch above).
                 ++n_unusable;
                 hstat->SetBinContent(iy, iz, 0.);
@@ -1349,8 +1372,10 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             }
 
             // ---- parametric fit ------------------------------------------------------------
+            // the range is the FITTED range during the fit ("R" option): [0, 1] nominal, the cell's window x_hi in the Stage-3
+            // study; it is reset to [0, kTF1RangeHi] before the TF1 is stored
             auto* f = new TF1(CellName("f", step, iy, iz).c_str(), M.formula.c_str(),
-                              kFitLo, kFitHi);
+                              kFitLo, wrange.on ? cell_xhi + 1e-9 : kFitHi);
             double y0 = 0., x0 = 0.;
             g->GetPoint(0, x0, y0);
             // The amplitude is measured FROM THE BASELINE: 1 when the curve was normalized,
@@ -1452,11 +1477,11 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                              + std::string(Form(" nbeyondR %d f0/ffirst %.2f", r.n_beyond_R, r.f0_over_first));
                     };
                     if (!cell_hipt) {
-                        sel = FitExpoReach(g, kFitHi + 1e-9, kRMin, cell_T, false, 1., C0, C_lo, C_hi, A_seed);
+                        sel = FitExpoReach(g, cell_xhi + 1e-9, kRMin, cell_T, false, 1., C0, C_lo, C_hi, A_seed);
                     } else {
-                        const Fit h1 = FitExpoReach(g, kHiPtFitHi, kRMin, cell_T, false, 1., C0, C_lo, C_hi, A_seed);
+                        const Fit h1 = FitExpoReach(g, cell_xhi + 1e-9, kRMin, cell_T, false, 1., C0, C_lo, C_hi, A_seed);
                         const bool pinned = CPinned(h1);
-                        const std::string s_xhi = Form("%.2f", kHiPtFitHi);
+                        const std::string s_xhi = Form("%.2f", cell_xhi);
                         const std::string s_T   = Form("%.2f", cell_T);
                         const std::string s_r3  = Form("%.2f,%.2f", kH3RLo, kH3RHi);
                         std::string line = cell_lab + "\n      H1 [0," + s_xhi + "] C free R<=" + s_T
@@ -1466,11 +1491,11 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                         // -> reach in [0.2,0.3] with the baseline "fitted C or 1" (free C if H1 pinned it, else 1)
                         if (pinned && TierGood(h1)) { sel = h1; tier = 1; }
                         else {
-                            h2 = FitExpoReach(g, kHiPtFitHi, kRMin, cell_T, true, 1., 1., C_lo, C_hi, A_seed);
+                            h2 = FitExpoReach(g, cell_xhi + 1e-9, kRMin, cell_T, true, 1., 1., C_lo, C_hi, A_seed);
                             line += "\n      H2 C=1 R<=" + s_T + ": " + tier_txt(h2);
                             if (TierGood(h2)) { sel = h2; tier = 2; }
                             else {
-                                h3 = FitExpoReach(g, kHiPtFitHi, kH3RLo, kH3RHi, !pinned, 1., pinned ? h1.C : 1., C_lo, C_hi, A_seed);
+                                h3 = FitExpoReach(g, cell_xhi + 1e-9, kH3RLo, kH3RHi, !pinned, 1., pinned ? h1.C : 1., C_lo, C_hi, A_seed);
                                 line += "\n      H3 R in [" + s_r3 + "] C "
                                         + (pinned ? "free" : "= 1") + ": " + tier_txt(h3);
                                 if (ShapeSane(h3)) { sel = h3; tier = 3; }
@@ -1508,7 +1533,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
                         hreachR->SetBinContent(iy, iz, sel.valid ? sel.R : -1.);
                         hreachR->SetBinError  (iy, iz, sel.valid ? sel.eR : 0.);
                         hreachT->SetBinContent(iy, iz, (tier == 3) ? kH3RHi : cell_T);
-                        hfithi ->SetBinContent(iy, iz, cell_hipt ? kHiPtFitHi : kFitHi);
+                        hfithi ->SetBinContent(iy, iz, cell_xhi);
                         htier  ->SetBinContent(iy, iz, tier);
                     }
                 }
@@ -1659,6 +1684,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             const bool ok = reach_done ? (reach_sel.valid && reach_sel.ndf > 0)
                                        : ((fr.Get() != nullptr) && fr->IsValid() && fr->Ndf() > 0);
             const double chi2ndf = !ok ? -1. : reach_done ? reach_sel.chi2 / reach_sel.ndf : fr->Chi2() / fr->Ndf();
+            if (hfithi && !hreachR) hfithi->SetBinContent(iy, iz, cell_xhi);   // polyu in the Stage-3 window study
 
             // D27 (user 2026-12-03): an enhancement fit may NOT rise below the cell's first fitted point x1 (no data there).
             // Capped cells get the stored formula min(f(dR), f(x1)) for dR < x1 -- same parameters, so chi2 / GoF / C / fit_ok
@@ -1768,7 +1794,10 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
     for (TH2D* h : hpar) h->Write();
     hf0->Write(); hstat->Write(); hknot->Write();
     if (enh) hcap->Write();
-    if (hreachR) { hreachR->Write(); hreachT->Write(); hfithi->Write(); htier->Write(); }
+    if (hreachR) { hreachR->Write(); hreachT->Write(); htier->Write(); }
+    if (hfithi) hfithi->Write();
+    if (wrange.on) TNamed("fit_range_rule", (wrange.token + " : x_hi = clamp(q + c | q * c, 0.5, 1), q = data signal-region one-sided "
+                          "2.5 sigma DeltaR quantile (h_q_os_pt of " + std::string(DrReach::SignalRegionDrQuantileFile()) + ")").c_str()).Write();
     // The plateau-mode stamp: the TOKEN itself, then what it does on each axis. Built from the
     // predicates, so a new mode cannot acquire a stamp that describes a different one.
     const std::string mode_prov = plateau_mode + " ("
