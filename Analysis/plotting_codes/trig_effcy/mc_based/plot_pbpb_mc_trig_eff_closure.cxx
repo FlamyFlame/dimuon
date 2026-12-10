@@ -90,6 +90,12 @@ void plot_pbpb_mc_trig_eff_closure()
         std::vector<std::pair<double, double>>(nctr))));   // [range][version][series][ctr]
     std::vector<int> clo, chi;
     DrCorrSample cfg0;
+    auto barrel_edge_of = [](TFile& fe, const std::string& nm) {   // D31: the edge the closure evaluated (stamped by the filler)
+        auto* t = dynamic_cast<TNamed*>(fe.Get(DrCorrClosureBarrelEdgeKey()));
+        if (!t) throw std::runtime_error(std::string("no ") + DrCorrClosureBarrelEdgeKey() + " in " + nm + " -- rerun FillPbPbMCTrigEffClosure");
+        return TString(t->GetTitle()).Atof();
+    };
+    double barrel_edge = -1.0;
     for (int ib = 0; ib < nctr; ++ib) {
         const DrCorrSample cfg = GetDrCorrSample("overlay", true, 24, ib);
         if (ib == 0) cfg0 = cfg;
@@ -97,6 +103,11 @@ void plot_pbpb_mc_trig_eff_closure()
         const std::string in = DrCorrClosureFile(cfg, true, "_union_d20_" + std::string(DrCorrD18Mode()));
         TFile f(in.c_str(), "READ");
         if (f.IsZombie()) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: cannot open " + in);
+        {
+            const double be = barrel_edge_of(f, in);
+            if (barrel_edge < 0.0) barrel_edge = be;
+            else if (std::fabs(be - barrel_edge) > 1e-6) throw std::runtime_error("plot_pbpb_mc_trig_eff_closure: centrality classes evaluated on different barrel edges");
+        }
         for (const auto& s : S) {
             if (s.combo.empty()) continue;
             auto* fc = dynamic_cast<TNamed*>(f.Get(("combo_" + s.key).c_str()));
@@ -120,7 +131,7 @@ void plot_pbpb_mc_trig_eff_closure()
     if (sdir.rfind("/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/", 0) != 0) throw std::runtime_error("output outside the data area: " + sdir);
     gSystem->mkdir(sdir.c_str(), kTRUE);
     const char* vname[2] = {"all opposite-sign pairs", "single-b signal region"};
-    const std::vector<std::string> cA = DrCorrD20CellText();
+    const std::vector<std::string> cA = DrCorrD20CellText(barrel_edge);
     for (size_t ir = 0; ir < ranges.size(); ++ir) {
         const double plo = cpt.at(ranges[ir].first), phi = cpt.at(ranges[ir].second);
         TCanvas c(Form("c_incl_%zu", ir), "", 1800, 900);

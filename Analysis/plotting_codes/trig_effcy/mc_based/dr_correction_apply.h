@@ -632,7 +632,9 @@ struct PbPbDrCorrD20Evaluator {
             if (std::fabs(ax->GetBinLowEdge(i) - pt_axis->GetBinLowEdge(i)) > 1e-6 * std::fabs(pt_axis->GetBinLowEdge(i)))
                 throw std::runtime_error("PbPbDrCorrD20Evaluator: fit-file pair-pT edges != ParamsSet::pair_pt_coarse_bins");
         const TAxis* ay = ev->h_fit_ok->GetYaxis();
-        if (ay->GetNbins() != kDrCorrD20NEtaCells || std::fabs(ay->GetBinUpEdge(1) - DrCorrD18EtaBoundaries().at(0)) > 1e-6)
+        // the barrel / endcap edge is the fit file's own (D31: Eval assigns cells on this axis; a frozen pre-D31 snapshot keeps 1.0),
+        // required identical over every unit below
+        if (ay->GetNbins() != kDrCorrD20NEtaCells || std::fabs(ay->GetBinLowEdge(1)) > 1e-6)
             throw std::runtime_error("PbPbDrCorrD20Evaluator: unit " + std::to_string(u) + " is not on the barrel / endcap cells");
         if (!by_unit.empty()) {   // every unit on the same |eta^pair| cells
             const TAxis* ay0 = by_unit.begin()->second->h_fit_ok->GetYaxis();
@@ -751,6 +753,9 @@ struct PbPbDrCorrSSD20Evaluator {
         const int npt = s3->h_fit_ok->GetNbinsX(), net = s3->h_fit_ok->GetNbinsY();
         if (npt != s4->h_fit_ok->GetNbinsX() || net != s4->h_fit_ok->GetNbinsY() || net != kDrCorrD20NEtaCells)
             throw std::runtime_error("PbPbDrCorrSSD20Evaluator: Step-3 / Step-4 SS cell grids differ or are not barrel / endcap");
+        for (int i = 1; i <= net + 1; ++i)
+            if (std::fabs(s3->h_fit_ok->GetYaxis()->GetBinLowEdge(i) - s4->h_fit_ok->GetYaxis()->GetBinLowEdge(i)) > 1e-6)
+                throw std::runtime_error("PbPbDrCorrSSD20Evaluator: Step-3 / Step-4 SS |eta^pair| edges differ");
         applied.assign(npt, std::vector<bool>(net, false));
         accepted34.assign(npt, std::vector<std::pair<bool, bool>>(net, {false, false}));
         std::cout << "PbPbDrCorrSSD20Evaluator [" << method << ", SS, 0-80 %, joint S3/S4 rejection]:" << std::endl;

@@ -13,7 +13,7 @@
 // refilled with the plotted fits) on stdout and in provenance.txt.
 //
 // LAYOUT: one PNG per (step, coarse pair-pT bin = ParamsSet::pair_pt_coarse_bins, |eta^pair| cell = barrel / endcap of
-// DrCorrD18EtaBoundaries); one panel per centrality class (PbPbBaseClass classes), opposite sign (red) and same sign (blue)
+// the fit files' own folded axis, D31 edge 1.05); one panel per centrality class (PbPbBaseClass classes), opposite sign (red) and same sign (blue)
 // overlaid: the overlay MC points of the unit the D20 rule assigns to the class (filled = that unit's fit is applied, open =
 // measured but not applied) and the applied curve; per panel and sign the source, the serving fit's C and chi2/ndf, and
 // the D27 low-dR cap.
@@ -160,8 +160,8 @@ void plot_pbpb_dr_fit_applied()
         if (std::fabs(hq->GetXaxis()->GetBinLowEdge(i) - ax->GetBinLowEdge(i)) > 1e-3)
             throw std::runtime_error("quantile pT edges differ from ParamsSet::pair_pt_coarse_bins");
 
-    // barrel / endcap |eta^pair| cells: the folded Y axis of the fit cells the evaluator serves (checked against
-    // DrCorrD18EtaBoundaries in its Load)
+    // barrel / endcap |eta^pair| cells: the folded Y axis of the fit cells the evaluator serves (the fit files' own edge, D31;
+    // identical over every unit / step / sign, checked in its Load)
     const TAxis* ay = ev.s3.begin()->second->h_fit_ok->GetYaxis();
     if (ay->GetNbins() != kDrCorrD20NEtaCells) throw std::runtime_error("fit cells are not barrel / endcap");
     const double eta_lo[2] = {ay->GetBinLowEdge(1), ay->GetBinLowEdge(2)}, eta_hi[2] = {ay->GetBinUpEdge(1), ay->GetBinUpEdge(2)};
@@ -194,7 +194,7 @@ void plot_pbpb_dr_fit_applied()
             {
                 TLatex h; h.SetNDC(); h.SetTextFont(42); h.SetTextSize(0.0215);
                 h.DrawLatex(0.01, 0.975, Form("Pythia8 + HIJING overlay, Pb+Pb #sqrt{s_{NN}} = 5.36 TeV (2024 conditions), Tight muons,  applied %s,"
-                                              "  %.1f < p_{T}^{pair} < %.1f GeV,  %.2g < |#eta^{pair}| < %.2g", qtex.c_str(), ptlo, pthi,
+                                              "  %.1f < p_{T}^{pair} < %.1f GeV,  %.3g < |#eta^{pair}| < %.3g", qtex.c_str(), ptlo, pthi,
                                               eta_lo[iz - 1], eta_hi[iz - 1]));
                 h.SetTextSize(0.019);
                 h.DrawLatex(0.01, 0.951, Form("#varepsilon_{trig}^{pair} = min[1, %s(#DeltaR)(#varepsilon_{1} + #varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2}%s(#DeltaR)],"

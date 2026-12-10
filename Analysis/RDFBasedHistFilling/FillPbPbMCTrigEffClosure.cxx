@@ -301,6 +301,8 @@ void FillPbPbMCTrigEffClosure(int ctr_bin = 0, bool use_tight_wp = true, const s
         TParameter<int>("n_s3s4_inconsistent", n_inconsistent).Write();
     }
     TNamed("centrality", Form("%s %d-%d", OverlayEvGeo::kCentralityKind, cfg.ctr_lo, cfg.ctr_hi)).Write();
+    // D31: the barrel / endcap edge of the evaluated dR cells (every evaluator, S3 and S4, shares hcell -- checked above)
+    TNamed(DrCorrClosureBarrelEdgeKey(), Form("%.6g", hcell->GetYaxis()->GetBinUpEdge(1))).Write();
     TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();   // D26 provenance
     // per-series counts of pairs with p > 1 / p <= 0 (fired pairs), persisted beside the histograms
     for (auto& kv : pgt1) TParameter<double>(("n_pgt1_" + kv.first).c_str(), *kv.second).Write();

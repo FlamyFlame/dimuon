@@ -192,7 +192,7 @@ void write_mc_pair_statistics_tables(const std::string& sample = "pp_full",
 
     // -------- labels, formatted from the axes (never retyped) ------------------------------
     auto pt_lab  = [&](int ix) { return Fmt("%.1f-%.1f", ax->GetBinLowEdge(ix), ax->GetBinUpEdge(ix)); };
-    auto eta_lab = [&](int iy) { return Fmt("%.1f to %.1f", ay->GetBinLowEdge(iy), ay->GetBinUpEdge(iy)); };
+    auto eta_lab = [&](int iy) { return Fmt("%.3g to %.3g", ay->GetBinLowEdge(iy), ay->GetBinUpEdge(iy)); };
 
     // -------- provenance header, identical on all six files --------------------------------
     // The Step-3 selection wording follows mc_trigger_efficiency.md §3.0/§3.3 and the

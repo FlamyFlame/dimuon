@@ -47,7 +47,22 @@ struct PbPbPairTrigEffCrossxEvaluator {
     std::atomic<long long> n_eval{0}, n_ss{0}, n_outside{0}, n_cap{0}, n_nonpos{0}, n_ss_restricted{0};
     std::atomic<long long> n_kind[4] = {{0}, {0}, {0}, {0}};
 
-    static double EtaCellUpEdgeBarrel() { return DrCorrD18EtaBoundaries().at(0); }
+    // The barrel / endcap |eta^pair| edge of the fits being evaluated, READ from the fit files (D31, user 2026-12-10: production 1.05;
+    // a frozen pre-D31 snapshot has 1.0) and required identical over every OS unit, both steps, and the SS fits.
+    double eta_barrel_edge = -1.0;
+    double EtaCellUpEdgeBarrel() const
+    {
+        if (eta_barrel_edge <= 0.0) throw std::runtime_error("PbPbPairTrigEffCrossxEvaluator: no fit loaded (barrel edge unknown)");
+        return eta_barrel_edge;
+    }
+    void CheckEtaEdge(const TAxis* ay, const std::string& what)
+    {
+        if (ay->GetNbins() != kDrCorrD20NEtaCells || std::fabs(ay->GetBinLowEdge(1)) > 1e-6)
+            throw std::runtime_error("PbPbPairTrigEffCrossxEvaluator: " + what + " is not on the barrel / endcap |eta^pair| cells");
+        if (eta_barrel_edge < 0.0) eta_barrel_edge = ay->GetBinUpEdge(1);
+        else if (std::fabs(ay->GetBinUpEdge(1) - eta_barrel_edge) > 1e-6)
+            throw std::runtime_error("PbPbPairTrigEffCrossxEvaluator: " + what + " has another barrel / endcap edge");
+    }
 
     void LoadUnit(int u, bool use_tight_wp)
     {
@@ -63,8 +78,7 @@ struct PbPbPairTrigEffCrossxEvaluator {
                 if (std::fabs(ax->GetBinLowEdge(i) - pt_axis->GetBinLowEdge(i)) > 1e-6 * std::fabs(pt_axis->GetBinLowEdge(i)))
                     throw std::runtime_error("PbPbPairTrigEffCrossxEvaluator: fit-file pair-pT edges != ParamsSet::pair_pt_coarse_bins");
             const TAxis* ay = ev->h_fit_ok->GetYaxis();
-            if (ay->GetNbins() != kDrCorrD20NEtaCells || std::fabs(ay->GetBinUpEdge(1) - EtaCellUpEdgeBarrel()) > 1e-6)
-                throw std::runtime_error("PbPbPairTrigEffCrossxEvaluator: unit " + std::to_string(u) + " is not on the barrel / endcap cells");
+            CheckEtaEdge(ay, "unit " + std::to_string(u) + " step " + std::to_string(step));
             (step == 3 ? s3 : s4)[u] = std::move(ev);
         }
     }
@@ -132,6 +146,9 @@ struct PbPbPairTrigEffCrossxEvaluator {
             std::cout << "  ** PbPbPairTrigEffCrossxEvaluator: " << n_cells_uncovered
                       << " (class, cell) with a jointly rejected fit and NO backup -> eps_dR = 1" << std::endl;
         ss.Load(use_tight_wp, method, kOverlayYear);
+        CheckEtaEdge(ss.s3->h_fit_ok->GetYaxis(), "SS step 3");
+        CheckEtaEdge(ss.s4->h_fit_ok->GetYaxis(), "SS step 4");
+        std::cout << "PbPbPairTrigEffCrossxEvaluator: barrel / endcap edge |eta^pair| = " << eta_barrel_edge << " (from the fit files)" << std::endl;
     }
 
     // eps_dR of one step for an OS pair of centrality class `c`

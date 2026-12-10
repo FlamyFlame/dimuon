@@ -733,7 +733,14 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
                                     "Step 1 / Step 3 deliverables only (no overlay, Step 4, sanity, "
                                     "corrected MC, kn statistics or _nogapcut)");
     std::cout << "FillMCTrigEffHists: binning space = " << MCTrigEffBinning::Describe() << std::endl;
-    const Binnings bins = MakeBinnings();
+    // D31 (pbpb_overlay_full_efficiencies.md, user 2026-12-10): the overlay FULL pair-eta axis (Steps 3/4 + the pair-count statistics) = the
+    // barrel / endcap dR-fit cells at |eta^pair| = 1.05 (DrCorrBarrelEndcapFilledEtaEdges); every other sample keeps the 9-bin
+    // crossx axis of MakeBinnings.
+    const Binnings bins = [&] {
+        Binnings b = MakeBinnings();
+        if (sample == "overlay") b.pair_eta_coarse = DrCorrBarrelEndcapFilledEtaEdges();
+        return b;
+    }();
     // WP config (registry: Analysis/docs/muon_wp_registry.md): TIGHT nominal, Medium
     // reachable for the WP systematic. Medium outputs carry the _medium_wp suffix.
     const std::string wp_col = use_tight_wp ? "pass_tight" : "pass_medium";
