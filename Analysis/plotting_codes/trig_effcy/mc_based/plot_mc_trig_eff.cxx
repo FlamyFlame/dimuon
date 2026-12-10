@@ -1788,7 +1788,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
 
         auto pt_label  = [&](int iy){ return std::string(Form("%.1f < p_{T}^{pair} < %.1f GeV",
             h3fn->GetYaxis()->GetBinLowEdge(iy), h3fn->GetYaxis()->GetBinUpEdge(iy))); };
-        auto eta_label = [&](int iz){ return std::string(Form("%.1f < #eta^{pair} < %.1f",
+        auto eta_label = [&](int iz){ return std::string(Form("%.3g < #eta^{pair} < %.3g",
             h3fn->GetZaxis()->GetBinLowEdge(iz), h3fn->GetZaxis()->GetBinUpEdge(iz))); };
 
         // eps_dR(dR) for one (pt bin iy, eta bin iz) cell. Central value = num/denom;
@@ -2176,7 +2176,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
         }
 
         // Table A: plateau value +- stat error ; Table B: fluctuation (stat err + RMS scatter)
-        auto eta_hdr = [&](int iz){ return Form("[%.1f,%.1f)",
+        auto eta_hdr = [&](int iz){ return Form("[%.3g,%.3g)",
             h3fn->GetZaxis()->GetBinLowEdge(iz), h3fn->GetZaxis()->GetBinUpEdge(iz)); };
         auto pt_hdr  = [&](int iy){ return Form("pTpair[%.1f,%.1f)",
             h3fn->GetYaxis()->GetBinLowEdge(iy), h3fn->GetYaxis()->GetBinUpEdge(iy)); };
@@ -2566,7 +2566,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             const int neta = h3fn->GetZaxis()->GetNbins();
             auto pt_label  = [&](int iy){ return std::string(Form("%.1f < p_{T}^{pair} < %.1f GeV",
                 h3fn->GetYaxis()->GetBinLowEdge(iy), h3fn->GetYaxis()->GetBinUpEdge(iy))); };
-            auto eta_label = [&](int iz){ return std::string(Form("%.1f < #eta^{pair} < %.1f",
+            auto eta_label = [&](int iz){ return std::string(Form("%.3g < #eta^{pair} < %.3g",
                 h3fn->GetZaxis()->GetBinLowEdge(iz), h3fn->GetZaxis()->GetBinUpEdge(iz))); };
             // eps_single(dR) for one cell; iz=0 => integrate over ALL eta (pair-pT slice)
             auto cell_ratio = [](TH3D* hn, TH3D* hd, TH3D* ha, TH3D* hb, TH3D* hp, TH3D* hq,
@@ -2782,7 +2782,7 @@ void plot_mc_trig_eff(const std::string& sample = "pp", bool use_tight_wp = true
             std::vector<std::vector<Plat>> P(npt, std::vector<Plat>(neta));
             for (int iy = 1; iy <= npt; ++iy)
                 for (int iz = 1; iz <= neta; ++iz) P[iy - 1][iz - 1] = cell_plateau(iy, iz);
-            auto eta_hdr = [&](int iz){ return Form("[%.1f,%.1f)",
+            auto eta_hdr = [&](int iz){ return Form("[%.3g,%.3g)",
                 h3fn->GetZaxis()->GetBinLowEdge(iz), h3fn->GetZaxis()->GetBinUpEdge(iz)); };
             auto pt_hdr  = [&](int iy){ return Form("pTpair[%.1f,%.1f)",
                 h3fn->GetYaxis()->GetBinLowEdge(iy), h3fn->GetYaxis()->GetBinUpEdge(iy)); };

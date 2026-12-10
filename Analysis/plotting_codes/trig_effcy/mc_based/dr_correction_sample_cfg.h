@@ -805,23 +805,45 @@ inline int DrCorrD18IntegratedUnit(int overlay_year = 24)
         if ((int)GetDrCorrCtrBin(u, overlay_year, true).members.size() == nc) return u;
     throw std::runtime_error("DrCorrD18IntegratedUnit: no merged unit spans every centrality class");
 }
-// D18 (user 2026-11-23): THE barrel / endcap |eta^pair| boundary of the fold (dr_correction_cell_groups.h looks it up as an
-// existing edge of the filled axis). 1.0 = an existing edge; the RPC barrel / TGC endcap overlap is 1.0-1.05 (KB
-// ATLAS_Run2_muon_reconstruction.md); user choice 2026-11-23.
+// D18 (user 2026-11-23) / D31 (user 2026-12-10, pbpb_overlay_full_efficiencies.md): THE barrel / endcap |eta^pair| boundary of
+// the fold (dr_correction_cell_groups.h looks it up as an existing edge of the filled axis). 1.05 = the END of the RPC barrel /
+// TGC endcap overlap 1.0-1.05 (KB ATLAS_Run2_muon_reconstruction.md). It is NOT an edge of the 9-bin crossx pair-eta axis, so the
+// overlay FULL Step-3/4 histograms are FILLED on DrCorrBarrelEndcapFilledEtaEdges() (D18 used 1.0, an existing edge of that axis).
+// Consumers that EVALUATE fits take the edge from the fit file (a frozen pre-D31 snapshot keeps its own 1.0 cells).
 inline const std::vector<double>& DrCorrD18EtaBoundaries()
 {
-    static const std::vector<double> b = {1.0};
+    static const std::vector<double> b = {1.05};
     return b;
+}
+// D31: name of the TNamed in a Pb+Pb closure file that records the barrel / endcap edge of the dR cells it evaluated (from the fit
+// files); the closure plotters label with it (DrCorrD20CellText(edge)), never with the constant.
+inline const char* DrCorrClosureBarrelEdgeKey() { return "dr_cell_barrel_edge"; }
+// D31: the SIGNED pair-eta axis the overlay FULL Step-3/4 histograms are filled on: {-max, -b..., +b..., +max}, b =
+// DrCorrD18EtaBoundaries, max = ParamsSet::pair_eta_fiducial_max (the pair-level fiducial cut). Folding it in |eta^pair| gives
+// exactly the barrel / endcap cells. pp and the overlay TEST keep CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap.
+inline std::vector<double> DrCorrBarrelEndcapFilledEtaEdges()
+{
+    const auto& b = DrCorrD18EtaBoundaries();
+    const double emax = ParamsSet::pair_eta_fiducial_max;
+    std::vector<double> e = {-emax};
+    for (auto it = b.rbegin(); it != b.rend(); ++it) e.push_back(-*it);
+    for (double x : b) e.push_back(x);
+    e.push_back(emax);
+    for (size_t i = 1; i < e.size(); ++i)
+        if (!(e[i] > e[i - 1])) throw std::runtime_error("DrCorrBarrelEndcapFilledEtaEdges: edges not increasing");
+    return e;
 }
 // The D20 OS cell definition in physics words, for figure headers -- composed from the canonical axes and the rule (never retyped).
 // Three lines: [0] the cells and the option-independent pair-pT ranges, [1] the option-dependent ranges (fitted cells; the D21
 // temporary nominal has no dR correction there), [2] the neighbour-mean backup. No "option A / B" wording (user 2026-11-24). Pair-pT ranges with the same per-cell content are grouped.
-inline std::vector<std::string> DrCorrD20CellText()
+// barrel_edge: the |eta^pair| edge of the cells actually evaluated (D31: a closure built from a frozen pre-D31 fit dir has 1.0 --
+// its plotters pass the edge stamped in the closure file, DrCorrClosureBarrelEdgeKey); <= 0 = the production DrCorrD18EtaBoundaries.
+inline std::vector<std::string> DrCorrD20CellText(double barrel_edge = -1.0)
 {
     static const ParamsSet pms{};
     const auto& e = pms.pair_pt_coarse_bins;
     if ((int)e.size() - 1 != kDrCorrD20NPtBins) throw std::runtime_error("DrCorrD20CellText: pair-pT axis != the D20 rule's");
-    const double eb = DrCorrD18EtaBoundaries().at(0);
+    const double eb = barrel_edge > 0.0 ? barrel_edge : DrCorrD18EtaBoundaries().at(0);
     const double emax = ParamsSet::pair_eta_fiducial_max;   // the folded axis's top edge (dr_correction_cell_groups.h)
     auto units = [&](const DrCorrD20CellRule& r) {
         if (r.units.empty()) return std::string("none");

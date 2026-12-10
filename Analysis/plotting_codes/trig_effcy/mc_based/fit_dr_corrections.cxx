@@ -754,7 +754,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
         for (int iz = 1; iz <= neta; ++iz) {
             const double v = hplat->GetBinContent(iy, iz);
             const double e = hplat->GetBinError(iy, iz);
-            const char* cell = Form("pT_pair[%.1f,%.1f) x eta_pair[%.1f,%.1f)",
+            const char* cell = Form("pT_pair[%.1f,%.1f) x eta_pair[%.3g,%.3g)",
                                     hplat->GetXaxis()->GetBinLowEdge(iy),
                                     hplat->GetXaxis()->GetBinUpEdge(iy),
                                     hplat->GetYaxis()->GetBinLowEdge(iz),
@@ -1181,7 +1181,7 @@ void fit_dr_corrections(const std::string& sample = "pp_full", bool use_tight_wp
             // on 2026-09-08). Label only; no fitted quantity depends on this string.
             const char* ptlab  = Form("[%.1f,%.1f)", hplat->GetXaxis()->GetBinLowEdge(iy),
                                       hplat->GetXaxis()->GetBinUpEdge(iy));
-            const char* etalab = Form("[%.1f,%.1f)", hplat->GetYaxis()->GetBinLowEdge(iz),
+            const char* etalab = Form("[%.3g,%.3g)", hplat->GetYaxis()->GetBinLowEdge(iz),
                                       hplat->GetYaxis()->GetBinUpEdge(iz));
             // owned copy for the D13 bookkeeping below (Form's buffer is reused by later Form calls)
             const std::string cell_lab = std::string(ptlab) + " x " + etalab;

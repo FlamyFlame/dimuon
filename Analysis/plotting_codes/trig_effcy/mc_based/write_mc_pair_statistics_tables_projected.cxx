@@ -158,7 +158,7 @@ void write_mc_pair_statistics_tables_projected(const std::string& sample = "pp_f
 
     const TAxis* ax = ref->GetXaxis();
     auto pt_lab = [&](int ix) { return Fmt("%.1f-%.1f", ax->GetBinLowEdge(ix), ax->GetBinUpEdge(ix)); };
-    auto eta_lab = [&](int g) { return Fmt("%.1f to %.1f |eta|", Geta.edges[g - 1], Geta.edges[g]); };
+    auto eta_lab = [&](int g) { return Fmt("%.3g to %.3g |eta|", Geta.edges[g - 1], Geta.edges[g]); };
 
     // The CSVs are a human-readable product, so they live with the sample's plots (next to the
     // projected-statistics PNGs of plot_pythia_fullsim_kn_pt_crossx), not among the ROOT inputs.

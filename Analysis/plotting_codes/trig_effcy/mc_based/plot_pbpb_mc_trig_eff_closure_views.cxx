@@ -332,6 +332,11 @@ void plot_pbpb_mc_trig_eff_closure_views(int ctr_bin = 0, bool use_tight_wp = tr
     const std::string pf = DrCorrClosureFile(cfg, use_tight_wp, "_union_d20_" + std::string(DrCorrD18Mode()));
     std::unique_ptr<TFile> f3(TFile::Open(pf.c_str(), "READ"));
     if (!f3 || f3->IsZombie()) throw std::runtime_error("cannot open " + pf);
+    auto barrel_edge_of = [](TFile& fe, const std::string& nm) {   // D31: the edge the closure evaluated (stamped by the filler)
+        auto* t = dynamic_cast<TNamed*>(fe.Get(DrCorrClosureBarrelEdgeKey()));
+        if (!t) throw std::runtime_error(std::string("no ") + DrCorrClosureBarrelEdgeKey() + " in " + nm + " -- rerun FillPbPbMCTrigEffClosure");
+        return TString(t->GetTitle()).Atof();
+    };
     std::vector<Proc> procs;
     std::vector<std::string> all_series = {"nodr"};   // for closure_values.txt: nodr + every series of the file
     {
@@ -381,7 +386,7 @@ void plot_pbpb_mc_trig_eff_closure_views(int ctr_bin = 0, bool use_tight_wp = tr
         if (std::fabs(hm->GetYaxis()->GetBinLowEdge(i + 1) - me[i]) > 1e-6) throw std::runtime_error("mass edges");
     CheckSameAxis(hm->GetXaxis(), h0->GetXaxis(), "minv vs eta pT axis");
 
-    const std::vector<std::string> cA = DrCorrD20CellText();
+    const std::vector<std::string> cA = DrCorrD20CellText(barrel_edge_of(*f3, pf));
     std::vector<std::string> defs = {
         "w = 1/p,   p = #varepsilon_{#DeltaR}^{single}(#DeltaR) (#varepsilon_{1} + #varepsilon_{2}) #minus #varepsilon_{1}#varepsilon_{2} #varepsilon_{#DeltaR}^{cross}(#DeltaR),   "
         "#varepsilon = overlay MC single-muon mu4 efficiency of this centrality class (0.1 q#eta bins, fit)",

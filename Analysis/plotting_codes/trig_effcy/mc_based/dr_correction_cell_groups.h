@@ -118,8 +118,9 @@ inline const std::vector<double>& DrEtaAbsMergeInteriorBoundaries()
     return b;
 }
 // D18 (user 2026-11-23, pbpb_overlay_full_efficiencies.md; Pb+Pb overlay FULL, modes "nocorr_2eta" / "nocorr_2eta_ptint"):
-// TWO |eta^pair| cells, barrel |eta^pair| < 1.0 / endcap 1.0 - axis top. 1.0 = an EXISTING edge of the filled axis (the RPC
-// barrel / TGC endcap overlap is 1.0-1.05, KB ATLAS_Run2_muon_reconstruction.md; 1.05 is not an edge and was not adopted, user).
+// TWO |eta^pair| cells, barrel |eta^pair| < 1.05 / endcap 1.05 - axis top (D31, user 2026-12-10; D18 had 1.0). 1.05 = the end of
+// the RPC barrel / TGC endcap overlap (KB ATLAS_Run2_muon_reconstruction.md); it is an EXISTING edge only of the overlay FULL Step-3/4
+// fill axis (DrCorrBarrelEndcapFilledEtaEdges), so folding a 9-bin crossx-axis file in this mode THROWS (never an invented edge).
 inline const std::vector<double>& DrEtaAbsMergeInteriorBoundariesBarrelEndcap()
 {
     return DrCorrD18EtaBoundaries();   // the ONE definition: dr_correction_sample_cfg.h

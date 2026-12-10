@@ -95,7 +95,7 @@ compile(){ run "$1" "compile_${2%%.*}" -e ".L $2+"; }
 has trig    && { compile "$R" FillMCTrigEffHists.cxx; compile "$R" FitMCSinglesEffcy.cxx; }
 has drfit   && { compile "$M" fit_dr_corrections.cxx; compile "$M" plot_mc_trig_eff.cxx; }   # Stage 1 = plot_mc_trig_eff
 has drfit   && $IS_TEST && compile "$M" plot_dr_correction_fits.cxx
-has drfit   && ! $IS_TEST && { compile "$M" merge_pbpb_dr_ctr_hists.cxx; compile "$M" plot_pbpb_dr_fits_d18.cxx; compile "$M" plot_pbpb_dr_fit_applied.cxx; }
+has drfit   && ! $IS_TEST && { compile "$M" merge_pbpb_dr_ctr_hists.cxx; compile "$M" plot_pbpb_dr_fits_d18.cxx; compile "$M" plot_pbpb_dr_fit_applied.cxx; compile "$M" plot_pbpb_dr_fits_presentation.cxx; }
 if has closure && ! $IS_TEST; then
   for m in FillPbPbMCTrigEffClosure.cxx; do compile "$R" $m; done
   for m in plot_pbpb_mc_trig_eff_closure.cxx plot_pbpb_mc_trig_eff_closure_views.cxx; do compile "$M" $m; done
@@ -181,6 +181,10 @@ if has drfit && ! $IS_TEST; then log "== drfit (FULL, D18)"
   for st in 3 4; do for r in nominal form_syst; do   # D20 (iv): the same-sign correction as applied, BOTH forms (user 2026-11-25)
     run "$M" "plot_d20_ss_applied_${st}_$r" "plot_pbpb_dr_fits_d18.cxx+($st, \"$r\", \"ss_applied\")"
   done; done
+  for st in 3 4; do   # D31 (USER 2026-12-10): OS presentation set, one 2x2 PNG per (step, pair-pT bin), nominal form
+    run "$M" "plot_d31_presentation_$st" "plot_pbpb_dr_fits_presentation.cxx+($st, \"nominal\")"
+    fresh "$(ls -d /usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based/opposite_sign/presentation/step${st}_*/ | head -1)polyu_enh_rp05/pair_pt_9.0_12.8.png"
+  done
   # D30 (USER 2026-12-09): the APPLIED eps_dR (Steps 3 + 4, both signs) = PbPbPairTrigEffCrossxEvaluator itself, i.e. what the Pb+Pb
   # crossx / R_AA applies with THESE fits -- the internal-note figures (academic_writing_workflow.md G4). Needs the data dR-window
   # product of plot_pbpb_dr_signal_region_quantiles.cxx (data-side; rerun that only when the data NTuples / selection change).
