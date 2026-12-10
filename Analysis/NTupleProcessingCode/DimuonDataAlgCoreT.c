@@ -1,4 +1,5 @@
 #include "DimuonDataAlgCoreT.h"
+#include "../Utilities/PPJetTrigConfig.h"
 
 template <class PairT, class MuonT, class Derived, class... Extras>
 void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::PrintInstructions(){
@@ -79,6 +80,15 @@ void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::InitParams_DataCore()
             throw std::runtime_error("single_muon_only_events requires the nominal single-mu4 setup "
                                      "(trigger_mode = 1, pbpb_run3_mu4_force_nominal = true, not MinBias)");
     }
+    if (jettrig_sample) { // pp24 jet-triggered sample (pp24_jettrig_mu4_dr_data_check.md D1)
+        if (isPbPb || run_year != 24)
+            throw std::runtime_error("jettrig_sample: pp 2024 only");
+        if (isMinBias || pbpb_run3_mu4_force_nominal || single_muon_only_events)
+            throw std::runtime_error("jettrig_sample: incompatible with isMinBias / pbpb_run3_mu4_force_nominal / single_muon_only_events");
+        if (trigger_mode != 0 && trigger_mode != 1)
+            throw std::runtime_error("jettrig_sample: trigger_mode must be 0 (no trigger requirement) or 1 (mu4 tag-and-probe)");
+        std::cout << "pp24 JET-TRIGGERED sample, trigger_mode = " << trigger_mode << std::endl;
+    }
     if (trigger_effcy_calc) resonance_cut_mode = 2; // for sub-GeV mass region, apply narrow-window cuts for each individual resonance peak
 
     if (pbpb_run3_mu4_force_nominal && trigger_mode == 1) std::cout << "PbPb Run3: using single_mu4 for NOMINAL analysis (not trigger efficiency)." << std::endl;
@@ -93,8 +103,8 @@ void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInput_DataCore(){
     std::string base_dir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/";
     std::string dt_str = isPbPb? "pbpb" : "pp";
     std::string data_subdir = isRun3? dt_str + "_20" + std::to_string(run_year) + "/" : dt_str + "_run2/";
-
     data_dir = base_dir + data_subdir;
+    if (jettrig_sample) data_dir = JetTrigCfg::Dir(); // pp_2024_jettrig/, never pp_2024/ (pp24_jettrig_mu4_dr_data_check.md §4)
 
 	TChainFill();
 	if (!fChainRef()){
@@ -384,7 +394,7 @@ void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::TrigModeToSuffixMap()
 
     switch(trigger_mode){
     case 0:
-        trig_suffix = "_min_bias";
+        trig_suffix = jettrig_sample ? "_notrig" : "_min_bias"; // jet sample: no trigger requirement, not MinBias
         break;
     case 1:
         trig_suffix = "_single_mu4";
@@ -529,7 +539,7 @@ void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::InitOutputSettings_Da
     std::string run_suffix;
 
     if (!isPbPb) { // PP
-        run_suffix = isRun3 ? "_pp_2024" : "_pp_2017";
+        run_suffix = isRun3 ? (jettrig_sample ? "_pp_2024_jettrig" : "_pp_2024") : "_pp_2017";
     } else { // PbPb
         run_suffix = "_pbpb_20" + std::to_string(run_year);
     }
@@ -545,6 +555,10 @@ void DimuonDataAlgCoreT<PairT, MuonT, Derived, Extras...>::InitOutputSettings_Da
     std::string outfile_ending = run_suffix + file_batch_suffix + trig_suffix + mindR_suffix_output + tight_suffix + resonance_cut_suffix + trkqcut_suffix + single_mu_only_suffix + test_suffix + ".root";
     output_file_path = data_dir + file_name_base + outfile_ending;
     output_hist_file_path = data_dir + "hists_cut_acceptance" + outfile_ending;
+    // jet mode runs the pair and the single-muon pass of the SAME trigger_mode (0) side by side: distinct hist files,
+    // or the two passes clobber each other (pp24_jettrig_mu4_dr_data_check.md D1)
+    if (jettrig_sample && output_single_muon_tree)
+        output_hist_file_path = data_dir + "hists_cut_acceptance_single_muon_trees" + outfile_ending;
 
 }
 

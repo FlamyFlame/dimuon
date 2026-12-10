@@ -411,6 +411,14 @@ public:
     // Output suffix "_single_mu_only_evts" (never clobbers the nominal single_muon_trees).
     bool single_muon_only_events = false;
 
+    // pp24 JET-TRIGGERED sample (docs/tracking/pp24_jettrig_mu4_dr_data_check.md D1; skim pp24_jet_triggered_dimuon_skim.md):
+    // events selected by the OR of jet-only chains + >= 2 reco muons, i.e. by NO muon trigger. pp 24 only, trigger_mode
+    // 0 (no trigger requirement: eps_dR pairs + direct-mu4 single muons) or 1 (nominal mu4 tag-and-probe). Switches ONLY
+    // the I/O (input pp_2024_jettrig/data_pp24jet_partN.root, outputs in pp_2024_jettrig/ with run suffix
+    // _pp_2024_jettrig, mode-0 suffix _notrig) and adds the event-level branches ev_pass_HLT_mu4 / ev_pass_HLT_2mu4 /
+    // ev_mu4_prescale (PPExtras). Every selection is the nominal trig-eff one.
+    bool jettrig_sample = false;
+
     bool turn_on_track_charge = false; // turn on if track charge is stored
 
     bool filter_out_photo_resn_for_trig_effcy = true; // if true: filter out pairs from photoproduction or resonance decay for trigger efficiency study as well

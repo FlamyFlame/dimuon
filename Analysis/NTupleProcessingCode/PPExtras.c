@@ -21,7 +21,8 @@ void PPExtras<Derived>::InitParamsExtra(){
     for (const auto& r : evsel_bad_lbs_)
         std::cout << "PPExtras: excluding run " << r.run << " LB " << r.lb_lo << "-" << r.lb_hi << std::endl;
 
-    const int file_batch_max = 13;   // parts 1-12 + part13 (Sep-2026 recovery of run 488534, 0 duplicate events)
+    // parts 1-12 + part13 (Sep-2026 recovery of run 488534, 0 duplicate events); jet-triggered sample: its own parts
+    const int file_batch_max = self().jettrig_sample ? kJetTrigFileBatchMax : 13;
     if (self().file_batch <= 0 || self().file_batch > file_batch_max) {
         std::cerr << "Error:: pp file_batch invalid! Must be 1-"
                   << file_batch_max
@@ -37,7 +38,9 @@ void PPExtras<Derived>::PerformTChainFill(){
     self().fChainRef() = new TChain("HeavyIonD3PD","HeavyIonD3PD");
     self().fChainRef()->SetMakeClass(1);
 
+    // jet-triggered sample: grid_monitor names its merged parts data_pp24jet_partN.root (skim doc D3)
     std::string file_path = self().data_dir + "data_pp" + std::to_string(self().run_year)
+                          + (self().jettrig_sample ? "jet" : "")
                           + "_part" + std::to_string(self().file_batch) + ".root";
 
     if (!gSystem->AccessPathName(file_path.c_str())) {
@@ -51,7 +54,27 @@ void PPExtras<Derived>::PerformTChainFill(){
 
 template <class Derived>
 bool PPExtras<Derived>::PassEventSelExtra(){
+    if (self().jettrig_sample) {   // event-level values of the jet mode, written beside every pair / muon of this event
+        ev_pass_HLT_mu4_  = self().b_HLT_mu4;
+        ev_pass_HLT_2mu4_ = self().b_HLT_2mu4;
+        ev_mu4_prescale_  = have_mu4_prescale_ ? in_mu4_prescale_ : -1.f;
+    }
     return !PPIsBadRunLB(evsel_bad_lbs_, static_cast<int>(self().RunNumber), self().lbn);
+}
+
+// Jet mode only: three event-level branches beside the MuonObj / MuonPairObj branch of every output tree.
+template <class Derived>
+void PPExtras<Derived>::InitOutputTreesExtra(){
+    if (!self().jettrig_sample) return;
+    std::vector<TTree*> trees;
+    if (self().output_single_muon_tree) trees.push_back(self().muonOutTree);
+    else for (unsigned k = 0; k < ParamsSet::nSigns; ++k) trees.push_back(self().muonPairOutTree[k]);
+    for (TTree* t : trees) {
+        if (!t) throw std::runtime_error("PPExtras::InitOutputTreesExtra: output tree missing");
+        t->Branch("ev_pass_HLT_mu4" , &ev_pass_HLT_mu4_ , "ev_pass_HLT_mu4/O");
+        t->Branch("ev_pass_HLT_2mu4", &ev_pass_HLT_2mu4_, "ev_pass_HLT_2mu4/O");
+        t->Branch("ev_mu4_prescale" , &ev_mu4_prescale_ , "ev_mu4_prescale/F");
+    }
 }
 
 
@@ -90,6 +113,21 @@ void PPExtras<Derived>::InitInputBranchesDimuonAnalysisExtra(){
     // Same helper as both MC mirrors, so the three sites cannot drift.
     enable_and_bind(ch, "vtx_z"   , &vtx_z);
     enable_and_bind(ch, "vtx_ntrk", &vtx_ntrk);
+
+    // Jet mode: the per-event total mu4 prescale (skim pp2024jet StorePrescaleChains; doc D4, placeholder P2). The direct
+    // mu4 efficiency (single-muon tree) cannot be formed without it -> throw there; the pair modes only carry it along.
+    if (self().jettrig_sample) {
+        const char* psb = "f_HLT_mu4_L1MU3V_prescale";
+        if (ch->GetBranch(psb)) {
+            enable_and_bind(ch, psb, &in_mu4_prescale_);
+            have_mu4_prescale_ = true;
+        } else if (self().output_single_muon_tree) {
+            throw std::runtime_error(std::string("PPExtras: jet-triggered single-muon mode needs the mu4 prescale branch ")
+                                     + psb + " (HLT_mu4_L1MU3V is prescaled; docs/tracking/pp24_jettrig_mu4_dr_data_check.md §3a)");
+        } else {
+            std::cerr << "WARNING: jet-triggered input has no " << psb << "; ev_mu4_prescale = -1 (pair mode, not used)" << std::endl;
+        }
+    }
 
     std::cout << "INFO: pp all-vertex impact-parameter selection ENABLED "
                  "(pairs may come from secondary vertices)." << std::endl;
