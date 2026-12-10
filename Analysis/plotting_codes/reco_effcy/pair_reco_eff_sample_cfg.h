@@ -97,7 +97,7 @@ struct PairRecoEffSample {
     std::vector<double> pt_edges;
     std::string pt_binning_name;      // "pair_pt_reco_effcy_bins" | "pair_pt_coarse_bins"
     std::string ctr_tag_plot_suffix;  // "" | "_ptcoarse" (FULL overlay opt-in coarse pT axis: plot root reco_eff_pair_ptcoarse/)
-    std::string rw_version;           // "" | "rw_smooth" | "rw_interp" (env PAIR_RECO_EFF_RW, pp_full only)
+    std::string rw_version;           // "" | "rw_smooth" | "rw_interp" | "rw_pspline" (env PAIR_RECO_EFF_RW, pp_full only)
     bool evgeo_weighted = false;      // FULL overlay (D26, pbpb_overlay_full_efficiencies.md): event-geometry weights + occupancy centrality
     std::string ctr_kind;             // provenance / text: "Occupancy centrality" (FULL, D26) | "FCal centrality" (TEST samples)
     std::string evgeo_study;          // "" | "ntrk" | "ntrk_vtxz" (env OVERLAY_EVGEO_STUDY, overlay FULL only; D17 study of
@@ -263,16 +263,17 @@ inline PairRecoEffSample GetPairRecoEffSample(const std::string& key, int overla
     {   // truth eta^pair reweighting switch (pp_full only)
         const char* rw_env = gSystem->Getenv("PAIR_RECO_EFF_RW");
         const std::string rwv = rw_env ? rw_env : "";
-        if (!rwv.empty() && rwv != "rw_smooth" && rwv != "rw_interp")
-            throw std::runtime_error("GetPairRecoEffSample: PAIR_RECO_EFF_RW must be unset, rw_smooth or rw_interp, got '" + rwv + "'");
+        if (!rwv.empty() && rwv != "rw_smooth" && rwv != "rw_interp" && rwv != "rw_pspline")
+            throw std::runtime_error("GetPairRecoEffSample: PAIR_RECO_EFF_RW must be unset, rw_smooth, rw_interp or rw_pspline, got '" + rwv + "'");
         if (!rwv.empty() && key != "pp_full")
             throw std::runtime_error("GetPairRecoEffSample: PAIR_RECO_EFF_RW applies to pp_full only (Pb+Pb reweighting waits for "
                                      "its trigger-efficiency procedure), not '" + key + "'");
         s.rw_version = rwv;
         if (!rwv.empty()) {
             s.product_label += "_" + rwv;
-            s.text_reco_binned += rwv == "rw_smooth" ? ", #eta^{pair}-reweighted (smooth)" : ", #eta^{pair}-reweighted (interp.)";
-            s.text_bin_migration += rwv == "rw_smooth" ? ", #eta^{pair}-rew. (smooth)" : ", #eta^{pair}-rew. (interp.)";
+            const std::string rwlab = rwv == "rw_smooth" ? "smooth" : rwv == "rw_interp" ? "interp." : "P-spline";
+            s.text_reco_binned += ", #eta^{pair}-reweighted (" + rwlab + ")";
+            s.text_bin_migration += ", #eta^{pair}-rew. (" + rwlab + ")";
             s.text_table += " [truth eta^pair reweighted: " + rwv + "]";
         }
     }

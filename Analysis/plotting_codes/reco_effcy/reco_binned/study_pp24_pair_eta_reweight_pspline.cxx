@@ -22,25 +22,7 @@
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):  root -l -b -q 'study_pp24_pair_eta_reweight_pspline.cxx+(true)'
 // =================================================================================================
 #include "build_pp24_pair_eta_reweight.cxx"
-#include <TDecompChol.h>
-#include <TMatrixD.h>
-#include <TMatrixDSym.h>
-#include <TTree.h>
 
-namespace ps {
-const std::vector<double> kRhoGrid = {1e-4, 1e-3, 1e-2, 3e-2, 0.1, 0.3, 1.};   // relative penalty at gap knots (AIC-scanned)
-
-// uniform cubic B-spline j on knots t_k = lo + (k - 3) d, support [t_j, t_{j+4})
-double B(int j, double x, double lo, double d)
-{
-    const double u = (x - (lo + (j - 3) * d)) / d;
-    if (u < 0 || u >= 4) return 0;
-    if (u < 1) return u * u * u / 6;
-    if (u < 2) return (-3 * u * u * u + 12 * u * u - 12 * u + 4) / 6;
-    if (u < 3) return (3 * u * u * u - 24 * u * u + 60 * u - 44) / 6;
-    return (4 - u) * (4 - u) * (4 - u) / 6;
-}
-}  // namespace ps
 
 void study_pp24_pair_eta_reweight_pspline(bool tight_WP = true, bool bin_average = true)
 {
@@ -55,7 +37,6 @@ void study_pp24_pair_eta_reweight_pspline(bool tight_WP = true, bool bin_average
     const double lo = fine.front(), hi = fine.back(), d = fine[1] - fine[0];
     for (int i = 0; i < nf; ++i)
         if (std::fabs(fine[i + 1] - fine[i] - d) > 1e-9) throw std::runtime_error("eta^pair axis not uniform");
-    const int nb = nf + 3;   // number of cubic B-splines
     const std::string wp = tight_WP ? "tight" : "medium";
     const std::string fD = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/pair_eta_reweight/pair_eta_reweight_target_pp24_2mu4" + WpSuffix(tight_WP) + "_kde.root";
     const std::string fM = Dir() + "pair_eta_reweight_ref_pp24_full_" + wp + "WP_kde.root";
@@ -86,18 +67,6 @@ void study_pp24_pair_eta_reweight_pspline(bool tight_WP = true, bool bin_average
     }
     const int ng = G.size();
 
-    // uniform bin averages of the basis (midpoint rule, 200 sub-points): A(i, j) = (1/d) int_bin B_j
-    //   (bin_average = false: point model f(bin centre) = r_i, comparison variant)
-    TMatrixD A1(nf, nb);
-    for (int i = 0; i < nf; ++i) {
-        if (!bin_average) { for (int j = i; j <= i + 3; ++j) A1(i, j) = ps::B(j, fine[i] + 0.5 * d, lo, d); continue; }
-        for (int k = 0; k < 200; ++k) {
-            const double x = fine[i] + (k + 0.5) * d / 200;
-            for (int j = i; j <= i + 3; ++j) A1(i, j) += ps::B(j, x, lo, d) / 200;
-        }
-    }
-    const std::vector<TMatrixD> A(ng, A1);
-
     const double dx = 0.002;
     const int nx = (int)std::lround((hi - lo) / dx);
     std::vector<std::vector<double>> xs(ng), wS(ng), wI(ng), wP(ng), eP(ng);
@@ -105,68 +74,11 @@ void study_pp24_pair_eta_reweight_pspline(bool tight_WP = true, bool bin_average
     std::vector<double> NS(ng), NI(ng), NP(ng);
     for (int g = 0; g < ng; ++g) {
         const Group& q = G[g];
-        Group qc = q; Classify(qc, kGapAccFracNominal);   // unsplit gap / plateau classes
-        // raw unmerged ratios
-        std::vector<int> use;
-        for (int i = 0; i < nf; ++i) { raw[g].push_back(MakePoint(q, fine, i, i + 1)); if (raw[g][i].r > 0) use.push_back(i); }
-        // penalty weights: row j centred on knot x_j = lo + j d (between bins j-1 and j)
-        auto isgap = [&](int i) { i = std::max(0, std::min(nf - 1, i)); return qc.A[i] < kGapAccFracNominal; };
-        auto Pen = [&](double rho) {
-            TMatrixDSym P(nb);
-            for (int j = 0; j + 2 < nb; ++j) {
-                const bool boundary = (j == 0 || j == nf);   // centre knot at eta^pair = -2.2 / +2.2
-                const double s = boundary ? 1. : 0.5 * ((isgap(j - 1) ? rho : 1.) + (isgap(j) ? rho : 1.));
-                const double c[3] = {1, -2, 1};
-                for (int a = 0; a < 3; ++a) for (int b = 0; b < 3; ++b) P(j + a, j + b) += s * c[a] * c[b];
-            }
-            return P;
-        };
-        TMatrixDSym BWB(nb); TVectorD BWr(nb);
-        for (int i : use) {
-            const double wi = 1. / (raw[g][i].er * raw[g][i].er);
-            for (int a = 0; a < nb; ++a) {
-                BWr(a) += A[g](i, a) * wi * raw[g][i].r;
-                for (int b = 0; b < nb; ++b) BWB(a, b) += A[g](i, a) * wi * A[g](i, b);
-            }
-        }
-        auto solve = [&](double lam, double rho, TVectorD& coef, TMatrixD& Gi, double& chi2, double& edf) {
-            TMatrixDSym Gm(BWB); Gm += Pen(rho) *= lam;
-            TDecompChol ch(Gm);
-            if (!ch.Decompose()) return false;
-            Gi.ResizeTo(nb, nb); Gi = TMatrixD(TMatrixD::kInverted, TMatrixD(Gm));
-            coef.ResizeTo(nb); coef = Gi * BWr;
-            TMatrixD H = Gi * TMatrixD(BWB);
-            edf = 0; for (int a = 0; a < nb; ++a) edf += H(a, a);
-            chi2 = 0;
-            for (int i : use) {
-                double f = 0; for (int a = 0; a < nb; ++a) f += A[g](i, a) * coef(a);
-                chi2 += std::pow((raw[g][i].r - f) / raw[g][i].er, 2);
-            }
-            return true;
-        };
-        double best = -1, bestRho = -1, bestAIC = 1e99;
-        std::ostringstream scan;
-        for (double rho : ps::kRhoGrid) {
-            double bl = -1, ba = 1e99, bc = 0, be = 0;
-            for (double lam = 1e-2; lam <= 1e6; lam *= std::pow(10., 0.25)) {
-                TVectorD c; TMatrixD Gi; double chi2, edf;
-                if (!solve(lam, rho, c, Gi, chi2, edf)) continue;
-                const double aic = chi2 + 2 * edf;
-                if (aic < ba) { ba = aic; bl = lam; bc = chi2; be = edf; }
-                if (aic < bestAIC) { bestAIC = aic; best = lam; bestRho = rho; }
-            }
-            scan << Form("  rho %.0e: lambda %.3g chi2 %.1f EDF %.1f AIC %.1f\n", rho, bl, bc, be, ba);
-        }
-        if (best < 0) throw std::runtime_error("P-spline: no valid lambda for " + q.label);
-        TVectorD coef; TMatrixD Gi; double chi2, edf;
-        solve(best, bestRho, coef, Gi, chi2, edf);
-        const TMatrixD Cov = Gi * TMatrixD(BWB) * Gi;
-        auto fP = [&](double eta, double* err) {
-            double f = 0; std::vector<std::pair<int, double>> bv;
-            for (int j = 0; j < nb; ++j) { const double b = ps::B(j, eta, lo, d); if (b != 0) { f += b * coef(j); bv.push_back({j, b}); } }
-            if (err) { double v = 0; for (auto& x : bv) for (auto& y : bv) v += x.second * y.second * Cov(x.first, y.first); *err = std::sqrt(v); }
-            return f;
-        };
+        const ps::Fit F = ps::FitGroup(q, fine, bin_average);   // pair_eta_reweight_pspline.h (the builder's rw_pspline)
+        raw[g] = F.raw;
+        const std::vector<int>& use = F.use;
+        const double best = F.lambda, bestRho = F.rho, chi2 = F.chi2, edf = F.edf, bestAIC = F.aic;
+        auto fP = [&](double eta, double* err) { return F.Eval(eta, err); };
         std::vector<double> p0, p1, x, y;
         SmoothForm(q, p0, p1);
         InterpForm(q, x, y);
@@ -206,7 +118,7 @@ void study_pp24_pair_eta_reweight_pspline(bool tight_WP = true, bool bin_average
         }
         rep << Form("\n[%s] %zu raw bins; lambda %.3g, rho %.0e, EDF %.1f, chi2 %.1f (AIC %.1f); w range [%.3f, %.3f]\n",
                     q.label.c_str(), use.size(), best, bestRho, edf, chi2, bestAIC, minw, maxw);
-        rep << "  AIC scan (best lambda per rho):\n" << scan.str();
+        rep << "  AIC scan (best lambda per rho):\n" << F.scan;
         rep << Form("  N_g: piecewise smooth %.4f  interpolation %.4f  P-spline %.4f\n", NS[g], NI[g], NP[g]);
         rep << Form("  chi2 vs raw unmerged (bin-averaged): piecewise smooth %.1f  interpolation %.1f  P-spline %.1f\n", cS, cI, chi2);
         rep << Form("  P-spline max sigma_w/w %.3f at eta %+.3f; max |P-spline/piecewise smooth - 1| (bin avg) %.3f at eta %+.2f\n",

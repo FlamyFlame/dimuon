@@ -12,6 +12,8 @@
 //                                                                                        rw_interp (groups > 25.8 GeV)
 //     "graph":      w = linear interpolation in eta^pair between the raw merged data/MC points (x = M-weighted mean
 //                   eta^pair of each point), CONSTANT beyond the first / last point -> version rw_interp (9-25.8 GeV)
+//     "graph" is also the form of version rw_pspline (STUDY, reweighting doc R10): the penalised cubic spline sampled every
+//                   0.002 in eta^pair (all groups).
 //   Both forms already include the normalisation N_g (sum_T w weight = sum_T weight per group).
 // CLAMPING (user 2026-11-23, D10): a truth pT outside the group range -> nearest group; |truth eta^pair| beyond the axis ->
 //   the edge (bin_linear: evaluated at the axis end; graph: constant beyond the end points). Counted, never silent.
@@ -44,8 +46,8 @@ inline const char* Value() {
 
 inline std::string PairEtaReweightFile(const std::string& version, bool tight)
 {
-    if (version != "rw_smooth" && version != "rw_interp")
-        throw std::runtime_error("PairEtaReweightFile: version must be rw_smooth or rw_interp, got '" + version + "'");
+    if (version != "rw_smooth" && version != "rw_interp" && version != "rw_pspline")
+        throw std::runtime_error("PairEtaReweightFile: version must be rw_smooth, rw_interp or rw_pspline, got '" + version + "'");
     return FullSimRecoEffDir(FullSimSampleInputDir(FullSimSampleType::pp, false)) + "pair_eta_reweight/pair_eta_reweight_weights_pp24_full_"
          + (tight ? "tight" : "medium") + "WP_" + version + ".root";
 }

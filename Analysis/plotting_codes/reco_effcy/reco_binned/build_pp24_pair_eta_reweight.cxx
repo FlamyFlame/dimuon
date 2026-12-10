@@ -17,6 +17,9 @@
 //       p > kMinFitP; a 1-point piece = its ratio).
 // VERSIONS written (D10): rw_smooth = the above in every group; rw_interp = for groups below kInterpBelowPt (9-25.8 GeV)
 //   linear interpolation in eta^pair between the raw merged points (constant beyond the end points), above = rw_smooth.
+//   rw_pspline (2026-12-10, reweighting doc R10, STUDY VERSION) = penalised cubic spline of the RAW unmerged ratios in every group
+//   (pair_eta_reweight_pspline.h: gap knots ~unpenalised, (lambda, rho) by min AIC), continuous; stored as a "graph" sampled every
+//   0.002 in eta^pair (linear interpolation error << its statistical error).
 //   Each version normalised per group: sum_T w weight = sum_T weight (truth T; pT spectrum unchanged).
 // Output: <reco_eff>/pair_eta_reweight/pair_eta_reweight_weights_pp24_full_<wp>WP_<version>.root (format of
 //   Utilities/PairEtaReweightEvaluator.h) + report txt; plots <plotdir>/pair_eta_reweight_<wp>WP_<version>.png, 1 panel per
@@ -28,6 +31,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -222,6 +226,7 @@ void InterpForm(const Group& g, std::vector<double>& x, std::vector<double>& y)
     for (auto& q : v) { x.push_back(q.first); y.push_back(q.second); }
 }
 }  // namespace rw
+#include "pair_eta_reweight_pspline.h"
 
 void build_pp24_pair_eta_reweight(bool tight_WP = true, double max_rel = rw::kMaxRelErrNominal,
                                   double gap_frac = rw::kGapAccFracNominal, double jump_sig = rw::kJumpSigNominal)
@@ -258,6 +263,10 @@ void build_pp24_pair_eta_reweight(bool tight_WP = true, double max_rel = rw::kMa
         gedges.push_back(ept[k1]);
     }
     const int ng = G.size();
+    std::vector<ps::Fit> PF;   // rw_pspline fits
+    for (const auto& q : G) PF.push_back(ps::FitGroup(q, fine, true, gap_frac));
+    const std::vector<std::string> kVersions = {"rw_smooth", "rw_interp", "rw_pspline"};
+    std::map<std::string, std::vector<double>> Nver;   // N_g per version
 
     std::ostringstream rep;
     rep << "# pp24 eta^pair reweighting (" << (tight_WP ? "Tight" : "Medium") << "), sigma_r/r <= " << max_rel
@@ -278,7 +287,7 @@ void build_pp24_pair_eta_reweight(bool tight_WP = true, double max_rel = rw::kMa
 
     // ---- write both versions (normalised per group with the truth T distribution at fine-bin centres)
     gSystem->mkdir(Dir().c_str(), kTRUE);
-    for (const std::string version : {"rw_smooth", "rw_interp"}) {
+    for (const std::string& version : kVersions) {
         const std::string out = PairEtaReweightFile(version, tight_WP);
         TFile fo(out.c_str(), "RECREATE");
         TNamed(PairEtaReweightDefinition::Key(), PairEtaReweightDefinition::Value()).Write();
@@ -287,9 +296,11 @@ void build_pp24_pair_eta_reweight(bool tight_WP = true, double max_rel = rw::kMa
         vp.Write("pt_group_edges"); ve.Write("eta_edges");
         rep << "\n# version " << version << ": N_g =";
         for (int g = 0; g < ng; ++g) {
-            const bool graph = (version == "rw_interp" && G[g].pt_hi <= kInterpBelowPt + 1e-6);
+            const bool pspl = (version == "rw_pspline");
+            const bool graph = pspl || (version == "rw_interp" && G[g].pt_hi <= kInterpBelowPt + 1e-6);
             std::vector<double> p0, p1, x, y;
             auto unnorm = [&](double eta) {   // the version's unnormalised weight at eta (== evaluator logic)
+                if (pspl) return PF[g].Eval(eta);
                 if (graph) {
                     if (eta <= x.front()) return y.front();
                     if (eta >= x.back()) return y.back();
@@ -299,11 +310,20 @@ void build_pp24_pair_eta_reweight(bool tight_WP = true, double max_rel = rw::kMa
                 int i = 0; while (i + 1 < nf && eta >= fine[i + 1]) ++i;
                 return p0[i] + p1[i] * eta;
             };
-            if (graph) InterpForm(G[g], x, y); else SmoothForm(G[g], p0, p1);
+            if (pspl) {   // sample the spline every 0.002 in eta^pair (2201 points)
+                const int ns = (int)std::lround((fine.back() - fine.front()) / 0.002);
+                for (int k = 0; k <= ns; ++k) { const double e = fine.front() + k * (fine.back() - fine.front()) / ns; x.push_back(e); y.push_back(PF[g].Eval(e)); }
+            } else if (graph) InterpForm(G[g], x, y); else SmoothForm(G[g], p0, p1);
             double sT = 0, sTw = 0;
             for (int i = 0; i < nf; ++i) { sT += G[g].T[i].s; sTw += G[g].T[i].s * unnorm(0.5 * (fine[i] + fine[i + 1])); }
             const double N = sT / sTw;
+            Nver[version].push_back(N);
             rep << " " << N;
+            if (pspl) {
+                TNamed(Form("pspline_g%d", g), Form("lambda %.6g rho %.3g EDF %.3f chi2 %.3f AIC %.3f (%zu raw bins)", PF[g].lambda,
+                                                     PF[g].rho, PF[g].edf, PF[g].chi2, PF[g].aic, PF[g].use.size())).Write();
+                rep << Form(" [P-spline g%d: lambda %.3g rho %.0e EDF %.1f chi2 %.1f]", g, PF[g].lambda, PF[g].rho, PF[g].edf, PF[g].chi2);
+            }
             TNamed(Form("form_g%d", g), graph ? "graph" : "bin_linear").Write();
             if (graph) {
                 for (double& v : y) v *= N;
@@ -329,7 +349,7 @@ void build_pp24_pair_eta_reweight(bool tight_WP = true, double max_rel = rw::kMa
     gSystem->mkdir(pd.c_str(), kTRUE);
     { std::ofstream(pd + "pair_eta_reweight_report_" + wp + "WP.txt") << rep_s; }
     const int ncol = (int)std::ceil(std::sqrt((double)ng)), nrow = (int)std::ceil((double)ng / ncol);
-    for (const std::string version : {"rw_smooth", "rw_interp"}) {
+    for (const std::string& version : kVersions) {
         PairEtaReweightEvaluator ev;
         ev.Load(PairEtaReweightFile(version, tight_WP), version);
         TCanvas c("c", "", 650 * ncol, 620 * nrow);
@@ -389,15 +409,7 @@ void build_pp24_pair_eta_reweight(bool tight_WP = true, double max_rel = rw::kMa
             fr->Draw("axis same");
             auto* l1 = new TLine(fine.front(), 1, fine.back(), 1); l1->SetLineStyle(3); l1->Draw(); keep.push_back(l1);
             // raw points on the SAME normalisation as w: the version's N_g = w / unnormalised value at a point
-            const Point& pref = q.reg.front().pts.front();
-            const bool graph = (version == "rw_interp" && q.pt_hi <= kInterpBelowPt + 1e-6);
-            double N = 0;   // this version's N_g = w / unnormalised value at the first point
-            if (graph) N = W(pref.x) / pref.r;
-            else {
-                std::vector<double> p0, p1; SmoothForm(q, p0, p1);
-                const int i = pref.i0; const double xc = 0.5 * (fine[i] + fine[i + 1]);
-                N = W(xc) / (p0[i] + p1[i] * xc);
-            }
+            const double N = Nver.at(version)[g];   // this version's N_g (written above)
             auto* gs = new TGraphErrors();
             for (const auto& R : q.reg)
                 for (const auto& p : R.pts) {

@@ -149,6 +149,14 @@ shape to the data shape makes the within-cell average the data one.
   fixed 1e-4 — AIC prefers ρ ≤ 1e-2 in every group (gap structure supported by the data); (iv) point model f(centre) = r_i gives
   the same curves (w range 0.71–1.37 vs 0.70–1.42) → the crack swing at 18–26 GeV is the raw gap points (1.34±0.13 next to
   1.08±0.10), not spline ringing; comparison PNG deleted. KDE study plots relabelled in place (P2; report numbers identical).
+- 2026-12-10 rw_pspline as a third APPLIED-FORMAT version (USER: propagate to the pp MC/data comparison; pp_crossx_propagation_202611.md D4):
+  fit moved to shared `plotting_codes/reco_effcy/reco_binned/pair_eta_reweight_pspline.h` (study macro refactored on it, report identical);
+  builder writes `reco_eff/pair_eta_reweight/pair_eta_reweight_weights_pp24_full_tightWP_rw_pspline.root` ("graph" form, 0.002 sampling, N_g
+  included, TNamed pspline_g<k>) from the SAME 12-01 data target / MC ref as rw_smooth / rw_interp (those two files bit-identical after the
+  rebuild); builder plot `.../pair_eta_reweight/pair_eta_reweight_tightWP_rw_pspline.png`. Fits on the 12-01 inputs: λ/ρ/EDF/χ² g0 3.16e3/1e-4/
+  20.8/35.3, g1 178/1e-3/28.8/26.2, g2 1/1e-4/39.1/7.0, g3 5.62/1e-3/31.1/16.9, g4 56.2/1e-3/19.6/25.4; N_g 0.9923/0.9890/0.9903/0.9884/1.0392.
+  Version whitelists: PairEtaReweightEvaluator, pair_reco_eff_sample_cfg.h (PAIR_RECO_EFF_RW). Chain R4–R7 for rw_pspline (migration, MC-only and
+  SF products: inclusive ε^{reco,SF} 0.556538 vs rw_smooth 0.55612). /review-analysis-code APPROVED it.2 (log review-analysis-code-20261210-015302).
 ## Results & Observations
 - R10 (2026-12-10) P-SPLINE (continuous w; cubic B-splines, knots every 0.1, 2nd-difference penalty λ, ×ρ at gap knots,
   (λ, ρ) by min AIC = χ² + 2 EDF, uniform bin-average model on the RAW unmerged 0.1 ratios, sandwich stat band):
@@ -159,7 +167,8 @@ shape to the data shape makes the within-cell average the data one.
   39 % (crack at ≥ 18 GeV: piecewise smooth merges / fits the crack, P-spline follows the raw gap bins; 36.7–150 GeV crack 0.54 ± 0.18
   vs 0.90). Low pT: continuous and ≈ piecewise smooth. CAVEAT: AIC is FLAT in λ (ΔAIC ≲ 2–4 over 1–1e4), so λ is poorly determined
   (18–26 GeV picks λ = 1, near-interpolating, EDF 39/44). OPEN → USER: λ criterion (AIC vs BIC / fixed EDF), whether gaps should be
-  allowed below raw-point resolution, 2D (η, ln pT) extension (R7b).
+  allowed below raw-point resolution, 2D (η, ln pT) extension (R7b). NOTE (code review 2026-12-10): ρ sits at the LOWER grid edge
+  (1e-4) in g0 and g2 — the gap knots are effectively unpenalised there.
 - R9 (2026-12-09) KDE STUDY (Tight; 5 pT groups 9–12.8 / 12.8–18.2 / 18.2–25.8 / 25.8–36.7 / 36.7–150 GeV; 44 raw 0.1 bins):
   w_KDE = N_g·(KDE_D/S_D)/(KDE_M/S_M) with ONE kernel for D and M = a Nadaraya–Watson kernel average of r weighted by the MC density,
   i.e. it is still a smoothing of the RATIO with bandwidth h — not a way around smoothing the weight.
@@ -231,7 +240,7 @@ shape to the data shape makes the within-cell average the data one.
 - Pb+Pb: overlay migration refill + rebuild with D11 once its reweighting (trigger procedure) is ready.
 
 ## Latest Stage
-2026-12-10 P-SPLINE STUDY: P1–P2 DONE (R10), AWAITING USER. Was PLAN (USER: "add rw_pspline as a new png, do not overwrite existing plots; in all plots rw_interp ->
+2026-12-10: rw_pspline propagated to the pp crossx / MC-data version comparison (pp_crossx_propagation_202611.md D4, R6). P-SPLINE STUDY: P1–P2 DONE (R10), AWAITING USER. Was PLAN (USER: "add rw_pspline as a new png, do not overwrite existing plots; in all plots rw_interp ->
 "interpolation", rw_smooth -> "piecewise smooth""; motivation: rw_smooth is discontinuous). PLAN (study only, applied weights untouched):
 (P1) `study_pp24_pair_eta_reweight_pspline.cxx`: per pT group, cubic B-splines on uniform knots every 0.1 (= the canonical eta^pair
      edges), fitted to the RAW unmerged 0.1-bin ratios r_i (weights 1/sigma_i^2) with the MC-weighted bin average of the spline as the
