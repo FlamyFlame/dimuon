@@ -120,6 +120,12 @@ R_AA(X, c) = [1/(⟨T_AA⟩_c N_evt,c)] dn_AA/dX / dσ_pp/dX; per pair w = w_tri
 - 2026-12-10 decomposition (agent, for the user's "how much do the updates matter"): scratch copy of the filler
   (`<scratchpad>/decomp/`, env switches, outputs in scratch only) refilled 23–26 nominal with ONE update reverted each.
 
+- 2026-12-10 (USER) old-vs-new R_AA comparison plots (DIAGNOSIS: version cross-check, no /review-plot): `Analysis/plot_raa_version_compr.cxx`
+  (R_AA computed by RAAPlotting itself via new opt-in hooks `pp_infile_override` / `pbpb_infiles_override` / `compute_only`; defaults
+  unchanged) → `plots/single_b_analysis/RAA/version_compr_20261203_vs_20261210/` (vs pair pT, vs η^pair, vs centrality; upper pad 12-03
+  vs 12-10, lower pad 12-10/12-03 without error bars — same events, errors fully correlated). η^pair: ≤ ±2 % except the edge cells
+  (|η^pair| > 2: up to +9 %).
+
 ## Results & Observations
 ### R_AA change 12-03 → 12-10 (integrated OS − SS yield ratios; T_AA, N_evt, lumi identical → = R_AA ratio)
 - pp (9–150 GeV) ×1.0023; per pT bin 0.992–1.006 (window+0.4 fits).

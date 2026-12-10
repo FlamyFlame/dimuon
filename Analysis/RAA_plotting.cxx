@@ -151,6 +151,14 @@ public:
 	bool subtract_ss = true;
 	double pt_mode_ymax_fixed = -1.; // >0: fixed y max for the mode-1 (R_AA vs pair pT) plot; markers above it may fall off-range
 	bool use_same_y_axis_range_23_24 = false;
+	// OPT-IN (version comparison, plot_raa_version_compr.cxx; crossx_raa_propagation_20261210.md): read these inputs instead of the
+	// mode-6 defaults (Pb+Pb list positionally paired with the default year list, which must match in length), and/or compute
+	// the R_AA without writing any PNG (compute_only). Defaults = unchanged behaviour.
+	std::string pp_infile_override;
+	std::vector<std::string> pbpb_infiles_override;
+	bool compute_only = false;
+	const std::vector<TH1D*>& RAAList() const { return h_RAA_list; }
+	const std::vector<std::string>& LineLabels() const { return line_var_labels; }
 	vector<vector<double>> ymax_pt_mode_23_24_common = {{0.92, 1.2}, {2.4, 3}}; // top dim: trigger; 2nd dim: ctr-based subplot
 
 	RAAPlotting(int mode_in, int run_year_trigger_mode_in): mode(mode_in), run_year_trigger_mode(run_year_trigger_mode_in){}
@@ -728,6 +736,12 @@ void RAAPlotting::PrintInstructions(){
 void RAAPlotting::RunPlotting(){
 	SetAtlasStyle();   // apply ATLAS frame style before any object is created
 	InputOutputPrepare();
+	if (!pp_infile_override.empty()) pp_infile = pp_infile_override;
+	if (!pbpb_infiles_override.empty()) {
+		if (pbpb_infiles_override.size() != pbpb_infiles.size())
+			throw std::runtime_error("RAAPlotting: pbpb_infiles_override must list the same years as the default inputs");
+		pbpb_infiles = pbpb_infiles_override;
+	}
 	ModePrepare();   // may append the mode-4/5 subdirectory to out_dir
 	gSystem->mkdir(out_dir.c_str(), true); // ensure the (cluster) output dir exists
 	HistRetrieve();
@@ -928,7 +942,7 @@ void RAAPlotting::RunPlotting(){
 
 	std::string use_same_y_axis_range_23_24_suffix = (mode == 1 && use_same_y_axis_range_23_24 && run_year_trigger_mode > 1)? "_same_23_24_ymax" : "";
 	std::string outfile_path = out_dir + "raa_" + obs_suffix + run_year_trigger_suffix + use_same_y_axis_range_23_24_suffix + ".png";
-	c_raa->SaveAs(outfile_path.c_str());
+	if (!compute_only) c_raa->SaveAs(outfile_path.c_str());
 	c_raa->Close();
 	delete c_raa;
 }
