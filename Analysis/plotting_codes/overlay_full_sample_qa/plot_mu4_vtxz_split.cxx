@@ -114,6 +114,7 @@ double MaxRelDiff(const TH2* a, const TH2* b)
 
 void plot_mu4_vtxz_split()
 {
+    DrCorrRequireNoMu4Variant("plot_mu4_vtxz_split");   // reads overlay chain products, writes a FIXED nominal path
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
     TH1::AddDirectory(false);

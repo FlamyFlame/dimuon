@@ -41,6 +41,8 @@ struct DrCorrSample {
     std::string sample_dir;      // the sample's ROOT directory (raw NTUP level). Products live in
                                  // its subtrees -- compose with the FullSimMCTrigEff*Dir /
                                  // DrCorr*File helpers, NEVER by appending a basename to this.
+    std::string products_dir;    // root of the mc_trig_eff/ PRODUCT tree (= sample_dir, except under the opt-in
+                                 // MCTRIGEFF_MU4_SINGLES_VARIANT, see DrCorrMu4SinglesVariant). Inputs (NTUPs) stay in sample_dir.
     std::string mc_label;        // file label inside the product names
     int         overlay_year;    // HIJING-overlay conditions year (24 default / 23); see below
     std::string plot_root;       // ".../<beam>_trigger_efficiency/" -- the sample's plot root
@@ -258,6 +260,34 @@ inline int DrCorrNCtrClasses(int overlay_year = 24)
 }
 inline int DrCorrNCtrUnits(int overlay_year = 24) { return DrCorrNCtrClasses(overlay_year) + (int)DrCorrPbPbCtrGroupDefs().size(); }
 
+
+// MCTRIGEFF_MU4_SINGLES_VARIANT (opt-in; pbpb_mu4_fullpt_monotonic_fit.md step 6): the MC mu4 single-muon fits of the overlay FULL
+// ΔR chain are taken from a full-pT joint-centrality fit (fit_pbpb_mu4_ctr_fullpt_mono.cxx, method tag) instead of the production
+// per-class fits. Whitelisted: a typo must throw, never silently fall back to nominal. "" = unset = nominal.
+inline std::string DrCorrMu4SinglesVariant()
+{
+    const char* e = std::getenv("MCTRIGEFF_MU4_SINGLES_VARIANT");
+    if (!e || !*e) return "";
+    const std::string v(e);
+    if (v != "fp_D_l8_w2_d03") throw std::runtime_error("MCTRIGEFF_MU4_SINGLES_VARIANT = '" + v + "' is not a known variant (fp_D_l8_w2_d03)");
+    return v;
+}
+// For macros OUTSIDE the variant chain that read the overlay MC singles and write to fixed (nominal) paths: refuse the variant env,
+// so they can never read variant singles and write / label nominal products with them.
+inline void DrCorrRequireNoMu4Variant(const char* who)
+{
+    if (!DrCorrMu4SinglesVariant().empty())
+        throw std::runtime_error(std::string(who) + ": MCTRIGEFF_MU4_SINGLES_VARIANT is set -- this macro reads the NOMINAL MC singles and writes nominal outputs; unset it");
+}
+// Scope guard for comparison plotters: original = true unsets the variant env until the guard dies (then restores it), so a
+// GetDrCorrSample* call inside the scope composes the NOMINAL chain's paths.
+struct DrCorrMu4VariantEnvGuard {
+    std::string saved;
+    explicit DrCorrMu4VariantEnvGuard(bool original) : saved(DrCorrMu4SinglesVariant())
+    { if (original) unsetenv("MCTRIGEFF_MU4_SINGLES_VARIANT"); }
+    ~DrCorrMu4VariantEnvGuard() { if (!saved.empty()) setenv("MCTRIGEFF_MU4_SINGLES_VARIANT", saved.c_str(), 1); }
+};
+
 inline DrCorrSample GetDrCorrSampleImpl(const std::string& key, bool use_tight_wp, int overlay_year, int ctr_bin,
                                         bool allow_ctr_group)
 {
@@ -339,6 +369,17 @@ inline DrCorrSample GetDrCorrSampleImpl(const std::string& key, bool use_tight_w
         throw std::runtime_error("GetDrCorrSample: sample must be 'pp', 'pp_full', 'overlay', "
                                  "'overlay_test' or 'noovl', got '" + key + "'");
     }
+    // OPT-IN MU4 SINGLES VARIANT (pbpb_mu4_fullpt_monotonic_fit.md step 6, USER 2026-12-10): overlay FULL only. EVERY chain
+    // product (singles_fits, hists, dr_correction, closure) and every plot moves to a separate tree, so the nominal products
+    // (read by the Pb+Pb crossx / R_AA) are never touched. Unset = nominal (byte-identical paths).
+    s.products_dir = s.sample_dir;
+    if (const std::string v = DrCorrMu4SinglesVariant(); !v.empty()) {
+        if (key != "overlay")
+            throw std::runtime_error("MCTRIGEFF_MU4_SINGLES_VARIANT is defined for the overlay FULL sample only (got " + key + ")");
+        s.products_dir = s.sample_dir + "mu4_singles_variants/" + v + "/";
+        s.plot_root   += "mu4_singles_" + v + "/";
+        s.sample_text += ", #varepsilon_{mu4}^{MC} " + v;
+    }
     // VARIANT LAYOUT (below): the WP / binning variant is a top-level tree under the plot root;
     // the overlay's conditions year is the leaf INSIDE it (D8 of fullsim_sample_dir_layout.md).
     s.out_base = DrCorrSiblingTree(s, "mc_based" + DrCorrOutTag(use_tight_wp));
@@ -396,7 +437,7 @@ inline std::string DrCorrWpSuffix(bool use_tight_wp) { return use_tight_wp ? "" 
 inline std::string DrCorrHistFile(const DrCorrSample& s, bool use_tight_wp,
                                   const std::string& variant = "")
 {
-    return FullSimMCTrigEffHistsDir(s.sample_dir) + "mc_trig_eff_hists_" + s.mc_label
+    return FullSimMCTrigEffHistsDir(s.products_dir) + "mc_trig_eff_hists_" + s.mc_label
          + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffBinning::FileSuffix()
          + variant + ".root";
 }
@@ -406,7 +447,7 @@ inline std::string DrCorrHistFile(const DrCorrSample& s, bool use_tight_wp,
 inline std::string DrCorrSinglesFitFile(const DrCorrSample& s, bool use_tight_wp,
                                         const std::string& corr_suffix = "")
 {
-    return FullSimMCSinglesFitFile(s.sample_dir, s.mc_label + s.ctr_file_suffix, corr_suffix,
+    return FullSimMCSinglesFitFile(s.products_dir, s.mc_label + s.ctr_file_suffix, corr_suffix,
                                    DrCorrWpSuffix(use_tight_wp) + MCTrigEffBinning::FileSuffix());
 }
 
@@ -415,7 +456,7 @@ inline std::string DrCorrSinglesFitFile(const DrCorrSample& s, bool use_tight_wp
 inline std::string DrCorrClosureFile(const DrCorrSample& s, bool use_tight_wp,
                                      const std::string& variant = "")
 {
-    return FullSimMCTrigEffClosureDir(s.sample_dir) + "mc_trig_eff_closure_" + s.mc_label
+    return FullSimMCTrigEffClosureDir(s.products_dir) + "mc_trig_eff_closure_" + s.mc_label
          + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffBinning::FileSuffix()
          + variant + ".root";
 }
@@ -474,7 +515,7 @@ inline std::string DrCorrPlateauFile(const DrCorrSample& s, bool use_tight_wp)
     // The pair-pT-binning token keeps a 4-bin comparison run from overwriting the nominal
     // plateau map -- and, more importantly, keeps the fit stage's cell-count consistency guard
     // from silently pairing an 8-bin plateau file with 4-bin histograms.
-    return FullSimMCTrigEffDrCorrDir(s.sample_dir) + "dr_correction_plateaus_" + s.mc_label
+    return FullSimMCTrigEffDrCorrDir(s.products_dir) + "dr_correction_plateaus_" + s.mc_label
          + s.ctr_file_suffix + DrCorrWpSuffix(use_tight_wp) + MCTrigEffBinning::FileSuffix()
          + MCTrigEffPairPt::FileSuffix() + ".root";
 }
@@ -609,10 +650,10 @@ inline std::string DrCorrPlateauModeTag(const std::string& mode)
 inline std::string DrCorrFitDir(const DrCorrSample& s)
 {
     const char* ov = std::getenv("MCTRIGEFF_DRCORR_FIT_DIR");
-    if (!ov || !*ov) return FullSimMCTrigEffDrCorrDir(s.sample_dir);
+    if (!ov || !*ov) return FullSimMCTrigEffDrCorrDir(s.products_dir);
     std::string d(ov);
     if (d.back() != '/') d += '/';
-    const std::string root = FullSimMCTrigEffDir(s.sample_dir);
+    const std::string root = FullSimMCTrigEffDir(s.products_dir);
     if (d.compare(0, root.size(), root) != 0)
         throw std::runtime_error("MCTRIGEFF_DRCORR_FIT_DIR = " + d + " is not inside " + root + " (sample " + s.mc_label + ")");
     return d;
@@ -620,7 +661,8 @@ inline std::string DrCorrFitDir(const DrCorrSample& s)
 inline std::string DrCorrFitDirStamp(const DrCorrSample& s)
 {
     const char* ov = std::getenv("MCTRIGEFF_DRCORR_FIT_DIR");
-    return (ov && *ov ? "OVERRIDE (MCTRIGEFF_DRCORR_FIT_DIR) " : "nominal ") + DrCorrFitDir(s);
+    const std::string v = DrCorrMu4SinglesVariant();
+    return (ov && *ov ? "OVERRIDE (MCTRIGEFF_DRCORR_FIT_DIR) " : v.empty() ? "nominal " : "MU4 SINGLES VARIANT " + v + " ") + DrCorrFitDir(s);
 }
 
 inline std::string DrCorrFitFile(const DrCorrSample& s, bool use_tight_wp, int step,

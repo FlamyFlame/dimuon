@@ -190,6 +190,7 @@ void RequireStudy(TFile* f, const std::string& v)
 
 void plot_evgeo_vtxz_eff_impact()
 {
+    DrCorrRequireNoMu4Variant("plot_evgeo_vtxz_eff_impact");   // reads overlay chain products, writes a FIXED nominal path
     gROOT->SetBatch(kTRUE);
     gStyle->SetOptStat(0);
     TH1::AddDirectory(false);

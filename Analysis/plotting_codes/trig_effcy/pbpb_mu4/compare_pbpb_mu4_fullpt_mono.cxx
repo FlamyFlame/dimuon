@@ -52,6 +52,7 @@ void compare_pbpb_mu4_fullpt_mono(const std::string& sample, const std::string& 
     if (mc) {
         dir = kMCDir + "fullpt_mono/";
         for (int c = 0; c < kNC; ++c) {
+            DrCorrRequireNoMu4Variant("compare_pbpb_mu4_fullpt_mono (MC)");
             fmc.push_back(openR(DrCorrSinglesFitFile(GetDrCorrSample("overlay", true, 24, c), true)));
             MCTrigEffBinning::CheckStamp(fmc.back(), "compare_pbpb_mu4_fullpt_mono (MC)");
             if (!Mu4FineQEta::IsStamped(fmc.back())) throw std::runtime_error("MC fit file not Mu4FineQEta-stamped");

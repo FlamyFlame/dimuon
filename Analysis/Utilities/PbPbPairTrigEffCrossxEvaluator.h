@@ -93,6 +93,9 @@ struct PbPbPairTrigEffCrossxEvaluator {
 
     void Load(bool use_tight_wp)
     {
+        // the crossx writes NOMINAL outputs: it must never read a study chain (pbpb_mu4_fullpt_monotonic_fit.md step 6)
+        if (!DrCorrMu4SinglesVariant().empty())
+            throw std::runtime_error("PbPbPairTrigEffCrossxEvaluator: MCTRIGEFF_MU4_SINGLES_VARIANT is set -- the crossx reads the nominal dR fits only; unset it");
         method = DrCorrPbPbNominalForm();
         static const ParamsSet pms{};
         const auto& e = pms.pair_pt_coarse_bins;

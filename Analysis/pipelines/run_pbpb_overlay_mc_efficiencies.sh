@@ -66,6 +66,16 @@ for k in $CTR_BINS; do [[ "$k" =~ ^[0-5]$ ]] || { echo "FATAL: CTR_BINS entries 
 for v in MCTRIGEFF_PAIRPT_4BIN MCTRIGEFF_PAIRPT_FINE MCTRIGEFF_MU4_FIT_ONLY MCTRIGEFF_BINNING MCTRIGEFF_NO_GAPCUT MCTRIGEFF_SINGLES_PT80 MCTRIGEFF_SINGLES_QETA002 MCTRIGEFF_STEP1_ONLY PAIR_RECO_EFF_OVERLAY_PTFINE PAIR_RECO_EFF_OVERLAY_PTCOARSE SKIP_MEASURE SKIP_FIT; do
   [[ -n "${!v:-}" ]] && { echo "FATAL: $v is set in the environment -- this driver builds the nominal products only; unset it" >&2; exit 1; }
 done
+# OPT-IN MU4 SINGLES VARIANT (pbpb_mu4_fullpt_monotonic_fit.md step 6, USER 2026-12-10): MCTRIGEFF_MU4_SINGLES_VARIANT=<v> runs the
+# Step-3/4 hists, the dR fits and the closure on the variant MC mu4 fits, EVERY product + plot in the separate variant tree
+# (dr_correction_sample_cfg.h DrCorrMu4SinglesVariant; nominal products never written). The variant singles files must exist
+# (make_mc_mu4_singles_variant_files.cxx); Step 1/2 + FitMCSinglesEffcy, the Stage-1 measurement plots, the D30 applied figures and
+# the recoeff stage are NOT run in this mode.
+MU4V="${MCTRIGEFF_MU4_SINGLES_VARIANT:-}"
+if [[ -n "$MU4V" ]]; then
+  [[ "$OVERLAY_KEY" == "overlay" ]] || { echo "FATAL: MCTRIGEFF_MU4_SINGLES_VARIANT is for the overlay FULL sample only" >&2; exit 1; }
+  [[ " $STAGES " == *" recoeff "* ]] && { echo "FATAL: MCTRIGEFF_MU4_SINGLES_VARIANT: the recoeff stage does not use the mu4 fits -- drop it from STAGES" >&2; exit 1; }
+fi
 
 A="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 R="$A/RDFBasedHistFilling"; M="$A/plotting_codes/trig_effcy/mc_based"; RE="$A/plotting_codes/reco_effcy"
@@ -109,6 +119,15 @@ fi
 COMPILED="$L/.compiled"; touch "$COMPILED"   # every ACLiC library of the selected stages is built before this marker
 log "sample $OVERLAY_KEY (year $OVERLAY_YEAR), centrality bins: $CTR_BINS, stages: $STAGES, logs $L"
 SD="$(fullsim_sample_dir "$OVERLAY_KEY")" || fail "unknown sample $OVERLAY_KEY"
+PLOTROOT="/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/"
+if [[ -n "$MU4V" ]]; then   # products root + plot root of the variant, from the C++ single source (validates the variant name)
+  VQ="$( cd "$M" && root -l -b -q -e '#include "dr_correction_sample_cfg.h"' \
+         -e 'auto s = GetDrCorrSample("overlay", true, 24, 0); std::cout << "PDIR=" << s.products_dir << std::endl << "PROOT=" << s.plot_root << std::endl;' 2>&1 || true )"
+  SD="$(sed -n 's/^PDIR=//p' <<< "$VQ")"; PLOTROOT="$(sed -n 's/^PROOT=//p' <<< "$VQ")"
+  [[ "$SD" == *"/mu4_singles_variants/$MU4V/" && "$PLOTROOT" == *"/mu4_singles_$MU4V/" ]] || fail "cannot resolve the variant tree (got '$VQ')"
+  echo "MU4 SINGLES VARIANT $MU4V: products $SD, plots $PLOTROOT" >> "$L/provenance.txt"
+  log "MU4 SINGLES VARIANT $MU4V: products $SD, plots $PLOTROOT"
+fi
 # $1 = a class (0..5) or, FULL only, a D18 merged unit (GetDrCorrSampleCtrUnit)
 ctr_tag_raw(){ ( cd "$M" && root -l -b -q -e '#include "dr_correction_sample_cfg.h"' \
              -e "std::cout << \"CTRTAG=\" << GetDrCorrSampleCtrUnit(\"$OVERLAY_KEY\", true, $OVERLAY_YEAR, $1).ctr_file_suffix << std::endl;" 2>&1 \
@@ -130,10 +149,18 @@ export OVERLAY_EVGEO_WEIGHT="$EVGEO_TAG_TRIG"   # trig, drfit, closure
 if has trig; then log "== trig"
   for k in $CTR_BINS; do
     T=$(ctr_tag $k); check_tag $k "$T"
+    if [[ -n "$MU4V" ]]; then   # variant: the singles are the converted joint-fit files, never refitted here
+      VSF="$(fullsim_singles_fit_file "$SD" "$LBL$T" "" "")"
+      [[ -s "$VSF" ]] || fail "variant singles file missing: $VSF"
+      VST="$( root -l -b -q -e "TFile f(\"$VSF\"); auto* n = dynamic_cast<TNamed*>(f.Get(\"mu4_singles_variant\")); std::cout << \"VSTAMP=\" << (n ? n->GetTitle() : \"\") << std::endl;" 2>&1 | sed -n 's/^VSTAMP=//p' || true )"
+      [[ "$VST" == "$MU4V" ]] || fail "variant singles file is not stamped mu4_singles_variant=$MU4V (got '$VST'): $VSF"
+      log "  variant: Step 1/2 + FitMCSinglesEffcy skipped (singles = $(fullsim_singles_fit_file "$SD" "$LBL$T" "" ""))"
+    else
     run "$R" "s12_$k"  "FillMCTrigEffHists.cxx+(\"$OVERLAY_KEY\", false, true, false, false, false, false, false, $OVERLAY_YEAR, $k)"
     fresh "$(fullsim_hists_file "$SD" "$LBL$T" "")"
     run "$R" "fit_$k"  "FitMCSinglesEffcy.cxx+(\"$OVERLAY_KEY\", true, false, false, $OVERLAY_YEAR, $k)"
     fresh "$(fullsim_singles_fit_file "$SD" "$LBL$T" "" "")"
+    fi
     run "$R" "s3_$k"   "FillMCTrigEffHists.cxx+(\"$OVERLAY_KEY\", true, true, false, false, false, false, false, $OVERLAY_YEAR, $k)"
     fresh "$(fullsim_hists_file "$SD" "$LBL$T" "" "_step3")"
     run "$R" "s4_$k"   "FillMCTrigEffHists.cxx+(\"$OVERLAY_KEY\", false, true, true, false, false, false, false, $OVERLAY_YEAR, $k)"
@@ -150,7 +177,8 @@ if has drfit && ! $IS_TEST; then log "== drfit (FULL, D18)"
   D18_UNITS=$(sed -n 's/^UNITS=//p' <<< "$D18Q"); D18_MERGED=$(sed -n 's/^MERGED=//p' <<< "$D18Q"); D18_INT=$(sed -n 's/^INTEG=//p' <<< "$D18Q")
   [[ -n "$D18_UNITS" && -n "$D18_MERGED" && "$D18_INT" =~ ^[0-9]+$ ]] || fail "cannot resolve the D18 centrality units (got '$D18Q')"
   [[ "$CTR_BINS" == "0 1 2 3 4 5" ]] || log "  NOTE: CTR_BINS='$CTR_BINS' -- Stage 1 for these classes only; the D18 fits use every class's Step-3/4 histograms on disk"
-  for k in $CTR_BINS; do   # Stage 1: Step 1-4 measurement plots (+ the plateau file, which the D18 fits no longer read)
+  [[ -n "$MU4V" ]] && log "  variant: Stage-1 measurement plots skipped"
+  for k in $( [[ -n "$MU4V" ]] || echo $CTR_BINS ); do   # Stage 1: Step 1-4 measurement plots (+ the plateau file, which the D18 fits no longer read)
     # same checks as run(), minus ONE expected line: the Step-1 sanity hist file is not produced by this driver (see header)
     ( cd "$M" && root -l -b -q "plot_mc_trig_eff.cxx+(\"$OVERLAY_KEY\", true, $OVERLAY_YEAR, $k)" ) > "$L/measure_$k.log" 2>&1; rc=$?
     e=$(grep -E 'xception|[^_]error:|Error in <|terminate called|what\(\):|\*\*\* Break \*\*\*|SKIPPED' "$L/measure_$k.log" \
@@ -183,13 +211,13 @@ if has drfit && ! $IS_TEST; then log "== drfit (FULL, D18)"
   done; done
   for st in 3 4; do   # D31 (USER 2026-12-10): OS presentation set, one 2x2 PNG per (step, pair-pT bin), nominal form
     run "$M" "plot_d31_presentation_$st" "plot_pbpb_dr_fits_presentation.cxx+($st, \"nominal\")"
-    fresh "$(ls -d /usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based/opposite_sign/presentation/step${st}_*/ | head -1)polyu_enh_rp05/pair_pt_9.0_12.8.png"
+    fresh "$(ls -d "${PLOTROOT}"mc_based/opposite_sign/presentation/step${st}_*/ | head -1)polyu_enh_rp05/pair_pt_9.0_12.8.png"
   done
   # D30 (USER 2026-12-09): the APPLIED eps_dR (Steps 3 + 4, both signs) = PbPbPairTrigEffCrossxEvaluator itself, i.e. what the Pb+Pb
   # crossx / R_AA applies with THESE fits -- the internal-note figures (academic_writing_workflow.md G4). Needs the data dR-window
   # product of plot_pbpb_dr_signal_region_quantiles.cxx (data-side; rerun that only when the data NTuples / selection change).
   # Reads the nominal fit dir unless MCTRIGEFF_DRCORR_FIT_DIR is set; provenance.txt compares it with the crossx output stamps.
-  if [[ "$OVERLAY_KEY" == "overlay" && "$OVERLAY_YEAR" == "24" ]]; then
+  if [[ "$OVERLAY_KEY" == "overlay" && "$OVERLAY_YEAR" == "24" && -z "$MU4V" ]]; then
     run "$M" "plot_d30_applied" "plot_pbpb_dr_fit_applied.cxx+"
     fresh "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/pbpb_trigger_efficiency/mc_based/applied_dr_correction/provenance.txt"
   fi

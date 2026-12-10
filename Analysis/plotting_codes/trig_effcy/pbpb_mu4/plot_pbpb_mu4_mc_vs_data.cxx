@@ -136,6 +136,7 @@ void plot_pbpb_mu4_mc_vs_data(int ctr_bin = 0, std::string variant = "", std::st
     if (fp && dsample != "data24" && dsample != "data24_25_26") throw std::runtime_error("plot_pbpb_mu4_mc_vs_data: data sample = data24 | data24_25_26");
     if (!fp && dsample != "data24") throw std::runtime_error("plot_pbpb_mu4_mc_vs_data: the default-form comparison is data24 only");
     const std::string kDAT = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/";
+    DrCorrRequireNoMu4Variant("plot_pbpb_mu4_mc_vs_data");   // nominal MC singles, fixed output path
     TFile* fm = Split::Open(fp ? "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/mc_trig_eff/singles_fits/fullpt_mono/single_mu_effcy_pT_fit_iso_" + variant + ".root"
                                : DrCorrSinglesFitFile(id, true));
     if (!fp) MCTrigEffBinning::CheckStamp(fm, "plot_pbpb_mu4_mc_vs_data (MC)");
