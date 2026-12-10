@@ -912,6 +912,8 @@ max_entries (Range, no IMT) for tests; outputs S.reco_dir/closure/pair_reco_eff_
   R15 one-point-plateau Step-4 cell) → 20–30 / 30–50 / 50–80 % on it instead of the 10–20 % neighbour; (d) 12.79–18.18 endcap
   50–80 %: own fit (was 30–50 %); (e) SS: 9–12.8 GeV endcap now applied (S4 accepted), 12.8–18.2 GeV endcap no longer (S4
   rejected). Evaluator census on nominal: 7 (class, cell) with no backup → ε_ΔR = 1 (frozen: 0).
+  USER 2026-12-09: do NOT refill the Pb+Pb crossx / R_AA yet — the Pb+Pb trigger efficiencies are not final; the frozen-vs-nominal
+  mismatch stays until then (provenance.txt keeps flagging it).
 ### R15 — D29 trigger chain on the full-range N_trk weight (2026-12-07; log 20261207_182028_overlay24)
 - Histograms: in every class inside 0–30 % every Step-1–4 histogram scales by exactly 1.1113 (= full/c050 weight ratio above N = 316) →
   efficiencies bit-identical; 30–50 %: ×1.1088, ε identical to 3 decimals; 50–80 %: weight sum ×0.14 (the c050 tag had w = 1 there),
