@@ -231,12 +231,12 @@ void study_pp24_pair_eta_reweight_kde(bool tight_WP = true, std::string bw = "ls
         }
         rep << Form("\n[%s] h_D %.4f (N_eff %.0f)  h_M %.4f (N_eff %.0f)  -> h %.4f\n", q.label.c_str(), SD[g].h, SD[g].neff,
                     SM[g].h, SM[g].neff, hG[g]);
-        rep << Form("  N_g: rw_smooth %.4f  rw_interp %.4f  KDE %.4f\n", NS[g], NI[g], NK[g]);
+        rep << Form("  N_g: piecewise smooth %.4f  interpolation %.4f  KDE %.4f\n", NS[g], NI[g], NK[g]);
         rep << Form("  KDE max sigma_w/w %.3f at eta %+.3f; h widened at %.1f %% of eta^pair, max h %.3f at eta %+.3f\n", maxrel, xmax,
                     100. * nwide / xs[g].size(), hmax, xh);
-        rep << Form("  sum over %d raw 0.1 bins of ((r - <w>)/sigma_r)^2: rw_smooth %.1f  rw_interp %.1f  KDE %.1f\n", nb, chiS, chiI, chiK);
-        rep << Form("  max |KDE/rw_smooth - 1| (bin-averaged, shape) %.3f at eta %+.2f\n", maxdKS, xdKS);
-        rep << "  eta : raw(0.1 bin) | rw_smooth rw_interp KDE+-err (shape, no N_g)\n";
+        rep << Form("  sum over %d raw 0.1 bins of ((r - <w>)/sigma_r)^2: piecewise smooth %.1f  interpolation %.1f  KDE %.1f\n", nb, chiS, chiI, chiK);
+        rep << Form("  max |KDE/piecewise smooth - 1| (bin-averaged, shape) %.3f at eta %+.2f\n", maxdKS, xdKS);
+        rep << "  eta : raw(0.1 bin) | piecewise interpolation KDE+-err (shape, no N_g)\n";
         for (double e : {-2.15, -1.95, -1.15, -1.05, -0.55, -0.05, 0.05, 0.55, 1.05, 1.15, 1.95, 2.15}) {
             const int i = std::min(nf - 1, (int)((e - lo) / 0.1));
             const Point p = MakePoint(q, fine, i, i + 1);
@@ -337,8 +337,8 @@ void study_pp24_pair_eta_reweight_kde(bool tight_WP = true, std::string bw = "ls
         auto* gK = mk(wK[g], kViolet + 1, 1, 2);
         auto* lf = new TLegend(0.17, 0.80, 0.97, 0.97); lf->SetBorderSize(0); lf->SetFillStyle(0); lf->SetTextSize(0.068); lf->SetNColumns(3);
         lf->AddEntry(gs, "data / MC", "pe");
-        lf->AddEntry(gS, "rw_smooth", "l");
-        if (gI) lf->AddEntry(gI, "rw_interp", "l");
+        lf->AddEntry(gS, "piecewise smooth", "l");
+        if (gI) lf->AddEntry(gI, "interpolation", "l");
         lf->AddEntry(gK, "KDE ratio", "l");
         lf->AddEntry(band, "KDE stat.", "f");
         if (boxref) lf->AddEntry(boxref, "gap bins", "f");
