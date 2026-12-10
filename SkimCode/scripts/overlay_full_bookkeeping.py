@@ -615,7 +615,7 @@ def submit(args):
         # sites with systematic failures (2026-11-24 tally over all 401 skim tasks) are excluded from the start; an input
         # available only there ends brokerage-stuck and is staged to BNL by `autofix`. b0-5 (2.1 MB/event, ~2.7-3 GB
         # RSS): 1 file/job.
-        nfpj = 1 if '_b0_5fm' in r['cfg'] else args.nfiles_per_job
+        nfpj = 1 if '_b0_5fm' in r['cfg'] else (max(args.nfiles_per_job, LOWCPU_NFPJ) if '_b12pfm' in r['cfg'] else args.nfiles_per_job)
         excl_sites = set(BAD_SITES)
         extra = []
         for x in args.extra:
@@ -803,6 +803,8 @@ BNL_WAIT_HOURS = 72    # brokerage-stuck with the input already at BNL: capped q
 HOLD_STUCK_HOURS = 72
 INPUT_RULE_LIFETIME = 2592000                 # 30 d: staged input AODs clean themselves up
 BROKERAGE_MSGS = ('brokerage failed', 'no candidates')
+LOWCPU_NFPJ = 10        # files/job of a re-skim after a JEDI low_efficiency exhaustion (b > 12 fm: ~100 ev, < 1 min per file)
+LOWCPU_MAX_SKIMS = 2    # skim attempts of a merge after which a low_efficiency exhaustion is NEEDS-HUMAN
 
 
 def read_holds():
@@ -984,6 +986,10 @@ def autofix(args):
                     t = panda_task(e['skim_tid'])
                     if brokerage_stuck(t):
                         latest_ok, latest_codes = None, {('brokerage', 0)}
+                    elif 'reason=low_efficiency' in (t.get('errordialog') or ''):
+                        # JEDI exhausts a task whose jobs are too short (CPU eff < 30 %): the light b > 12 fm events at 2 files/job
+                        # (54069727, merge 53926779, 2026-12-10) -> full re-skim with LOWCPU_NFPJ files/job; never more than twice
+                        latest_ok, latest_codes = 'lowcpu', {('low_efficiency', 0)}
                 continue
             codes = {(j.get('piloterrorcode'), j.get('exeerrorcode')) for j in jobs}
             siteside = all(c in SITE_ERRORS and x == 0 for c, x in codes)
@@ -994,6 +1000,14 @@ def autofix(args):
             if k == len(lines) - 1:
                 latest_ok = siteside
                 latest_codes = codes
+        if latest_ok == 'lowcpu':
+            if len(lines) <= LOWCPU_MAX_SKIMS:
+                v = lines[-1]['ver_tag']
+                todo.append((r['merge_tid'], f"{v.rsplit('.v', 1)[0]}.v{int(v.rsplit('.v', 1)[1]) + 1}", LOWCPU_NFPJ,
+                             sorted(s for s in sites if s), []))
+            else:
+                other.append(f"{r['merge_tid']} (skim {lines[-1]['skim_tid']} exhausted low_efficiency again after {len(lines)} skims)")
+            continue
         if latest_ok is None:                          # brokerage-stuck exhausted skim -> stage input
             e = stage_input(r, lines[-1]['skim_tid'], args.dry_run)
             if e:
