@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fill crossx histograms for pp24 with trigger_mode=3 (2mu4), one process per pair-reco-efficiency version
-# (docs/tracking/pp_crossx_propagation_202611.md): norw -> unsuffixed output (R_AA input, D2), rw_smooth / rw_interp -> _<version>.
-# Usage: ./run_crossx_hist_filling_pp24.sh [version ...]   (default: norw rw_smooth rw_interp)
+# (docs/tracking/pp_crossx_propagation_202611.md): norw -> unsuffixed output (R_AA input, D2), rw_smooth / rw_interp / rw_pspline -> _<version>.
+# Usage: ./run_crossx_hist_filling_pp24.sh [version ...]   (default: norw rw_smooth rw_interp rw_pspline)
 
 set -Eeuo pipefail
 
@@ -20,14 +20,14 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
-VERSIONS=("$@"); [[ ${#VERSIONS[@]} -gt 0 ]] || VERSIONS=(norw rw_smooth rw_interp)
+VERSIONS=("$@"); [[ ${#VERSIONS[@]} -gt 0 ]] || VERSIONS=(norw rw_smooth rw_interp rw_pspline)
 OUT_BASE=/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/histograms_real_pairs_pp_2024_2mu4_nominal
 
 for v in "${VERSIONS[@]}"; do
   case "$v" in
     norw)                rw="" ;;
-    rw_smooth|rw_interp) rw="$v" ;;
-    *) echo "unknown version '$v' (norw | rw_smooth | rw_interp)" >&2; exit 2 ;;
+    rw_smooth|rw_interp|rw_pspline) rw="$v" ;;
+    *) echo "unknown version '$v' (norw | rw_smooth | rw_interp | rw_pspline)" >&2; exit 2 ;;
   esac
   echo "[RUN] FillHistogramsCrossx pp24, trigger_mode=3 (2mu4), pair reco eff version ${v}"
   stamp="$(mktemp)"

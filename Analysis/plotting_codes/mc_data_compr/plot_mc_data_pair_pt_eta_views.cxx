@@ -4,9 +4,10 @@
 //  (1) signal/pair_eta_in_pair_pt_subplots_mc_data_compr.png
 //      dsigma/d eta^pair in the coarse pair-pT bins: pp24 data (unsuffixed crossx file), Pythia, POWHEG + MC/data.
 //  (2) signal/reco_eff_versions/{pair_pt_in_eta_subplots,pair_eta_in_pair_pt_subplots,pair_pt,pair_eta}_reco_eff_versions.png
-//      the pp24 data corrected with the pair reco efficiency in three versions -- no reweighting, truth eta^pair reweighting
-//      smooth / interpolated -- vs Pythia: spectra, Pythia/data per version, and version / no reweighting. The three data
-//      series are the same pairs: the version / no-reweighting pad carries no error bars (fully correlated).
+//      the pp24 data corrected with the pair reco efficiency in four versions -- no reweighting (reference), truth eta^pair
+//      reweighting "piecewise smooth" (rw_smooth) / "interpolation" (rw_interp) / "P-spline" (rw_pspline, 2026-12-10,
+//      pp_reco_eff_pair_eta_reweighting.md R10) -- vs Pythia: spectra, Pythia/data per version, and version / no reweighting.
+//      The data series are the same pairs: the version / no-reweighting pad carries no error bars (fully correlated).
 //
 // Inputs, normalizations, MC partner (`_nogap`) and the fiducial check: as plot_mc_data_pair_pt_in_eta.cxx (its header states
 // the standing caveats: data not background-subtracted / unfolded, POWHEG fullsim = pp17 conditions).
@@ -70,6 +71,20 @@ std::unique_ptr<TH2D> Fetch(const std::string& file, const char* hist, double sc
         if (!t || want_version != t->GetTitle())
             throw std::runtime_error(file + " is not the '" + want_version + "' reco-efficiency version -- refill it "
                                      "(run_crossx_hist_filling_pp24.sh)");
+        // every data version must carry the SAME trigger eps_dR fit set (2026-12-10: a version filled on newer fits than the
+        // others mixed a trigger change into the version comparison)
+        // (directory AND content fingerprint: a directory refitted in place keeps its path)
+        auto* dr = dynamic_cast<TNamed*>(f->Get("pp_dr_fit_dir"));
+        auto* fp = dynamic_cast<TNamed*>(f->Get("pp_dr_fit_fingerprint"));
+        if (!dr || !fp)
+            throw std::runtime_error(file + " carries no pp_dr_fit_dir / pp_dr_fit_fingerprint stamp -- refill it (run_crossx_hist_filling_pp24.sh)");
+        const std::string stamp = std::string(dr->GetTitle()) + " | " + fp->GetTitle();
+        static std::string dr_first;
+        if (dr_first.empty()) dr_first = stamp;
+        else if (dr_first != stamp)
+            throw std::runtime_error(file + " was filled on eps_dR fits '" + stamp + "', another data version on '" + dr_first
+                                     + "' -- refill all versions together");
+        std::cout << "[input] " << want_version << ": eps_dR fits " << stamp << "\n";
     }
     auto* h = dynamic_cast<TH2D*>(f->Get(hist));
     if (!h) throw std::runtime_error(std::string("no ") + hist + " in " + file);
@@ -165,7 +180,8 @@ void DrawShifted(const TH1D* h, double frac, bool logx, bool errors = true)
     g->SetMarkerStyle(h->GetMarkerStyle()); g->SetMarkerSize(h->GetMarkerSize());
     g->Draw("PZ SAME");
 }
-double VersionShift(size_t k) { return 0.22 * ((double)k - 1.); }   // data versions k = 0, 1, 2
+const int kNDataVersions = 4;   // norw, rw_smooth, rw_interp, rw_pspline
+double VersionShift(size_t k) { return 0.2 * ((double)k - 0.5 * (kNDataVersions - 1)); }   // data versions k = 0 .. 3: -0.3 .. +0.3
 
 // compare_versions: ratio pad = Pythia / each data version, second ratio pad = data version / first data series.
 // otherwise       : ratio pad = each MC / data.
@@ -192,8 +208,9 @@ void Draw(const std::vector<Series>& S, bool vs_eta, bool integrated, bool compa
         }
     }
     const int np = panels.size();
-    const int ncol = np == 1 ? 1 : (int)std::ceil(std::sqrt((double)np));
-    const int nrow = (np + ncol - 1) / ncol;
+    // grid for np panels + 1 legend cell (a full square grid would push the legend into a data panel)
+    const int ncol = np == 1 ? 1 : (int)std::ceil(std::sqrt((double)(np + 1)));
+    const int nrow = np == 1 ? 1 : (np + 1 + ncol - 1) / ncol;
     const bool legend_pad = np < ncol * nrow;   // an empty cell carries the legend
     int i_data = -1, i_mc = -1;
     for (size_t k = 0; k < S.size(); ++k) { if (S[k].is_data && i_data < 0) i_data = k; if (!S[k].is_data && i_mc < 0) i_mc = k; }
@@ -225,19 +242,30 @@ void Draw(const std::vector<Series>& S, bool vs_eta, bool integrated, bool compa
     }
     double rlo = 0, rhi = 2; bool rlog = false;
     McDataComprRatio::AutoRatioRange(allR, rlo, rhi, rlog);
-    if (compare_versions) {   // the comparison of the versions needs the precise points: range from relative errors < 15 %,
-        double a = 1, b = 1;  // 1 always inside; off-scale points keep their edge triangles
-        for (const TH1* h : allR) for (int i = 1; i <= h->GetNbinsX(); ++i) {
-            const double v = h->GetBinContent(i);
-            if (v > 0 && h->GetBinError(i) < 0.15 * v) { a = std::min(a, v); b = std::max(b, v); }
+    // per-panel ratio ranges: compare_versions needs the precise points (relative error < 15 %); a panel with no such point
+    // (statistics-limited high pT) falls back to ALL its points, so no panel is left with edge triangles only.
+    std::vector<double> plo(np, rlo), phi(np, rhi);
+    if (compare_versions) {
+        rlog = false;
+        for (int ip = 0; ip < np; ++ip) {
+            for (double cut : {0.15, 1e9}) {
+                double a = 1, b = 1; bool any = false;   // 1 always inside; off-scale points keep their edge triangles
+                for (const TH1* h : R[ip]) for (int i = 1; i <= h->GetNbinsX(); ++i) {
+                    const double v = h->GetBinContent(i);
+                    if (v > 0 && h->GetBinError(i) < cut * v) { a = std::min(a, v); b = std::max(b, v); any = true; }
+                }
+                if (!any) continue;
+                plo[ip] = a - 0.12 * (b - a); phi[ip] = b + 0.12 * (b - a);
+                break;
+            }
         }
-        rlo = a - 0.12 * (b - a); rhi = b + 0.12 * (b - a); rlog = false;
+        rlo = *std::min_element(plo.begin(), plo.end()); rhi = *std::max_element(phi.begin(), phi.end());   // envelope, for the [range] printout only
     }
     double vdev = 0.02;
     for (auto& vv : V) for (TH1D* v : vv) for (int b = 1; b <= v->GetNbinsX(); ++b)
         if (v->GetBinContent(b) > 0) vdev = std::max(vdev, std::fabs(v->GetBinContent(b) - 1));
     const double vdev_max = vdev;
-    vdev = vdev_max < 0.027 ? 0.029 : (vdev_max < 0.052 ? 0.055 : 1.15 * vdev_max);   // round ticks (0.02 / 0.05)
+    for (double c : {0.029, 0.055, 0.11, 0.13, 0.21, 0.32}) { vdev = c; if (c >= 1.2 * vdev_max) break; }   // 20 % margin: markers off the frame   // half-ranges with round ticks (503 div.)
     std::sort(pos.begin(), pos.end());
     const double log_lo = pos[(size_t)(0.03 * (pos.size() - 1))] * 0.4, log_hi = gmax * 25;
     std::cout << "[range] " << out << ": ratio " << rlo << " .. " << rhi << (rlog ? " (log)" : "")
@@ -285,7 +313,7 @@ void Draw(const std::vector<Series>& S, bool vs_eta, bool integrated, bool compa
                 if (compare_versions && d) DrawShifted(H[i][k], VersionShift(k), !vs_eta); else H[i][k]->Draw("E1 SAME"); }
         TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(np == 1 ? 22 : 19);
         t.DrawLatex(0.21, 0.86, panels[i].label.c_str());
-        if (np == 1) make_legend(vs_eta ? 0.36 : 0.20, vs_eta ? 0.60 : 0.06, vs_eta ? 0.94 : 0.70, vs_eta ? 0.83 : 0.34, 19)->Draw();
+        if (np == 1) make_legend(vs_eta ? 0.36 : 0.20, vs_eta ? 0.60 : 0.06, vs_eta ? 0.94 : 0.66, vs_eta ? 0.83 : 0.31, 17)->Draw();
         else if (!legend_pad && i == 0) make_legend(0.38, 0.60, 0.95, 0.84, 14)->Draw();
 
         // ---- MC / data
@@ -295,7 +323,7 @@ void Draw(const std::vector<Series>& S, bool vs_eta, bool integrated, bool compa
             if (k == 0) {
                 FontStyle(r, np == 1 ? 1.9 : 2.2);
                 r->GetYaxis()->SetTitle(compare_versions ? "Pythia / data" : "MC / data");
-                r->GetYaxis()->SetRangeUser(rlo, rhi); r->GetYaxis()->SetNdivisions(504);
+                r->GetYaxis()->SetRangeUser(plo[i], phi[i]); r->GetYaxis()->SetNdivisions(504);
                 r->GetYaxis()->SetTitleSize(16);
                 r->GetXaxis()->SetTitle(vs_eta ? "#eta^{pair}" : "p_{T}^{pair} [GeV]");
                 if (pv) { r->GetXaxis()->SetLabelSize(0); r->GetXaxis()->SetTitleSize(0); }
@@ -303,7 +331,8 @@ void Draw(const std::vector<Series>& S, bool vs_eta, bool integrated, bool compa
                 McDataComprRatio::DrawUnityLine(r);
             }
             if (compare_versions) DrawShifted(r, VersionShift(k), !vs_eta); else r->Draw("E1 SAME");
-            McDataComprRatio::DrawOutOfRangeMarkers(r, rlo, rhi);
+            if (compare_versions) McDataComprRatio::DrawOutOfRangeMarkers(r, plo[i], phi[i], VersionShift(k), !vs_eta);   // at the point's shifted x
+            else McDataComprRatio::DrawOutOfRangeMarkers(r, plo[i], phi[i]);
         }
         // ---- version / no reweighting
         if (pv) {
@@ -326,7 +355,7 @@ void Draw(const std::vector<Series>& S, bool vs_eta, bool integrated, bool compa
     }
     if (legend_pad) {
         c.cd(np + 1);
-        make_legend(0.10, 0.45, 0.95, 0.85, 22)->Draw();
+        make_legend(0.02, 0.40, 0.99, 0.88, 17)->Draw();   // 4 data versions: the long labels need the full pad width
     }
     gSystem->mkdir(gSystem->DirName(out.c_str()), kTRUE);
     c.SaveAs(out.c_str());
@@ -360,8 +389,11 @@ void plot_mc_data_pair_pt_eta_views(const char* wp = "tight")
     {
         std::vector<Series> S;
         add(S, "pp data 2024, no reweighting", kRed, 20, 1.2, true, Fetch(McDataComprConfig::DataFileVersion(muon_wp, "norw"), kDataHist, 1.0, "norw"));
-        add(S, "pp data 2024, #eta^{pair} rew. (smooth)", kBlue + 1, 24, 1.2, true, Fetch(McDataComprConfig::DataFileVersion(muon_wp, "rw_smooth"), kDataHist, 1.0, "rw_smooth"));
-        add(S, "pp data 2024, #eta^{pair} rew. (interp.)", kMagenta + 1, 27, 1.6, true, Fetch(McDataComprConfig::DataFileVersion(muon_wp, "rw_interp"), kDataHist, 1.0, "rw_interp"));
+        add(S, "pp data 2024, #eta^{pair} rew. (piecewise smooth)", kBlue + 1, 24, 1.2, true, Fetch(McDataComprConfig::DataFileVersion(muon_wp, "rw_smooth"), kDataHist, 1.0, "rw_smooth"));
+        add(S, "pp data 2024, #eta^{pair} rew. (interpolation)", kMagenta + 1, 27, 1.6, true, Fetch(McDataComprConfig::DataFileVersion(muon_wp, "rw_interp"), kDataHist, 1.0, "rw_interp"));
+        add(S, "pp data 2024, #eta^{pair} rew. (P-spline)", kGreen + 3, 26, 1.3, true, Fetch(McDataComprConfig::DataFileVersion(muon_wp, "rw_pspline"), kDataHist, 1.0, "rw_pspline"));
+        if (std::count_if(S.begin(), S.end(), [](const Series& x) { return x.is_data; }) != kNDataVersions)
+            throw std::runtime_error("reco_eff_versions: data series count != kNDataVersions (x shifts)");
         add(S, "Pythia, single-b (pp24 cond.)", C::kSignalMc, 21, 0.9, false, Fetch(pythia, kMcHist, kNbToPb));
         const std::string d = kOutDir + wpd + "reco_eff_versions/";
         Draw(S, false, false, true, d + "pair_pt_in_eta_subplots_reco_eff_versions.png");

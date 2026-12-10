@@ -48,6 +48,13 @@ dσ/dX = (1/L) Σ_{OS pairs, reco signal selection} w_trig · w_reco, L = 395.83
 - D2 (USER 2026-11-24) unsuffixed crossx file (R_AA input) = NO reweighting for now. **NOTE (user): will likely change to a reweighted
   version; same for Pb+Pb — its reweighting factors will be derived soon, so pp and Pb+Pb stay consistent.**
 - D3 (USER 2026-11-24) run 488239 INCLUDED as is (no irregular LB/BCID found; temporary, further diagnosis possible).
+- D4 (USER 2026-12-10) the 4-version comparison needs ONE trigger: the rw_pspline fill (12-10) read ε_ΔR fits rewritten after the
+  12-03 fills (trigger-only drift ≤ 1.4 % per cell, 18/312 cells > 1 %) → REFILL ALL FOUR versions (norw = unsuffixed R_AA input too)
+  "with the current dR fits, with the 12/7 updates, and the update today to restrict the fitting range to dR window + 0.4 (ignore the
+  error function study ongoing now)". That set = `mc_trig_eff/dr_correction_fitrange_window_add0p4/` (pp24_dr_fit_plateau_reach_highpt.md
+  Stage 3/R8: T = 0.5 (D12) + ΔR ≤ max(0.5, q + 0.4), old "fired" point errors), read via MCTRIGEFF_DRCORR_FIT_DIR (the nominal
+  dr_correction/ is pre-window and is being refitted by the D16 error-model work). The crossx now stamps `pp_dr_fit_dir`; the version
+  plot refuses mixed stamps. 12-03 files backed up in pp_2024/backup/crossx_pre_window_fits_20261210/. R_AA NOT remade.
 
 ## Implementation Plan
 1. SF cells filler + builder + evaluator marker (§3a) → build 3 products. /review-analysis-code
@@ -65,6 +72,15 @@ dσ/dX = (1/L) Σ_{OS pairs, reco signal selection} w_trig · w_reco, L = 395.83
 - step 3 plots: Stage 6–8 rerun on the unsuffixed (norw) file; NEW `plot_mc_data_pair_pt_eta_views.cxx` →
   `mc_data_compr/signal/pair_eta_in_pair_pt_subplots_mc_data_compr.png` and `signal/reco_eff_versions/*.png` (4).
 
+- 2026-12-10 (D4) rw_pspline + one-fit-set refill: products `reco_eff/*_rw_pspline.root` (reweighting doc); `RDFBasedHistFillingPP` version whitelist +
+  output stamps `pp_dr_fit_dir` and `pp_dr_fit_fingerprint` (md5 over the sorted "name md5" lines of the reco-binned Step-3 fit files of the
+  directory read; code review it.1 WARNING: a path-only stamp is blind to an in-place refit); `run_crossx_hist_filling_pp24.sh` default = 4 versions;
+  `pipeline_pp_crossx.sh` validates 4 outputs. Refill ×4 with MCTRIGEFF_DRCORR_FIT_DIR = `mc_trig_eff/dr_correction_fitrange_window_add0p4/` (fit
+  files md5-unchanged during the fill; stamp `e698320229bac725409bd6baa86e927a (12 Step-3 fit files)`), 12-03 files in
+  `pp_2024/backup/crossx_pre_window_fits_20261210/`. `plot_mc_data_pair_pt_eta_views.cxx`: 4 data versions labelled "no reweighting", "piecewise
+  smooth", "interpolation", "P-spline", refuses mixed stamps; regenerated `signal/reco_eff_versions/*.png` (4) and
+  `signal/pair_eta_in_pair_pt_subplots_mc_data_compr.png`. Docs: pp_pipelines.md stage 5, analysis_overview.md. Reviews: /review-analysis-code
+  APPROVED it.2; /review-plot APPROVED it.3 (plot fixes: legend cell, per-panel ranges, round ticks, shifted off-scale markers in McDataComprRatio.h).
 ## Results & Observations
 ### R1 trigger census (identical in the 3 fills)
 fermi_expu_wmin0p2_lmax15_fit_only (88 TF1s, data and MC); nocorr_9eta region A: 40 expo / 14 polyu / 0 interp / 0 raw cells (= R17 of the mu4
@@ -80,6 +96,13 @@ Decomposition 10-13 → norw (code review): trigger-only stage 2425.7 → 2431.2
 2355.7 → 2259.2 pb (−4.1 %), from SF_2022 ⟨0.915⟩ → SF_2024 ⟨0.948⟩ (ε +3…+10 % at |η^pair| > 1): the −2.7 % total is the SF period.
 ### R4 Pythia/data = 1.312 (norw, integrated); rises 1.17 (9–10.7 GeV) → 1.35 (≥ 14 GeV); vs η^pair 1.27–1.34, edges 1.37/1.41 (|η| > 2).
 
+### R6 4-version comparison on the window ε_ΔR set (2026-12-10)
+Trigger effect alone (12-03 → window set, same reco version): +0.25 % integrated, ≤ 1.4 % per cell; delivered region-A ε_ΔR max 1.148 → 1.081.
+Integrals: norw 4359.1, piecewise smooth 4392.8 (×1.0077), interpolation 4391.2 (×1.0074), P-spline 4387.7 pb (×1.0066). P-spline / piecewise
+smooth: ≤ 1 % below 36.7 GeV in every η^pair cell; above 36.7 GeV the central cell [−0.5,0.5] 0.931 (36.7–52.2), 0.920, 0.917, 0.918 GeV bins and
+the [±1,±1.5] cells −2…−3.5 % — the P-spline weight of the 36.7–150 GeV group follows the raw crack bins (0.50±0.31 / 0.51±0.25 →
+spline ≈ 0.54±0.18 vs 0.90), i.e. ~2σ statistics of the weight, plus the per-pT-group step (R7b) at 36.7 GeV.
+
 ### R5 step at 52.23 GeV (plot review C-1; coarse ε_ΔR cell edge) — OPEN → USER
 Pythia/data 1.350(36) → 1.115(46) → 1.279(89) (43.8–52, 52–62, 62–74 GeV). Uncorrected data and w_reco are smooth; ⟨w_trig⟩ in data steps 2.26 → 2.86 (+27 %;
 10-13: 2.20 → 2.69, +22 %), mostly [−1.5,−1], [1,1.5], [0.5,1]. Check against the MC closure file (`closure/..._nocorr_9eta.root`, signal, coarse η):
@@ -89,10 +112,24 @@ So the fits reproduce the MC step across the edge (same-sample closure, not inde
 pT dependence, MC fluctuation, statistics: 1.115 is ~4σ below its lower neighbours, stat. only) NOT identified. Related: R16/R17 of the mu4 doc
 (no goodness-of-fit criterion; [1,1.5] fit).
 ## Remaining Work
+- STALE since the 2026-12-10 refill (unsuffixed file now on the window ε_ΔR set): pp crossx Stage 6–7 plots and the other Stage-8 data/MC plots
+  (all except signal/reco_eff_versions/ and signal/pair_eta_in_pair_pt_subplots_mc_data_compr.png); R_AA not remade (its pp input changed). The
+  NOMINAL `mc_trig_eff/dr_correction/` is still pre-window (D15 refit with the D16 error model in progress elsewhere) — a plain refill would read it.
 - USER: nominal reweighting version (switch pp and Pb+Pb together); R5 step; R7b (reweighting doc).
 - **R_AA must NOT be remade yet: the pp file is SF_2024/fine while the Pb+Pb files on disk are anchored on the SF_2022 coarse placeholder (up to ~10 %
   η^pair-dependent mismatch). No code guard exists.** Rebuild Pb+Pb efficiencies + refill first.
 - Stale: `run_template_fit_pp24.sh` / mixed outputs (2026-10-15 / 07-07) predate D43–D51; Medium crossx not produced (Medium ε_ΔR fits stale).
 
 ## Latest Stage
+2026-12-10 (D4): DONE — refill ×4 on the window fit set (stamped dir + fingerprint), 4-version plots regenerated; /review-analysis-code APPROVED it.2 (log review-analysis-code-20261210-015302-rw-pspline-propagation.md), /review-plot APPROVED it.3 (log review-plot-20261210-020430-reco-eff-versions-pspline.md: grid with legend cell, per-panel Pythia/data ranges, round version ticks, off-scale markers at the shifted x). OPEN → USER: stale Stage 6–7 / other Stage-8 plots after the refill (Remaining Work); P-spline adoption (R10).
+2026-12-10 PLAN (USER: "propagate into the pp MC/data comparison: update the reweight procedure comparison plots to use piecewise
+smooth, interpolation & p-spline"): new reco-eff version `rw_pspline` (pp_reco_eff_pair_eta_reweighting.md R10) through the SAME chain
+as the other two (pp24_mc_effs_rerun_additional_samples.md R3–R7) + crossx fill + Stage 8 version comparison.
+(1) shared header `pair_eta_reweight_pspline.h` (fit of R10, unchanged; study macro uses it); builder writes `rw_pspline` as a "graph"
+    (0.002 η^pair sampling, N_g included) from the SAME 12-01 data target / MC ref as rw_smooth / rw_interp (like-for-like; the stale-target
+    question stays open for all three); rw_smooth / rw_interp files must come out identical (checked).
+(2) version whitelists: PairEtaReweightFile, pair_reco_eff_sample_cfg.h, RDFBasedHistFillingPP, McDataComprConfig, run_crossx_hist_filling_pp24.sh.
+(3) migration (R4), MC-only product (R5), SF cells (R6), SF crossx product (R7) for rw_pspline; crossx fill `_rw_pspline`.
+(4) `plot_mc_data_pair_pt_eta_views.cxx` reco_eff_versions set: norw (reference) + piecewise smooth + interpolation + P-spline (labels per
+    user 2026-12-10). Not run: closures / reco-eff plots for rw_pspline (not requested). Reviews: /review-analysis-code, /review-plot.
 2026-11-24 DONE: reviews run by two independent reviewers (code PASS, 6 WARNINGs fixed/recorded; plots: W-1/W-2/W-4 fixed, C-1 = R5 open).

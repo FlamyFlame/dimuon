@@ -1,5 +1,6 @@
 #include <TSystem.h>
 #include <TKey.h>
+#include <TMD5.h>
 #include <algorithm>
 #include "RDFBasedHistFillingData.cxx"
 #include "../Utilities/PairTrigEffCrossxEvaluator.h"
@@ -79,8 +80,8 @@ void RDFBasedHistFillingPP::SetIOPathsHook(){
 
     input_files.push_back(in_path);
     if (!pair_reco_eff_rw.empty()) {
-        if (pair_reco_eff_rw != "rw_smooth" && pair_reco_eff_rw != "rw_interp")
-            throw std::runtime_error("RDFBasedHistFillingPP: pair_reco_eff_rw must be empty, rw_smooth or rw_interp, got '" + pair_reco_eff_rw + "'");
+        if (pair_reco_eff_rw != "rw_smooth" && pair_reco_eff_rw != "rw_interp" && pair_reco_eff_rw != "rw_pspline")
+            throw std::runtime_error("RDFBasedHistFillingPP: pair_reco_eff_rw must be empty, rw_smooth, rw_interp or rw_pspline, got '" + pair_reco_eff_rw + "'");
         if (trigger_effcy_calc || low_mass_template_calc)
             throw std::runtime_error("RDFBasedHistFillingPP: pair_reco_eff_rw applies to the nominal crossx pass only");
         out_file_suffix += "_" + pair_reco_eff_rw;
@@ -429,6 +430,33 @@ void RDFBasedHistFillingPP::HistPostProcessDataExtra()
         m_outfile->cd();
         TNamed("pair_reco_eff_version", pair_reco_eff_rw.empty() ? "norw" : pair_reco_eff_rw.c_str()).Write("", TObject::kOverwrite);
         TNamed("pair_reco_eff_product", s_pair_reco_eff->path.c_str()).Write("", TObject::kOverwrite);
+    }
+    if (s_pair_trig_eff && m_outfile) {   // which eps_dR fit set the trigger weight read (nominal or MCTRIGEFF_DRCORR_FIT_DIR override)
+        m_outfile->cd();
+        const DrCorrSample mc = GetDrCorrSample("pp_full", isTight);
+        TNamed("pp_dr_fit_dir", DrCorrFitDirStamp(mc).c_str()).Write("", TObject::kOverwrite);
+        // CONTENT fingerprint of that set (a directory refitted in place keeps its path): md5 over the sorted
+        // "name md5" lines of every reco-binned Step-3 fit file of this sample in the directory (the crossx reads Step 3 only)
+        const std::string dir = DrCorrFitDir(mc), prefix = "dr_correction_fits_" + mc.mc_label;
+        std::vector<std::string> names;
+        if (void* dp = gSystem->OpenDirectory(dir.c_str())) {
+            while (const char* e = gSystem->GetDirEntry(dp)) {
+                const std::string n(e);
+                if (n.rfind(prefix, 0) == 0 && n.find("_step3_") != std::string::npos && n.find("truthbin") == std::string::npos
+                    && n.size() > 5 && n.compare(n.size() - 5, 5, ".root") == 0) names.push_back(n);
+            }
+            gSystem->FreeDirectory(dp);
+        }
+        if (names.empty()) throw std::runtime_error("pp_dr_fit_fingerprint: no Step-3 fit files found in " + dir);
+        std::sort(names.begin(), names.end());
+        std::string lines;
+        for (const auto& n : names) {
+            std::unique_ptr<TMD5> m(TMD5::FileChecksum((dir + n).c_str()));
+            if (!m) throw std::runtime_error("pp_dr_fit_fingerprint: cannot checksum " + dir + n);
+            lines += n + " " + m->AsString() + "\n";
+        }
+        TMD5 all; all.Update(reinterpret_cast<const UChar_t*>(lines.data()), lines.size()); all.Final();
+        TNamed("pp_dr_fit_fingerprint", Form("%s (%zu Step-3 fit files)", all.AsString(), names.size())).Write("", TObject::kOverwrite);
     }
 }
 

@@ -233,8 +233,10 @@ inline TLine* DrawUnityLine(const TH1* frame)
 // This paints a hollow triangle AT the frame edge, pointing the way the point went. It is a
 // position marker, not a value: it says "this point is off-scale in this direction", which is
 // exactly the information the clipped drawing destroys. Call it AFTER the histogram is drawn.
+// shift_frac (default 0 = bin centre): x offset in units of the bin width (geometric on a log x axis), so series drawn with
+// an x shift (several versions of the same pairs side by side) keep their markers apart.
 // -------------------------------------------------------------------------------------------
-inline std::vector<TMarker*> DrawOutOfRangeMarkers(const TH1* r, double lo, double hi)
+inline std::vector<TMarker*> DrawOutOfRangeMarkers(const TH1* r, double lo, double hi, double shift_frac = 0., bool logx = false)
 {
     std::vector<TMarker*> marks;
     if (!r) return marks;
@@ -245,7 +247,9 @@ inline std::vector<TMarker*> DrawOutOfRangeMarkers(const TH1* r, double lo, doub
         if (y == 0. && r->GetBinError(b) == 0.) continue;   // empty bin, not an off-scale one
         if (y <= hi && y >= lo) continue;
         const bool above = (y > hi);
-        TMarker* m = new TMarker(r->GetXaxis()->GetBinCenter(b),
+        const double xl = r->GetXaxis()->GetBinLowEdge(b), xh = r->GetXaxis()->GetBinUpEdge(b), t = 0.5 + shift_frac;
+        const double x = (shift_frac == 0.) ? r->GetXaxis()->GetBinCenter(b) : (logx ? xl * std::pow(xh / xl, t) : xl + t * (xh - xl));
+        TMarker* m = new TMarker(x,
                                  above ? hi - 0.03 * span : lo + 0.03 * span,
                                  above ? 22 : 23);          // triangle up / down
         m->SetMarkerColor(r->GetMarkerColor());

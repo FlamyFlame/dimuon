@@ -298,8 +298,8 @@ pushd "$RDF_DIR" >/dev/null
 }
 popd >/dev/null
 # One output per pair-reco-efficiency version (docs/tracking/pp_crossx_propagation_202611.md): unsuffixed = no reweighting
-# (the R_AA / Stage 6-7 input), _rw_smooth, _rw_interp (Stage 8 version comparison).
-for rdf_out in "$(get_rdf_output)" "${PP_DIR}"/histograms_real_pairs_pp_2024_2mu4_nominal_rw_{smooth,interp}.root; do
+# (the R_AA / Stage 6-7 input), _rw_smooth, _rw_interp, _rw_pspline (Stage 8 version comparison).
+for rdf_out in "$(get_rdf_output)" "${PP_DIR}"/histograms_real_pairs_pp_2024_2mu4_nominal_rw_{smooth,interp,pspline}.root; do
 validate_files_or_fail "RDF crossx pp24" "$rdf_out"
 if [[ ! "$rdf_out" -nt "$rdf_stamp" ]]; then
   rm -f "$rdf_stamp"
