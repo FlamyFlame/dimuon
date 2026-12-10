@@ -128,7 +128,41 @@ shape to the data shape makes the within-cell average the data one.
       Old closure plot sets + 4 old ROOT files deleted after backup (user: cleanup).
   Reviews: pending at the time of writing (see Latest Stage).
 
+- 2026-12-09 KDE STUDY K1–K3 DONE (study only; applied weights / ε untouched):
+  (K1) opt-in `kde_tree` arg in `fill_pp24_data_pair_eta_reweight_target.C` / `fill_pp24_fullsim_pair_eta_reweight_ref.C` → per-pair
+      TTree `kde_pairs` (pair_eta, pair_pt, w) in DISTINCT files `dimuon_data/pp_2024/pair_eta_reweight/pair_eta_reweight_target_pp24_2mu4_kde.root`
+      (509 919 pairs) and `.../reco_eff/pair_eta_reweight/pair_eta_reweight_ref_pp24_full_tightWP_kde.root` (1 152 142 pairs);
+      tree sums = histogram sums per group (checked in the macro, 1e-6). Refill vs the 12-01 nominal inputs: MC identical (≤ 2e-15);
+      data trigger-corrected target ≤ 1.3 % per 0.1 bin below 74 GeV, but 74–106 / 106–150 GeV integrals +4.4 % / +10.3 % (12-03 D11
+      final pp ε_ΔR cascade) ⇒ the APPLIED 12-01 weights of the 36.7–150 GeV group are on a stale target (Remaining Work).
+  (K2) `plotting_codes/reco_effcy/reco_binned/study_pp24_pair_eta_reweight_kde.cxx(tight, bw, adaptive)` (includes the builder; rebuilds
+      rw_smooth / rw_interp from the same refill). Plots + reports: /usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_full_sample/plots/pp24_reco_effcy_plots/tight/signal_region/all_os/reco_binned/pair_eta_reweight/
+      `pair_eta_reweight_kde_compare_tightWP_lscv_minstat.png` (NOMINAL KDE) and `..._silverman.png` (reference), each + `_report.txt`.
+      (A "region-restricted" KDE variant was tried and dropped: still dilutes the crack, 1.16 → 1.10.)
+  Reviews (/review-analysis-code fillers + macro, /review-plot) DEFERRED as for the 11-23 proposal plots: until the user decides
+  whether KDE enters the procedure.
 ## Results & Observations
+- R9 (2026-12-09) KDE STUDY (Tight; 5 pT groups 9–12.8 / 12.8–18.2 / 18.2–25.8 / 25.8–36.7 / 36.7–150 GeV; 44 raw 0.1 bins):
+  w_KDE = N_g·(KDE_D/S_D)/(KDE_M/S_M) with ONE kernel for D and M = a Nadaraya–Watson kernel average of r weighted by the MC density,
+  i.e. it is still a smoothing of the RATIO with bandwidth h — not a way around smoothing the weight.
+  (a) Bandwidth: Silverman h = 0.105 / 0.101 / 0.116 / 0.143 / 0.180 (Gaussian-reference rule, driven by the broad σ_η ≈ 1.2) vs
+      LSCV (density-optimal, leave-one-pair-out) h = 0.018 / 0.016 / 0.022 / 0.025 / 0.035 — LSCV follows the SHARP acceptance dips
+      present in BOTH D and M (incl. the sub-0.1 double dip of the single-muon gap cuts at η^pair ≈ ±0.08), which cancel in the ratio.
+  (b) Σ((r_raw − ⟨w⟩_bin)/σ_r)² over 44 bins: rw_smooth 17.1 / 18.3 / 24.0 / 36.6 / 65.0; rw_interp 11.7 / 11.6 / 15.7 / = smooth;
+      KDE-Silverman 73.5 / 72.1 / 68.0 / 57.7 / 50.7 (washes out the D6 physical structure: crack 1.16–1.20 → 1.06–1.10, η = −1.05
+      1.15 → 1.09, edge 0.84 → 0.90); KDE-LSCV+min-stat 4.5 / 4.6 / 6.2 / 7.6 / 15.2 (follows raw within its statistics — smooths
+      NOTHING at the 0.1 scale, adds sub-bin structure; at 36.7–150 GeV ±20 % plateau oscillations at the 10 % stat level).
+  (c) min-stat (σ_w/w ≤ 10 %) as a LOCAL bandwidth floor: no effect below 18.2 GeV (max σ_w/w 6–7 %), h widened on 1.7 / 10.9 /
+      25.9 % of η^pair in groups 2–4 (max h 0.025 / 0.061 / 0.096, crack and forward edge).
+  (d) KDE-LSCV vs rw_smooth (bin-averaged shape): max |Δ| 3.8 / 4.3 / 8.5 / 10.9 / 21.4 %; N_g 0.9937 / 0.9886 / 0.9885 / 0.9909 /
+      1.0020 vs rw_smooth 0.9922 / 0.9893 / 0.9895 / 0.9974 / 1.0165.
+  (e) MC statistics: N_eff^M = 164k / 177k / 88k / 33k / 18k vs N_eff^D = 174k / 182k / 75k / 22k / 5.3k → the MC is NOT the
+      limiting sample (≈ data below 26 GeV, 1.5–3.4× above); smoothing only the data, or D and M with different h, would create
+      fake ratio structure at the acceptance dips.
+  Conclusion → USER: a global-bandwidth KDE cannot satisfy both D6 (keep the ~0.1-wide gap structure) and smoothing of the
+  plateau noise; density-optimal h ≈ rw_interp without binning (noisier at high pT), Silverman h ≈ oversmoothed. A viable
+  nonparametric option would be kernel regression of r INSIDE plateau regions only (gap bins raw, as D6), with h chosen by
+  cross-validation of the ratio — not implemented.
 - R7 (2026-11-23) ε^reco ratios (Tight, m-integrated (pT_fine, coarse η^pair) cells, cols η^pair −2.2…2.2):
   D11/D7: +0.7…+4.3 % (largest at 9–9.83 GeV and the |η^pair| > 1.5 cells; up to +12 % in sparse 105–150 GeV cells).
   rw_smooth/norw: central cell 0.988 (9–12.8 GeV) → 0.972–0.965 (12.8–18.2) → 0.964–0.963 (18.2–25.8), ≈1.00 above; [−1.5,−1]
@@ -169,6 +203,8 @@ shape to the data shape makes the within-cell average the data one.
   ⇒ the narrow structures, not a smooth shape difference, carry most of a raw-weight effect on ε. NOTE vs F4/F8 (old prior: no SF,
   D7 MC population, old trigger, raw fine weights): central cell up to 5.8 % there.
 ## Remaining Work
+- OPEN (USER, 2026-12-09): KDE study R9 — adopt? (recommendation: no global-h KDE; optional plateau-only kernel regression); stale
+  36.7–150 GeV data target of the applied weights (R9 / K1) — rebuild the weights on the current trigger procedure?
 - OPEN (USER): R7b pT-group boundary step — w continuous in pT? weight-statistics systematic?
 - /review-plot on the regenerated reco-eff result plots (rw_smooth, rw_interp, norw).
 - DONE 2026-11-24 (`pp_crossx_propagation_202611.md`; SF_2024; unsuffixed crossx = norw for now, USER: will likely move to a reweighted version, pp and Pb+Pb together). Was: crossx propagation (D12): ε^{reco,SF} on the fine axis with reweighting + D11 + chosen SF period; pp crossx + data/MC comparison of
@@ -176,6 +212,17 @@ shape to the data shape makes the within-cell average the data one.
 - Pb+Pb: overlay migration refill + rebuild with D11 once its reweighting (trigger procedure) is ready.
 
 ## Latest Stage
+2026-12-09 KDE STUDY: K1–K3 DONE (R9), AWAITING USER. Was PLAN — can a Gaussian KDE of the data (and MC) reco eta^pair
+distributions replace the two smoothing schemes applied to w (rw_smooth fit / rw_interp interpolation)? Steps:
+(K1) opt-in unbinned output in both fillers (data target: per-pair eta^pair, pT, weight*lumi*w_trig; MC ref: eta^pair, pT,
+     weight*SF1SF2_2024; reco sel / trigger weight identical to §3a/§3b), DISTINCT output `*_kde.root` (nominal files untouched);
+(K2) study macro `study_pp24_pair_eta_reweight_kde.cxx`: per pT group (same groups as §3c), weighted Gaussian KDE of D and M with
+     ONE common bandwidth per group (Silverman with Kish N_eff, the larger of D/M) so a constant r is reproduced exactly;
+     w_KDE = N_g * KDE_D / KDE_M (unit area each), local stat error from the kernel-weighted N_eff; rw_smooth / rw_interp REBUILT
+     from the same refill (builder functions) for an apples-to-apples comparison; check the refill vs the 12-01 target (trigger
+     procedure changed 12-03);
+(K3) two-panel plot per pT group (top: D, M raw + KDE; bottom: raw r + rw_smooth, rw_interp, KDE) -> /review-plot; filler change
+     -> /review-analysis-code. NO change to the applied weights / eps^reco (study only).
 2026-11-23 round 4: steps 1–6 DONE; NEXT = /review-analysis-code (code) + /review-plot (reco-eff result plots), commit; then the user's crossx propagation (D12 SF product).
 2026-11-23 round 4 PLAN: (1) builder: 2σ, drop before-plot, write the rw_interp weight (raw-point linear interp, 9–25.8 GeV);
 (2) back up current MC-only reco-eff products/plots (no-rw, D7) to reco_eff/backup/norw_d7_20261123/ + plot backup; (3) D11 in

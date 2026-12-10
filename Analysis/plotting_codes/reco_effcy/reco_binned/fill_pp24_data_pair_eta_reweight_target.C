@@ -14,21 +14,29 @@
 // output file -- never the crossx hist file) and FillHistograms. The reco-eff product is NOT read (w_reco unused).
 //
 // Histograms: h_pair_eta_fine_<w>[_ptK], w in {counts (unweighted), raw (weight*lumi), trig (weight*lumi*w_trig)}.
+// kde_tree = true (KDE study, tracking doc "KDE STUDY"): ALSO a per-pair TTree kde_pairs (pair_eta, pair_pt, w = the trig weight
+//   above) for an unbinned kernel density estimate; output goes to the DISTINCT file ..._kde.root (nominal file untouched).
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
-//   root -l -b -q 'fill_pp24_data_pair_eta_reweight_target.C+(true)'
+//   root -l -b -q 'fill_pp24_data_pair_eta_reweight_target.C+(true)'          (nominal)
+//   root -l -b -q 'fill_pp24_data_pair_eta_reweight_target.C+(true, true)'    (KDE study input)
 // =================================================================================================
 #include "../../../RDFBasedHistFilling/RDFBasedHistFillingPP.cxx"
 #include "pair_eta_smoothness_common.h"
 
 inline std::string ReweightDataDir() { return "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pp_2024/pair_eta_reweight/"; }
-inline std::string ReweightTargetFile(bool tight) { return ReweightDataDir() + "pair_eta_reweight_target_pp24_2mu4" + WpSuffix(tight) + ".root"; }
+inline std::string ReweightTargetFile(bool tight, bool kde = false)
+{
+    return ReweightDataDir() + "pair_eta_reweight_target_pp24_2mu4" + WpSuffix(tight) + (kde ? "_kde" : "") + ".root";
+}
 
 class PairEtaReweightTargetPP : public RDFBasedHistFillingPP {
 public:
-    explicit PairEtaReweightTargetPP(const std::string& out) : RDFBasedHistFillingPP(24), my_out(out) {}
+    PairEtaReweightTargetPP(const std::string& out, bool kde_tree) : RDFBasedHistFillingPP(24), my_out(out), my_kde(kde_tree) {}
 
 protected:
     std::string my_out;
+    bool my_kde;
+    ROOT::RDF::RResultPtr<std::vector<std::array<double, 3>>> kde_rows;   // (pair_eta, pair_pt, cw_trig)
 
     void SetIOPathsHook() override
     {
@@ -75,6 +83,9 @@ protected:
             }
         };
         book(df, "");
+        if (my_kde)
+            kde_rows = df.Define("kde_row", "std::array<double, 3>{(double)pair_eta, (double)pair_pt, (double)cw_trig}")
+                           .Take<std::array<double, 3>>("kde_row");
         for (size_t k = 0; k + 1 < ept.size(); ++k)
             book(df.Filter(Form("pair_pt >= %.10g && pair_pt < %.10g", ept[k], ept[k + 1])), Form("_pt%zu", k));
         std::cout << "[rw-target] booked " << hist1d_rresultptr_map.size() << " histograms" << std::endl;
@@ -90,6 +101,14 @@ protected:
         TNamed("working_point", isTight ? "tight" : "medium").Write();
         TNamed("dr_corr_mode", DrCorrCrossxMode()).Write();
         TParameter<double>("pp_crossx_lumi_factor", pp_crossx_lumi_factor).Write();
+        if (my_kde) {
+            double eta, pt, w;
+            TTree t("kde_pairs", "pp24 2mu4 crossx-selected OS pairs: reco pair_eta, pair_pt, w = weight*lumi*w_trig");
+            t.Branch("pair_eta", &eta); t.Branch("pair_pt", &pt); t.Branch("w", &w);
+            for (const auto& r : *kde_rows) { eta = r[0]; pt = r[1]; w = r[2]; t.Fill(); }
+            t.Write();
+            std::cout << "[rw-target] kde_pairs entries " << t.GetEntries() << std::endl;
+        }
         TNamed("definition",
                "pp24 2mu4 data, RDFBasedHistFillingPP crossx selection (df_op, WP filter, signal_cuts), weight*lumi; "
                "trig = * w_trig of AddPairEfficiencyWeightColumns (current crossx hybrid); NO reco weight; reco eta^pair on "
@@ -98,10 +117,10 @@ protected:
     }
 };
 
-void fill_pp24_data_pair_eta_reweight_target(bool tight_WP = true)
+void fill_pp24_data_pair_eta_reweight_target(bool tight_WP = true, bool kde_tree = false)
 {
-    const std::string out = ReweightTargetFile(tight_WP);
-    PairEtaReweightTargetPP pp(out);
+    const std::string out = ReweightTargetFile(tight_WP, kde_tree);
+    PairEtaReweightTargetPP pp(out, kde_tree);
     pp.trigger_mode = 3;          // 2mu4 crossx, as run_crossx_hist_filling_pp24.sh
     pp.isTight = tight_WP;
     pp.Run();
