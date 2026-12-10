@@ -64,6 +64,13 @@ Try other strong candidates; recommend the best and most physical one, judged on
 3. All 5 data samples for the finalists; comparison macro (§4) + centrality-shape plots. /review-plot.
 4. MC fit (§5) + MC vs data plots. /review-plot.
 5. Results → USER.
+6. [DONE 2026-12-10] (USER 2026-12-10) overlay MC ΔR chain on fp_D_l8_w2_d03 MC singles: Step-3/4 hists (inverse weights) → merged units → ΔR fits
+   (both forms, OS + SS as nominal driver) → closure, in a SEPARATE product tree; closure plots fp_D vs original. (§5, overlay doc §2)
+   Mechanism: opt-in env MCTRIGEFF_MU4_SINGLES_VARIANT=fp_D_l8_w2_d03 (overlay FULL only, throws elsewhere) moves EVERY chain product
+   (singles_fits, hists, dr_correction, closure) to <overlay FULL>/mu4_singles_variants/<v>/mc_trig_eff/ and plot_root to
+   plots/pbpb_trigger_efficiency/mu4_singles_<v>/; per-class singles files = nominal files with only the f_mc_* TF1 replaced by the
+   fp_D class curve (same formula string, range [4,60], same graphs — verified). NOMINAL PATHS UNTOUCHED (an R_AA agent reads them;
+   USER: promote fp_D + back up original only after the closure supports it, not now). Code in git worktree. /review-analysis-code.
 
 ## Progress Log
 - 2026-12-07 step 1: `fit_pbpb_mu4_ctr_fullpt_mono.cxx` (forms U/H/E/D + curvature-Fermi KE/KD; per-class multi-start free fits → joint
@@ -125,6 +132,41 @@ Try other strong candidates; recommend the best and most physical one, judged on
   0.3–0.8, 8–20 GeV 0.3–0.5 vs 0.2–0.4, ≥ 30 GeV U slightly lower (0.64–0.68 vs 0.71: it buys it with a slope); |ε(60) − ε(30)| > 0.02:
   U c≤10 245/528, U c∈[10,60] 310/528, D λ≤8 32/528. Worst units: U rises to the cap by 40–60 GeV and misses the turn-on knee.
 
+- 2026-12-10 (USER: MC centrality plots for the original fit + which MC fit to use) MC ORIGINAL-fit centrality shapes regenerated:
+  `plot_pbpb_mu4_centrality_shapes.cxx+("mc")` → `mu4_fine_q_eta/centrality_dependence_ctr_binned_original/mc/` (12 PNGs; production
+  free per-class default form λ ≤ 15). Production singles were rewritten 2026-12-10 02:11–02:28 (D31 run); graphs + TF1 verified
+  identical to backup_pre_d31_20261210 (100 graphs / 88 TF1 per class, max diff 0) → the Dec-7 fp_D_l8_* MC fits are on current inputs.
+  Recommendation given to USER: MC uses the same procedure as data (fp_D_l8_w2_d03); decision pending.
+
+- 2026-12-10 step 6 (in progress; worktree `../dimuon_codes_wt_mu4fpd`, branch `mu4_singles_fpd`): opt-in env MCTRIGEFF_MU4_SINGLES_VARIANT
+  (dr_correction_sample_cfg.h: DrCorrSample::products_dir + DrCorrMu4SinglesVariant whitelist {fp_D_l8_w2_d03}, overlay FULL only;
+  products → `<overlay FULL>/mu4_singles_variants/fp_D_l8_w2_d03/mc_trig_eff/`, plots → `plots/pbpb_trigger_efficiency/mu4_singles_fp_D_l8_w2_d03/`;
+  env unset = nominal paths, tested). NEW `pbpb_mu4/make_mc_mu4_singles_variant_files.cxx` wrote the 6 variant singles files (88 TF1 swapped
+  per class, graphs/stamps = nominal; guards: identical points, formula, range). Applied-curve Δ vs original: mean |Δε| 0.26–0.49 %,
+  max 0.085–0.166 (forward |q·η| > 2 units), 15–24/88 units > 0.02 per class. Driver variant mode (skips Step 1/2 + singles refit,
+  Stage-1 plots, D30 applied figure; refuses recoeff). Compare modes: presentation plotter (`presentation_vs_original/`, original solid,
+  fp_D dashed lighter) and closure-vs-centrality (`closure_vs_centrality_vs_original/`, no-dR + nominal-form for both chains).
+  Variant run STAGES="trig drfit closure" started 03:00; /review-analysis-code it.1 running.
+- 2026-12-10 PROPAGATED (USER 2026-12-10, crossx_raa_propagation_20261210.md): fp_D_l8_w2_d03 is the Pb+Pb crossx / R_AA data mu4 (RDFBasedHistFillingPbPb.cxx kPbPbMu4IsoMethod), replacing split_sb_d03; effect on the Pb+Pb yield ≤ 0.05 % except 50–80 % −0.45 %. /review-plot of the fullpt plot sets still not run.
+
+- 2026-12-10 step 6 RESULT (detached run 03:07–03:30, log worktree pipelines/logs_pbpb_overlay_eff/20261210_030705_overlay24, all ok; compare
+  plots re-run 03:3x after two cosmetic fixes). Nominal products/plots untouched (nothing newer than 03:00). Variant closure provenance confirms
+  the variant singles were read. ΔR fits (polyu_enh_rp05 OS, all units): Step 3 121 TF1 mean |Δε_ΔR| 0.0014, max 0.022 (20–30 % pt7 endcap),
+  7 cells > 0.01; Step 4 131 TF1 mean 0.0011, max 0.062 (30–50 % pt8 barrel, a cell not applied by D20), 3 cells > 0.01; χ²/ndf and C
+  identical to ≲ 0.002 in the presentation panels. CLOSURE original → fp_D (signal region, 9–74.24 GeV, ΔR-corrected nominal form):
+  0–5 % 1.0046 → 1.0046, 5–10 % 1.0050 → 1.0050, 10–20 % 1.0005 → 1.0005, 20–30 % 1.0027 → 1.0028, 30–50 % 1.0027 → 1.0027,
+  50–80 % 1.0084 → 1.0084; no-ΔR 0.9881–0.9951 → identical within 0.0003; 52.2–150 GeV moves ≤ 0.0009 (stat ±0.007–0.017).
+  → the MC mu4 fit choice is immaterial for the MC ΔR correction and its closure (the ΔR fits absorb the per-leg change, which is
+  0.3–0.5 % on average). Plots: plots/pbpb_trigger_efficiency/mu4_singles_fp_D_l8_w2_d03/mc_based/opposite_sign/{presentation_vs_original,
+  closure/closure_vs_centrality_vs_original, closure/ctr*/ , closure/closure_vs_centrality}. /review-analysis-code it.1 (re-run) pending.
+
+- 2026-12-10 step 6 CLOSED: /review-analysis-code APPROVED it.4 (log `.claude/logs/review-analysis-code-20261210-030320-mu4-singles-fpd-chain.md`;
+  it.1–3 added guards: crossx evaluator + FitMCSinglesEffcy + 7 fixed-path macros throw under the env, driver singles-stamp check, closure
+  provenance names the variant, shared RAII DrCorrMu4VariantEnvGuard). Closure stage + compare plots re-run on the final code (numbers unchanged).
+  Merged into master 47ffc15 (a359bef infra+guards, 4f9188d compare modes). Driver per-stage logs (worktree 20261210_030705 / 034146) were removed
+  with the worktree; run record = /usatlas/u/yuhanguo/usatlasdata/dimuon_data/logs_mu4_singles_fpd/{chain.log,compare_*.log}.
+  USER: adopt fp_D for MC? (closure-neutral, see above); if yes: promote the variant products to nominal + back up the original (not done).
+
 ## Results & Observations
 - R1 FORM CHOICE (data, 2024 free + constrained, all samples for finalists; Σχ² on the same aligned D points):
   * The requested U = Fermi × {1 + b[pT/(pT+c)]^a} fails for every c bound (free 3672–3776, constrained 3956 (c≤10) / 4021 (c∈[10,60])
@@ -132,7 +174,6 @@ Try other strong candidates; recommend the best and most physical one, judged on
     ≈ 500 χ², E vs D); (ii) its tail b·a·c/pT keeps a slope to 60 GeV (46 % of curves change > 0.02 between 30 and 60 GeV at c ≤ 10).
     A lower bound c > 10 makes the 1/pT tail LONGER (worse). Any 1/pT-tail form (U, R = two-term rational) loses to the exponential
     approach; Hill (H, tail (c/pT)^n) is between; a curvature (1/pT) Fermi is worse than the pT Fermi.
-- 2026-12-10 PROPAGATED (USER 2026-12-10, crossx_raa_propagation_20261210.md): fp_D_l8_w2_d03 is the Pb+Pb crossx / R_AA data mu4 (RDFBasedHistFillingPbPb.cxx kPbPbMu4IsoMethod), replacing split_sb_d03; effect on the Pb+Pb yield ≤ 0.05 % except 50–80 % −0.45 %. /review-plot of the fullpt plot sets still not run.
   * RECOMMENDED: D = A/[1 + exp((x0 − pT)/w)] × [1 + b u + d u²], u = exp(−(pT − 4)/λ), λ ≤ 8 GeV, w ≤ 2 GeV, joint 6-class fit with
     ε̂_j ≥ ε̂_i − 0.03 over 4.5–80 GeV (tag fp_D_l8_w2_d03). = the existing default form with the two physical bounds: λ ≤ 8 makes every
     curve flat above ~30 GeV (u(30) = 0.04); w ≤ 2 removes the slow-Fermi channel to a high-pT slope. Cost vs λ ≤ 15: Δχ² ≈ +5…+15/sample
@@ -163,4 +204,11 @@ Try other strong candidates; recommend the best and most physical one, judged on
 1. Code review it.2 (in progress), /review-plot of the fullpt plot sets. 2. USER: adopt fp_D_l8_w2_d03 (vs split_sb_d03 / B)? propagate to R_AA? optional pT-monotonicity / two-sided band.
 
 ## Latest Stage
+2026-12-10 step 6 DONE (review approved, merged 47ffc15); awaiting USER: adopt fp_D for MC (promote variant → nominal, back up original)?
+SUPERSEDED resume note (kept for the record): 2026-12-10 step 6 (plan above): fp_D MC singles through the overlay ΔR chain, separate output tree; nominal untouched.
+  RESUME (chat closed 03:07): the chain + compare plots run DETACHED (setsid nohup) via
+  /usatlas/u/yuhanguo/usatlasdata/dimuon_data/logs_mu4_singles_fpd/run_fpd_chain_and_compare.sh, log chain.log there (ends "ALL_DONE" or
+  "*_FAILED"; driver per-stage logs in the worktree pipelines/logs_pbpb_overlay_eff/20261210_0307*). Next: check outputs + compare PNGs,
+  /review-analysis-code (it.1 was interrupted, never returned), /review-plot of the compare sets, results → USER (adopt fp_D for MC?),
+  merge branch mu4_singles_fpd into master by hunk. Nominal products untouched; promotion only on USER approval.
 2026-12-07 steps 1–4 DONE (R1–R3); code review it.2 running; then /review-plot; then USER decision.

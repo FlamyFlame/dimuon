@@ -51,6 +51,12 @@ QA plots: `plotting_codes/overlay_full_sample_qa/`, tracking `hijing_overlay_pbp
 **Efficiency chains on the FULL production (2026-11-12/14, tracking `pbpb_overlay_full_efficiencies.md`) — ONE-CLICK driver
 `pipelines/run_pbpb_overlay_mc_efficiencies.sh`** (`OVERLAY_KEY=overlay` FULL = default/production, `overlay_test` + `OVERLAY_YEAR=24|23`
 = legacy test samples; `STAGES="trig drfit closure recoeff"`; loops all PbPb centrality classes 0–5/5–10/10–20/20–30/30–50/50–80 %):
+- OPT-IN MC mu4 SINGLES VARIANT (2026-12-10, `pbpb_mu4_fullpt_monotonic_fit.md` step 6): `MCTRIGEFF_MU4_SINGLES_VARIANT=fp_D_l8_w2_d03`
+  (whitelist, FULL only) runs Steps 3/4 + ΔR fits + closure on MC mu4 singles converted from the joint full-pT centrality fit
+  (`pbpb_mu4/make_mc_mu4_singles_variant_files.cxx`, run first) with ALL products in `<overlay FULL>/mu4_singles_variants/<v>/mc_trig_eff/` and
+  plots in `plots/pbpb_trigger_efficiency/mu4_singles_<v>/` (`DrCorrSample::products_dir`); Step 1/2 + singles refit, Stage-1 plots, D30 and
+  recoeff are not run; crossx / FitMCSinglesEffcy / fixed-path macros throw under the env. Compare plots: `plot_pbpb_dr_fits_presentation.cxx+(step,
+  "nominal", true, true)` and `plot_pbpb_mc_trig_eff_closure.cxx+(true)` with the env set. Unset = nominal (byte-identical paths).
 - MC trig eff: Step 1 from 4 GeV, 0.1 q·η bins, form `fermi_expu_wmin0p2_lmax15` (= the pp default; ranked best on Pb+Pb data 23–26 and the
   overlay MC), CENTRALITY-BINNED free fits (final decision D11), pp D28 forward low-pT exclusion (D8); Step 3 (cross term) / Step 4
   (single-mu4 leg) per centrality; ΔR corrections = FITTED small-ΔR enhancement forms ONLY (D15, 2026-11-16): `expo_enh`,
