@@ -302,7 +302,20 @@ rerun: nominal + res_cut_v2 only): `_no_res_cut`, single-muon trees/ScrambGen, t
   Not run (wait for pbpb26 + reco-eff agents): combined crossx, per-year yield consistency, R_AA, all-year FCal comparison.
 - Done items 1–5 met.
 
+# Round 6 (2026-10-27): pp24 run 488239 per-LB bad-LB hunt
+
+## Request (user, 2026-10-27)
+488239 has N_sig/L ≈ 2.1× average because N_HLT_2mu4/L is 2.06× high (N_sig/N_HLT normal, R2). Make the same two plots vs LUMI BLOCK:
+(a) N_sig/L(LB), (b) N_HLT_2mu4/L(LB). L(LB) from `pp_2024/ilumicalc_histograms_HLT_2mu4_L12MU3V_488210-488589_OflLumi-Run3-010.root`
+(checked: tree `LumiMetaData`, 6230 rows, per run/LB `IntLumi` [ub^-1; Σ over 488239 = 260919 = lumitable LRecorded 0.260919 pb^-1, Prescale=1]).
+
+## Plan R6 (diagnosis plots, exempt from /review-plot; provenance: same NTuple, selection, bad-LB filter, trigger branch as R2 per-run code)
+1. `plotting_codes/data_qa/pp_lb_hunt.cxx`: N_sig per LB from nominal pair NTuple (`per_run_signal_yield_table.cxx` selection verbatim, distinct events), N_HLT_2mu4 per LB from raw skim (`b_HLT_2mu4_L12MU3V`, `RunNumber`,`lbn`), L(LB) from lumi file.
+2. Plots in `plots/data_qa/pp24_run488239/per_lb/` (data area), CSV alongside.
+
 ## Latest Stage
+2026-12-11 R9: DONE — 488239 f1532 copy removed from `data_pp24_part3.root`; pp24 NTuple (nominal, _no_res_cut, trig-eff) + trig-eff pipeline (Tight+Medium) + pp24 QA rerun; 488239 no longer an outlier. Open: pp crossx + R_AA rerun after the pp dR-fit finalization (user); optional retry in PPExtras::PerformTChainFill for the transient /pnfs open failure.
+2026-10-27 R6: DONE (see Progress R6).
 2026-10-13 R5: DONE (Done 1–5). Open for the user: 463380 (possible part3 merge orphan, 0.924× N_HLT/L); audit of the
 other May/Sep-2026 skim tasks; part2 now read from a local copy (LGD NFS read hangs, see Progress R5).
 2026-10-13 R4: DONE through step 5 — part6 (2 518 323 lost events) built, verified, installed, wired (preflight OK).
@@ -312,9 +325,103 @@ submitted. Open: audit every May-2026 task for orphaned outputs; recover the mis
 53029101 once checked complete) → user decision on how to integrate (replace runs in part2/3, no double counting).
 Previous: R1 replotted (522336/522355 waiting for good-LB lumi); R2a–d delivered. Open: (1) good-LB lumitable from the updated GRL → redraw pbpb26; (2) rerun pbpb26 per-run + pair plots after the Step-17 NTuple hadd; (3) experts/user: 463315 skim bookkeeping, 2026 ZDC-time shift in 522041/522200.
 
+**2026-10-15 — illustration PNG for the 522041/522200 removal (no nominal output touched, no event selection rerun).**
+`plotting_codes/data_qa/plot_pbpb26_excluded_runs_illustration.cxx` → `plots/data_qa/pbpb26_excluded_runs_illustration/pbpb26_signal_yield_per_lumi_per_run_with_522041_522200.png`.
+31 kept runs = current `signal_yield_per_lumi_per_run/pbpb26_yield_per_lumi.csv` (avg 3.520e4 nb⁻¹); the 2 removed runs = frozen `pre_rerun_20261013/` CSV (same 2026 cut set, kept-run values agree ≤0.1 %): 522041 N/L = 0.57× avg, 522200 = 0.67× avg. Diagnosis plot (no /review-plot).
+2026-10-15 (2nd): factored 3-panel with the removed runs: `plotting_codes/data_qa/plot_pbpb26_excluded_runs_factored_illustration.cxx` → `plots/data_qa/pbpb26_excluded_runs_illustration/pbpb26_norm_factors_per_run_with_522041_522200.png` (kept = current CSV, removed = pre_rerun CSV, averages from kept runs). Result: N_HLT/L ≈ 1.00× for both; evsel pass 0.73× (522041) / 0.66× (522200); N_sig/N_evsel 0.78× / 1.02×. No review (diagnosis).
+
+## Progress R6 (2026-10-27)
+Code `plotting_codes/data_qa/pp_lb_hunt.cxx` (`pp_lb_counts`, `pp_lb_plots`); outputs in `plots/data_qa/pp24_run488239/per_lb/`: `pp24_run488239_per_lb.csv`, `pp24_run488239_signal_per_lumi_per_lb.png`, `pp24_run488239_hlt_events_per_lumi_per_lb.png`. Totals reproduce R2 (139 LBs; N_sig=699; N_HLT=15098; L=0.2609 pb^-1). Run 488239 has data only in LB 82-86 and 149-281 (LB 87-148 empty in both skim and lumi).
+Result: N_HLT/L is flat ~2x the other-run average (5.79e4 vs 2.81e4 pb) in EVERY LB (thirds: 5.87/5.81/5.64 e4; sig/L 2.91/2.59/2.48e3) -> no bad-LB cluster; the excess is run-wide (lumi/trigger configuration), not a few LBs. Evidence only, no exclusion recommendation. Diagnosis plots, no /review-plot.
+
+# Round 7 (2026-11-13): pp24 488239 — N_sig/N_HLT per LB and per-BCID yields
+
+## Request (user, 2026-11-13)
+Excess in 488239 is run-wide (R6). (1) plot N_sig/N_HLT_2mu4 per LB with run-average and other-runs-average lines; (2) plot N_sig/L and N_HLT_2mu4/L per BCID.
+
+## Plan R7 (diagnosis plots, exempt from /review-plot; same NTuple/selection/bad-LB filter as R6 `pp_lb_hunt.cxx`)
+1. Extend `plotting_codes/data_qa/pp_lb_hunt.cxx`: `pp_lb_ratio_plot` (from the R6 CSV; other-runs average from `pp24_run_norm_factors.csv`).
+2. `pp_bcid_counts` (n_sig, n_hlt per BCID for 488239 and for all other runs, same selection) + `pp_bcid_plots`.
+   LIMITATION: the lumi file (`LumiMetaData`) has per-LB luminosity only, NO per-BCID luminosity -> L per BCID = run-integrated L (uniform-bunch assumption); stated on the plot/in the report.
+3. Outputs in `plots/data_qa/pp24_run488239/per_lb/` and `.../per_bcid/` (data area).
+
+## Progress R7 (2026-11-13)
+Code `plotting_codes/data_qa/pp_bcid_hunt.cxx` (`pp_ratio_per_lb`, `pp_bcid_counts`, `pp_bcid_plots`); outputs `plots/data_qa/pp24_run488239/per_lb/pp24_run488239_signal_over_hlt_per_lb.png`, `.../per_bcid/{pp24_bcid_counts.csv, pp24_run488239_signal_per_lumi_per_bcid.png, pp24_run488239_hlt_events_per_lumi_per_bcid.png}`.
+- (1) N_sig/N_HLT: 488239 average 0.0463, other-runs average 0.0457 (consistent); no LB trend.
+- (2) 488239 has 62 filled bunches (5 trains + 1 isolated); full-fill runs 2340; 488210 has 8. y = N_b*nB/L_run (equal-bunch-L assumption; no per-BCID lumi in the ilumicalc file). Means: HLT 5.79e4 vs 2.81e4 pb; sig 2679 vs 1286 pb; the factor ~2 is present in every bunch.
+- FINDINGS (for the user): (a) pair-NTuple `bcid` branch = 0 for ALL pairs -> signal BCID joined from skim via m1.ev_num = jentry = entry in data_pp24_part<p>.root, verified for all 509473 events (run, lb, HLT equal). (b) ROOT 6.34.04: `rdfentry_` is WRONG under ImplicitMT (entry 742857 read lb 373 vs true 100) -> single thread for that join.
+- Hypothesis only (not tested): 62 bunches => high mu/crossing => 2mu4 from separate interactions, non-linear in L.
+- USER 2026-11-24: no irregular LB or BCID found in 488239 → the run is INCLUDED as is in the pp crossx (temporary decision; additional diagnosis possible later).
+
 # Round 8 (2026-12-08, from `pp24_jet_triggered_dimuon_skim.md` R1): ROOT CAUSE of the 488239 excess
 Run 488239 exists as TWO AOD datasets, `...00488239.physics_Main.merge.AOD.f1529_m2259` and `...f1532_m2259`, both covering
 LB 77–282 (145 LBs); both are in `SkimCode/run_24pp/InDstxt_PP2024_5p36TeV{,_part3}.txt`, so the nominal skim processed the
 run twice. Nominal NTUP `pp_2024/data_pp24_part3.root`: 1 682 478 entries for 488239, 841 239 unique eventNumbers — every
 event duplicated once, in all 139 GRL LBs. Hence N_HLT_2mu4/L = 2.06× (R2/R6/R7). Fix (user decision, not applied): drop
 duplicates (keep one processing) at the NTuple stage or re-skim 488239 from f1529 only; the jet-trigger skim already uses f1529 only.
+
+# Round 9 (2026-12-09): FIX of the 488239 duplication — drop the f1532 copy from the skim (USER)
+USER 2026-12-09: keep f1529 (AMI f1532 = "f1529, but using UPC instead of HIP, just for use on individual runs" → UPC
+settings unwanted), discard f1532. Rerun scope (USER): pp24 NTuple processing + pp trigger-eff pipeline + pp24 QA plots now;
+pp crossx pipeline + R_AA ONLY after BOTH this fix and the pp dR-fit finalization (whichever is later) — NOT now.
+Plan:
+1. Layout of the duplicate in `data_pp24_part3.root` (75 791 542 entries): 488239 = exactly two contiguous blocks,
+   A = entries [191327, 1032565], B = [74950303, 75791541], each = all 841 239 unique events once. [DONE]
+2. Are the copies identical? NO (first 200k of A matched to B by eventNumber): trk_numqual[0] differs in 142 297, vtx_ntrk[0]
+   102 587, muon_pt[0] 40 374, n_muon 1 324, n_vtx 4 900, FCal_Et 0; <trk_numqual[0]> A 88.18 vs B 89.70 → reco differs
+   (tracking/muons), so WHICH block is removed matters. [DONE]
+3. Ground truth: local `pp2024`-mode skim (same TrigRates_CA.py) of 500 events of the f1529 file
+   `..._lb0077._0003.1`; match eventNumbers to A and B; the block whose tracking/muon content agrees exactly = f1529. [DONE]
+   lb0077 is outside the GRL (488239 GRL LBs = 82–87, 149–281) → 0 kept; redone on 3000 events of
+   `...f1529_m2259._lb0200._0001.1` (AthAnalysis 25.2.89, build_25, TRIGRATES_RUNMODE=pp2024): 623 kept, all matched in both
+   blocks. Identical in ALL of {trk_numqual, vtx_ntrk, vtx_z, muon_pt, muon_eta, muon_quality, muon_deltaP_overP}:
+   **A 623/623, B 15/623** (B: trk_numqual 79/623, muon_pt 590/623). ⇒ **A = f1529 (KEEP), B = f1532 (DROP)** = the last
+   841 239 entries of the file. Macro: scratch `gt2.C` (first attempt via TLeaf::GetValue was invalid for vector branches).
+4. Write filtered part3 (all entries minus the f1532 block) to the data area; old symlink kept as backup; verify entries =
+   75 791 542 − 841 239, 488239 unique, other runs unchanged.
+5. Rerun pp24 NTuple processing (trig-eff + nominal modes, as the pipelines consume) + `pipeline_pp_trig_eff.sh`; regenerate the
+   pp24 QA plots (R2/R6/R7 scripts). Remind the user that crossx/R_AA wait for the dR-fit finalization.
+   488534 cross-check (it is in two input lists: main skim + Sep-2026 file-list recovery part13): 102 726 163 entries over
+   parts 8–13, ALL unique (run, eventNumber) → no duplication there. No other run appears twice in the pp24 input lists.
+4. [DONE 2026-12-11] `drop_block.C` (scratch; CloneTree(0) + Fill, skips [74950303, 75791541]) →
+   `pp_2024/data_pp24_part3_no488239f1532.root`; ~4.5 MB/s from LGD → ~4 h.
+   Side fix found while preparing step 5: `pipelines/pipeline_pp_trig_eff.sh` `get_fit_output()` still pointed at
+   `trg_effcy_pT_fitting_to_erf_plus_log/` while `single_muon_trig_effcy_pT_fitting()` writes the D43 default
+   `trg_effcy_pT_fitting_to_fermi_expu_wmin0p2_lmax15/` → Stages 6–7 validated the stale Nov-8 erf file. Path fixed (+ stage
+   labels, `docs/pp_pipelines.md`). Step-5 NTuple products to rerun: nominal `run_pp_24_nominal.sub` (→ `_2mu4_mindR_0_02`),
+   template-fit `run_pp_24_no_res_cut.sub` (→ `_2mu4_no_res_cut`), trig-eff via the pipeline (`run_pp_24.sub` →
+   `_single_mu4_mindR_0_02_res_cut_v2`) + Medium-WP pass `run_data_trigeff_medium_wp.sh` (SAMPLES=pp).
+   Step 4 result: new part3 = 74 950 303 entries (= 75 791 542 − 841 239), 55.4 GB (same compression 101, 196 branches);
+   per run old→new: 488210 276 550→276 550, 488239 1 682 478→841 239 (all unique), 488456 73 832 514→73 832 514; 20 000 random
+   entries × 196 branches compared old vs new (Sum$+Length$ per branch): 0 mismatches. Installed as `pp_2024/data_pp24_part3.root`
+   (plain file, no longer the LGD symlink); old LGD symlink + pre-fix combined NTuple/trig-eff/fit products backed up in
+   `pp_2024/backup/pre_488239_fix_20261211/`. The LGD rucio replica itself is untouched (still contains the duplicate).
+5. (running 2026-12-11) condor 2984 = `run_pp_24_nominal.sub`, 2985 = `run_pp_24_no_res_cut.sub`; `pipeline_pp_trig_eff.sh`
+   (own condor submit) log in session scratch `pp_trigeff_pipeline.log`.
+   Step 5 progress (2026-12-11): all 26 jobs of 2984/2985 + 13 of the pipeline's 2986 exited 0, but 10 of them never
+   processed: `PPExtras::PerformTChainFill` reported "File does not exist: data_pp24_partN.root" (LGD /pnfs symlinks,
+   transient — all within ~1 s of job start 01:24:4x; the same files opened fine in the sibling clusters) and threw; ROOT
+   still exits 0 → previous (Oct-13) per-batch outputs left in place. Affected: nominal parts 6,10,12,13 (2984 procs
+   5,9,11,12); trig-eff parts 2,4,8,9,12,13 (2986 procs 1,3,7,8,11,12). The trig-eff pipeline's existence-only Stage 3
+   ACCEPTED the stale files → its first run (hist filling, fit, plots, Medium pass) was on MIXED inputs → must be redone.
+   Resubmitted: 2987 (nominal 5,9,11,12), 2988 (trig-eff 1,3,7,8,11,12). `_no_res_cut` (2985) all fresh → hadded:
+   `muon_pairs_pp_2024_2mu4_no_res_cut.root` OS 4 302 225→4 299 313 (−2 912), SS 1 049 215→1 048 484 (−731) (≈0.07 %, =488239's share).
+   Guard added to `pipeline_pp_trig_eff.sh` + `pipeline_pp_crossx.sh` Stage 3: per-batch outputs must be newer than a marker
+   touched before condor_submit (else FAIL); under SKIP_CONDOR=1 a warning (no marker). Medium script path fix too.
+   Nominal NTuple resubmission 2987 (batches 5,9,11,12) all fresh → hadded `muon_pairs_pp_2024_2mu4_mindR_0_02.root`:
+   OS 2 652 530→2 650 686 (−1 844), SS 1 033 912→1 033 190 (−722); + `hists_cut_acceptance_pp_2024_2mu4_mindR_0_02.root`.
+   **pp24 QA regenerated (2026-12-11 02:28–02:39; old in `plots/data_qa/backup_pre_488239_fix_20261211/`)**, same macros and
+   arguments as R2/R6/R7 (driver = session scratch `qa_run.sh`): 488239 N_sig 699→349, N_sig/L 2679→1338 pb (pull +19.8→+0.73;
+   dataset avg 1286), N_HLT_2mu4/L 57 865→28 932 pb (others 28 062–28 281), N_sig/N_HLT 0.0463→0.0462. **The 488239 outlier
+   is gone** — the duplication was its full cause. New CSV `pp24_run488239/pairs/pp24_pair_counts_per_run.csv` (outcsv arg of
+   pair_dist_run_vs_rest; the R2d pp24 call's path was not recorded). Trig-eff: 2988 left part 8 stale AGAIN (same transient)
+   → resubmitted alone as 2990.
+   2990 (trig-eff part 8) fresh → all 13 trig-eff parts fresh, no batch .err with "File does not exist". Reran
+   `SKIP_CONDOR=1 pipeline_pp_trig_eff.sh` (03:08–03:10, PASS TF1=88, TH2D_fallback=6) + `SAMPLES=pp run_data_trigeff_medium_wp.sh`
+   (03:10–03:11): combined `muon_pairs_pp_2024_single_mu4_mindR_0_02_res_cut_v2.root` OS 780 280→779 035 (−1 245),
+   SS 322 915→322 399 (−516). Products rewritten: `histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid{,_medium_wp}.root`,
+   `trg_effcy_pT_fitting_to_fermi_expu_wmin0p2_lmax15/single_mu_effcy_pT_fit{,_medium_wp}.root`, plots
+   `plots/pp_trigger_efficiency/mu4/no_corr/pp24/single_muon_effcy/`. **Step 5 DONE.**
+   NOT rerun (USER 2026-12-09): pp crossx pipeline + R_AA — after BOTH this fix and the pp dR-fit finalization. Other pp24
+   NTuple products not rerun (not requested; still contain the 488239 duplicate): `_2mu4_scrambled` (Jun), `single_muon_trees`
+   (empty), `_no_res_cut_trkqcut` per-part study files, mu4_mu4noL1 (unmaintained).
