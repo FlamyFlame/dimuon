@@ -2142,3 +2142,22 @@ proven duplicate-free, on LGD and purged locally; raw-skim storage migration com
 `lgd_migrate_rawskim.sh pbpb26 all` if ever wanted. Hand-off to the analysis session:
 `_handoff_skim_to_analysis_2026-09-15.md` (part counts 23→5, 25→7, pp24→13, 26→7; lift P14;
 rulings on ZDC luminosity / ModuleMask). Nothing running.
+
+## Addendum 2026-12-11 — remaining raw-skim pieces uploaded to LGD (doc stays CLOSED)
+
+User request: make every Run-3 raw-skim part downloadable from LGD, so it can be copied to a remote
+group cluster. Driver: `~/usatlasdata/lgd_migration/rawskim_2026/upload_missing_20261211.sh` (log `.log`
+next to it). Stages were upload/dataset/rule/wait only, with **no farm**: local files are untouched, and
+their size and mtime are identical before and after (`presubmit_stat_20261211.txt`).
+
+| Piece | Rucio | Rule (BNL-OSG2_LOCALGROUPDISK) |
+|---|---|---|
+| PbPb26 part1–7 (274.317 GB) | new dataset `user.yuhang:dimuon_rawskim_pbpb26` | `9b6d3a86b60a4555ba0b82060b2d1309` OK[7/0/0] |
+| PbPb23 part6 (2.562 GB, adler32 aa14aeab) | attached to `user.yuhang:dimuon_rawskim_pbpb23` (now 6 files, 137.039 GB) | existing `f8a4d04f…` OK[6/0/0] |
+| corrected pp24 part3, run 488239 f1532 block dropped (55.385 GB, adler32 5fde315f) | `user.yuhang:data_pp24_part3_fix488239.root` in new dataset `user.yuhang:dimuon_rawskim_pp24_fix488239` | `706cd014995f41ac96393d303ab224fb` OK[1/0/0] |
+
+Rucio file names are immutable, so the corrected part3 has a new name. The old duplicated
+`data_pp24_part3.root` (adler32 edbf8433) is **still attached to `dimuon_rawskim_pp24`**. It was not
+detached, because detaching would let the replica be garbage-collected, and the user did not ask for
+that. Never re-link the local farm to it. Local adler32 spot checks matched (pbpb23 part6, pbpb26 part7).
+Remote-download guide: `BNL_LOCALGROUPDISK_backup/download_rawskim_to_remote_cluster.md`.
