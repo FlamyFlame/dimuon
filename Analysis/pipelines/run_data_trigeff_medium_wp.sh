@@ -94,14 +94,15 @@ EOF
     ) || fail "pp24 Medium RDF fill returned non-zero"
     val_new "${DATA_BASE}/pp_2024/histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid_medium_wp.root" "${MARKER}"
 
-    log "[pp24] pT turn-on fit (erf+log, Medium WP)"
+    log "[pp24] pT turn-on fit (default form fermi_expu_wmin0p2_lmax15, Medium WP)"
     ( cd "$ANALYSIS_DIR" && root -l -b <<EOF
 .L SingleMuEffcyPtTurnOnFitter.cxx
 single_muon_trig_effcy_pT_fitting("_medium_wp");
 gSystem->Exit(0);
 EOF
     ) || fail "pp24 Medium turn-on fit returned non-zero"
-    val_new "${DATA_BASE}/pp_2024/trg_effcy_pT_fitting_to_erf_plus_log/single_mu_effcy_pT_fit_medium_wp.root" "${MARKER}"
+    # = Mu4FineQEta::PPDataFitFile("_medium_wp"): the D43 default form the fitter writes (was erf_plus_log until 2026-12-11)
+    val_new "${DATA_BASE}/pp_2024/trg_effcy_pT_fitting_to_fermi_expu_wmin0p2_lmax15/single_mu_effcy_pT_fit_medium_wp.root" "${MARKER}"
   else
     yr="$s"
     log "[PbPb 20${yr}] RDF tag-and-probe fill (Medium WP)"

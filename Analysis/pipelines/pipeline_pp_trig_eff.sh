@@ -9,7 +9,7 @@ set -Eeuo pipefail
 #   3) validate per-batch ROOT outputs
 #   4) hadd per-batch outputs into combined muon_pairs + hists_cut_acceptance
 #   5) RDF hist filling — fine q·η (for pT turn-on fitting, TH2D fallback, and plotting)
-#   6) pT turn-on fitting (erf+log)
+#   6) pT turn-on fitting (default pp form fermi_expu_wmin0p2_lmax15, D43)
 #   7) validate fitting output (TF1s) and TH2D fallback histograms
 #   8) Pipeline 2 plotting (no-correlation single-muon trigger efficiency)
 #
@@ -136,8 +136,7 @@ if (!t1 || !t2) {
 }
 Long64_t n1 = t1->GetEntries();
 Long64_t n2 = t2->GetEntries();
-std::cout << "Combined tree entries: muon_pair_tree_sign1=" << n1
-          << ", muon_pair_tree_sign2=" << n2 << std::endl;
+std::cout << "Combined tree entries: muon_pair_tree_sign1=" << n1 << ", muon_pair_tree_sign2=" << n2 << std::endl;   // ONE line: cling parses a heredoc line by line
 if (n1 <= 0 || n2 <= 0) {
   std::cout << "ERROR: combined muon_pairs file has empty sign tree(s)" << std::endl;
   fin->Close();
@@ -224,7 +223,10 @@ get_rdf_output() {
   echo "${PP_DIR}/histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid.root"
 }
 get_fit_output() {
-  echo "${PP_DIR}/trg_effcy_pT_fitting_to_erf_plus_log/single_mu_effcy_pT_fit.root"
+  # = Mu4FineQEta::PPDataFitFile("") (Utilities/Mu4FineQEta.h): the DEFAULT pp form (D43) that
+  # single_muon_trig_effcy_pT_fitting() writes. Was the erf_plus_log path until 2026-12-09, so Stages 6-7
+  # validated a STALE Nov-8 file instead of the fresh fit.
+  echo "${PP_DIR}/trg_effcy_pT_fitting_to_fermi_expu_wmin0p2_lmax15/single_mu_effcy_pT_fit.root"
 }
 
 # ==============================
@@ -245,6 +247,10 @@ else
   # ------ Stage 1: Submit NTuple trig eff condor jobs ------
   mkdir -p "${NTP_DIR}/logs"
   log "Submitting NTuple trig eff jobs for PP 2024 (trigger_mode=1, single_mu4)"
+  # Freshness marker: Stage 3 requires every per-batch output to be NEWER than this. A job whose input
+  # open fails (transient /pnfs "File does not exist" for LGD-symlinked skims, 10 of 26 jobs on 2026-12-11)
+  # throws inside ROOT, which still exits 0 and leaves the PREVIOUS run's output in place -> silently stale.
+  NTP_RUN_MARKER="$(mktemp "${PP_DIR}/.ntp_run_marker.XXXXXX")"
   pushd "$NTP_DIR" >/dev/null
   out="$(condor_submit run_pp_24.sub)"
   popd >/dev/null
@@ -264,6 +270,17 @@ for (( p=1; p<=QUEUE_COUNT; p++ )); do
   batch_files+=( "$(get_batch_hists "$p")" )
 done
 validate_files_or_fail "NTuple pp24" "${batch_files[@]}"
+if [[ -n "${NTP_RUN_MARKER:-}" ]]; then
+  stale=0
+  for f in "${batch_files[@]}"; do
+    if [[ ! "$f" -nt "$NTP_RUN_MARKER" ]]; then echo "[$(now)] STALE (not rewritten by this run): $f" >&2; stale=1; fi
+  done
+  rm -f "$NTP_RUN_MARKER"
+  [[ $stale -eq 0 ]] || fail "NTuple outputs not rewritten by this run (see the batch .err logs; resubmit those batches, then SKIP_CONDOR=1)"
+  log "OK all ${#batch_files[@]} per-batch NTuple outputs rewritten by this run"
+else
+  log "SKIP_CONDOR=1: per-batch outputs NOT freshness-checked -- confirm by hand they are the intended ones"
+fi
 unset batch_files
 
 # ------ Stage 4: hadd ------
@@ -314,8 +331,8 @@ if [[ $root_rc -ne 0 ]]; then
 fi
 validate_files_or_fail "RDF Pipeline 2 pp24" "$(get_rdf_output)"
 
-# ------ Stage 6: pT turn-on fitting (erf+log) ------
-log "Running pT turn-on fitting for PP 2024 (erf+log)"
+# ------ Stage 6: pT turn-on fitting (default pp form, D43: fermi_expu_wmin0p2_lmax15) ------
+log "Running pT turn-on fitting for PP 2024 (default form fermi_expu_wmin0p2_lmax15)"
 pushd "$FITTER_DIR" >/dev/null
 root_rc=0
 root -l -b <<EOF || root_rc=$?

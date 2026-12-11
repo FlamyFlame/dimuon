@@ -8,7 +8,7 @@ pipeline structure:
 | Script | Purpose |
 |--------|---------|
 | `pipeline_pp_crossx.sh` | Crossx/nominal: mass spectra, differential distributions (trigger_mode=3, 2mu4) |
-| `pipeline_pp_trig_eff.sh` | Single-muon trigger efficiency (trigger_mode=1, single_mu4, erf+log fitting) |
+| `pipeline_pp_trig_eff.sh` | Single-muon trigger efficiency (trigger_mode=1, single_mu4, default fit form fermi_expu_wmin0p2_lmax15, D43) |
 | `pipeline_pp_jettrig_trig_eff.sh` | JET-TRIGGERED pp24 sample (no muon trigger): data check of the mu4 efficiency (2 methods vs nominal) and RAW data 2mu4 ε_ΔR vs MC. Not a crossx input. See the section at the end |
 
 Unlike PbPb, PP has **no event selection** (no ZDC, no FCal centrality, no
@@ -103,7 +103,7 @@ on triggered samples, same as PbPb. The code exists as reference only.
 | 3 | Validate per-batch ROOT outputs |
 | 4 | hadd into combined files |
 | 5 | RDF P2 hist filling (trigger_mode=1, fine q·η, inline ROOT macro) |
-| 6 | pT turn-on fitting via `single_muon_trig_effcy_pT_fitting()` (erf+log) |
+| 6 | pT turn-on fitting via `single_muon_trig_effcy_pT_fitting()` (default pp form fermi_expu_wmin0p2_lmax15, D43) |
 | 7 | Validate fitting output: ≥10 TF1s + ≥4 TH2D fallback histograms |
 | 8 | Trig eff plotting via `trig_effcy_plot_pp.cxx()` |
 
@@ -127,8 +127,8 @@ on triggered samples, same as PbPb. The code exists as reference only.
 |------|------|
 | NTuple per-batch muon pairs | `pp_2024/muon_pairs_pp_2024_partN_single_mu4_mindR_0_02_res_cut_v2.root` |
 | Combined muon pairs | `pp_2024/muon_pairs_pp_2024_single_mu4_mindR_0_02_res_cut_v2.root` |
-| RDF histograms | `pp_2024/histograms_real_pairs_pp_2024_single_mu4_fine_q_eta_bin.root` |
-| pT fit TF1s | `pp_2024/trg_effcy_pT_fitting_to_erf_plus_log/single_mu_effcy_pT_fit.root` |
+| RDF histograms | `pp_2024/histograms_real_pairs_pp_2024_single_mu4_coarse_q_eta_bin_qeta_fid.root` |
+| pT fit TF1s | `pp_2024/trg_effcy_pT_fitting_to_fermi_expu_wmin0p2_lmax15/single_mu_effcy_pT_fit.root` (= `Mu4FineQEta::PPDataFitFile`) |
 
 
 ## Key Differences from PbPb

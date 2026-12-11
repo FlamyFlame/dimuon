@@ -239,6 +239,10 @@ else
   # ------ Stage 1: Submit NTuple nominal condor jobs ------
   mkdir -p "${NTP_DIR}/logs"
   log "Submitting NTuple nominal jobs for PP 2024 (trigger_mode=3, 2mu4)"
+  # Freshness marker: Stage 3 requires every per-batch output to be NEWER than this. A job whose input
+  # open fails (transient /pnfs "File does not exist" for LGD-symlinked skims, 10 of 26 jobs on 2026-12-11)
+  # throws inside ROOT, which still exits 0 and leaves the PREVIOUS run's output in place -> silently stale.
+  NTP_RUN_MARKER="$(mktemp "${PP_DIR}/.ntp_run_marker.XXXXXX")"
   pushd "$NTP_DIR" >/dev/null
   out="$(condor_submit run_pp_24_nominal.sub)"
   popd >/dev/null
@@ -258,6 +262,17 @@ for (( p=1; p<=QUEUE_COUNT; p++ )); do
   batch_files+=( "$(get_batch_hists "$p")" )
 done
 validate_files_or_fail "NTuple pp24" "${batch_files[@]}"
+if [[ -n "${NTP_RUN_MARKER:-}" ]]; then
+  stale=0
+  for f in "${batch_files[@]}"; do
+    if [[ ! "$f" -nt "$NTP_RUN_MARKER" ]]; then echo "[$(now)] STALE (not rewritten by this run): $f" >&2; stale=1; fi
+  done
+  rm -f "$NTP_RUN_MARKER"
+  [[ $stale -eq 0 ]] || fail "NTuple outputs not rewritten by this run (see the batch .err logs; resubmit those batches, then SKIP_CONDOR=1)"
+  log "OK all ${#batch_files[@]} per-batch NTuple outputs rewritten by this run"
+else
+  log "SKIP_CONDOR=1: per-batch outputs NOT freshness-checked -- confirm by hand they are the intended ones"
+fi
 unset batch_files
 
 # ------ Stage 4: hadd ------
