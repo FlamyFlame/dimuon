@@ -199,6 +199,14 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 ## Progress Log
 
+### 2026-12-12 catch-up status (watcher 80 iterations → TIMEOUT, restarted 120 × 30 min; proxy to 2026-12-15 16:09 EST)
+- 260 re-merged datasets farmed (available_ok), 227 skims in flight (203 PanDA-`throttled` = per-user queue throttle after ~500
+  submissions, not failures), 8 brokerage-stuck → inputs staged at BNL (holds.tsv) and re-skim automatic. 0 ENTRY-MISMATCH, 0 unknown
+  overlaps. One new failure mode: JEDI `low_efficiency` exhaustion of light b > 12 fm skims (54069727) → autofix 10 files/job (3d3ac9f).
+- PV-less (R8) FULL-STATISTICS rate so far, re-merged generation, AOD events vs NTUP entries (farmed + held): b 0–5 0/1 324 990,
+  b 5–9 0/1 266 000, b 9–12 0/1 723 000, b > 12 18/1 287 000 = 1.4e-5 (13 held datasets, 1–4 events each, all `done` skims; skim_short.tsv).
+- R8 decision (accept the skim PV requirement for MC → farm the held ip12+ with their deficit) → USER (asked 2026-12-09).
+
 ### 2026-12-07 status check: re-merged (ATLHI-668) production nearly complete for b 0–12; ip12+ 70 %
 - 12 new re-merged clone tags since 11-29 (AMI: posZ + HITS `…e8613_s468x_s4688_s4688`): r18191 (72900), r18186 (72752), r18192–94
   (72838/47/48), r18195 (72866), r18196–98 (72869/86/87), r18199–r18201 (72889/97/98) → requests.tsv (REMERGED_OF). With r18187–89 every
@@ -529,6 +537,30 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 - Consequence: every MC event without a reconstructed primary vertex is dropped at the skim (all MC samples using this mode), i.e. the
   NTP denominators are conditional on a PV. The data skim applies the same cut. Until now no b 0–12 dataset lost an event (354 exact
   matches); the very peripheral b > 12 fm sample is where PV-less events appear. → USER decision (accept 11 999 / keep PV-less MC events).
+
+### R8 addendum — the lost event has NO offline ID tracks; PV-less rate per b ~ 0 (subagent 2026-12-09; scratch merged, scripts /tmp/claude-101379/s/841851236455/scratchpad/r8/)
+- Skim criterion (code): `TrigRates::CleaningCuts` TrigRates.cxx:461-481 (called :297, also for MC): fail if `PrimaryVertices.size() <= 1`
+  (:469) or |z(vtx0)| > 250 mm (:479); vtx0 type NOT checked. MaxZvtx = 250 at :70 and TrigRates_CA.py:309.
+- Event 81889 (merge 53813069 = OLD-HITS regenerated ip12+, AOD ._000006 entry 882; local copy survived in an earlier scratchpad): vertex
+  container = the type-0 dummy only (= beamPos); **0 InDetTrackParticles**, 0 combined / GSF tracks; 2 muons, both stand-alone (MuidSA,
+  VeryLoose, 7.70 / 17.92 GeV); truth: 296 stable charged, 49 with pT > 0.4, |η| < 2.5 (= neighbour 81893 which has a 26-track PV);
+  FCal ΣE_T 16.1 GeV; all detector error states 0, Background flag 0x2 as the neighbour (HI MBTS-halo tracking veto not the cause).
+  The TRIGGER in the same event found 19 FS tracks + a 10-track vertex at z = −71.20 and combined muons 17.75 / 7.72 GeV → Si data present,
+  the OFFLINE Si track finding returned nothing (TrackParticleCnvAlg.cxx:174-180 would still write tracks w.r.t. the dummy). Root cause
+  UNRESOLVED (inference: spurious HI SiZvertexMaker z restricting seeds, or old-HITS input). The SAME Pythia event in the re-merged chain
+  (53867052 _000064 entry 35, other HIJING event): PV with 47 tracks, 2 combined Tight muons. → a reconstruction failure, not a
+  physically vertex-less peripheral event.
+- d0/z0 (Q2): HI reco `Tracking.perigeeExpression = "Vertex"` (TrkConfigFlags.py:129-132): measured ID track reference point = vtx0, i.e.
+  d0 is w.r.t. the PV in the overlay (DimuonDataAlgCoreT.c:692-695 comment "beamline" is inaccurate for HI-reco samples; offset ~0.02–0.03
+  mm vs the 2 mm cut; pp reco uses BeamLine; Pb+Pb data AODs not checked). With no PV, parameters would be w.r.t. the dummy = beam spot.
+  Skim stores d0 = idTrk->d0(), z0 = idTrk->z0() + vz − z(vtx0) (TrigRates.cxx:1388-1390); PV-less events never reach ProcessMuons.
+  NTP cuts |d0| < 2 mm, |z0 sinθ| < 2 mm (ParamsSet.h:803-804; DimuonDataAlgCoreT.c:447, :692-701; PythiaFullSimExtras.c:273-286, PV form
+  for the overlay); no other PV cut. Stand-alone muons without ID track fail the combined requirement (DimuonDataAlgCoreT.c:434) anyway →
+  dropping such an event removes a truth pair whose reco would fail (bias on ε_reco ~ +1/N, inference).
+- Direct AOD scan, RE-MERGED generation, all 5 z, 100 ev/file (skim criterion; also "no type-1 vertex"): b 0–5 0/6000 (95 % UL 5.0e-4,
+  min PV ntrk 2038); b 5–9 0/5400 (5.5e-4, 471); b 9–12 0/5300 (5.7e-4, 68); b > 12 0/19000 (1.6e-4; PV found down to 4 tracks). Old
+  generation: 1/12000 (R8) + 0 in 7.4 M b 0–12 events (354 exact skim matches). File list scratchpad/r8/scanned_files.txt.
+- Full-statistics per-b rate: from `skim_short.tsv` (lgd holds every short `done` skim) once the catch-up is done.
 
 ### R9 — RE-MERGED overlay production (ATLHI-668, "clone rX with remerged overlay files"; 2026-11-29)
 - Production re-runs the overlay with re-merged HIJING HITS `...merge.HITS.e8613_s468x_s4688_s4688` (all 4 b × 5 z exist) on the SAME
