@@ -799,7 +799,9 @@ RETRY_LOG = os.path.join(BK_DIR, 'skim_retries.tsv')    # skim_tid, merge_tid, d
 HOLDS = os.path.join(BK_DIR, 'holds.tsv')    # merge_tid, input rule id (BNL LGD), reason, date: autofix skips the
                                               # merge until the input rule is OK, then re-skims it + drops the line
 STUCK_HOURS = 12        # a skim pending this long with a brokerage errordialog is stuck (JEDI re-brokers in minutes)
-BNL_WAIT_HOURS = 72    # brokerage-stuck with the input already at BNL: capped queue, wait this long before NEEDS-HUMAN
+BNL_WAIT_HOURS = 168   # brokerage-stuck with the input already at BNL: capped queue, wait this long before NEEDS-HUMAN. 72 -> 168
+                        # (2026-12-14): 54087494 waited 72 h only because OUR OWN user share at BNL was saturated (JEDI final check:
+                        # weight below MIN_WEIGHT_user, userQ=517 after ~500 skim submissions) -> drains by itself
 HOLD_STUCK_HOURS = 72
 INPUT_RULE_LIFETIME = 2592000                 # 30 d: staged input AODs clean themselves up
 BROKERAGE_MSGS = ('brokerage failed', 'no candidates')
