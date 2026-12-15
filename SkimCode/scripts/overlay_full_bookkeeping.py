@@ -36,11 +36,20 @@ RECORD = os.path.join(NTUP_DIR, 'merging-record.txt')
 RECORD_REMERGED = os.path.join(NTUP_DIR, 'merging-record_remerged.txt')
 # A `done` skim (every input file processed) whose NTUP holds FEWER entries than the AOD: events dropped inside the skim (R8: the
 # PV requirement of TrigRates CleaningCuts, seen in b > 12 fm) -- or output lost in the merge step (JEDI --mergeOutput orphans).
-# Never farmed: held here (one line per skim task) until the cause is classified and the user decides (doc R8).
+# Never farmed while `held`: one line per skim task until the cause is classified and the user decides (doc R8).
 SKIM_SHORT = os.path.join(BK_DIR, 'skim_short.tsv')     # merge_tid, skim_tid, outDS_EXT0, ntup entries, AOD events, date, state
 # state: `candidate` (first count) -> `held` only after a SECOND identical count on a later pass (a transient xrootd failure
 # undercounts once, review 2026-12-09); a deficit above SHORT_MAX_FRAC (whole job outputs: merge orphans) is never held -> ACTION.
 SHORT_MAX_FRAC = 0.05
+# USER 2026-12-14 (doc R8): b > 12 fm (`_b12pfm`) short skims are ACCEPTED -- the PV-less rate is ~1e-5 there (0 in b 0-12), no
+# measurable impact, the current skim code stands. Second identical count -> state `accepted` -> farmed with the NTUP entry count
+# (record tag SHORT-ACCEPTED). b 0-12 short skims stay `held` (unexpected -> stop). `accept-short` converts existing b12pfm holds.
+
+
+def short_accepted(short, skim_tid, n):
+    """True iff skim_tid is an ACCEPTED b > 12 fm short skim whose recorded (twice-counted) entries equal n (< AOD)."""
+    c = short.get(skim_tid)
+    return bool(c) and c['state'] == 'accepted' and '_b12pfm' in c['did'] and c['entries'] == n < c['aod']
 # EVNT overlaps between started simul tasks that are KNOWN and accepted (doc R1: one shared EVNT file between neighbouring requests,
 # pTH70_125 pp/pn; duplicates removed in the NTP by FindPythiaDuplicates). Any OVERLAP warning line not listed here -> ACTION.
 KNOWN_OVERLAPS = os.path.join(BK_DIR, 'known_overlaps.txt')
@@ -479,6 +488,8 @@ def refresh(args):
             r['stage'] = 'held:skim_short'
         elif ent is None:
             r['stage'] = f"skim:{r['skim_status']}"
+        elif not mism and ent < int(last['aod_events']) and short_accepted(short, last['skim_tid'], ent):
+            r['stage'] = 'available_ok'      # accepted short skim (R8, b > 12 fm): reference = the accepted NTUP count
         elif mism or ent != int(last['aod_events']):
             # reference = AOD events AT SKIM TIME (a later production retry is the CHANGED flag's job)
             r['stage'] = 'DOWNLOADED_MISMATCH'
@@ -544,6 +555,9 @@ def refresh(args):
     lines += [f"HELD short skims (skim_short.tsv, never farmed; doc R8): {len(held)} datasets, "
               f"{sum(int(sh_[r['skim_tid']]['aod']) for r in held if r['skim_tid'] in sh_)} AOD events, {lost} missing in the NTUP; "
               f"by b: {dict(collections.Counter(re.search(r'_b(.*)fm', r['cfg']).group(1) for r in held))}"]
+    acc = [v for v in sh_.values() if v['state'] == 'accepted']
+    lines += [f"ACCEPTED short skims (b > 12 fm, user 2026-12-14, farmed with the NTUP count): {len(acc)} datasets, "
+              f"{sum(v['aod'] for v in acc)} AOD events, {sum(v['aod'] - v['entries'] for v in acc)} PV-less dropped by the skim"]
     lines += ['', 'TOTAL (old generation): ' + ', '.join(f'{k} {v} [{tev[k]}]' for k, v in sorted(tot.items())), '',
               f'EVNT ranges checked: {len(todo)} simul tasks over {len(rng)} EVNT datasets: overlaps between STARTED '
               f'simul tasks (duplicated events!): {n_overlap}; overlaps involving not-started placeholders: {n_soft}',
@@ -692,6 +706,27 @@ def count_entries(urls, timeout=1200):
     return int(m[-1]) if m else None
 
 
+def set_short_state(skim_tids, state):
+    lines_ = open(SKIM_SHORT).readlines()
+    with open(SKIM_SHORT + '.tmp', 'w') as f:
+        for l in lines_:
+            x = l.rstrip('\n').split('\t')
+            f.write('\t'.join(x[:6] + [state]) + '\n' if len(x) > 1 and x[1] in skim_tids else l)
+    os.replace(SKIM_SHORT + '.tmp', SKIM_SHORT)
+
+
+def accept_short(args):
+    """USER 2026-12-14 (doc R8): release the HELD b > 12 fm short skims -> `accepted` (lgd farms them next pass, after
+    re-counting: the count must equal the held one). b 0-12 holds are never touched."""
+    short = read_skim_short()
+    sel = {k for k, v in short.items() if v['state'] == 'held' and '_b12pfm' in v['did']}
+    rest = [k for k, v in short.items() if v['state'] == 'held' and k not in sel]
+    print(f"accept-short: {len(sel)} b12pfm holds -> accepted ({sum(short[k]['aod'] - short[k]['entries'] for k in sel)} "
+          f"PV-less events); {len(rest)} other holds untouched {rest}")
+    if sel and not args.dry_run:
+        set_short_state(sel, 'accepted')
+
+
 def lgd(args):
     rows = read_bk()
     skim = read_skim_state()
@@ -747,12 +782,16 @@ def lgd(args):
             print(f"COUNT-RETRY merge {r['merge_tid']}: entry count failed/timed out (links made, no record; next pass)")
             continue
         aod = int(skim[r['merge_tid']][-1]['aod_events'])     # AOD events at skim time
-        if n != aod:
+        accepted = n < aod and r['skim_status'] == 'done' and '_b12pfm' in r['cfg'] and short_accepted(short, r['skim_tid'], n)
+        if n != aod and not accepted:
             # PARTIAL skim (e.g. a 'finished' task with failed files, 53622847 2026-11-13): never expose it ->
             # remove the links, no record; `autofix` retries the skim task, the next pass links the full output
             for old in glob.glob(os.path.join(NTUP_DIR, f'{base}.part*.root')):
                 os.remove(old)
-            if n > aod:
+            if short.get(r['skim_tid'], {}).get('state') == 'accepted':
+                print(f"ENTRY-MISMATCH merge {r['merge_tid']}: accepted short skim {r['skim_tid']} counted "
+                      f"{short[r['skim_tid']]['entries']}, now {n}; links removed, not recorded")
+            elif n > aod:
                 print(f"ENTRY-MISMATCH merge {r['merge_tid']}: {n} entries > {aod} AOD events (skim {r['skim_tid']}); "
                       f"links removed, not recorded")
             elif r['skim_status'] == 'done' and aod - n > SHORT_MAX_FRAC * aod:
@@ -770,21 +809,20 @@ def lgd(args):
                 elif c['entries'] != n:
                     print(f"ENTRY-MISMATCH merge {r['merge_tid']}: short skim {r['skim_tid']} counted {c['entries']} then {n}")
                 else:
-                    lines_ = open(SKIM_SHORT).readlines()
-                    with open(SKIM_SHORT + '.tmp', 'w') as f:
-                        for l in lines_:
-                            x = l.rstrip('\n').split('\t')
-                            f.write('\t'.join(x[:6] + ['held']) + '\n' if len(x) > 1 and x[1] == r['skim_tid'] else l)
-                    os.replace(SKIM_SHORT + '.tmp', SKIM_SHORT)
+                    # b > 12 fm: ACCEPTED (user 2026-12-14, R8) -> farmed on the next pass with this count.
                     # PV-less events were never seen in b 0-12 (7.4 M events, doc R8): a hold there is unexpected -> stop
-                    tag = 'HELD' if '_b12pfm' in r['cfg'] else 'HELD-UNEXPECTED-MISMATCH (b 0-12)'
+                    st_ = 'accepted' if '_b12pfm' in r['cfg'] else 'held'
+                    set_short_state({r['skim_tid']}, st_)
+                    tag = 'ACCEPTED (farmed next pass)' if st_ == 'accepted' else 'HELD-UNEXPECTED-MISMATCH (b 0-12)'
                     print(f"SKIM-SHORT {tag} merge {r['merge_tid']}: {n} of {aod} AOD events twice (skim {r['skim_tid']}); "
-                          f"not recorded")
+                          f"links removed, not recorded yet")
             else:
                 print(f"PARTIAL-SKIM merge {r['merge_tid']}: {n} entries of {aod} AOD events (skim {r['skim_tid']}); "
                       f"links removed, not recorded")
             continue
-        tag = ''
+        # NB: no 'MISMATCH' and no ' entries' in the tag (the NTP record parser keys on both)
+        tag = (f' [SHORT-ACCEPTED: AOD {aod}, {aod - n} PV-less event(s) dropped by the skim PV cut; doc R8, user 2026-12-14]'
+               if accepted else '')
         with open(record_of(r), 'a') as f:
             f.write(f"{r['ntup']} | {did} -> {LGD_RSE} symlink farm {base}.part01-{len(pfns):02d} | "
                     f"{time.strftime('%F')} | {n} entries{tag}\n")
@@ -1083,7 +1121,7 @@ def parse_record_file(path):
             raise RuntimeError(f'MISMATCH line in {path}: {line.strip()}')
         ntup = line.split(' | ')[0].strip()
         did = line.split(' | ')[1].split(' -> ')[0].strip()
-        n = int(re.search(r'\|\s*(\d+) entries\s*$', line).group(1))
+        n = int(re.search(r'\|\s*(\d+) entries\b', line).group(1))
         if ntup in out:
             raise RuntimeError(f'duplicate record line for {ntup} in {path}')
         out[ntup] = dict(line=line if line.endswith('\n') else line + '\n', did=did, entries=n, path=path)
@@ -1125,7 +1163,7 @@ def freeze(args):
             last = skim.get(r['merge_tid'], [None])[-1]
             if last is None or e['did'] != f"{last['outDS']}_EXT0":
                 errors.append(f"{ntup}: record DID {e['did']} is not the latest skim"); continue
-            if e['entries'] != int(last['aod_events']):
+            if e['entries'] != int(last['aod_events']) and not short_accepted(short, last['skim_tid'], e['entries']):
                 errors.append(f"{ntup}: record entries {e['entries']} != AOD events at skim {last['aod_events']}"); continue
             if r['stage'] == 'obsolete':
                 if gen:
@@ -1192,7 +1230,9 @@ def freeze(args):
         if 'CHANGED' in r['stage']:
             errors.append(f"chosen {r['merge_tid']} is {r['stage']}: production changed it after the farmed skim (re-skim first)")
         aod_now = int(r['nevents_used'] or 0)      # 0 = AOD deleted by production (superseded old datasets): snapshot stands
-        if aod_now and aod_now != farmed[r['merge_tid']]['entries']:
+        last_ = skim[r['merge_tid']][-1]
+        ref_ = int(last_['aod_events']) if short_accepted(short, last_['skim_tid'], farmed[r['merge_tid']]['entries']) else farmed[r['merge_tid']]['entries']
+        if aod_now and aod_now != ref_:
             errors.append(f"chosen {r['merge_tid']}: farmed {farmed[r['merge_tid']]['entries']} entries, production AOD now {aod_now} events")
         chosen.append(r); cat[k] += 1
         ev[r['cfg']][k] += farmed[r['merge_tid']]['entries']
@@ -1247,6 +1287,7 @@ if __name__ == '__main__':
     sp = ap.add_subparsers(dest='cmd', required=True)
     a = sp.add_parser('refresh'); a.add_argument('--no-rucio', action='store_true')
     sp.add_parser('lgd')
+    a = sp.add_parser('accept-short'); a.add_argument('--dry-run', action='store_true')
     a = sp.add_parser('autofix'); a.add_argument('--dry-run', action='store_true')
     a = sp.add_parser('submit'); a.add_argument('--dry-run', action='store_true')
     a.add_argument('--limit', type=int); a.add_argument('--merge', nargs='*')
@@ -1259,4 +1300,4 @@ if __name__ == '__main__':
     a.add_argument('--allow-partial-switch', action='store_true',
                    help='keep old datasets whose re-merged twin is READY but not farmed yet (default: error)')
     args = ap.parse_args()
-    {'refresh': refresh, 'submit': submit, 'lgd': lgd, 'autofix': autofix, 'freeze': freeze}[args.cmd](args)
+    {'refresh': refresh, 'submit': submit, 'lgd': lgd, 'autofix': autofix, 'freeze': freeze, 'accept-short': accept_short}[args.cmd](args)

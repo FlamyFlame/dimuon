@@ -34,6 +34,11 @@ R = [dict(zip(L[0], r)) for r in L[1:]]
 obs = {r['merge_tid'] for r in R if r['stage'] == 'obsolete'}
 bad += [f'OBSOLETE merge farmed: {m}' for m in rec if m in obs]
 c = Client()
+SHORT_ACC = {}
+if os.path.exists(f'{BK}/skim_short.tsv'):
+    for l in open(f'{BK}/skim_short.tsv'):
+        x = l.rstrip('\n').split('\t')
+        if len(x) > 6 and x[6] == 'accepted' and '_b12pfm' in x[2]: SHORT_ACC[x[1]] = int(x[3])
 
 
 def check(m):
@@ -42,7 +47,8 @@ def check(m):
     t, ev, aod, outds = sk[m]
     if did != outds + '_EXT0': out.append(f'{m}: record DID {did} is not the latest skim {outds}')
     md = c.get_metadata('mc23_5p36TeV', aod)
-    if not (n == ev == md['events']): out.append(f"{m}: entries {n}, AOD at skim {ev}, AOD now {md['events']}")
+    acc = SHORT_ACC.get(t)       # accepted short skim (b > 12 fm, R8, user 2026-12-14): NTUP = the accepted count < AOD
+    if not ((n == ev or (acc is not None and n == acc < ev)) and ev == md['events']): out.append(f"{m}: entries {n}, AOD at skim {ev}, AOD now {md['events']}")
     if md['is_open']: out.append(f'{m}: AOD dataset still open')
     fl = {f['name'] for f in c.list_files('user.yuhang', did)}
     tl = [os.path.basename(x) for x in links[m].values()]

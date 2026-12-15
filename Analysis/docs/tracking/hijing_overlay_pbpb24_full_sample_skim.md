@@ -187,6 +187,8 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 - D7 (user 2026-11-11, SUPERSEDES D6): the "12+" (b = 0) datasets are confirmed WRONG and OBSOLETE by the
   heavy-ion group → never used; skims killed, LGD rules deleted, farm links + records removed (R5); requests
   marked `OBSOLETE` in `requests.tsv` (bookkeeping stage `obsolete`; submit/resubmit/lgd/autofix skip them).
+- D8 (USER 2026-12-14, resolves R8): the skim's PV requirement stands for MC (current skim code unchanged); b > 12 fm short skims
+  (PV-less rate 1.4e-5 there, 0 in 4.3 M b 0–12 events) are ACCEPTED and farmed with their NTUP entry count. b 0–12 shorts stay held.
 - D3: include ready datasets of ALL 20 requests (not only the 9 in the user's 2026-11-08 table): the
   goal is "skim everything finished"; on 2026-11-08 72865 (2) and 72898 (1) had done merges.
 
@@ -198,6 +200,14 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 4. [ ] LGD rules + farm + entry check for all skimmed; bookkeeping updated; storage estimate (task 4).
 
 ## Progress Log
+
+### 2026-12-14 R8 resolved (D8): b > 12 fm short skims ACCEPTED and farmed
+- `overlay_full_bookkeeping.py`: skim_short state `accepted` (b12pfm only, `short_accepted()`), `accept-short` subcommand, lgd farms an
+  accepted skim iff its re-count equals the held count (tag `[SHORT-ACCEPTED: …]`), refresh → available_ok, freeze + both audits accept
+  exactly these rows; future b12pfm shorts auto-accepted after 2 identical counts; b 0–12 shorts still `held` → stop. Independent review:
+  1 blocker fixed (freeze `parse_record_file` regex anchored at `entries$`), guards moved into `short_accepted`, freeze audit keyed by DID.
+- Watcher iter 18 (22:4x EST): all 32 farmed into `merging-record_remerged.txt`: 766 080 AOD events, 766 039 NTUP entries (41 PV-less);
+  available_ok 463 → 495, held-short 0, warnings 0.
 
 ### 2026-12-12 catch-up status (watcher 80 iterations → TIMEOUT, restarted 120 × 30 min; proxy to 2026-12-15 16:09 EST)
 - 260 re-merged datasets farmed (available_ok), 227 skims in flight (203 PanDA-`throttled` = per-user queue throttle after ~500
@@ -589,6 +599,13 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 
 
 ## Latest Stage
+2026-12-14 PLAN (USER 2026-12-14, resolves R8: "PV-less rate ~1e-5 for b > 12 fm, zero elsewhere → no measurable impact, keep the
+current skim code; release the ip12+ datasets from holding"): `overlay_full_bookkeeping.py` skim_short state `accepted` (b12pfm only):
+`accept-short` converts the 32 held b12pfm skims; lgd farms an accepted skim iff its re-count equals the twice-counted entries, record
+tag `[SHORT-ACCEPTED: AOD N, k PV-less …]` (no 'MISMATCH'/' entries' → NTP parser unaffected); future b12pfm shorts auto-accepted
+after the 2nd identical count; b 0–12 shorts still `held` (unexpected → stop). refresh/freeze/farm-audit/freeze-audit accept exactly
+these rows. Tested with mocks; independent review; install between watcher passes; verify farming on the next pass.
+
 2026-12-09 PLAN (user 2026-12-09: "register r18202, restart the auto-skim watcher, catch up the skims, switch from old to re-merged;
 no missed or duplicated events; be very careful with bookkeeping"; + R8 questions → subagent scratch `_sub_r8_pvless_1.md`):
  1. requests.tsv: 72899 r18202 (re-merged ip12+, z 61.6; AMI-verified 2026-12-07).

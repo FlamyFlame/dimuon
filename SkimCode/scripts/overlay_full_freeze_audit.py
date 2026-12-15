@@ -146,6 +146,9 @@ for r in recs:
 # allowance: the HELD short skims of skim_short.tsv (R8; listed explicitly so every exception is visible)
 SHORT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'run_pythia_fullsim_HIJING_overlay', 'pbpb24_full_sample', 'skim_short.tsv')
 held = {int(l.split('\t')[0]) for l in open(SHORT) if l.strip() and l.rstrip('\n').split('\t')[-1] == 'held'} if os.path.exists(SHORT) else set()
+# accepted short skims (b > 12 fm, user 2026-12-14): farmed with the NTUP count < AOD events (skim outDS_EXT0 -> entries)
+accepted = {x[2]: int(x[3]) for x in (l.rstrip('\n').split('\t') for l in open(SHORT) if l.strip())
+            if len(x) > 6 and x[6] == 'accepted' and '_b12pfm' in x[2]} if os.path.exists(SHORT) else {}
 missing = {s: m for s, m in rem_ready.items() if s not in in_rec}
 for s, m in sorted(missing.items()):
     if set(m) <= held:
@@ -161,7 +164,7 @@ for r in recs:
     if not n:
         info.append(f"E AOD of {r['merge']} not in rucio (deleted)"); continue
     md = rc.get_metadata('mc23_5p36TeV', n)
-    if md['events'] != r['entries']:
+    if md['events'] != r['entries'] and not (r['did'] in accepted and accepted[r['did']] == r['entries'] < md['events']):
         bad.append(f"E {r['ntup']}: record {r['entries']} vs rucio AOD events {md['events']}")
 if recount:
     random.seed(20261209)
