@@ -52,6 +52,11 @@
 //       cells, = the evaluator's m-integrated 2D level), ln-pT interpolation between its own N[R]-weighted ln pT nodes,
 //       fallback 2D -> inclusive, floor kMinEff -- the nominal ptfine3D_m_interp with the m axis removed. Output suffix
 //       "_with2D" (the production closure files without it stay untouched); the other procedures are unchanged.
+//   (8) ctr_bin_last (opt-in STUDY, default -1 = off; binning "ntrk" only; docs/tracking/pbpb_reco_eff_ntrk_binning.md 2026-12-15 (b)):
+//       MERGED N_trk class = PbPbRecoEffNtrk classes ctr_bin..ctr_bin_last, ntrk_HItight in [Lo(ctr_bin), Hi(ctr_bin_last)); the
+//       canonical edges are NOT changed. Tag / product label "_ntrk<lo>_<hi>" of the merged range (no production class carries
+//       it). D_k = the SUM of the member classes' data histograms (additive yields). Every closure view is ALSO filled per member
+//       class (histogram suffix "_member_ntrk<lo>_<hi>", the merged eps applied to that member's pairs) -> N_trk bias of merging.
 //
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/; needs the D_k file for split mode):
 //   root -l -b -q 'fill_overlay_fullsim_reco_eff_split_closure.C+(0)'                 // 0-5 %, Tight, split (fine pT, nominal)
@@ -149,12 +154,31 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                                                  bool ptfine = true, std::string out_dir = "",
                                                  std::string ntup_override = "", long long max_entries = -1,
                                                  std::string rw_data_dir = "", std::string binning = "",
-                                                 bool with_minv_integrated = false)
+                                                 bool with_minv_integrated = false, int ctr_bin_last = -1)
 {
     using namespace ovl_split;
     using EV = PairRecoEffRecoBinnedEvaluator;
     // binning "ntrk" (default, docs/tracking/pbpb_reco_eff_ntrk_binning.md): ctr_bin = N_trk^{HI Tight} class; "ctr" = frozen centrality
-    const PairRecoEffSample S = GetPairRecoEffSample(OverlayRecoEffKey(false, binning), 24, ctr_bin, out_dir);
+    PairRecoEffSample S = GetPairRecoEffSample(OverlayRecoEffKey(false, binning), 24, ctr_bin, out_dir);
+    std::vector<int> members{ctr_bin};   // N_trk classes in the event class (header (8)); one unless merged
+    if (ctr_bin_last >= 0) {   // header (8): merged N_trk class study
+        if (S.class_kind != "ntrk") throw std::runtime_error("ctr_bin_last needs binning ntrk");
+        if (ctr_bin_last <= ctr_bin || ctr_bin_last >= PbPbRecoEffNtrk::NBins())
+            throw std::runtime_error(Form("ctr_bin_last %d must be in (%d, %d)", ctr_bin_last, ctr_bin, PbPbRecoEffNtrk::NBins()));
+        for (int j = ctr_bin + 1; j <= ctr_bin_last; ++j) members.push_back(j);
+        const std::string old_tag = S.ctr_tag, old_prov = S.class_prov;
+        S.class_hi = PbPbRecoEffNtrk::Hi(ctr_bin_last);
+        S.class_hi_str = PbPbRecoEffNtrk::HiStr(ctr_bin_last);
+        S.ctr_tag = "_ntrk" + std::to_string(S.class_lo) + "_" + S.class_hi_str;
+        if (S.product_label.size() < old_tag.size() || S.product_label.compare(S.product_label.size() - old_tag.size(), old_tag.size(), old_tag) != 0)
+            throw std::runtime_error("product label " + S.product_label + " does not end with " + old_tag);
+        S.product_label = S.product_label.substr(0, S.product_label.size() - old_tag.size()) + S.ctr_tag;
+        S.class_prov = "N_trk^HI-Tight [" + std::to_string(S.class_lo) + ", " + S.class_hi_str + ") (MERGED study class = classes "
+                     + std::to_string(ctr_bin) + ".." + std::to_string(ctr_bin_last) + ")";
+        const size_t ip = S.text_table.find(old_prov);
+        if (ip == std::string::npos) throw std::runtime_error("class provenance not in the sample text");
+        S.text_table.replace(ip, old_prov.size(), S.class_prov);
+    }
     const std::string wp = use_tight ? "tight" : "medium";
     const std::vector<double> ept = EV::PtEdges(), eeta = EV::EtaEdges(), em = EV::MinvEdges();   // views / D_k / groups (coarse)
     if (S.pt_edges != EV::PtEdgesRecoEffcy())
@@ -363,19 +387,24 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
     } else {
         std::vector<std::vector<double>> D(ngroup, std::vector<double>(nfine, 0.)), Dn(D), Rw(D), Rw2(D), Tt(D);
         for (int k = 0; k < npt; ++k) {
-            const std::string hn = "h_pair_eta_fine_trig" + S.ctr_tag + Form("_pt%d", k);
-            auto* h = (TH1D*)fd->Get(hn.c_str());
-            if (!h) throw std::runtime_error("missing " + hn + " in " + d_file);
-            if (h->GetNbinsX() != nfine || std::fabs(h->GetXaxis()->GetXmin() - fine.front()) > 1e-6
-                || std::fabs(h->GetXaxis()->GetXmax() - fine.back()) > 1e-6)
-                throw std::runtime_error("data fine eta axis differs from PairEtaFineSmoothnessBins()");
-            const std::string hcn = "h_pair_eta_fine_counts" + S.ctr_tag + Form("_pt%d", k);
-            auto* hc = (TH1D*)fd->Get(hcn.c_str());
-            if (!hc || hc->GetNbinsX() != nfine) throw std::runtime_error("missing / wrong-axis " + hcn + " in " + d_file);
+            for (int j : members) {   // header (8): merged class -> sum of the member classes' data histograms
+                const std::string mtag = members.size() > 1 ? PbPbRecoEffNtrk::Tag(j) : S.ctr_tag;
+                const std::string hn = "h_pair_eta_fine_trig" + mtag + Form("_pt%d", k);
+                auto* h = (TH1D*)fd->Get(hn.c_str());
+                if (!h) throw std::runtime_error("missing " + hn + " in " + d_file);
+                if (h->GetNbinsX() != nfine || std::fabs(h->GetXaxis()->GetXmin() - fine.front()) > 1e-6
+                    || std::fabs(h->GetXaxis()->GetXmax() - fine.back()) > 1e-6)
+                    throw std::runtime_error("data fine eta axis differs from PairEtaFineSmoothnessBins()");
+                const std::string hcn = "h_pair_eta_fine_counts" + mtag + Form("_pt%d", k);
+                auto* hc = (TH1D*)fd->Get(hcn.c_str());
+                if (!hc || hc->GetNbinsX() != nfine) throw std::runtime_error("missing / wrong-axis " + hcn + " in " + d_file);
+                for (int f = 0; f < nfine; ++f) {
+                    D[g_group[k]][f]  += h->GetBinContent(f + 1);
+                    Dn[g_group[k]][f] += hc->GetBinContent(f + 1);
+                }
+            }
             for (int f = 0; f < nfine; ++f) {
                 const int g = g_group[k];
-                D[g][f]  += h->GetBinContent(f + 1);
-                Dn[g][f] += hc->GetBinContent(f + 1);
                 Rw[g][f] += hB_Rfine->GetBinContent(k + 1, f + 1);
                 Rw2[g][f] += std::pow(hB_Rfine->GetBinError(k + 1, f + 1), 2);
                 Tt[g][f] += hB_Tfine->GetBinContent(k + 1, f + 1);
@@ -459,14 +488,25 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
         auto dv = dB2.Define("tb_" + v.name, v.tdef).Define("rb_" + v.name, v.rdef)
                      .Define("tbv_" + v.name, [](double b) { return ROOT::RVec<double>(kNRep, b); }, {"tb_" + v.name})
                      .Define("rbv_" + v.name, [](double b) { return ROOT::RVec<double>(kNRep, b); }, {"rb_" + v.name});
-        auto dT = dv.Filter("inT && tb_" + v.name + " > 0");
-        auto dR = dv.Filter("inR && rb_" + v.name + " > 0");
         auto m = [&](const std::string& n) { return ROOT::RDF::TH2DModel(n.c_str(), "", kNRep, 0, kNRep, v.nbin, 0, v.nbin); };
-        out.push_back(dT.Histo2D(m("h_" + v.name + "_truth_nom"), "rep_x", "tbv_" + v.name, "wrep"));
-        out.push_back(dT.Histo2D(m("h_" + v.name + "_truth_rw"),  "rep_x", "tbv_" + v.name, "wtruth_rw"));
-        for (const auto& P : g_proc) {
-            out.push_back(dR.Histo2D(m("h_" + v.name + "_corr_" + P.name + "_nom"), "rep_x", "rbv_" + v.name, "wcorr_" + P.name));
-            out.push_back(dR.Histo2D(m("h_" + v.name + "_corr_" + P.name + "_rw"),  "rep_x", "rbv_" + v.name, "wcorr_" + P.name + "_rw"));
+        // sub = "" : the whole event class; header (8) merged class: also each member N_trk class ("_member_ntrk<lo>_<hi>")
+        std::vector<std::pair<std::string, ROOT::RDF::RNode>> subs{{"", dv}};
+        if (members.size() > 1)
+            for (int j : members) {
+                const int mlo = PbPbRecoEffNtrk::Lo(j), mhi = PbPbRecoEffNtrk::Hi(j);
+                subs.push_back({"_member" + PbPbRecoEffNtrk::Tag(j),
+                                dv.Filter([mlo, mhi](int x) { return x >= mlo && x < mhi; }, {S.class_col})});
+            }
+        for (auto& sd : subs) {
+            const std::string& sub = sd.first;
+            auto dT = sd.second.Filter("inT && tb_" + v.name + " > 0");
+            auto dR = sd.second.Filter("inR && rb_" + v.name + " > 0");
+            out.push_back(dT.Histo2D(m("h_" + v.name + "_truth_nom" + sub), "rep_x", "tbv_" + v.name, "wrep"));
+            out.push_back(dT.Histo2D(m("h_" + v.name + "_truth_rw" + sub),  "rep_x", "tbv_" + v.name, "wtruth_rw"));
+            for (const auto& P : g_proc) {
+                out.push_back(dR.Histo2D(m("h_" + v.name + "_corr_" + P.name + "_nom" + sub), "rep_x", "rbv_" + v.name, "wcorr_" + P.name));
+                out.push_back(dR.Histo2D(m("h_" + v.name + "_corr_" + P.name + "_rw" + sub),  "rep_x", "rbv_" + v.name, "wcorr_" + P.name + "_rw"));
+            }
         }
     }
     std::cout << "[pass 2] running ...\n";
@@ -496,6 +536,12 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
     TNamed("sample", S.text_table.c_str()).Write();
     TNamed("pair_pt_binning", S.pt_binning_name.c_str()).Write();
     TNamed(S.class_key.c_str(), (S.ClassProvenance() + ": " + S.ClassRangeText() + " on every pair (T, R, eps, closure)").c_str()).Write();
+    if (members.size() > 1) {   // header (8)
+        std::string ml;
+        for (int j : members) ml += (ml.empty() ? "" : ",") + PbPbRecoEffNtrk::Tag(j).substr(1);
+        TNamed("merged_member_classes", ("MERGED N_trk study class; members " + ml + "; D_k = sum of the members' data histograms; "
+                                         "histograms *_member_<tag> = the merged eps applied to that member's pairs").c_str()).Write();
+    }
     if (S.evgeo_weighted) TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();   // D26 provenance
     TNamed("mode", strict_same_sample ? "strict_same_sample: eps and closure on the SAME full sample (no split)"
                                       : "split: eps from half 0, closure on half 1").Write();

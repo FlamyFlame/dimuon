@@ -156,13 +156,13 @@ void plot_overlay_fullsim_reco_eff_2d_vs_3d_closure(bool use_tight = true)
                             const double x = v.logx ? std::exp(std::log(lo) + (std::log(hi) - std::log(lo)) * off) : lo + (hi - lo) * off;
                             g->AddPoint(x, s.v[i]); g->SetPointError(g->GetN() - 1, 0, s.e[i]);
                         }
-                        g->SetMarkerStyle(ip ? 21 : 22); g->SetMarkerSize(0.9); g->SetMarkerColor(col); g->SetLineColor(col);
+                        g->SetMarkerStyle(ip ? 21 : 22); g->SetMarkerSize(0.9); g->SetMarkerColor(col); g->SetLineColor(col); g->SetLineWidth(2);   // width 1: the batch PNG renderer draws some vertical bars black
                         g->Draw("P same");
                         std::vector<double> xs(g->GetX(), g->GetX() + g->GetN()), ys(g->GetY(), g->GetY() + g->GetN());
                         OffScaleArrows(xs, ys, fr->GetMinimum(), fr->GetMaximum(), col, keep);
                         if (p == 0) {
                             auto* hl = new TH1D(Form("hl_%s_%d", v.name.c_str(), ip), "", 1, 0, 1); keep.push_back(hl);
-                            hl->SetMarkerStyle(ip ? 21 : 22); hl->SetMarkerColor(col); hl->SetLineColor(col);
+                            hl->SetMarkerStyle(ip ? 21 : 22); hl->SetMarkerColor(col); hl->SetLineColor(col); hl->SetLineWidth(2);
                             (ip ? l2 : l3) = hl;
                         }
                     }
@@ -220,7 +220,7 @@ void plot_overlay_fullsim_reco_eff_2d_vs_3d_closure(bool use_tight = true)
                             g->AddPoint(x, r.v); g->SetPointError(g->GetN() - 1, 0, r.e);
                         }
                         const Color_t col = is2 ? kBlack : mcol[s % 6];
-                        g->SetMarkerStyle(is2 ? 20 : 24); g->SetMarkerSize(is2 ? 0.9 : 0.7); g->SetMarkerColor(col); g->SetLineColor(col);
+                        g->SetMarkerStyle(is2 ? 20 : 24); g->SetMarkerSize(is2 ? 0.9 : 0.7); g->SetMarkerColor(col); g->SetLineColor(col); g->SetLineWidth(2);   // width 1: the batch PNG renderer draws some vertical bars black
                         g->Draw("P same");
                         {
                             std::vector<double> xs(g->GetX(), g->GetX() + g->GetN()), ys(g->GetY(), g->GetY() + g->GetN());
@@ -264,7 +264,7 @@ void plot_overlay_fullsim_reco_eff_2d_vs_3d_closure(bool use_tight = true)
                 const Color_t col = ip ? kBlue + 1 : kGreen + 2;
                 auto* g = new TGraphErrors(); keep.push_back(g);
                 for (int k = 0; k < nk; ++k) { g->AddPoint(k + (ip ? 0.62 : 0.38), summ[j][ip][k].v); g->SetPointError(k, 0, summ[j][ip][k].e); }
-                g->SetMarkerStyle(ip ? 21 : 22); g->SetMarkerSize(1.0); g->SetMarkerColor(col); g->SetLineColor(col); g->Draw("P same");
+                g->SetMarkerStyle(ip ? 21 : 22); g->SetMarkerSize(1.0); g->SetMarkerColor(col); g->SetLineColor(col); g->SetLineWidth(2); g->Draw("P same");   // width 1: the batch PNG renderer draws some vertical bars black
                 std::vector<double> xs(g->GetX(), g->GetX() + nk), ys(g->GetY(), g->GetY() + nk);
                 OffScaleArrows(xs, ys, fr->GetMinimum(), fr->GetMaximum(), col, keep);
                 lgr[ip] = g;

@@ -162,7 +162,39 @@ None (step 4 is gated on user approval).
 - /review-plot APPROVED it.2 (`.claude/logs/review-plot-20261215-114700-ntrk-2d-vs-3d-closure.md`; it.1 WARNING: ε > 1 cells hidden by the
   fixed 0–1 y range → y max 1.2 + off-scale arrows; m labels %.4g).
 
+### 2026-12-15 (b) merged N_trk study classes (user request)
+- Filler `fill_overlay_fullsim_reco_eff_split_closure.C` opt-in `ctr_bin_last` (header (8)): merged class [Lo(ctr_bin), Hi(ctr_bin_last)),
+  tag `_ntrk1800_2250` / `_ntrk2250_inf`, D_k = Σ member data histograms, per-member closure views `_member_ntrk<lo>_<hi>`; runs (6,7) and (8,9)
+  × strict/split with `with_minv_integrated` → `reco_eff/closure/pair_reco_eff_split_closure_hijing_overlay_pbpb24_full_ntrk{1800_2250,2250_inf}_tightWP[_strict_same_sample]_with2D.root`
+  (pairs 562358 / 449321; subset test: member integrals sum exactly to the merged ones).
+- NEW plotter `plot_overlay_fullsim_reco_eff_ntrk_merged_closure.cxx` → 50 PNGs + `summary_tightWP.txt` in
+  `<overlay FULL>/plots/reco_eff_pair/tight/ntrk_merged_closure/{split_nominal,strict_same_sample}/` (closure_summary, closure_<view>_<pop>).
+- Cosmetic: TGraphErrors line width 2 in this plotter and in `plot_overlay_fullsim_reco_eff_2d_vs_3d_closure.cxx` (width-1 vertical error bars
+  render partly black in the batch PNG; reproduced in a scratch test); ntrk_2d_vs_3d_closure/ re-rendered, summary txt byte-identical.
+- /review-analysis-code APPROVED it.1 (`.claude/logs/review-analysis-code-20261215-131959-ntrk-merged-class-closure.md`; INFO applied after: edge
+  self-check of the requested ranges, plain-text txt labels — numbers unchanged). /review-plot APPROVED it.1
+  (`.claude/logs/review-plot-20261215-131959-ntrk-merged-class-closure.md`, INFO only). Results → R9.
+
 ## Results & Observations
+### R9 — MERGED N_trk study classes [1800, 2250) and [2250, ∞), 3+1D and 2+1D, vs the current classes (2026-12-15 (b)) → USER
+Same pairs in every comparison (truth histograms identical to 1e-9, checked per replica). "current" = each pair's own current-class ε;
+"merged" = ε of the merged class. Integrated closure, replica 0 ± bootstrap rms (`ntrk_merged_closure/summary_tightWP.txt`):
+| population | split cur 3+1D | cur 2+1D | mrg 3+1D | mrg 2+1D | strict cur 3+1D | cur 2+1D | mrg 3+1D | mrg 2+1D |
+|---|---|---|---|---|---|---|---|---|
+| 1800–2249 (merged pop.) | 1.070±0.057 | 1.022±0.023 | 1.038±0.035 | 1.015±0.018 | 0.997 | 1.000 | 0.999 | 1.000 |
+| 1800–1999 | 1.087±0.066 | 1.041±0.033 | 1.069±0.036 | 1.045±0.021 | 0.997 | 1.000 | 1.023±0.007 | 1.022±0.007 |
+| 2000–2249 | 1.057±0.056 | 1.007±0.024 | 1.014±0.037 | 0.993±0.020 | 0.996 | 0.999 | 0.981±0.006 | 0.984±0.005 |
+| ≥ 2250 (merged pop.) | 1.072±0.077 | 0.995±0.026 | 1.029±0.046 | 0.985±0.017 | 0.994 | 1.000 | 0.998 | 1.001 |
+| 2250–2549 | 1.048±0.079 | 0.982±0.031 | 1.050±0.049 | 1.000±0.021 | 0.996 | 1.002 | 1.023±0.008 | 1.024±0.007 |
+| ≥ 2550 | 1.105±0.088 | 1.014±0.036 | 1.001±0.047 | 0.966±0.021 | 0.991 | 0.997 | 0.964±0.010 | 0.969±0.010 |
+- Merging reduces the bootstrap spread by ≈ 40 % and lowers the 3+1D split excess (Jensen, R4) on the merged population
+  (1.070 → 1.038, 1.072 → 1.029); for the 2+1D it changes little (already ≈ 1).
+- COST of merging (strict, merged ε on each member): +2.3 % / −1.9 % (1800–1999 / 2000–2249) and +2.3 % / −3.6 % (2250–2549 / ≥ 2550),
+  3–4σ, opposite signs as expected from ε falling with N_trk (the merged ε is too low for the lower member, too high for the upper one).
+  It cancels on the merged population but not for a data subsample whose N_trk mix differs from the weighted MC.
+- Strict per-m: merged 2+1D carries the 2+1D m residual (R8) plus the N_trk one, worst ≥ 2550 2.445–2.9 GeV: 0.904 ± 0.028 (cur 2+1D 0.923).
+- Within the split-closure precision (±0.02–0.05) the four procedures are mutually compatible in every population; the strict N_trk
+  merging bias (≤ 3.6 %) is of the same size as the 2+1D per-m residual (≤ 4.5 %, ≤ 8 % top class).
 ### R8 — 2+1D (m integrated) vs 3+1D reco efficiency per N_trk class (2026-12-15) → USER
 - Denominator T per class (raw / Kish N_eff): 198628/61690, 188714/61345, 72728/26251, 60309/21043, 60527/20941, 63496/19493, 67218/17385,
   84157/21110, 63406/15580, 58096/11975 (N_eff = the R2 census). Per 3D cell (540) median N_eff 24–109 (R2), per 2D cell (135) ≈ 4× more.
@@ -326,6 +358,17 @@ inside the N_trk classes, fewer classes at high N_trk, or a minimum-N_eff cell r
 ## Remaining Work
 
 ## Latest Stage
+2026-12-15 (b) DONE (R9; code + plot reviews APPROVED) → USER: keep 10 classes or merge (nothing propagated). MERGED N_trk CLASSES (user: "combine 1800-2000 with 2000-2250, and 2250-2550 with 2550-inf; one 3+1D
+with m bins, one 2+1D m integrated; compare the closure against the current 2+1D and 3+1D in the relevant N_trk bins"). STUDY variant
+(binning rule 4: opt-in + suffixed; the canonical PbPbRecoEffNtrkBins.h edges are NOT changed). Plan: (1) closure filler new trailing
+arg `ctr_bin_last` (ntrk only): event class = [Lo(ctr_bin), Hi(ctr_bin_last)), tag `_ntrk1800_2250` / `_ntrk2250_inf` (no product has
+these tags → no clobber), D_k rw target = Σ of the member classes' data histograms (additive); in addition every closure view is filled
+per MEMBER class (`_member_ntrk<lo>_<hi>`) with the merged ε → the N_trk bias of merging. Run with_minv_integrated (both procedures),
+strict + split, 2 merged classes = 4 runs. (2) NEW plotter `plot_overlay_fullsim_reco_eff_ntrk_merged_closure.cxx`: (a) merged
+population: merged 3+1D / 2+1D vs current 3+1D / 2+1D (= Σ of the two member `_with2D` files' corr and truth, per replica: same
+pairs, same half split since the event hash is class-independent); (b) per member class: merged-ε vs own-class-ε (3+1D, 2+1D);
+integrated + per-m summary txt. Output `<plots>/reco_eff_pair/tight/ntrk_merged_closure/`. Reviews: /review-analysis-code (§2, §4, §6),
+/review-plot.
 2026-12-15 DONE (R8; code + plot reviews APPROVED) → USER: adopt 2+1D or keep 3+1D (nothing propagated). Plan was: (1) CSV of the reco-eff DENOMINATOR statistics per N_trk class: 10 numeric
 columns (classes from PbPbRecoEffNtrkBins.h), 2 rows: raw count and Kish N_eff = (Σw)²/Σw² of T (inT, truth in the reco-binned
 axes = the denominator N[T_j] summed over cells; same population as the truth-binned denominator — checked). Macro
