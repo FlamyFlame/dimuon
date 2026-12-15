@@ -147,7 +147,33 @@ None (step 4 is gated on user approval).
   4000 as before). Truth-binned pT panels were already on the 8 coarse bins. Panels ≥ 25.85 GeV (1:1 fine = coarse) identical to the 15-panel plots.
 
 - 2026-12-10 PROPAGATED (USER 2026-12-10, crossx_raa_propagation_20261210.md): SF_2024 products per N_trk class built and read by the Pb+Pb crossx (lookup by the event's ntrk_HItight). Builder fix DD6: write_nodes now includes overlay_ntrk (the 12-07 products were CELL-WISE; SF products rebuilt interpolated; MC-only ntrk products still cell-wise until the next production). R4 excess not corrected (USER: later, offline). Effect on the Pb+Pb yield: +1.2 % (0–5 %) … −0.5 % (50–80 %).
+
+### 2026-12-15 denominator statistics CSV + 2+1D (m-integrated) procedure vs 3+1D (user request)
+- CSV `table_overlay_reco_eff_ntrk_denominator_stats.C` → `/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/reco_eff/ntrk_binning_study/reco_eff_ntrk_denominator_stats.csv`
+  (columns = 10 N_trk classes, rows raw_count / N_effective of T; Σw == ∫h_NT of every reco-binned product, built-in check).
+- Closure filler `fill_overlay_fullsim_reco_eff_split_closure.C` opt-in `with_minv_integrated` (header (7)) → procedure `ptfine2D_interp`,
+  outputs `reco_eff/closure/pair_reco_eff_split_closure_hijing_overlay_pbpb24_full_ntrk*_tightWP[_strict_same_sample]_with2D.root`
+  (10 classes × strict/split; production files without `_with2D` untouched; the 3+1D histograms in `_with2D` == production to 2e-16).
+- Plotter NEW `plot_overlay_fullsim_reco_eff_2d_vs_3d_closure.cxx` → 92 PNGs + `summary_tightWP.txt` in
+  `/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/plots/reco_eff_pair/tight/ntrk_2d_vs_3d_closure/`
+  ({split_nominal,strict_same_sample}/closure_{pt_in_eta,ptfine_in_eta,eta_in_pt,m_in_pt}_ntrk*.png, closure_vs_ntrk_class, eps/).
+- /review-analysis-code APPROVED it.2 (`.claude/logs/review-analysis-code-20261215-113638-ntrk-2d-vs-3d-reco-eff.md`; it.1 WARNING: unchecked
+  ofstream → fixed; INFO: table throws if OVERLAY_EVGEO_STUDY set). Results → R8.
+- /review-plot APPROVED it.2 (`.claude/logs/review-plot-20261215-114700-ntrk-2d-vs-3d-closure.md`; it.1 WARNING: ε > 1 cells hidden by the
+  fixed 0–1 y range → y max 1.2 + off-scale arrows; m labels %.4g).
+
 ## Results & Observations
+### R8 — 2+1D (m integrated) vs 3+1D reco efficiency per N_trk class (2026-12-15) → USER
+- Denominator T per class (raw / Kish N_eff): 198628/61690, 188714/61345, 72728/26251, 60309/21043, 60527/20941, 63496/19493, 67218/17385,
+  84157/21110, 63406/15580, 58096/11975 (N_eff = the R2 census). Per 3D cell (540) median N_eff 24–109 (R2), per 2D cell (135) ≈ 4× more.
+- SPLIT closure, integrated (3+1D → 2+1D): 1.030→1.022, 1.018→1.008, 1.027→0.999, 1.063→1.028, 1.007→0.981, 1.034→0.994, 1.087→1.041,
+  1.057→1.007, 1.048→0.982, 1.105→1.014 (bootstrap rms 3+1D 0.016–0.088, 2+1D 0.009–0.036): the R4 low-statistics 1/ε̂ excess (mean 1.048)
+  drops to mean 1.008, bootstrap spread halves; 2+1D compatible with 1 within ≤ 1.3σ in every class except [0,450) (1.022 ± 0.010, 2.2σ).
+- STRICT closure per m bin (tests the 2+1D assumption itself; 3+1D = 1 by construction): 2+1D within ±1 % for N_trk < 900, ≤ ±4.5 % in
+  900–2550, and in ≥ 2550: 1.053 / 0.980 / 1.019 / 0.923 (± 0.024; χ² ≈ 16 / 3 dof) — a non-monotonic m pattern of ≲ 8 %, i.e. the m
+  dependence is negligible at low N_trk and marginal (statistically visible) only in the top class. Integrated over m the strict 2+1D = 1.000 ± 0.003.
+- Trade-off: 2+1D removes the dominant split-closure bias (up to +10 %) at the cost of a per-m-bin residual of ≲ 4.5 % (≤ 8 % top class);
+  user decision whether to adopt (no product / crossx change made).
 ### R1 — ε_reco(N_trk) shape (step 2)
 - PLATEAU for N_trk ≲ 900 (inclusive ε 0.455–0.465 over 0–870 in the 20 exploratory bins), then a near-LINEAR decrease to 0.353 at
   N_trk 2540–3500: slope ≈ −0.006 / 100 tracks absolute (≈ −1.3 % / 100 tracks relative), same pattern in every pair-pT and η^pair
@@ -300,6 +326,19 @@ inside the N_trk classes, fewer classes at high N_trk, or a minimum-N_eff cell r
 ## Remaining Work
 
 ## Latest Stage
+2026-12-15 DONE (R8; code + plot reviews APPROVED) → USER: adopt 2+1D or keep 3+1D (nothing propagated). Plan was: (1) CSV of the reco-eff DENOMINATOR statistics per N_trk class: 10 numeric
+columns (classes from PbPbRecoEffNtrkBins.h), 2 rows: raw count and Kish N_eff = (Σw)²/Σw² of T (inT, truth in the reco-binned
+axes = the denominator N[T_j] summed over cells; same population as the truth-binned denominator — checked). Macro
+`plotting_codes/reco_effcy/reco_binned/table_overlay_reco_eff_ntrk_denominator_stats.C` (NTP pair tree + OverlayEvGeo::ApplyPair +
+S.ClassFilter + the migration-filler inT block verbatim); cross-check Σw == ∫h_NT of each `pair_reco_eff_reco_binned_..._ntrk*.root`.
+Output `<overlay FULL>/reco_eff/ntrk_binning_study/reco_eff_ntrk_denominator_stats_tightWP.csv` (T has no WP; name for consistency → drop WP).
+(2) 2+1D procedure (D_2p1, §2 with m integrated: ε_k(pT_fine, η^pair) = Σ_m N[R]/Σ_m N[T], ln-pT interpolation between
+N[R]-weighted ln pT nodes, fallback 2D → inclusive, floor kMinEff — = the evaluator's existing m-integrated level) vs nominal 3+1D
+`ptfine3D_m_interp`: opt-in procedure `ptfine2D_interp` in `fill_overlay_fullsim_reco_eff_split_closure.C` (new trailing arg,
+output suffix `_with2D` so the production closure files stay untouched), strict + split per class; NEW plotter
+`plot_overlay_fullsim_reco_eff_2d_vs_3d_closure.cxx` (per class: closure ratio both procedures in views pt_in_eta / eta_in_pt /
+m_in_pt / ptfine_in_eta; cross-class summary of integrated + per-m closure; summary txt) → `<plots>/reco_eff_pair/tight/
+ntrk_2d_vs_3d_closure/`. Reviews: /review-analysis-code (filler + table, §2, §6), /review-plot (closure comparison = result-validation).
 2026-12-08 (INVESTIGATION ESCALATED after 5 review iterations — findings in R6, mu4 z split in R7; user "Yes, investigate"; /review-investigation log `.claude/logs/review-investigation-20261208-131536-vtxz-m71-reco-eff-offset.md`):
 ROOT CAUSE of the R5 z offset (−71.2 mm −2.5 %, −28.5 mm +1.7 %). Hypotheses: H1 per-(z, b) HIJING pools; H2 production composition;
 H3 production difference (note: −71.2/b 0–5 = r17913 = the TEST-sample r-tag, every other config r18090–r18113, skim doc table);

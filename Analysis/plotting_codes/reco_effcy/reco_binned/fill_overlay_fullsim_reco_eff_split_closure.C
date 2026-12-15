@@ -47,6 +47,11 @@
 //   (6) test knobs (default off): ntup_override (another NTuple-processing file, recorded), rw_data_dir (directory of a
 //       test D_k file, never in usatlasdata) and max_entries > 0
 //       (first N tree entries, single-threaded Range) -- for functional tests only.
+//   (7) with_minv_integrated (opt-in, default false; ptfine mode only; docs/tracking/pbpb_reco_eff_ntrk_binning.md, 2026-12-15):
+//       adds the 2+1D procedure ptfine2D_interp = eps(pT fine, eta^pair) with m_mumu INTEGRATED (N[R]/N[T] summed over the m
+//       cells, = the evaluator's m-integrated 2D level), ln-pT interpolation between its own N[R]-weighted ln pT nodes,
+//       fallback 2D -> inclusive, floor kMinEff -- the nominal ptfine3D_m_interp with the m axis removed. Output suffix
+//       "_with2D" (the production closure files without it stay untouched); the other procedures are unchanged.
 //
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/; needs the D_k file for split mode):
 //   root -l -b -q 'fill_overlay_fullsim_reco_eff_split_closure.C+(0)'                 // 0-5 %, Tight, split (fine pT, nominal)
@@ -143,7 +148,8 @@ std::vector<int> g_group;                          // coarse pT bin -> group
 void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = true, bool strict_same_sample = false,
                                                  bool ptfine = true, std::string out_dir = "",
                                                  std::string ntup_override = "", long long max_entries = -1,
-                                                 std::string rw_data_dir = "", std::string binning = "")
+                                                 std::string rw_data_dir = "", std::string binning = "",
+                                                 bool with_minv_integrated = false)
 {
     using namespace ovl_split;
     using EV = PairRecoEffRecoBinnedEvaluator;
@@ -174,6 +180,10 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
                   {"fine3D_m", eetaF, em, "truth_minv", "minv", ept, false},
                   {"fine2D", eetaF, {}, "", "", ept, false},
                   {"coarse3D_dR", eeta, edr, "truth_dr", "dr", ept, false}};
+    if (with_minv_integrated) {   // header (7)
+        if (!ptfine) throw std::runtime_error("with_minv_integrated needs the ptfine procedure set");
+        g_proc.push_back({"ptfine2D_interp", eeta, std::vector<double>{}, "", "", eptF, true});
+    }
     const int nproc = g_proc.size();
     std::cout << "[setup] " << S.text_table << "; fine eta^pair edges:";
     for (double x : eetaF) std::cout << " " << x;
@@ -188,7 +198,8 @@ void fill_overlay_fullsim_reco_eff_split_closure(int ctr_bin, bool use_tight = t
     const std::string in_file  = ntup_override.empty() ? S.ntup_path : ntup_override;
     const std::string cdir     = S.reco_dir + "closure/";
     const std::string out_file = cdir + "pair_reco_eff_split_closure_" + S.product_label + "_" + wp + "WP"
-                               + (strict_same_sample ? "_strict_same_sample" : "") + (ptfine ? "" : "_ptcoarse") + ".root";
+                               + (strict_same_sample ? "_strict_same_sample" : "") + (ptfine ? "" : "_ptcoarse")
+                               + (with_minv_integrated ? "_with2D" : "") + ".root";
     const std::string d_file   = PbPbRwCombinedFile(use_tight, rw_data_dir);   // rw_data_dir: test override
     std::cout << "[io] input " << in_file << "\n[io] data rw target " << d_file << "\n[io] output " << out_file << "\n";
     gSystem->mkdir(cdir.c_str(), true);
