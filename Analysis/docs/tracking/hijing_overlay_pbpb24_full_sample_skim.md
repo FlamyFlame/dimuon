@@ -201,6 +201,22 @@ Combining files per configuration (and configs per b/z) is the analysis agent's 
 
 ## Progress Log
 
+### 2026-12-15 SWITCH DONE: frozen re-merged record `merging-record_frozen_20261215.txt` (500 datasets, 10 411 959 events; audit 0 problems)
+- Watcher DONE (iter 33): 500 re-merged datasets available_ok, 0 in flight, 0 held (32 b > 12 fm shorts accepted, D8), 0 warnings beyond the
+  16 known R1 overlaps. 2026-12-14: one brokerage-stuck skim waited > 72 h behind our OWN BNL user share (JEDI final check `weight below
+  MIN_WEIGHT_user`, userQ 517) → BNL_WAIT_HOURS 72 → 168 (2d1f697).
+- `freeze --deficit accept` (user 2026-12-09): one dataset per Pythia simul task — 360 re-merged replacing old, 139 re-merged new statistics,
+  1 OLD kept (merge 53199247, 72900 pp pTH24_40, z −71.2 b 0–5, 36 000 ev; its re-merged twin is an `exhausted` production merge), 3 old-HITS ip12+
+  excluded, 8 partial re-merged accepted (430 ev). Per (z, b) 97.6–100 % of 506 000 except z 61.6 b > 12 = 817 672 (r18202 has 44 chains).
+  Report: `pbpb24_full_sample/freeze_report_20261215.txt`. 0 errors.
+- Independent `overlay_full_freeze_audit.py --recount 20`: 895 e8599 merges walked to simul; 499/499 done/finished re-merged simul tasks in
+  the record; no simul/pile twice; pile HITS ↔ (z, b) consistent; b > 12 all re-merged ≥ 53867003; entries = rucio AOD events (accepted
+  shorts excepted); 20/20 xrootd recounts; PROBLEMS 0. Per (b, gen): b0–5 rem 119 (2 477 870) + old 1 (36 000); b5–9 rem 120 (2 529 600);
+  b9–12 rem 120 (2 529 970); b>12 rem 140 (2 838 519).
+- NOT done (USER go needed, blast radius): NTP/analysis still on `merging-record_frozen_20261125.txt` (OVERLAY_FARM_RECORD; event-geometry
+  weight tag frozen20261125_sumkde). Repointing = NTP rerun (rebuild PythiaAnalysisClasses_h.so first: ip12+ guard 53867003) + every
+  overlay efficiency / weight / closure consumer (pbpb_overlay_full_efficiencies.md, hijing_overlay_pbpb24_full_sample_ntp_qa.md).
+
 ### 2026-12-14 R8 resolved (D8): b > 12 fm short skims ACCEPTED and farmed
 - `overlay_full_bookkeeping.py`: skim_short state `accepted` (b12pfm only, `short_accepted()`), `accept-short` subcommand, lgd farms an
   accepted skim iff its re-count equals the held count (tag `[SHORT-ACCEPTED: …]`), refresh → available_ok, freeze + both audits accept
@@ -599,6 +615,10 @@ NTUP entries in `_EXT0` == AOD events for all 28. Monotonic falloff 0–5 → 9�
 
 
 ## Latest Stage
+2026-12-15 10:30 EST: SWITCH DONE (Progress Log 2026-12-15): frozen re-merged record merging-record_frozen_20261215.txt, audit PROBLEMS 0.
+Watcher stopped (DONE). NEXT = user decision: repoint the NTP / overlay analysis to it (rerun chain). Production leftovers: 1 exhausted
+re-merged merge (old twin used), 864 never-started placeholder chains.
+
 2026-12-14 PLAN (USER 2026-12-14, resolves R8: "PV-less rate ~1e-5 for b > 12 fm, zero elsewhere → no measurable impact, keep the
 current skim code; release the ip12+ datasets from holding"): `overlay_full_bookkeeping.py` skim_short state `accepted` (b12pfm only):
 `accept-short` converts the 32 held b12pfm skims; lgd farms an accepted skim iff its re-count equals the twice-counted entries, record

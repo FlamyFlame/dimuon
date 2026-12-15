@@ -1,48 +1,50 @@
-# refreshed 2026-12-12 10:27 EST
+# refreshed 2026-12-15 09:50 EST
 # per request: merge tasks by stage (events in brackets = nevents_used)
 
 72900 r17913 vtxz-71_2mm_b0_5fm     configs_with_ready_output 20/24 | available_ok 1 [36000], superseded 23 [379970], aborted 4
 72752 r18090 vtxz-71_2mm_b5_9fm     configs_with_ready_output 24/24 | superseded 24 [506000]
 72832 r18091 vtxz-71_2mm_b9_12fm    configs_with_ready_output 24/24 | superseded 27 [506000]
-72837 r18092 vtxz-71_2mm_b12pfm     configs_with_ready_output 24/24 | available_ok 19 [362000], held:skim_short 5 [142000], obsolete 27 [14990], superseded 4 [0], aborted 4  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)  [incl. 24 RE-MERGED chains under this tag]
-72838 r18093 vtxz-28_5mm_b0_5fm     configs_with_ready_output 24/24 | not_ready:pending 44 [0], not_ready:registered 28 [0], superseded 24 [506000], aborted 24
+72837 r18092 vtxz-71_2mm_b12pfm     configs_with_ready_output 24/24 | available_ok 24 [504000], obsolete 27 [14990], superseded 4 [0], aborted 4  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)  [incl. 24 RE-MERGED chains under this tag]
+72838 r18093 vtxz-28_5mm_b0_5fm     configs_with_ready_output 24/24 | not_ready:pending 72 [0], superseded 24 [506000], aborted 24
 72847 r18094 vtxz-28_5mm_b5_9fm     configs_with_ready_output 24/24 | superseded 24 [500000]
 72848 r18095 vtxz-28_5mm_b9_12fm    configs_with_ready_output 24/24 | superseded 24 [506000]
-72849 r18096 vtxz-28_5mm_b12pfm     configs_with_ready_output 24/24 | available_ok 15 [272000], held:skim_short 6 [168000], obsolete 24 [0], skim:throttled 3 [66000]  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)  [incl. 24 RE-MERGED chains under this tag]
-72850 r18097 vtxz-4_8mm_b0_5fm      configs_with_ready_output 24/24 | not_ready:pending 129 [0], not_ready:registered 39 [0], superseded 25 [504990], aborted 25
+72849 r18096 vtxz-28_5mm_b12pfm     configs_with_ready_output 24/24 | available_ok 24 [506000], obsolete 24 [0]  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)  [incl. 24 RE-MERGED chains under this tag]
+72850 r18097 vtxz-4_8mm_b0_5fm      configs_with_ready_output 24/24 | not_ready:pending 168 [0], superseded 25 [504990], aborted 25
 72865 r18103 vtxz-4_8mm_b5_9fm      configs_with_ready_output 24/24 | superseded 24 [506000], aborted 24
 72866 r18104 vtxz-4_8mm_b9_12fm     configs_with_ready_output 24/24 | superseded 24 [506000], aborted 24
-72867 r18105 vtxz-4_8mm_b12pfm      configs_with_ready_output 24/24 | available_ok 16 [289000], held:skim_short 2 [54000], obsolete 48 [0], skim:throttled 6 [163000]  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)  [incl. 24 RE-MERGED chains under this tag]
-72869 r18106 vtxz18_9mm_b0_5fm      configs_with_ready_output 24/24 | not_ready:pending 202 [0], not_ready:registered 62 [0], superseded 24 [494980]
+72867 r18105 vtxz-4_8mm_b12pfm      configs_with_ready_output 24/24 | available_ok 24 [506000], obsolete 48 [0]  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)  [incl. 24 RE-MERGED chains under this tag]
+72869 r18106 vtxz18_9mm_b0_5fm      configs_with_ready_output 24/24 | not_ready:pending 264 [0], superseded 24 [494980]
 72886 r18107 vtxz18_9mm_b5_9fm      configs_with_ready_output 24/24 | superseded 24 [506000]
 72887 r18108 vtxz18_9mm_b9_12fm     configs_with_ready_output 24/24 | superseded 24 [506000]
-72888 r18109 vtxz18_9mm_b12pfm      configs_with_ready_output 24/24 | obsolete 24 [0], skim:running 6 [86000], skim:throttled 18 [418870]  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)  [incl. 24 RE-MERGED chains under this tag]
-72889 r18110 vtxz61_6mm_b0_5fm      configs_with_ready_output 24/24 | not_ready:pending 268 [0], not_ready:registered 92 [0], superseded 26 [501980]
+72888 r18109 vtxz18_9mm_b12pfm      configs_with_ready_output 24/24 | available_ok 24 [504870], obsolete 24 [0]  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)  [incl. 24 RE-MERGED chains under this tag]
+72889 r18110 vtxz61_6mm_b0_5fm      configs_with_ready_output 24/24 | not_ready:pending 360 [0], superseded 26 [501980]
 72897 r18111 vtxz61_6mm_b5_9fm      configs_with_ready_output 24/24 | superseded 25 [505970]
 72898 r18112 vtxz61_6mm_b9_12fm     configs_with_ready_output 24/24 | superseded 24 [506000]
 72899 r18113 vtxz61_6mm_b12pfm      configs_with_ready_output 20/24 | obsolete 44 [481950]  !! OBSOLETE:HIJING_860253_ip12p_generated_b=0fm;never_use;regeneration_pending(doc_R3,R5)
 72832 r18187 vtxz-71_2mm_b9_12fm    configs_with_ready_output 24/24 | available_ok 24 [506000]  !! REMERGED_OF:r18091(ATLHI-668;same_simul;replaces_at_switch)
 72850 r18188 vtxz-4_8mm_b0_5fm      configs_with_ready_output 24/24 | available_ok 24 [505990]  !! REMERGED_OF:r18097(ATLHI-668;same_simul;replaces_at_switch)
-72865 r18189 vtxz-4_8mm_b5_9fm      configs_with_ready_output 24/24 | available_ok 23 [471000], skim:throttled 1 [35000]  !! REMERGED_OF:r18103(ATLHI-668;same_simul;replaces_at_switch)
-72900 r18191 vtxz-71_2mm_b0_5fm     configs_with_ready_output 22/24 | not_ready:exhausted 1 [0], skim:throttled 22 [457900]  !! REMERGED_OF:r17913(ATLHI-668;same_simul;replaces_at_switch)
+72865 r18189 vtxz-4_8mm_b5_9fm      configs_with_ready_output 24/24 | available_ok 24 [506000]  !! REMERGED_OF:r18103(ATLHI-668;same_simul;replaces_at_switch)
+72900 r18191 vtxz-71_2mm_b0_5fm     configs_with_ready_output 22/24 | available_ok 22 [457900], not_ready:exhausted 1 [0]  !! REMERGED_OF:r17913(ATLHI-668;same_simul;replaces_at_switch)
 72752 r18186 vtxz-71_2mm_b5_9fm     configs_with_ready_output 24/24 | available_ok 24 [506000]  !! REMERGED_OF:r18090(ATLHI-668;same_simul;replaces_at_switch)
 72838 r18192 vtxz-28_5mm_b0_5fm     configs_with_ready_output 24/24 | available_ok 24 [506000]  !! REMERGED_OF:r18093(ATLHI-668;same_simul;replaces_at_switch)
-72847 r18193 vtxz-28_5mm_b5_9fm     configs_with_ready_output 24/24 | available_ok 13 [245000], skim:throttled 11 [261000]  !! REMERGED_OF:r18094(ATLHI-668;same_simul;replaces_at_switch)
+72847 r18193 vtxz-28_5mm_b5_9fm     configs_with_ready_output 24/24 | available_ok 24 [506000]  !! REMERGED_OF:r18094(ATLHI-668;same_simul;replaces_at_switch)
 72848 r18194 vtxz-28_5mm_b9_12fm    configs_with_ready_output 24/24 | available_ok 24 [506000]  !! REMERGED_OF:r18095(ATLHI-668;same_simul;replaces_at_switch)
-72866 r18195 vtxz-4_8mm_b9_12fm     configs_with_ready_output 24/24 | available_ok 11 [246000], skim:aborted 8 [173000], skim:done 2 [40000], skim:throttled 3 [47000]  !! REMERGED_OF:r18104(ATLHI-668;same_simul;replaces_at_switch)
-72869 r18196 vtxz18_9mm_b0_5fm      configs_with_ready_output 24/24 | available_ok 16 [313000], skim:done 3 [72000], skim:running 2 [54000], skim:throttled 3 [63000]  !! REMERGED_OF:r18106(ATLHI-668;same_simul;replaces_at_switch)
-72886 r18197 vtxz18_9mm_b5_9fm      configs_with_ready_output 24/24 | skim:pending 3 [76000], skim:throttled 21 [429800]  !! REMERGED_OF:r18107(ATLHI-668;same_simul;replaces_at_switch)
-72887 r18198 vtxz18_9mm_b9_12fm     configs_with_ready_output 24/24 | available_ok 19 [425000], skim:throttled 5 [81000]  !! REMERGED_OF:r18108(ATLHI-668;same_simul;replaces_at_switch)
-72889 r18199 vtxz61_6mm_b0_5fm      configs_with_ready_output 24/24 | skim:throttled 25 [505980]  !! REMERGED_OF:r18110(ATLHI-668;same_simul;replaces_at_switch)
-72897 r18200 vtxz61_6mm_b5_9fm      configs_with_ready_output 24/24 | available_ok 4 [44000], skim:throttled 20 [461800]  !! REMERGED_OF:r18111(ATLHI-668;same_simul;replaces_at_switch)
-72898 r18201 vtxz61_6mm_b9_12fm     configs_with_ready_output 24/24 | available_ok 3 [40000], skim:throttled 21 [465970]  !! REMERGED_OF:r18112(ATLHI-668;same_simul;replaces_at_switch)
-72899 r18202 vtxz61_6mm_b12pfm      configs_with_ready_output 24/24 | skim:throttled 44 [817690]  !! REMERGED_OF:none(ATLHI-668;regenerated_ip12p;old_72899_chains_are_the_obsolete_b=0)
+72866 r18195 vtxz-4_8mm_b9_12fm     configs_with_ready_output 24/24 | available_ok 24 [506000]  !! REMERGED_OF:r18104(ATLHI-668;same_simul;replaces_at_switch)
+72869 r18196 vtxz18_9mm_b0_5fm      configs_with_ready_output 24/24 | available_ok 24 [502000]  !! REMERGED_OF:r18106(ATLHI-668;same_simul;replaces_at_switch)
+72886 r18197 vtxz18_9mm_b5_9fm      configs_with_ready_output 24/24 | available_ok 24 [505800]  !! REMERGED_OF:r18107(ATLHI-668;same_simul;replaces_at_switch)
+72887 r18198 vtxz18_9mm_b9_12fm     configs_with_ready_output 24/24 | available_ok 24 [506000]  !! REMERGED_OF:r18108(ATLHI-668;same_simul;replaces_at_switch)
+72889 r18199 vtxz61_6mm_b0_5fm      configs_with_ready_output 24/24 | available_ok 25 [505980]  !! REMERGED_OF:r18110(ATLHI-668;same_simul;replaces_at_switch)
+72897 r18200 vtxz61_6mm_b5_9fm      configs_with_ready_output 24/24 | available_ok 24 [505800]  !! REMERGED_OF:r18111(ATLHI-668;same_simul;replaces_at_switch)
+72898 r18201 vtxz61_6mm_b9_12fm     configs_with_ready_output 24/24 | available_ok 24 [505970]  !! REMERGED_OF:r18112(ATLHI-668;same_simul;replaces_at_switch)
+72899 r18202 vtxz61_6mm_b12pfm      configs_with_ready_output 24/24 | available_ok 44 [817690]  !! REMERGED_OF:none(ATLHI-668;regenerated_ip12p;old_72899_chains_are_the_obsolete_b=0)
 
-RE-MERGED (replacement, separate record merging-record_remerged.txt): 500 chains, 259 farmed = 5236990 events replacing 4335990 old events; event-count differences: 55
+RE-MERGED (replacement, separate record merging-record_remerged.txt): 500 chains, 499 farmed = 10376000 events replacing 7482890 old events; event-count differences: 161
   53867003 (16000 ev) vs old [] (0 ev)
   53867011 (24000 ev) vs old [] (0 ev)
   53867015 (16000 ev) vs old [] (0 ev)
   53867027 (10000 ev) vs old [] (0 ev)
+  53867042 (36000 ev) vs old [] (0 ev)
+  53867048 (24000 ev) vs old [] (0 ev)
   53867052 (12000 ev) vs old [53813069] (0 ev)
   53867058 (10000 ev) vs old [] (0 ev)
   53867063 (12000 ev) vs old [] (0 ev)
@@ -53,16 +55,15 @@ RE-MERGED (replacement, separate record merging-record_remerged.txt): 500 chains
   53867090 (15000 ev) vs old [] (0 ev)
   53867094 (12000 ev) vs old [] (0 ev)
   53867100 (35000 ev) vs old [] (0 ev)
+  53867105 (54000 ev) vs old [] (0 ev)
   53867111 (36000 ev) vs old [] (0 ev)
   53867116 (18000 ev) vs old [] (0 ev)
-  53867127 (18000 ev) vs old [] (0 ev)
-  53926785 (8000 ev) vs old [] (0 ev)
-  53926791 (10000 ev) vs old [] (0 ev)
-  53926797 (25000 ev) vs old [] (0 ev)
+  53867121 (20000 ev) vs old [] (0 ev)
   re-merged chains without an old twin (new statistics, nothing replaced): 139
-HELD short skims (skim_short.tsv, never farmed; doc R8): 13 datasets, 364000 AOD events, 18 missing in the NTUP; by b: {'12p': 13}
+HELD short skims (skim_short.tsv, never farmed; doc R8): 0 datasets, 0 AOD events, 0 missing in the NTUP; by b: {}
+ACCEPTED short skims (b > 12 fm, user 2026-12-14, farmed with the NTUP count): 32 datasets, 766080 AOD events, 41 PV-less dropped by the skim
 
-TOTAL (old generation): aborted 105 [0], available_ok 1 [36000], not_ready:pending 643 [0], not_ready:registered 221 [0], obsolete 167 [496940], superseded 370 [7441890]
+TOTAL (old generation): aborted 105 [0], available_ok 1 [36000], not_ready:pending 864 [0], obsolete 167 [496940], superseded 370 [7441890]
 
 EVNT ranges checked: 1364 simul tasks over 56 EVNT datasets: overlaps between STARTED simul tasks (duplicated events!): 16; overlaps involving not-started placeholders: 1862
 

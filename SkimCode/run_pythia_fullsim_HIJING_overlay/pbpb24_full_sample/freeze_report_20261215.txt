@@ -1,0 +1,43 @@
+# freeze 2026-12-15 09:50:51 EST -> /usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/merging-record_frozen_20261215.txt
+# from # refreshed 2026-12-15 09:50 EST; one row per merge task (aborted included, stage=aborted)
+# records: merging-record.txt (357 lines), merging-record_remerged.txt (499 lines)
+# chosen 500 datasets, 10411959 events; per simul task: excluded_oldhits_ip12p 3, none 864, old_remerged_not_ready 1, remerged_new_statistics 139, remerged_replacing_old 360
+
+# per config: events by category (nominal 506000 per config = 24 (beam, pT-hat) x their EVNT share)
+vtxz-28_5mm_b0_5fm     total  506000 (100.0 %) | remerged_replacing_old 506000
+vtxz-28_5mm_b12pfm     total  505993 (100.0 %) | remerged_new_statistics 505993
+vtxz-28_5mm_b5_9fm     total  506000 (100.0 %) | remerged_replacing_old 506000
+vtxz-28_5mm_b9_12fm    total  506000 (100.0 %) | remerged_replacing_old 506000
+vtxz-4_8mm_b0_5fm      total  505990 (100.0 %) | remerged_replacing_old 505990
+vtxz-4_8mm_b12pfm      total  505997 (100.0 %) | remerged_new_statistics 505997
+vtxz-4_8mm_b5_9fm      total  506000 (100.0 %) | remerged_replacing_old 506000
+vtxz-4_8mm_b9_12fm     total  506000 (100.0 %) | remerged_replacing_old 506000
+vtxz-71_2mm_b0_5fm     total  493900 ( 97.6 %) | old_remerged_not_ready 36000, remerged_new_statistics 77900, remerged_replacing_old 380000
+vtxz-71_2mm_b12pfm     total  503991 ( 99.6 %) | remerged_new_statistics 450992, remerged_replacing_old 52999
+vtxz-71_2mm_b5_9fm     total  506000 (100.0 %) | remerged_replacing_old 506000
+vtxz-71_2mm_b9_12fm    total  506000 (100.0 %) | remerged_replacing_old 506000
+vtxz18_9mm_b0_5fm      total  502000 ( 99.2 %) | remerged_replacing_old 502000
+vtxz18_9mm_b12pfm      total  504866 ( 99.8 %) | remerged_new_statistics 504866
+vtxz18_9mm_b5_9fm      total  505800 (100.0 %) | remerged_replacing_old 505800
+vtxz18_9mm_b9_12fm     total  506000 (100.0 %) | remerged_replacing_old 506000
+vtxz61_6mm_b0_5fm      total  505980 (100.0 %) | remerged_replacing_old 505980
+vtxz61_6mm_b12pfm      total  817672 (161.6 %) | remerged_new_statistics 817672
+vtxz61_6mm_b5_9fm      total  505800 (100.0 %) | remerged_replacing_old 505800
+vtxz61_6mm_b9_12fm     total  505970 (100.0 %) | remerged_replacing_old 505970
+
+# re-merged with FEWER events than its old twin (8):
+  simul 53160704: re-merged 53867552 35990 ev < old 53160711 36000 ev -> re-merged (deficit accepted)
+  simul 53184147: re-merged 53927337 23800 ev < old 53184154 24000 ev -> re-merged (deficit accepted)
+  simul 53197871: re-merged 53927604 11990 ev < old 53823815 12000 ev -> re-merged (deficit accepted)
+  simul 53197880: re-merged 53927608 14990 ev < old 53197886 15000 ev -> re-merged (deficit accepted)
+  simul 53198077: re-merged 53927720 34800 ev < old 53198082 34970 ev -> re-merged (deficit accepted)
+  simul 53198172: re-merged 53927814 35990 ev < old 53198177 36000 ev -> re-merged (deficit accepted)
+  simul 53198225: re-merged 53928002 23990 ev < old 53198230 24000 ev -> re-merged (deficit accepted)
+  simul 53198232: re-merged 53928006 11990 ev < old 53198236 12000 ev -> re-merged (deficit accepted)
+
+# notes (3):
+  excluded old-HITS regenerated ip12+ 53813040 (Pythia_5p36TeV_nn_hQCD_DiMu_pTH40_70.FullSimHIJINGOverlayPbPb24.vtxz-71_2mm_b12pfm.tid53813040.NTUP.root)
+  excluded old-HITS regenerated ip12+ 53813050 (Pythia_5p36TeV_nn_hQCD_DiMu_pTH8_14.FullSimHIJINGOverlayPbPb24.vtxz-71_2mm_b12pfm.tid53813050.NTUP.root)
+  excluded old-HITS regenerated ip12+ 53813054 (Pythia_5p36TeV_np_hQCD_DiMu_pTH125_300.FullSimHIJINGOverlayPbPb24.vtxz-71_2mm_b12pfm.tid53813054.NTUP.root)
+
+# ERRORS (0):
