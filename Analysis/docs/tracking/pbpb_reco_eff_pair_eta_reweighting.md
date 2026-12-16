@@ -4,6 +4,16 @@
 Parents: `pp_reco_eff_pair_eta_reweighting.md` (the pp procedure, D6–D13, R10 P-spline), `pbpb_reco_eff_ntrk_binning.md` (N_trk
 classes, §4), `pbpb_overlay_full_efficiencies.md` (trigger chain D29).
 
+## Decision 2026-12-16 (USER, final): NO η^pair reweighting of the reco efficiency
+We do not reweight the η^pair distribution for the reconstruction efficiencies, neither for pp nor for Pb+Pb.
+- Data and MC η^pair distributions do differ systematically in the gap areas, but muons in these areas are already cut
+  away, so the difference does not affect the analysis.
+- Outside the gap areas (the η^pair regions we study) there is no systematic difference, only statistical
+  fluctuations. A reweighting factor derived from them would carry the fluctuations into the analysis.
+
+Consequences: the study below is not applied to the Pb+Pb ε^reco, and its statistics options are not pursued. No code
+or output changes. Full record: `pp_reco_eff_pair_eta_reweighting.md` §Decision 2026-12-16.
+
 ## Objective
 User 2026-12-10: apply the pp η^pair reweighting procedure to Pb+Pb, per N_trk^{HI Tight} class (10 classes,
 `PbPbRecoEffNtrkBins.h`) × the pp reweighting pT groups. Concern: statistics per (N_trk, pT) cell. Deliverables:
@@ -88,4 +98,5 @@ User 2026-12-10: apply the pp η^pair reweighting procedure to Pb+Pb, per N_trk^
   bias). Then reviews + possible ε^reco application.
 
 ## Latest Stage
+2026-12-16: CLOSED by the user decision above (no reweighting).
 2026-12-10: steps 1–3 DONE (R1–R4); AWAITING USER on the statistics options (Remaining Work). Reviews deferred.

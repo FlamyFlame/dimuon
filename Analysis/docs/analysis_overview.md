@@ -230,9 +230,13 @@ reco pairs that are not truth-matched are the template fit's fakes. `N^data_j` a
 efficiency-corrected truth (p_T, η^pair) distribution | truth signal selections — exactly the
 numerator population of A_sig, which is applied next. **In the pp24 cross-section and
 data/MC comparison since 2026-11-24** (`docs/tracking/pp_crossx_propagation_202611.md`), in three versions of the MC
-truth η^pair prior: no reweighting (unsuffixed file = R_AA input for now), rw_smooth ("piecewise smooth"), rw_interp
+truth η^pair prior: no reweighting (unsuffixed file = **nominal**, R_AA input), rw_smooth ("piecewise smooth"), rw_interp
 ("interpolation"), and since 2026-12-10 the study version rw_pspline ("P-spline", a continuous penalised-spline weight)
-(`pp_reco_eff_pair_eta_reweighting.md` R10); the nominal is expected to move to a reweighted version together with Pb+Pb. Remaining open: weight statistics / pT-group continuity of the reweighting (R7b there). The ε^reco η^pair axis stays the canonical
+(`pp_reco_eff_pair_eta_reweighting.md` R10); the three reweighted versions are studies only.
+**Decision (user 2026-12-16): NO η^pair reweighting of the reconstruction efficiency, neither pp nor Pb+Pb.** The
+systematic data/MC η^pair shape difference sits in the gap areas, whose muons are already cut away, so it does not
+affect the analysis; in the η^pair regions studied there is no systematic difference, only statistical fluctuations,
+which a reweighting factor would carry into the result (`pp_reco_eff_pair_eta_reweighting.md` §Decision 2026-12-16). The ε^reco η^pair axis stays the canonical
 coarse one even though the single-muon gap windows carve narrow holes into η^pair inside some coarse
 cells (user decision 2026-10-13, option A): the coarse-cell yield is correct only as far as MC models
 the within-cell reco η^pair shape, so a **within-cell η^pair shape systematic** is assigned — reweight

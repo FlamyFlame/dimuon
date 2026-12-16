@@ -4,6 +4,20 @@
 Parents: `pair_eta_w_shape_reco_eff_closure.md` (F4/F8: split closure, data-like prior), `pair_reco_eff_bin_by_bin_reco_binned.md` (§3c–d),
 `pair_reco_eff_fine_low_pt_interp.md` (current ε pT axis), `mu4_fine_q_eta_no_dr_scale.md` (current pp trigger procedure, D43–D51).
 
+## Decision 2026-12-16 (USER, final): NO η^pair reweighting of the reco efficiency
+We do not reweight the η^pair distribution for the reconstruction efficiencies, neither for pp nor for Pb+Pb.
+- Data and MC η^pair distributions do differ systematically in the gap areas, but muons in these areas are already cut
+  away, so the difference does not affect the analysis.
+- Outside the gap areas (the η^pair regions we study) there is no systematic difference, only statistical
+  fluctuations. A reweighting factor derived from them would carry the fluctuations into the analysis.
+
+Consequences: the unsuffixed (no-reweighting) ε^{reco,SF} and crossx are nominal for good; this supersedes
+`pp_crossx_propagation_202611.md` D2's "will likely change to a reweighted version". `rw_smooth` / `rw_interp` /
+`rw_pspline` stay as studies; no code or output changes. The Physics Procedure below describes those studies, not the
+nominal. D11 (migration-in in the numerator) is unaffected. Open items on choosing / refining a weight (R7b, R9, R10)
+are moot. Not decided here: the within-cell η^pair shape systematic (`pair_reco_eff_bin_by_bin_reco_binned.md` §3d,
+also in the IntNote).
+
 ## Objective
 User 2026-11-23: the split closure with the data-like prior (F4/F8) shows that the data and Pythia have different η^pair shapes
 inside each coarse η^pair cell, so an ε^reco built from coarse η^pair cells with the MC prior is biased when applied to data.
@@ -240,6 +254,7 @@ shape to the data shape makes the within-cell average the data one.
 - Pb+Pb: overlay migration refill + rebuild with D11 once its reweighting (trigger procedure) is ready.
 
 ## Latest Stage
+2026-12-16: CLOSED by the user decision above (no reweighting).
 2026-12-10: rw_pspline propagated to the pp crossx / MC-data version comparison (pp_crossx_propagation_202611.md D4, R6). P-SPLINE STUDY: P1–P2 DONE (R10), AWAITING USER. Was PLAN (USER: "add rw_pspline as a new png, do not overwrite existing plots; in all plots rw_interp ->
 "interpolation", rw_smooth -> "piecewise smooth""; motivation: rw_smooth is discontinuous). PLAN (study only, applied weights untouched):
 (P1) `study_pp24_pair_eta_reweight_pspline.cxx`: per pT group, cubic B-splines on uniform knots every 0.1 (= the canonical eta^pair

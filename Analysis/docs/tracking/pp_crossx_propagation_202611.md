@@ -47,6 +47,7 @@ dσ/dX = (1/L) Σ_{OS pairs, reco signal selection} w_trig · w_reco, L = 395.83
 - D1 (USER 2026-11-24) SF period = SF_2024 (working assumption) in all three versions (resolves reweighting-doc D12).
 - D2 (USER 2026-11-24) unsuffixed crossx file (R_AA input) = NO reweighting for now. **NOTE (user): will likely change to a reweighted
   version; same for Pb+Pb — its reweighting factors will be derived soon, so pp and Pb+Pb stay consistent.**
+  **SUPERSEDED (USER 2026-12-16): no η^pair reweighting for pp or Pb+Pb; the unsuffixed file is nominal** (`pp_reco_eff_pair_eta_reweighting.md` §Decision 2026-12-16).
 - D3 (USER 2026-11-24) run 488239 INCLUDED as is (no irregular LB/BCID found; temporary, further diagnosis possible).
 - D4 (USER 2026-12-10) the 4-version comparison needs ONE trigger: the rw_pspline fill (12-10) read ε_ΔR fits rewritten after the
   12-03 fills (trigger-only drift ≤ 1.4 % per cell, 18/312 cells > 1 %) → REFILL ALL FOUR versions (norw = unsuffixed R_AA input too)
@@ -115,7 +116,7 @@ pT dependence, MC fluctuation, statistics: 1.115 is ~4σ below its lower neighbo
 - STALE since the 2026-12-10 refill (unsuffixed file now on the window ε_ΔR set): pp crossx Stage 6–7 plots and the other Stage-8 data/MC plots
   (all except signal/reco_eff_versions/ and signal/pair_eta_in_pair_pt_subplots_mc_data_compr.png); R_AA not remade (its pp input changed). The
   NOMINAL `mc_trig_eff/dr_correction/` is still pre-window (D15 refit with the D16 error model in progress elsewhere) — a plain refill would read it.
-- USER: nominal reweighting version (switch pp and Pb+Pb together); R5 step; R7b (reweighting doc).
+- USER: R5 step. (Nominal reweighting version: decided 2026-12-16 = none, see D2; R7b moot.)
 - **R_AA must NOT be remade yet: the pp file is SF_2024/fine while the Pb+Pb files on disk are anchored on the SF_2022 coarse placeholder (up to ~10 %
   η^pair-dependent mismatch). No code guard exists.** Rebuild Pb+Pb efficiencies + refill first.
 - Stale: `run_template_fit_pp24.sh` / mixed outputs (2026-10-15 / 07-07) predate D43–D51; Medium crossx not produced (Medium ε_ΔR fits stale).
