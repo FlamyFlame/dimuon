@@ -31,6 +31,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -180,7 +181,18 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
         if (len > 0) { buf[len] = '\0'; std::string tg(buf); if (tg.rfind("/pnfs/", 0) == 0) path = "root://dcgftp.usatlas.bnl.gov:1096/" + tg; }
         if (ch.Add(path.c_str()) != 1) throw std::runtime_error("cannot add " + path);
     } else {
-        for (const auto& [p, key] : mc_files) { if (ch.Add(p.c_str()) != 1) throw std::runtime_error("cannot add " + p); file_key.push_back(key); }
+        // entries read once per file WITH RETRIES (transient BNL xrootd "[3012] Internal timeout", 2026-12-16) and handed to the chain
+        for (const auto& [p, key] : mc_files) {
+            Long64_t n = -1;
+            for (int a = 0; a < 6 && n < 0; ++a) {
+                std::unique_ptr<TFile> f(TFile::Open(p.c_str(), "READ"));
+                TTree* t = (f && !f->IsZombie()) ? dynamic_cast<TTree*>(f->Get("HeavyIonD3PD")) : nullptr;
+                if (t) n = t->GetEntries(); else { std::cout << "open retry " << a + 1 << ": " << p << std::endl; gSystem->Sleep(15000 * (a + 1)); }
+            }
+            if (n <= 0) throw std::runtime_error("cannot open (after retries) or 0 entries: " + p);
+            if (ch.Add(p.c_str(), n) != 1) throw std::runtime_error("cannot add " + p);
+            file_key.push_back(key);
+        }
     }
     ch.SetBranchStatus("*", 0);
     UInt_t run = 0, lbn = 0; Bool_t b_HLT = false;
@@ -214,7 +226,8 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
     std::cout << "entries " << ch.GetEntries() << ", reading [" << i0 << ", " << i1 << ")" << std::endl;
     long n_notrk = 0;
     for (Long64_t i = i0; i < i1; ++i) {
-        const Long64_t le = ch.LoadTree(i);
+        Long64_t le = ch.LoadTree(i);
+        for (int a = 1; a < 6 && le < 0; ++a) { std::cout << "LoadTree retry " << a << " at " << i << std::endl; gSystem->Sleep(15000 * a); le = ch.LoadTree(i); }
         if (le < 0) throw std::runtime_error("LoadTree failed");
         if (ch.GetEntry(i) <= 0) throw std::runtime_error(Form("GetEntry failed at %lld", i));
         double w = 1.;

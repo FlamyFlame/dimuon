@@ -603,15 +603,24 @@ inline std::map<std::string, OverlayFarmRecord> ReadOverlayMergingRecord(const s
 }
 
 // Open a ROOT file with retries (2026-12-16, hijing_overlay_full_rerun_20261215.md): the BNL LGD xrootd door returns transient
-// "[3012] Internal timeout" errors on ~0.3 % of opens under load; a failed open would otherwise throw (record check) and kill the job.
-// Physics-neutral: the same file is read, or the caller throws after the last attempt.
-inline TFile* OpenRootFileWithRetry(const std::string& path, int attempts = 6) {
-    for (int i = 0; i < attempts; ++i) {
-        TFile* f = TFile::Open(path.c_str(), "READ");
-        if (f && !f->IsZombie()) return f;
+// "[3012] Internal timeout" errors on ~0.3 % of opens under load, and persistently for single files (tid53927513 part02 refused by the
+// door for hours while readable over the /pnfs NFS mount). A failed open would otherwise throw (record check) and kill the job.
+// After the xrootd attempts, a root://<door>//pnfs/... URL falls back to the /pnfs NFS path of the SAME file; `used_path` returns the
+// path that opened (the chain must Add that one). Physics-neutral: the same file is read, or the caller throws.
+inline TFile* OpenRootFileWithRetry(const std::string& path, std::string* used_path = nullptr, int attempts = 4) {
+    std::vector<std::string> cands(attempts, path);
+    const size_t pn = path.find("//pnfs/");
+    if (path.rfind("root://", 0) == 0 && pn != std::string::npos) { cands.push_back(path.substr(pn + 1)); cands.push_back(path.substr(pn + 1)); }
+    for (size_t i = 0; i < cands.size(); ++i) {
+        TFile* f = TFile::Open(cands[i].c_str(), "READ");
+        if (f && !f->IsZombie()) {
+            if (cands[i] != path) std::cout << "OpenRootFileWithRetry: xrootd door refused, opened over NFS: " << cands[i] << std::endl;
+            if (used_path) *used_path = cands[i];
+            return f;
+        }
         delete f;
-        std::cout << "OpenRootFileWithRetry: attempt " << (i + 1) << "/" << attempts << " failed for " << path << std::endl;
-        if (i + 1 < attempts) gSystem->Sleep(15000 * (i + 1));
+        std::cout << "OpenRootFileWithRetry: attempt " << (i + 1) << "/" << cands.size() << " failed for " << cands[i] << std::endl;
+        if (i + 1 < cands.size()) gSystem->Sleep(15000 * (i % attempts + 1));
     }
     return nullptr;
 }
@@ -845,10 +854,12 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
                             // entries read once here, with retries, and handed to the chain (no second open by GetEntries)
                             Long64_t nent_file = TTree::kMaxEntries;
                             {
-                                std::unique_ptr<TFile> fe(OpenRootFileWithRetry(path));
+                                std::string used = path;
+                                std::unique_ptr<TFile> fe(OpenRootFileWithRetry(path, &used));
                                 TTree* te = fe ? dynamic_cast<TTree*>(fe->Get("HeavyIonD3PD")) : nullptr;
                                 if (!te) { globfree(&g); throw std::runtime_error("InitInputFullsim: cannot open / no HeavyIonD3PD after retries: " + path); }
                                 nent_file = te->GetEntries();
+                                path = used;   // the chain reads the path that opened (xrootd, or the NFS fallback)
                             }
                             const int nadd = ch->Add(path.c_str(), nent_file);
                             if (nadd != 1) { globfree(&g); throw std::runtime_error("InitInputFullsim: cannot add " + path); }
