@@ -1,6 +1,7 @@
 // =================================================================================================
 // plot_reco_eff_ntrk_in_pt_eta_bins.cxx -- Pb+Pb pair reco efficiency vs the N_trk^{HI Tight} class (PbPbRecoEffNtrkBins.h),
-// differential in pair pT (columns) and eta^pair (lines; the 9 cells split over the two rows), 4 pT bins per PNG.
+// differential in pair pT (columns) and eta^pair (lines): top row = barrel cells (|eta^pair| < 1), bottom row = endcap cells
+// (1 < |eta^pair| < 2.2) of pair_eta_proj_ranges_coarse_incl_gap (signed cells kept; grouping USER 2026-12-16, DD10), 4 pT bins per PNG.
 // Quantity: the applied reco-binned, m-integrated eps = sum_m N[R] / sum_m N[T] of the overlay_ntrk products (SF_2024 by default).
 //   x: weighted <N_trk> of the class's T pairs (inclusive, as plot_reco_eff_ntrk_vs_ctr_compare.cxx); lines offset by a few tracks.
 //   error: sigma^2 = [sum w^2_R (1-e)^2 + max(sum w^2_T - sum w^2_R, 0) e^2] / D^2 (approximate for reco-binned N[R]/N[T]).
@@ -78,9 +79,18 @@ void plot_reco_eff_ntrk_in_pt_eta_bins(bool tight_WP = true, bool with_sf = true
             if (den[k]->GetYaxis()->GetBinLowEdge(j) != den[0]->GetYaxis()->GetBinLowEdge(j)) throw std::runtime_error("eta axes differ");
     }
     TAxis* A = den[0]->GetYaxis();
-    const int npt = pt.size() - 1, neta = A->GetNbins(), nsplit = (neta + 1) / 2;
-    const int col[5] = {kBlack, kRed + 1, kBlue + 1, kGreen + 2, kOrange + 7};
-    const int mrk[5] = {20, 21, 22, 23, 33};
+    const int npt = pt.size() - 1, neta = A->GetNbins();
+    // barrel / endcap grouping at |eta^pair| = 1 (USER 2026-12-16): must be a cell edge of the canonical axis
+    const double kBarrelEdge = 1.0;
+    bool edge_ok = false;
+    for (int j = 1; j <= neta + 1; ++j) edge_ok |= std::fabs(std::fabs(A->GetBinLowEdge(j)) - kBarrelEdge) < 1e-4;
+    if (!edge_ok) throw std::runtime_error("|eta^pair| = 1 is not an edge of the eta^pair axis");
+    std::vector<int> grp(neta), slot(neta);   // row (0 barrel, 1 endcap), position within the row
+    int nrow[2] = {0, 0};
+    for (int j = 0; j < neta; ++j) { grp[j] = std::fabs(A->GetBinCenter(j + 1)) < kBarrelEdge ? 0 : 1; slot[j] = nrow[grp[j]]++; }
+    const int col[6] = {kBlack, kRed + 1, kBlue + 1, kGreen + 2, kOrange + 7, kMagenta + 1};
+    const int mrk[6] = {20, 21, 22, 23, 33, 34};
+    if (nrow[0] > 6 || nrow[1] > 6) throw std::runtime_error("more than 6 eta^pair cells in a row");
 
     auto graph = [&](int ipt, int ieta, double dx) {
         auto* g = new TGraphErrors();
@@ -111,8 +121,8 @@ void plot_reco_eff_ntrk_in_pt_eta_bins(bool tight_WP = true, bool with_sf = true
             std::vector<TGraphErrors*> gs;
             double lo = 10, hi = -10;
             for (int j = 0; j < neta; ++j) {
-                const int s = j % nsplit;
-                gs.push_back(graph(ipt, j + 1, 14.0 * (s - 2)));
+                const int s = slot[j];
+                gs.push_back(graph(ipt, j + 1, 14.0 * (s - 0.5 * (nrow[grp[j]] - 1))));
                 auto* g = gs.back();
                 for (int i = 0; i < g->GetN(); ++i) {
                     lo = std::min(lo, g->GetY()[i] - g->GetEY()[i]); hi = std::max(hi, g->GetY()[i] + g->GetEY()[i]);
@@ -130,16 +140,19 @@ void plot_reco_eff_ntrk_in_pt_eta_bins(bool tight_WP = true, bool with_sf = true
                 fr->GetXaxis()->SetNdivisions(505); fr->GetYaxis()->SetTitleOffset(1.35);
                 auto* lg = new TLegend(0.16, 0.70, 0.97, 0.88);
                 lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextSize(0.043); lg->SetNColumns(2);
-                for (int j = row * nsplit; j < std::min(neta, (row + 1) * nsplit); ++j) {
-                    const int s = j % nsplit;
+                for (int j = 0; j < neta; ++j) {
+                    if (grp[j] != row) continue;
+                    const int s = slot[j];
                     auto* g = gs[j];
                     g->SetMarkerStyle(mrk[s]); g->SetMarkerColor(col[s]); g->SetLineColor(col[s]); g->SetMarkerSize(1.0);
                     g->SetBit(TGraph::kClipFrame); g->Draw("LP same");
                     lg->AddEntry(g, Form("%.4g < #eta^{pair} < %.4g", A->GetBinLowEdge(j + 1), A->GetBinUpEdge(j + 1)), "lpe");
                 }
                 lg->Draw();
-                TLatex tp; tp.SetNDC(); tp.SetTextFont(42); tp.SetTextSize(0.053);
-                tp.DrawLatex(0.17, 0.92, Form("%.3g < p_{T}^{pair} < %.3g GeV", pt[ipt - 1], pt[ipt]));
+                TLatex tp; tp.SetNDC(); tp.SetTextFont(42); tp.SetTextSize(0.042);
+                tp.DrawLatex(0.14, 0.92, Form("%.3g < p_{T}^{pair} < %.3g GeV, %s", pt[ipt - 1], pt[ipt],
+                                              row == 0 ? "|#eta^{pair}| < 1"
+                                                       : Form("1 < |#eta^{pair}| < %.3g", A->GetBinUpEdge(neta))));
             }
         }
         const std::string png = out + Form("eps_vs_ntrk_pt%02d_%02d.png", first, last);

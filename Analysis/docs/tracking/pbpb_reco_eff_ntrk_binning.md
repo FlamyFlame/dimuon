@@ -44,6 +44,24 @@ the D18 full-range N_trk weight (data FCal 0–80 %, MC no centrality cut).
    requested. No HIJING muons (truth-seeded Pythia pairs only). Never re-invent pT / η^pair / m axes. Binning change only after
    user approval (step 4 gate).
 
+8. **MAIN PROCEDURE = 2+1D (USER 2026-12-16, D-2p1, Pb+Pb only; pp unaffected).** Given the large statistical fluctuations of the
+   overlay-derived 3+1D cells and the negligible m_μμ dependence (R8), the Pb+Pb reco efficiency is m-INTEGRATED: ε_k(pT, η^pair)
+   = Σ_m N[R]/Σ_m N[T] (D11 numerator) per N_trk class, ln-pT interpolated. The m-binned 3+1D becomes a SYSTEMATIC variation.
+   (crossx still reads the 3+1D `_sf_` products until a propagation is requested.)
+9. **N_trk-SMOOTHED 2+1D (study, 2026-12-16, "smooth"; to be compared with plain 2+1D by closure).** Factorized because the
+   (pT, η^pair, N_trk-class) cells lack the statistics for a smoothing in N_trk per (pT, η^pair) cell:
+   (a) η^pair-integrated, per fine reco pT bin i (pair_pt_reco_effcy_bins): ε(i, N) = N[R]/N[T] in 100-track N_trk bins over the
+       full class range; HINGE fit ε_s(i, N) = a_i for N < N0, a_i − b_i (N − N0) above, N0 SHARED by all pT bins (one joint
+       weighted-LS fit: scan N0, (a_i, b_i) linear LS at each N0; USER 2026-12-16), GoF per pT bin.
+   (b) η^pair shape per (pT bin i, N_trk class k), NOT smoothed: r(η | i, k) = ε_k(i, η)/ε_k(i), ε_k(i) = Σ_η N[R]/Σ_η N[T] of the
+       SAME class → Σ_η N[T](i,η,k) ε_k(i,η)/Σ_η N[T](i,η,k) = ε_k(i): r is a pure shape, normalization from (a). (Exact up to cells with T > 0, R = 0 or T = 0, R > 0 (D11 migration-in), where r := 1;
+       negligible at the current statistics.)
+   (c) node value ε_n(i, η, N, k) = ε_s(i, N) · r(η | i, k); per pair: N = its OWN ntrk_HItight (continuous), k = its class;
+       ln-pT interpolation between the same N[R]-weighted ln-pT nodes as plain 2+1D (only the node values differ), fallback
+       r := 1 for an empty (i, η, k) cell, floor kMinEff, cap 1.
+   Normalization check: per (i, k), Σ_T ε_n / Σ_T 1 = ⟨ε_s(i, N)⟩_k, which equals ε_k(i) up to the smoothing residual
+   (= what the strict closure measures).
+
 ## Autonomy Contract
 None (step 4 is gated on user approval).
 
@@ -69,6 +87,17 @@ None (step 4 is gated on user approval).
   `reco_eff/backup_ctr_occupancy_20261207/` (originals stay: crossx reads them) and MOVE of the plot dirs
   `plots/reco_eff_pair/tight/ctr*` to `plots/reco_eff_pair/backup_ctr_occupancy_20261207/`.
 
+- DD7 (USER 2026-12-16): Pb+Pb reco eff MAIN = 2+1D m-integrated (§8); 3+1D m-binned = systematic. pp unaffected. Reason: overlay
+  3+1D cells statistics-limited (R4/R8 Jensen excess up to +10 %), m dependence ≲ 4.5 % (≤ 8 % top class, R8).
+- DD8 (USER 2026-12-16): N_trk smoothing = hinge with ONE shared break N0 (fit to 100-track bins, not to the 10 class points);
+  smoothed part evaluated at the pair's own N_trk; η^pair shape from the 10 canonical classes (§9).
+- DD9 (2026-12-16): the smoothed-vs-plain closure needs all classes at once (the fit spans N_trk) → NEW all-class filler
+  `fill_overlay_reco_eff_ntrk_smooth_closure.C` (does not touch the per-class closure filler the rerun session runs); nom prior only;
+  views on the canonical coarse pT (pair_pt_coarse_bins) × coarse η^pair × N_trk class.
+- DD10 (USER 2026-12-16): per-N_trk-class plot subdirectories move from `reco_eff_pair/<wp>/ntrk<lo>_<hi>/` to
+  `reco_eff_pair/<wp>/ntrk_binned/ntrk<lo>_<hi>/` (PairRecoEffSample::PlotDir, class_kind ntrk); ntrk_dependence_pt_eta η^pair lines
+  regrouped barrel |η^pair| < 1 / endcap 1–2.2 (signed coarse cells kept, from pair_eta_proj_ranges_coarse_incl_gap).
+
 ## Implementation Plan
 1. Study filler + plotters (steps 1–2), D18 weight. — DONE 2026-12-07
 2. Binning proposal (step 3) from the cell-statistics census + ε(N_trk) shape. — DONE, → USER (R2)
@@ -77,6 +106,12 @@ None (step 4 is gated on user approval).
    (fill_pbpb_data_pair_eta_smoothness.C, 4 years + combine); driver recoeff stage (DD3, DD5); /review-analysis-code (§2–§6).
    (b) backup (DD6); (c) run: data target, driver STAGES=recoeff; independent check vs study; (d) N_trk-vs-centrality comparison
    plot; /review-plot; (e) docs + commit.
+
+5. (2026-12-16, user) (a) record DD7; (b) ntrk_dependence_pt_eta barrel/endcap grouping + PlotDir ntrk_binned (DD10);
+   (c) new-skim status of the N_trk-dependence plots (rerun doc `hijing_overlay_full_rerun_20261215.md` regenerates them);
+   (d) §9 smoothed 2+1D: filler (split + strict, bootstrap) + plotter (closure smooth vs plain 2+1D; N_trk dependence in pT
+   subplots, in η^pair subplots, per-pT-bin subdirs) → /review-analysis-code (§8, §9), /review-plot; stat-uncertainty report.
+   Final numbers on the NEW skim/weights (frozen20261215_sumkde_full) once the rerun session delivers them; dev/test on the old.
 
 ## Progress Log
 ### 2026-12-07 steps 1–3 (study; diagnosis plots, DD2)
@@ -174,6 +209,27 @@ None (step 4 is gated on user approval).
 - /review-analysis-code APPROVED it.1 (`.claude/logs/review-analysis-code-20261215-131959-ntrk-merged-class-closure.md`; INFO applied after: edge
   self-check of the requested ranges, plain-text txt labels — numbers unchanged). /review-plot APPROVED it.1
   (`.claude/logs/review-plot-20261215-131959-ntrk-merged-class-closure.md`, INFO only). Results → R9.
+
+### 2026-12-16 Implementation Plan 5 (session "hijing overlay reco eff smoothing")
+- (a) DD7 recorded (§8). (b) DD10: `pair_reco_eff_sample_cfg.h` PlotDir → `<wp>/ntrk_binned/ntrk<lo>_<hi>/` for class_kind ntrk; the 10
+  existing class dirs MOVED to `plots/reco_eff_pair/tight/ntrk_binned/`; `plot_reco_eff_ntrk_in_pt_eta_bins.cxx` rows = barrel
+  (|η^pair| < 1, 3 cells) / endcap (6 cells), edge 1 checked against the canonical axis; re-rendered on the CURRENT (old-skim) products.
+- (c) New-skim status (2026-12-16 ~17:00): NOT updated — the rerun (`hijing_overlay_full_rerun_20261215.md`) is at its NTP step (3 Condor
+  jobs left), weights tag frozen20261215_sumkde_full not derived yet; its step 5 reruns plot_reco_eff_ntrk_in_pt_eta_bins + the study
+  plots (pair-pT bins) on the new inputs.
+- (d) NEW `fill_overlay_reco_eff_ntrk_smooth_closure.C` (all classes, 100 s) + `plot_overlay_reco_eff_ntrk_smooth_closure.cxx`. TEST on the
+  OLD inputs (b0to12 NTP, frozen20261125): plain2D == the per-class ptfine2D_interp `_with2D` closure per cell to 7.5e-15 (all 10 classes).
+  Hinge fit (full sample) N0 = 765 ± 71 (bootstrap), χ²/ndf 24.6/31 … 53.6/27 over the 15 pT bins; split half N0 = 810.
+  Integrated closure split plain 1.0046 / smooth 1.0074; strict 1.0001 / 1.0019; per class strict smooth 0.990–1.012 (hinge residual).
+  ε relative bootstrap rms (full sample, median over (pT fine, η) cells) plain → smooth: 0.056 → 0.055 ([0,450)) … 0.141 → 0.136 (> 2549);
+  η-integrated level 0.016–0.047 → 0.008–0.021. → the unsmoothed η shape (step 2) keeps the cell-level statistical uncertainty
+  essentially unchanged (−3…−6 %); step 3 (interpolation) does not change it (same nodes).
+- /review-analysis-code APPROVED it.2 (`.claude/logs/review-analysis-code-20261216-174127-ntrk-smooth-2p1-closure.md`). it.1 WARNINGs:
+  fit-point σ ignored the D11 migration-in (R\T) term → σ² = Σ_{R∩T} w²(1−e)² + Σ_{T\R} w²e² + Σ_{R\T} w²: Σχ² 557/446 → 452/446,
+  per pT bin 17.8/28 … 45.5/29 (the hinge describes ε(N) in 100-track bins); clipped endcap titles fixed. Rerun (old inputs): N0 = 765 ± 77
+  (full), 815 (split half); integrated split plain 1.0046 / smooth 1.0107, strict 1.0001 / 1.0039.
+- → USER (reviewer it.1 #1, model not code): strict smooth per class 1.0076 ± 0.0038 [0,450), 0.9897 ± 0.0038 [450,900), 1.0133 [1550,1800),
+  1.0118 [2250,2550) (plain ≤ 0.2 %): ±1 % class-level residual of the shared-N0 hinge (ε already falls below N0 ≈ 765; hard kink too rigid).
 
 ## Results & Observations
 ### R9 — MERGED N_trk study classes [1800, 2250) and [2250, ∞), 3+1D and 2+1D, vs the current classes (2026-12-15 (b)) → USER
@@ -358,6 +414,10 @@ inside the N_trk classes, fewer classes at high N_trk, or a minimum-N_eff cell r
 ## Remaining Work
 
 ## Latest Stage
+2026-12-16 (session "hijing overlay reco eff smoothing"): Implementation Plan 5 (DD7–DD10, §8–§9). Files: NEW
+`plotting_codes/reco_effcy/reco_binned/fill_overlay_reco_eff_ntrk_smooth_closure.C`, NEW `plot_overlay_reco_eff_ntrk_smooth_closure.cxx`;
+edit `plot_reco_eff_ntrk_in_pt_eta_bins.cxx`, `pair_reco_eff_sample_cfg.h` (PlotDir). Inputs: NTP pair tree + OverlayEvGeo (D18);
+new skim pending (rerun session at NTP stage, 2026-12-16 ~08:00).
 2026-12-15 (b) DONE (R9; code + plot reviews APPROVED) → USER: keep 10 classes or merge (nothing propagated). MERGED N_trk CLASSES (user: "combine 1800-2000 with 2000-2250, and 2250-2550 with 2550-inf; one 3+1D
 with m bins, one 2+1D m integrated; compare the closure against the current 2+1D and 3+1D in the relevant N_trk bins"). STUDY variant
 (binning rule 4: opt-in + suffixed; the canonical PbPbRecoEffNtrkBins.h edges are NOT changed). Plan: (1) closure filler new trailing

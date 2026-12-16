@@ -81,7 +81,7 @@ QA plots: `plotting_codes/overlay_full_sample_qa/`, tracking `hijing_overlay_pbp
 - Pair reco eff EVENT CLASSES (user 2026-12-07, `docs/tracking/pbpb_reco_eff_ntrk_binning.md`): N_trk^{HI Tight} VALUE classes
   (`MuonObjectsParamsAndHelpers/PbPbRecoEffNtrkBins.h`: 0, 450, 900, 1100, 1300, 1550, 1800, 2000, 2250, 2550, ∞; pair-level
   `ntrk_HItight`, no centrality cut) = NOMINAL, sample key `overlay_ntrk`, products `..._full_ntrk<lo>_<hi>`, plots
-  `reco_eff_pair/tight/ntrk<lo>_<hi>/`, weights tag `PbPbRecoEffNtrk::kWeightsTag` (full-range N_trk weight; enforced), truth-binned legs
+  `reco_eff_pair/tight/ntrk_binned/ntrk<lo>_<hi>/` (DD10, 2026-12-16), weights tag `PbPbRecoEffNtrk::kWeightsTag` (full-range N_trk weight; enforced), truth-binned legs
   written by the migration filler. The occupancy-centrality key `overlay` (`_ctr<lo>_<hi>`) is FROZEN (the current Pb+Pb crossx reads
   its `_sf_` products) — entry-point argument `binning = "ctr"`. Trigger efficiencies stay centrality-binned.
   - ε vs N_trk class differential in pair pT (columns, reco-eff axis) × η^pair (lines), 4 pT bins per PNG, reco-binned m-integrated SF_2024:

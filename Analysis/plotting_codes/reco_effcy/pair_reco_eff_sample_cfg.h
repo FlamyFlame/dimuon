@@ -143,7 +143,9 @@ struct PairRecoEffSample {
             return plots_root + "pp24_reco_effcy_plots/" + wp + "/"
                  + (view == "truth_binned" ? std::string("applied/")
                                            : "signal_region/all_os/" + (rw_version.empty() ? "" : rw_version + "/") + view + "/");
-        return plots_root + "reco_eff_pair" + ctr_tag_plot_suffix + "/" + wp + "/" + ctr_tag.substr(1) + "/" + view + "/";
+        // N_trk classes: one subdirectory per class under ntrk_binned/ (DD10, docs/tracking/pbpb_reco_eff_ntrk_binning.md, 2026-12-16)
+        return plots_root + "reco_eff_pair" + ctr_tag_plot_suffix + "/" + wp + "/" + (class_kind == "ntrk" ? "ntrk_binned/" : "")
+             + ctr_tag.substr(1) + "/" + view + "/";
     }
 };
 
