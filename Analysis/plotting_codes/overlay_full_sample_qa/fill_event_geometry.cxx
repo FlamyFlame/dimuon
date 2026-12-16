@@ -182,14 +182,18 @@ void fill_event_geometry(std::string mode, std::string input, std::string out_fi
         if (ch.Add(path.c_str()) != 1) throw std::runtime_error("cannot add " + path);
     } else {
         // entries read once per file WITH RETRIES (transient BNL xrootd "[3012] Internal timeout", 2026-12-16) and handed to the chain
-        for (const auto& [p, key] : mc_files) {
-            Long64_t n = -1;
+        // (4 xrootd attempts, then the /pnfs NFS path of the same file, as PythiaAlgCoreT OpenRootFileWithRetry)
+        for (const auto& [p0, key] : mc_files) {
+            Long64_t n = -1; std::string p = p0;
+            const size_t pn = p0.find("//pnfs/");
             for (int a = 0; a < 6 && n < 0; ++a) {
+                if (a >= 4 && pn != std::string::npos) p = p0.substr(pn + 1);
                 std::unique_ptr<TFile> f(TFile::Open(p.c_str(), "READ"));
                 TTree* t = (f && !f->IsZombie()) ? dynamic_cast<TTree*>(f->Get("HeavyIonD3PD")) : nullptr;
-                if (t) n = t->GetEntries(); else { std::cout << "open retry " << a + 1 << ": " << p << std::endl; gSystem->Sleep(15000 * (a + 1)); }
+                if (t) n = t->GetEntries(); else { std::cout << "open retry " << a + 1 << ": " << p << std::endl; gSystem->Sleep(15000 * (a % 4 + 1)); }
             }
-            if (n <= 0) throw std::runtime_error("cannot open (after retries) or 0 entries: " + p);
+            if (n <= 0) throw std::runtime_error("cannot open (after retries) or 0 entries: " + p0);
+            if (p != p0) std::cout << "xrootd door refused, reading over NFS: " << p << std::endl;
             if (ch.Add(p.c_str(), n) != 1) throw std::runtime_error("cannot add " + p);
             file_key.push_back(key);
         }
