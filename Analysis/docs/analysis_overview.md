@@ -236,7 +236,7 @@ truth η^pair prior: no reweighting (unsuffixed file = **nominal**, R_AA input),
 **Decision (user 2026-12-16): NO η^pair reweighting of the reconstruction efficiency, neither pp nor Pb+Pb.** The
 systematic data/MC η^pair shape difference sits in the gap areas, whose muons are already cut away, so it does not
 affect the analysis; in the η^pair regions studied there is no systematic difference, only statistical fluctuations,
-which a reweighting factor would carry into the result (`pp_reco_eff_pair_eta_reweighting.md` §Decision 2026-12-16). The ε^reco η^pair axis stays the canonical
+which a reweighting factor would carry into the result. The within-cell shape **systematic** below is kept (`pp_reco_eff_pair_eta_reweighting.md` §Decision 2026-12-16). The ε^reco η^pair axis stays the canonical
 coarse one even though the single-muon gap windows carve narrow holes into η^pair inside some coarse
 cells (user decision 2026-10-13, option A): the coarse-cell yield is correct only as far as MC models
 the within-cell reco η^pair shape, so a **within-cell η^pair shape systematic** is assigned — reweight

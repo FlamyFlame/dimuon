@@ -15,8 +15,8 @@ Consequences: the unsuffixed (no-reweighting) ε^{reco,SF} and crossx are nomina
 `pp_crossx_propagation_202611.md` D2's "will likely change to a reweighted version". `rw_smooth` / `rw_interp` /
 `rw_pspline` stay as studies; no code or output changes. The Physics Procedure below describes those studies, not the
 nominal. D11 (migration-in in the numerator) is unaffected. Open items on choosing / refining a weight (R7b, R9, R10)
-are moot. Not decided here: the within-cell η^pair shape systematic (`pair_reco_eff_bin_by_bin_reco_binned.md` §3d,
-also in the IntNote).
+are moot. **KEPT (user 2026-12-16):** the within-cell η^pair shape systematic (`pair_reco_eff_bin_by_bin_reco_binned.md`
+§3d, also in the IntNote); its reweighting only estimates the uncertainty and does not correct the nominal.
 
 ## Objective
 User 2026-11-23: the split closure with the data-like prior (F4/F8) shows that the data and Pythia have different η^pair shapes
