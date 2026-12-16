@@ -541,7 +541,7 @@ void ReportAcceptance(const char* label, const FillCounts& fc) {
 
 // overlay_year: HIJING-overlay conditions year of the second sample -- 24 (default) = the pbpb24
 // test sample, 23 = the _pbpb23 one (FullSimSampleType.h); directory and label move together.
-// overlay_test_sample = false (DEFAULT): the HIJING-overlay FULL production (config set b0to12, Pb+Pb 2024); true: the legacy TEST
+// overlay_test_sample = false (DEFAULT): the HIJING-overlay FULL production (config set b0to12p, Pb+Pb 2024); true: the legacy TEST
 // sample of `overlay_year` (24 or 23). Output names carry the sample, so FULL / TEST / year never overwrite each other (audit N6).
 void plot_muon_truth_q_eta_spectrum(int overlay_year = 24, bool overlay_test_sample = false) {
     gROOT->SetBatch(true);

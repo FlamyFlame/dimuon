@@ -16,10 +16,10 @@
 //   "pp_full"  pp24 Pythia fullsim FULL sample -- the applied eps_reco. Every path, file name and
 //              canvas text is EXACTLY what the pp24 macros used before this header existed.
 //   "pp"       pp24 TEST sample (truth-binned product/plot only, as before).
-//   "overlay"  Pythia8 + HIJING overlay FULL production (Pb+Pb 2024 conditions, config set b0to12 ONLY;
+//   "overlay"  Pythia8 + HIJING overlay FULL production (Pb+Pb 2024 conditions, config set b0to12p (D25, since 2026-12-16);
 //              user decision D39 2026-11-11), ONE FCal centrality bin `ctr_bin` of PbPbBaseClass's "default"
 //              binning (index 0 = 0-5 %, 1 = 5-10 %, ...). Inputs = the config-set NTuple-processing / RDF
-//              files (..._no_data_resonance_cuts_cfgset_b0to12.root); product label
+//              files (..._no_data_resonance_cuts_cfgset_b0to12p.root); product label
 //              hijing_overlay_pbpb24_full_ctr<lo>_<hi>.
 //              TODO (D39a, future agent): deliver every centrality bin over 0-80 % (loop ctr_bin).
 //   "overlay_ntrk"  the SAME FULL production, bin index = an N_trk^{HI Tight} EVENT CLASS (PbPbRecoEffNtrkBins.h; NOMINAL Pb+Pb

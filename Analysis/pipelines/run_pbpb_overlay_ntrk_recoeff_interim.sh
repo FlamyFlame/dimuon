@@ -4,7 +4,8 @@
 # Standalone N_trk-binned Pb+Pb reco-eff production (docs/tracking/pbpb_reco_eff_ntrk_binning.md step 4c): the driver
 # run_pbpb_overlay_mc_efficiencies.sh recoeff stage, per N_trk class, with OVERLAY_EVGEO_WEIGHT = PbPbRecoEffNtrk::kWeightsTag.
 # (The driver itself is updated once the sibling session's uncommitted edits to it are committed.)
-# Phases: data (rw target 23-26 + combine) -> compile -> per class (3 classes in parallel). Ends with a DONE / FATAL line.
+# Phases: data (rw target 23-26 + combine; SKIP_DATA=1 to reuse) -> compile -> per class (3 classes in parallel): migration, truth-binned,
+# reco-binned, SF_2024 cells + with_sf reco-binned (crossx input), plots, strict + split closures. Ends with a DONE / FATAL line.
 set -u
 A=/usatlas/u/yuhanguo/workarea/dimuon_codes/Analysis; RE=$A/plotting_codes/reco_effcy
 L=$A/pipelines/logs_pbpb_overlay_eff/$(date +%Y%m%d_%H%M%S)_ntrk_recoeff; mkdir -p $L
@@ -31,7 +32,7 @@ fi
 for m in bin_migration/fill_overlay_fullsim_pair_bin_migration.C build_overlay_fullsim_pair_reco_eff.C plot_overlay_fullsim_pair_reco_eff.cxx \
          reco_binned/build_overlay_fullsim_pair_reco_eff_reco_binned.C reco_binned/plot_overlay_fullsim_pair_reco_eff_reco_binned.cxx \
          bin_migration/plot_overlay_fullsim_pair_bin_migration.cxx reco_binned/fill_overlay_fullsim_reco_eff_split_closure.C \
-         reco_binned/plot_overlay_fullsim_reco_eff_split_closure.cxx; do
+         reco_binned/plot_overlay_fullsim_reco_eff_split_closure.cxx reco_binned/fill_overlay_fullsim_pair_reco_sf_cells.C; do
   run $RE/$(dirname $m) compile_$(basename $m) -e ".L $(basename $m)+" || fail "compile $m"; done
 touch $L/.compiled
 # 3. per class
@@ -40,6 +41,10 @@ one(){ local k=$1
   run $RE truth_build_$k "build_overlay_fullsim_pair_reco_eff.C+(24, $k, \"\", \"\", false, \"ntrk\")" || return 1
   run $RE truth_plot_$k "plot_overlay_fullsim_pair_reco_eff.cxx+(24, $k, true, \"\", false, \"ntrk\")" || return 1
   run $RE/reco_binned rb_build_$k "build_overlay_fullsim_pair_reco_eff_reco_binned.C+(24, $k, \"\", \"\", false, false, \"ntrk\")" || return 1
+  # SF_2024 product = the one the Pb+Pb crossx reads (RDFBasedHistFillingPbPb.cxx; crossx_raa_propagation_20261210.md step 1; in this
+  # script since 2026-12-16, was a scratch script): SF cells from the NTP pair tree, then the with_sf reco-binned build
+  run $RE/reco_binned sf_fill_$k "fill_overlay_fullsim_pair_reco_sf_cells.C+(24, $k, \"ntrk\")" || return 1
+  run $RE/reco_binned sf_build_$k "build_overlay_fullsim_pair_reco_eff_reco_binned.C+(24, $k, \"\", \"\", false, true, \"ntrk\")" || return 1
   run $RE/reco_binned rb_plot_$k "plot_overlay_fullsim_pair_reco_eff_reco_binned.cxx+(24, $k, true, \"\", false, \"ntrk\")" || return 1
   run $RE/bin_migration mig_plot_$k "plot_overlay_fullsim_pair_bin_migration.cxx+(24, $k, true, \"\", false, \"ntrk\")" || return 1
   for st in true false; do

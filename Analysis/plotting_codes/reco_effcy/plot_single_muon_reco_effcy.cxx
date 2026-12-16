@@ -61,7 +61,7 @@ void plot_single_muon_reco_effcy(
     // The SAME switch fixes the isospin treatment upstream (FullSimSampleType.h) -- one switch,
     // input path and isospin weight cannot drift apart.
     // pp mode only: the HIJING overlay picks its production by MODE (D39, 2026-11-11): "overlay" = the
-    // FULL production (config set b0to12, ..._cfgset_b0to12_single_muon.root), "overlay_test" = the
+    // FULL production (config set b0to12p, ..._cfgset_b0to12p_single_muon.root), "overlay_test" = the
     // LEGACY test sample; is_test_sample is ignored there.
     bool is_test_sample = true,
     // HIJING-overlay conditions year (overlay modes only): 24 (default; the only year of the FULL
@@ -93,7 +93,7 @@ void plot_single_muon_reco_effcy(
         // never disagree about the conditions year.
         const std::string label = FullSimSampleLabel(FullSimSampleType::hijing, overlay_year);
         data_dir   = FullSimSampleInputDir(FullSimSampleType::hijing, overlay_is_test, overlay_year);
-        // NTuple-processing single_muon mode: TEST ..._single_muon.root, FULL ..._cfgset_b0to12_single_muon.root
+        // NTuple-processing single_muon mode: TEST ..._single_muon.root, FULL ..._cfgset_b0to12p_single_muon.root
         input_file = FullSimOverlayNtpFile(overlay_is_test, overlay_year, "", false, "_single_muon");
         plot_dir_base = data_dir + "plots/" + label + "_single_muon_reco_effcy/";
         sample_label = "Pythia fullsim HIJING overlay";

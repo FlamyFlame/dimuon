@@ -34,7 +34,7 @@
 #     mc_trig_single_muon_mupt4 -> ..._mc_trig_cfgset_<SET>_kin<k>_mupt4_single_muon.root
 #     mc_trig_pair -> ..._mc_trig_cfgset_<SET>_kin<k>.root
 #     reco_seeded -> ..._reco_seeded_cfgset_<SET>_kin<k>.root
-#   Production chains read config set b0to12 ONLY (FullSimOverlayProductionConfigSet), hadded over the six slices
+#   Production chains read config set b0to12p (D25, since 2026-12-16) (FullSimOverlayProductionConfigSet), hadded over the six slices
 #   by hadd_pythia_fullsim_overlay_full_sample.sh MODE SET.
 #   KIN  = pT-hat slice index 0-5 (optional; output suffix _kin<k>, hadd the six afterwards)
 # Env: OVERLAY_FARM_RECORD (farm record basename, default the live merging-record.txt; a frozen copy fixes the input),

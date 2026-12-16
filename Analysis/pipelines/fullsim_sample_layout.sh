@@ -21,12 +21,12 @@
 #     plots/  backup/  logs/
 #
 # Sample keys (dr_correction_sample_cfg.h::GetDrCorrSample): pp | pp_full | overlay | overlay_test | noovl.
-#   overlay      = the HIJING-overlay FULL production (D39, 2026-11-11; config set b0to12 ONLY), Pb+Pb 2024:
+#   overlay      = the HIJING-overlay FULL production (D39, 2026-11-11; config set b0to12p since 2026-12-16, D25), Pb+Pb 2024:
 #                  pythia_fullsim_hijing_overlay_full_sample/   label hijing_overlay_pbpb24_full   (OVERLAY_YEAR must be 24)
 #   overlay_test = the LEGACY test samples; OVERLAY_YEAR (env, default 24) = the conditions year:
 #     24 -> pythia_fullsim_hijing_overlay_test_sample/         label hijing_overlay_pbpb24
 #     23 -> pythia_fullsim_hijing_overlay_test_sample_pbpb23/  label hijing_overlay_pbpb23
-# fullsim_overlay_ntp_set_suffix KEY -> "_cfgset_b0to12" (overlay) | "" (overlay_test) = FullSimOverlayNtpSetSuffix.
+# fullsim_overlay_ntp_set_suffix KEY -> "_cfgset_b0to12p" (overlay) | "" (overlay_test) = FullSimOverlayNtpSetSuffix.
 
 FULLSIM_DATA_ROOT="/usatlas/u/yuhanguo/usatlasdata"
 : "${OVERLAY_YEAR:=24}"
@@ -88,7 +88,7 @@ fullsim_overlay_ntp_label() {
 # overlay key -> config-set token of the NTuple-processing output (FullSimOverlayNtpSetSuffix)
 fullsim_overlay_ntp_set_suffix() {
   case "$1" in
-    overlay)      echo "_cfgset_b0to12" ;;
+    overlay)      echo "_cfgset_b0to12p" ;;
     overlay_test) echo "" ;;
     *) echo "fullsim_sample_layout.sh: not an overlay key '$1'" >&2; return 1 ;;
   esac

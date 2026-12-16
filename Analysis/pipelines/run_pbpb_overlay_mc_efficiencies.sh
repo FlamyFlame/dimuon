@@ -6,7 +6,7 @@
 # modes mc_trig_single_muon_mupt4, mc_trig_pair, pair) and the RDF overlay hist filling (reco-eff closure legs).
 #
 # Sample (the ONE switch; FULL = production, TEST = legacy alternative):
-#   OVERLAY_KEY=overlay       HIJING-overlay FULL production, Pb+Pb 2024, config set b0to12   (DEFAULT)
+#   OVERLAY_KEY=overlay       HIJING-overlay FULL production, Pb+Pb 2024, config set b0to12p  (DEFAULT)
 #   OVERLAY_KEY=overlay_test  LEGACY test sample of OVERLAY_YEAR (24 | 23); only 0-5 % is populated (b = 0-5 fm)
 # All product / plot names come from the C++ tables (dr_correction_sample_cfg.h, pair_reco_eff_sample_cfg.h): FULL products carry
 # hijing_overlay_pbpb24_full_ctr<lo>_<hi>, TEST ones hijing_overlay_pbpb<yy>[_ctr<lo>_<hi>] -> they never overwrite each other.
@@ -34,9 +34,12 @@
 #            [FULL only] strict + split (MC prior, data-like eta^pair reweighting, D6/D7) closures + plots.
 #            PREREQUISITE of the split closure: the Pb+Pb data rw target (reco_binned/fill_pbpb_data_pair_eta_smoothness.C, 4 years +
 #            combine) -- checked before the stage.
-# Event-geometry weight tag PER STAGE (D29, USER 2026-12-07): trig / drfit / closure run with OVERLAY_EVGEO_WEIGHT =
-# OverlayEvGeo::kTrigTag (full-range N_trk weight); recoeff with the helper default (kDefaultTag, occupancy 0-50 %). Set here only:
-# an OVERLAY_EVGEO_WEIGHT inherited from the environment is refused.
+# Event-geometry weight tag: trig / drfit / closure run with OVERLAY_EVGEO_WEIGHT = OverlayEvGeo::kTrigTag (full-range N_trk weight;
+# since 2026-12-16 kTrigTag == kDefaultTag, ONE tag for every chain -- hijing_overlay_full_rerun_20261215.md). Set here only: an
+# OVERLAY_EVGEO_WEIGHT inherited from the environment is refused.
+# FULL reco efficiency (USER 2026-12-16): the centrality-class reco chain of the recoeff stage is LEGACY (results in legacy dirs, not
+# rerun) -> STAGES with recoeff is REFUSED for OVERLAY_KEY=overlay; the nominal FULL reco chain is the N_trk-class one
+# (pipelines/run_pbpb_overlay_ntrk_recoeff_interim.sh). recoeff stays for the TEST samples only.
 # Not run here: the Step-1 sanity fill (do_sanity; a pp validation study) and the Medium WP (not ported).
 # Env: CTR_BINS (default all PbPbBaseClass "default" bins FULL, "0" TEST), OVERLAY_YEAR (24).
 # Safety: one run at a time (flock); git provenance in $L/provenance.txt; every step's log is grepped for exceptions, aborts, ROOT
@@ -52,7 +55,7 @@ set -uo pipefail
 
 OVERLAY_KEY="${OVERLAY_KEY:-overlay}"
 OVERLAY_YEAR="${OVERLAY_YEAR:-24}"
-STAGES="${STAGES:-trig drfit closure recoeff}"
+STAGES="${STAGES:-trig drfit closure$([[ "${OVERLAY_KEY:-overlay}" == overlay_test ]] && echo " recoeff")}"
 case "$OVERLAY_KEY" in
   overlay)      CTR_BINS="${CTR_BINS:-0 1 2 3 4 5}"; IS_TEST=false
                 [[ "$OVERLAY_YEAR" == 24 ]] || { echo "FATAL: the FULL overlay production exists for Pb+Pb 2024 only" >&2; exit 1; } ;;
@@ -99,6 +102,7 @@ run(){ local d=$1 tag=$2; shift 2
 # fresh <file>: the product must exist and be newer than this run's start marker (a step that returned early leaves the old one)
 fresh(){ [[ -s "$1" && "$1" -nt "$START" ]] || fail "stale or missing product (not rewritten by this run): $1"; }
 has(){ [[ " $STAGES " == *" $1 "* ]]; }
+! $IS_TEST && has recoeff && { echo "FATAL: recoeff for the FULL overlay = the LEGACY centrality-class reco chain (user 2026-12-16); run pipelines/run_pbpb_overlay_ntrk_recoeff_interim.sh" >&2; exit 1; }
 # each ACLiC macro compiled ALONE in its own session (two macros in one session poison each other's dictionary payload);
 # only the macros of the selected stages
 compile(){ run "$1" "compile_${2%%.*}" -e ".L $2+"; }
@@ -143,7 +147,7 @@ LBL="$(fullsim_sample_label "$OVERLAY_KEY")" || fail "no label for $OVERLAY_KEY"
 EVGEO_TAG_TRIG="$( cd "$A/MuonObjectsParamsAndHelpers" && root -l -b -q -e '#include "OverlayEventGeometryWeight.h"' \
                    -e 'std::cout << "TRIGTAG=" << OverlayEvGeo::kTrigTag << std::endl;' 2>&1 | sed -n 's/^TRIGTAG=//p' || true )"
 [[ -n "$EVGEO_TAG_TRIG" ]] || fail "cannot resolve OverlayEvGeo::kTrigTag"
-echo "event-geometry weight tag: trig/drfit/closure = $EVGEO_TAG_TRIG, recoeff = helper default (D29)" >> "$L/provenance.txt"
+echo "event-geometry weight tag: trig/drfit/closure = $EVGEO_TAG_TRIG" >> "$L/provenance.txt"
 export OVERLAY_EVGEO_WEIGHT="$EVGEO_TAG_TRIG"   # trig, drfit, closure
 
 if has trig; then log "== trig"

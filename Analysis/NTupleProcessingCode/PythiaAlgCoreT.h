@@ -353,7 +353,7 @@ public:
     bool fullsim_farm_via_xrootd = false;
 
     // ---- HIJING-overlay FULL production: CONFIG-SET input (hijing_overlay_pbpb24_full_sample_ntp_qa.md) ----
-    // Non-empty = read the Pb+Pb-2024 FULL production as one config set ("b0to12" | "b12p",
+    // Non-empty = read the Pb+Pb-2024 FULL production as one config set ("b0to12" | "b0to12p" | "b12p",
     // FullSimSampleType.h OverlayPbPb24ConfigSet). Per (beam, slice) the chain holds every NTUP part of
     // every merge tid of the set's configs that is RECORDED in <input dir>/merging-record.txt (entries
     // verified == AOD events by the skim bookkeeping) with the recorded part count -- so a rerun picks up

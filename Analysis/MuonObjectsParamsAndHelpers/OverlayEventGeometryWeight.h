@@ -21,8 +21,8 @@
 //   centrality (percent, 0..99) = OverlayEvGeo::OccupancyCentrality(ntrk_HItight);
 // Event-level inputs: single muons -> ev_kin, ev_beam, ev_cfg_vtxz, ev_cfg_b, ev_w_vtxz, ev_ntrk_HItight (MuonPbPbExtra, files
 // written from 2026-11-26); pairs -> m1.ev_kin ... m1.ev_w_vtxz, ntrk_HItight (pair level).
-// Tags in use (pbpb_overlay_full_efficiencies.md D29, USER 2026-12-07): TRIGGER chain = kTrigTag (full domain), reco chain = kDefaultTag
-// (c050); run_pbpb_overlay_mc_efficiencies.sh exports OVERLAY_EVGEO_WEIGHT per stage.
+// Tags in use (USER 2026-12-16, hijing_overlay_full_rerun_20261215.md): kTrigTag == kDefaultTag == the full-range tag of the 2026-12-15
+// record for every chain (was D29: trigger full, reco c050); run_pbpb_overlay_mc_efficiencies.sh exports OVERLAY_EVGEO_WEIGHT per stage.
 // Switch: env OVERLAY_EVGEO_WEIGHT = unset (use the default tag) | <tag> | "off" (factor 1; only for the weight-derivation
 //         before/after views -- the FULL efficiency consumers (OverlayEventGeometryRDF.h, D26) throw on it).
 // Thread-safe after the first call (static local init; read-only tables; no TGraph in the event loop).
@@ -46,8 +46,8 @@
 namespace OverlayEvGeo {
 
 inline const char* kWeightDir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/hijing_overlay_event_geometry_weights/";
-inline const char* kTrigTag = "frozen20261125_sumkde_full";   // D29: full-range N_trk weight (ntp_qa D18) for every TRIGGER-efficiency product
-inline const char* kDefaultTag = "frozen20261125_sumkde";   // NTP of merging-record_frozen_20261125.txt; N_trk KDE of the summed MC (D14, 2026-12-02; was "frozen20261125" = per-b KDE sum)
+inline const char* kTrigTag = "frozen20261215_sumkde_full";   // TRIGGER chain: full-range N_trk weight (ntp_qa D18; 4 b incl. > 12 fm), NTP of merging-record_frozen_20261215.txt (b0to12p)
+inline const char* kDefaultTag = "frozen20261215_sumkde_full";   // = kTrigTag: ONE full-range tag for every chain (USER 2026-12-16, hijing_overlay_full_rerun_20261215.md); was frozen20261125_sumkde (c050) for the reco chain
 
 struct Tables {
     bool off = false;
@@ -59,13 +59,13 @@ struct Tables {
     std::vector<double> occN;                      // [c] = N_trk lower edge of percentile c+1 (descending)
 };
 
-// key of (pT-hat slice, beam, vertex-z config, b config) -- config set b0to12 ONLY (3 b intervals); any other index throws
-// (b0to12p has b = 3, which would alias onto another group in this base-3 encoding)
+// key of (pT-hat slice, beam, vertex-z config, b config) -- b config index 0..3 (b0to12p: 0-5, 5-9, 9-12, > 12 fm; base-4
+// encoding, 2026-12-16); any other index throws. Which b exist is fixed by the weights file's config set (CheckNtpFile).
 inline int Key(int kin, int beam, int z, int b)
 {
-    if (kin < 0 || kin >= 6 || beam < 0 || beam >= 4 || z < 0 || z >= 5 || b < 0 || b >= 3)
-        throw std::runtime_error("OverlayEvGeo::Key: index outside config set b0to12 (kin/beam/z/b)");
-    return ((kin * 4 + beam) * 5 + z) * 3 + b;
+    if (kin < 0 || kin >= 6 || beam < 0 || beam >= 4 || z < 0 || z >= 5 || b < 0 || b >= 4)
+        throw std::runtime_error("OverlayEvGeo::Key: index outside the overlay config space (kin/beam/z/b)");
+    return ((kin * 4 + beam) * 5 + z) * 4 + b;
 }
 
 inline const Tables& Get()

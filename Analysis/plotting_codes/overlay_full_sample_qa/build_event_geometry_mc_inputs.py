@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Input list for fill_event_geometry.cxx (MC side): the raw overlay NTUP parts of EXACTLY the datasets the
-# production NTP (set b0to12) read, each tagged with its (slice, beam, z, b) config group.
+# production NTP (set b0to12p) read, each tagged with its (slice, beam, z, b) config group.
 # Tracking doc: docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md (2026-11-16 event-geometry plan).
 #
 # Selection of datasets: groups present in the NTP's cfgset_counts; within a group the merging-record tids
@@ -12,12 +12,12 @@ import glob, os, re, sys
 import ROOT
 
 MC_DIR = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/"
-NTP = MC_DIR + "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12.root"
+NTP = MC_DIR + "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12p.root"
 NTP_DAY = "2026-11-12"   # LIVE-record NTPs only: the 2026-11-12 pass read the live record as of that day
 KIN_LO = [8, 14, 24, 40, 70, 125]                                      # PythiaAlgCoreT kinRanges
 BEAMS = ["pp", "pn", "np", "nn"]                                         # PythiaAlgCoreT beam_names
 ZTAGS = ["vtxz-71_2mm", "vtxz-28_5mm", "vtxz-4_8mm", "vtxz18_9mm", "vtxz61_6mm"]   # FullSimSampleType.h
-BTAGS = ["b0_5fm", "b5_9fm", "b9_12fm"]                                  # set b0to12 ("12+" never read)
+BTAGS = ["b0_5fm", "b5_9fm", "b9_12fm", "b12pfm"]                        # set b0to12p (b > 12 fm = the re-merged regenerated 12+, D25)
 XRD = "root://dcgftp.usatlas.bnl.gov:1096/"
 
 f = ROOT.TFile.Open(NTP)

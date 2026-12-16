@@ -7,7 +7,7 @@
 // b = 0 fm sample was found.
 //
 // INPUT = ntuple-processing OUTPUT only (provenance rule): config-set NTP pair files
-//   set A (b 0-5 / 5-9 / 9-12, 15 configs) and set B ("12+", b = 0 fm, 5 configs, OPTIONAL);
+//   set A = b0to12p (b 0-5 / 5-9 / 9-12 / > 12 fm, 20 configs; set B "12+" = obsolete b = 0 production, retired 2026-12-16);
 //   trees event_tree, cfgset_counts, muon_pair_tree_sign{1,2}. Data (d0/z0 only): Pb+Pb 2024
 //   nominal pair trees (IP cut already applied there -> compared inside the +-2 mm window only).
 // The sign trees are split by TRUTH charge (PythiaAlgCoreT::FillMuonPairTreePythia), so both are
@@ -15,7 +15,7 @@
 //
 // Weights (§3): weight = sigma*eff_filt(e8599) * r_iso / N(beam, slice) * w_z. Combined-z plots use
 // it as is (D1); per-z-config plots divide w_z out (weight / w_vtxz) so each z config is shown as
-// produced. Sets A and B are normalised independently -> "12+" is only ever its own series (§1, §8).
+// produced. Set A = all b of b0to12p, normalized per (beam, slice, b) with 1/4 each (D25; 2026-12-16).
 //
 // Run:  source /usatlas/u/yuhanguo/setup.sh
 //       cd Analysis/plotting_codes/overlay_full_sample_qa
@@ -66,8 +66,8 @@ template <class T> using RPtr = ROOT::RDF::RResultPtr<T>;
 const std::string kPlotArea = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/";
 const std::string kOutBase  = kPlotArea + "hijing_overlay_full_sample_qa/";
 const std::string kMCDir    = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/";
-const std::string kSetA     = kMCDir + "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12.root";
-const std::string kSetB     = kMCDir + "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b12p.root";
+const std::string kSetA     = kMCDir + "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12p.root";
+const std::string kSetB     = "";   // set B ("12+" = the obsolete b = 0 production) retired 2026-12-16: b > 12 fm is in set A (b0to12p)
 const std::string kDataDir  = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/pbpb_2024/";
 const std::vector<std::string> kDataFiles = {
     kDataDir + "muon_pairs_pbpb_2024_part1_single_mu4_mindR_0_02.root",
@@ -293,15 +293,15 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
 
     const auto filesA = Existing(SplitList(setA_files), "set A");
     if (filesA.empty()) throw std::runtime_error("plot_overlay_full_qa_kinematics: no set-A file found");
-    const auto filesB = Existing(SplitList(setB_files), "set B (\"12+\", b = 0 fm)");
-    if (filesB.empty()) printf("[ovqa] set B absent: every \"12+\" series is skipped in this run.\n");
+    if (!setB_files.empty()) throw std::runtime_error("plot_overlay_full_qa_kinematics: set B (\"12+\" = obsolete b = 0 production) is retired; b > 12 fm is part of set A (b0to12p, 2026-12-16)");
+    const std::vector<std::string> filesB;
     std::vector<std::string> filesAB = filesA; filesAB.insert(filesAB.end(), filesB.begin(), filesB.end());
 
     ParamsSet pms;
     const auto& ptb = pms.pair_pt_coarse_bins;        // canonical pair-pT axis (BLOCKING: single source)
     const int nptb = ParamsSet::N_COARSE_PAIR_PT_BINS;
     const int nZ = (int)OverlayPbPb24VtxZmm().size();
-    const int nB = (int)OverlayPbPb24BTags().size();   // 3 = "12+"
+    const int nB = (int)OverlayPbPb24BTags().size();   // 4 (index 3 = b > 12 fm)
     const int nK = (int)kSliceEdges.size() - 1;
     const int nBeam = (int)kBeams.size();
     const auto cents = CentClasses();
@@ -309,11 +309,11 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
     // ======================= event_tree =======================
     auto chEv = Chain(filesAB, {"event_tree"});
     ROOT::RDataFrame dfEv0(*chEv);
-    // set membership is checked, not assumed: set A must hold b in {0,1,2}, set B only "12+"
+    // set membership is checked, not assumed: set A (b0to12p) holds b in {0,1,2,3} (3 = b > 12 fm, re-merged regenerated 12+)
     {
         auto chA = Chain(filesA, {"event_tree"}); ROOT::RDataFrame dA(*chA);
-        const auto nbad = *dA.Filter("cfg_b < 0 || cfg_b > 2").Count();
-        if (nbad) throw std::runtime_error(Form("set A event_tree has %llu events with cfg_b outside {0,1,2}", nbad));
+        const auto nbad = *dA.Filter("cfg_b < 0 || cfg_b > 3").Count();
+        if (nbad) throw std::runtime_error(Form("set A event_tree has %llu events with cfg_b outside {0,1,2,3}", nbad));
         if (!filesB.empty()) {
             auto chB = Chain(filesB, {"event_tree"}); ROOT::RDataFrame dB(*chB);
             const auto nbadB = *dB.Filter("cfg_b != 3").Count();
@@ -354,7 +354,7 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
     // ---- vertex (b): combined reco z over the 5 z points, set A, w_z applied ----
     std::vector<RPtr<TH1D>> hz_comb;
     for (int iz = 0; iz < nZ; ++iz)
-        hz_comb.push_back(evV.Filter(Form("cfg_b < 3 && cfg_vtxz == %d", iz)).Histo1D({Form("h_zcomb_%d", iz), "", 180, -90., 90.}, "vtx_z", "weight"));
+        hz_comb.push_back(evV.Filter(Form("cfg_vtxz == %d", iz)).Histo1D({Form("h_zcomb_%d", iz), "", 180, -90., 90.}, "vtx_z", "weight"));
     std::vector<std::vector<RPtr<double>>> wsum_zb(nB, std::vector<RPtr<double>>(nZ));
     for (int ib = 0; ib < nB; ++ib) for (int iz = 0; iz < nZ; ++iz)
         wsum_zb[ib][iz] = dfEv.Filter(Form("cfg_b == %d && cfg_vtxz == %d", ib, iz)).Sum<double>("w_d");
@@ -368,7 +368,7 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
     // ---- other: per-beam fractions (set A) ----
     std::vector<RPtr<double>> wbeam; std::vector<RPtr<ULong64_t>> nbeam;
     for (int ibm = 0; ibm < nBeam; ++ibm) {
-        auto d = dfEv.Filter(Form("cfg_b < 3 && beam == %d", ibm));
+        auto d = dfEv.Filter(Form("beam == %d", ibm));
         wbeam.push_back(d.Sum<double>("w_d")); nbeam.push_back(d.Count());
     }
     // processed events per (kin, beam, z, b) for the cfgset_counts cross-check: one unweighted
@@ -408,16 +408,16 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
     auto Nb   = [](const Cnt& C, int k, int bm, int ib) { double s = 0; for (int z = 0; z < 8; ++z) s += C.v[k][bm][z][ib]; return s; };
     auto Nz   = [](const Cnt& C, int k, int bm, int iz) { double s = 0; for (int b = 0; b < 4; ++b) s += C.v[k][bm][iz][b]; return s; };
     dfP = dfP.Define("w_bnorm", [cntA, cntB, Nset, Nb](double w, int k, int bm, int ib) {
-                  const Cnt& C = (ib == 3) ? *cntB : *cntA;
+                  const Cnt& C = *cntA;
                   const double ns = Nb(C, k, bm, ib);
                   return ns > 0 ? w * Nset(C, k, bm) / ns : 0.; }, {"weight", "kin", "beam", "cfg_b"})
              .Define("w_znorm", [cntA, Nset, Nz](double w, int k, int bm, int iz) {
                   const double ns = Nz(*cntA, k, bm, iz);
                   return ns > 0 ? w * Nset(*cntA, k, bm) / ns : 0.; }, {"w_noz", "kin", "beam", "cfg_z"});
     // (kin, beam) cell membership of a b / z subset (set A counts for b 0-2 and z; set B for b = 3)
-    auto inCellsB = [cntA, cntB, Nb](int ib) { return [cntA, cntB, Nb, ib](int k, int bm) { return Nb(ib == 3 ? *cntB : *cntA, k, bm, ib) > 0; }; };
+    auto inCellsB = [cntA, Nb](int ib) { return [cntA, Nb, ib](int k, int bm) { return Nb(*cntA, k, bm, ib) > 0; }; };
     auto inCellsZ = [cntA, Nz](int iz) { return [cntA, Nz, iz](int k, int bm) { return Nz(*cntA, k, bm, iz) > 0; }; };
-    for (int ib = 0; ib < 4; ++ib) { int nc = 0; for (int k = 0; k < 6; ++k) for (int bm = 0; bm < 4; ++bm) nc += Nb(ib == 3 ? *cntB : *cntA, k, bm, ib) > 0; printf("[ovqa] b subset %d covers %d of 24 (slice, beam) cells\n", ib, nc); }
+    for (int ib = 0; ib < 4; ++ib) { int nc = 0; for (int k = 0; k < 6; ++k) for (int bm = 0; bm < 4; ++bm) nc += Nb(*cntA, k, bm, ib) > 0; printf("[ovqa] b subset %d covers %d of 24 (slice, beam) cells\n", ib, nc); }
     for (int iz = 0; iz < 5; ++iz) { int nc = 0; for (int k = 0; k < 6; ++k) for (int bm = 0; bm < 4; ++bm) nc += Nz(*cntA, k, bm, iz) > 0; printf("[ovqa] z subset %d covers %d of 24 (slice, beam) cells (set A)\n", iz, nc); }
     // N-1 mirror validation: TightNoIP && IP must reproduce the stored pass_tight for every matched leg
     for (const char* m : {"m1", "m2"}) {
@@ -428,11 +428,11 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
     printf("[ovqa] N-1 mirror validated: (TightNoIP && IP) == stored pass_tight on every matched leg.\n");
 
     auto tSig  = dfP.Filter(TruthSignal(), "truth signal fiducial");
-    auto tSigA = tSig.Filter("cfg_b < 3");
+    auto tSigA = tSig;   // all b of set A (b0to12p incl. b > 12 fm since 2026-12-16)
     auto tFid  = dfP.Filter(TruthFidNoMass(), "truth fiducial, no mass window");
     const std::string recoSig = RecoSignalKinematics();
-    auto rSig  = dfP.Filter("m1.reco_match && m2.reco_match && pair_pass_tight && " + recoSig, "reco Tight signal region").Filter("cfg_b < 3");
-    auto rN1   = dfP.Filter("m1.reco_match && m2.reco_match && " + TightNoIP("m1") + " && " + TightNoIP("m2") + " && " + recoSig, "reco Tight N-1").Filter("cfg_b < 3");
+    auto rSig  = dfP.Filter("m1.reco_match && m2.reco_match && pair_pass_tight && " + recoSig, "reco Tight signal region");
+    auto rN1   = dfP.Filter("m1.reco_match && m2.reco_match && " + TightNoIP("m1") + " && " + TightNoIP("m2") + " && " + recoSig, "reco Tight N-1");
     auto legs = [&](RNode d) {
         return d.Define("d0_legs", "ROOT::RVec<float>{m1.d0, m2.d0}")
                 .Define("z0s_legs", "ROOT::RVec<float>{(float)" + Z0SinTheta("m1") + ", (float)" + Z0SinTheta("m2") + "}")
@@ -455,7 +455,7 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
     for (int ibm = 0; ibm < nBeam; ++ibm) htpt_beam.push_back(H(tSigA.Filter(Form("beam == %d", ibm)), Form("h_tpt_beam%d", ibm), tpt.c_str(), "weight"));
     for (int ib = 0; ib < nB; ++ib) {
         htpt_b.push_back(H(tSig.Filter(Form("cfg_b == %d", ib)), Form("h_tpt_b%d", ib), tpt.c_str(), "w_bnorm"));
-        // reference = set A (all b 0-12) on the same (slice, beam) cells
+        // reference = set A (all b) on the same (slice, beam) cells
         htpt_bref.push_back(H(tSigA.Filter(inCellsB(ib), {"kin", "beam"}), Form("h_tpt_bref%d", ib), tpt.c_str(), "weight"));
     }
     // reco signal pair pT in centrality classes: sum + per slice
@@ -528,8 +528,11 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
 
     // ===================== DRAW =====================
     const bool haveB = !filesB.empty();
-    std::vector<int> bShown = {0, 1, 2}; if (haveB) bShown.push_back(3);
-    std::vector<std::string> bLab; for (int ib : bShown) bLab.push_back(BLabel(ib));
+    // b intervals of set A (b0to12p since 2026-12-16: 0-5, 5-9, 9-12, > 12 fm) in every plot. (2026-11-11 .. 12-15 the "12+" = b 0
+    // production was drawn only in impact_parameter/ via set B; set B is retired.)
+    std::vector<int> bShown = {0, 1, 2, 3};
+    std::vector<int> bShownIP = bShown; (void)haveB;
+    std::vector<std::string> bLab, bLabIP; for (int ib : bShown) bLab.push_back(BLabel(ib)); for (int ib : bShownIP) bLabIP.push_back(BLabel(ib));
 
     // -- vertex (a) reco z per z config; (a') truth z - pinned; (c) x, y; (d) reco - truth --
     auto perZ = [&](const std::string& fname, auto getter, const std::string& xt, bool logy) {
@@ -551,7 +554,7 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
         std::ofstream f(out("vertex", "vertex_summary.csv"));
         f << "z_pinned_mm,b,n_events,n_with_reco_vtx,truth_minus_pinned_min_mm,truth_minus_pinned_max_mm,"
              "reco_x_mean_mm,reco_x_rms_mm,reco_y_mean_mm,reco_y_rms_mm,reco_minus_pinned_z_mean_mm,reco_minus_truth_z_rms_mm,n_reco_truth_dz_gt_1mm\n";
-        for (int iz = 0; iz < nZ; ++iz) for (int ib = 0; ib < nB; ++ib) {
+        for (int iz = 0; iz < nZ; ++iz) for (int ib : bShown) {   // all b (b0to12p)
             auto& r = zb[{iz, ib}];
             if (*r.n == 0) continue;
             const bool v = *r.nv > 0;
@@ -571,7 +574,7 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
         auto* leg = new TLegend(0.62, 0.62, 0.93, 0.89); leg->SetTextFont(43); leg->SetTextSize(13);
         for (int iz : ord) { TH1* h = hz_comb[iz].GetPtr(); Diff(h); StyleH(h, iz + 1); h->SetFillColor(kColors[(iz + 1) % kColors.size()]); hs->Add(h); }
         for (auto it = ord.rbegin(); it != ord.rend(); ++it) leg->AddEntry(hz_comb[*it].GetPtr(), ZLabel(*it).c_str(), "f");
-        hs->Draw("hist"); hs->GetYaxis()->SetTitleOffset(1.4); leg->Draw(); Header("b 0-12 fm, w_{z} applied");
+        hs->Draw("hist"); hs->GetYaxis()->SetTitleOffset(1.4); leg->Draw(); Header("all b, w_{z} applied");
         c->cd(2); gPad->SetLeftMargin(0.15); gPad->SetBottomMargin(0.13); gPad->SetTopMargin(0.09);
         // weighted fraction of each z point per b vs the target Gaussian fractions f_z
         auto* href = new TH1D("h_fz", ";z config;fraction of #Sigma w", nZ, -0.5, nZ - 0.5);
@@ -639,8 +642,8 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
             const std::string fname = which == 0 ? "centrality_per_b.png" : "fcal_et_per_b_event_tree.png";
             auto* c = new TCanvas(("c_" + fname).c_str(), "", 800, 620);
             std::vector<TH1*> hs;
-            for (size_t j = 0; j < bShown.size(); ++j) { TH1* h = hv[bShown[j]].GetPtr(); AreaNorm(h); StyleH(h, j); hs.push_back(h); }
-            DrawOverlay(hs, bLab, which == 0 ? "centrality [%] (2023 FCal edges)" : "FCal #Sigma E_{T} [TeV]", "normalized", false);
+            for (size_t j = 0; j < bShownIP.size(); ++j) { TH1* h = hv[bShownIP[j]].GetPtr(); AreaNorm(h); StyleH(h, j); hs.push_back(h); }
+            DrawOverlay(hs, bLabIP, which == 0 ? "centrality [%] (2023 FCal edges)" : "FCal #Sigma E_{T} [TeV]", "normalized", false);
             Save(c, out("impact_parameter", fname));
         }
     }
@@ -652,7 +655,7 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
         TH1* hsum = (TH1*)htpt_sum->Clone("h_tpt_sum_abs"); Diff(hsum); StyleH(hsum, 0);
         std::vector<TH1*> hs = {hsum}; std::vector<std::string> lab = {"sum of slices"};
         for (int k = 0; k < nK; ++k) { TH1* h = htpt_k[k].GetPtr(); Diff(h); StyleH(h, k + 1); h->SetLineStyle(2); hs.push_back(h); lab.push_back(SliceLabel(k)); }
-        DrawOverlay(hs, lab, xpt, "d#sigma/dp_{T} [nb/GeV]", true, true, "b 0-12 fm, w_{z} applied");
+        DrawOverlay(hs, lab, xpt, "d#sigma/dp_{T} [nb/GeV]", true, true, "all b, w_{z} applied");
         Save(c, out("pair_pt", "truth_pair_pt_per_slice.png"));
     }
     {   // per z config (w_z divided out) vs the z-combined (w_z applied), shapes
@@ -665,7 +668,7 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
             AreaNorm(h); StyleH(h, iz + 1); hs.push_back(h); lab.push_back(ZLabel(iz));
             TH1* r = htpt_zref[iz].GetPtr(); AreaNorm(r); refs.push_back(r);
         }
-        DrawWithRatio(c, ref, "all z, w_{z} applied", hs, lab, xpt, "(1/#sigma) d#sigma/dp_{T} [1/GeV]", "z / all z (same cells)", true, true, "b 0-12 fm", &refs);
+        DrawWithRatio(c, ref, "all z, w_{z} applied", hs, lab, xpt, "(1/#sigma) d#sigma/dp_{T} [1/GeV]", "z / all z (same cells)", true, true, "all b", &refs);
         Save(c, out("pair_pt", "truth_pair_pt_per_zcfg.png"));
     }
     {   // per isospin beam, shapes, ratio to pp
@@ -673,7 +676,7 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
         TH1* ref = htpt_beam[0].GetPtr(); AreaNorm(ref); StyleH(ref, 0);
         std::vector<TH1*> hs; std::vector<std::string> lab;
         for (int ibm = 1; ibm < nBeam; ++ibm) { TH1* h = htpt_beam[ibm].GetPtr(); AreaNorm(h); StyleH(h, ibm); hs.push_back(h); lab.push_back(kBeams[ibm]); }
-        DrawWithRatio(c, ref, kBeams[0], hs, lab, xpt, "(1/#sigma) d#sigma/dp_{T} [1/GeV]", "beam / pp", true, true, "b 0-12 fm, w_{z} applied");
+        DrawWithRatio(c, ref, kBeams[0], hs, lab, xpt, "(1/#sigma) d#sigma/dp_{T} [1/GeV]", "beam / pp", true, true, "all b, w_{z} applied");
         Save(c, out("pair_pt", "truth_pair_pt_per_beam.png"));
     }
     {   // per b (A+B), shapes, ratio to b 0-5 fm -- same canvas saved in pair_pt/ and impact_parameter/
@@ -681,11 +684,12 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
             auto* c = new TCanvas(Form("c_tpt_b_%s", sub), "", 800, 760);
             TH1* ref = (TH1*)htpt_sum->Clone(Form("h_tpt_all_%s", sub)); AreaNorm(ref); StyleH(ref, 0);
             std::vector<TH1*> hs, refs; std::vector<std::string> lab;
-            for (size_t j = 0; j < bShown.size(); ++j) {
-                TH1* h = (TH1*)htpt_b[bShown[j]]->Clone(Form("h_tpt_b%d_%s", bShown[j], sub)); AreaNorm(h); StyleH(h, j + 1); hs.push_back(h); lab.push_back(BLabel(bShown[j]));
-                TH1* r = (TH1*)htpt_bref[bShown[j]]->Clone(Form("h_tpt_bref%d_%s", bShown[j], sub)); AreaNorm(r); refs.push_back(r);
+            const auto& bl = std::string(sub) == "impact_parameter" ? bShownIP : bShown;
+            for (size_t j = 0; j < bl.size(); ++j) {
+                TH1* h = (TH1*)htpt_b[bl[j]]->Clone(Form("h_tpt_b%d_%s", bl[j], sub)); AreaNorm(h); StyleH(h, j + 1); hs.push_back(h); lab.push_back(BLabel(bl[j]));
+                TH1* r = (TH1*)htpt_bref[bl[j]]->Clone(Form("h_tpt_bref%d_%s", bl[j], sub)); AreaNorm(r); refs.push_back(r);
             }
-            DrawWithRatio(c, ref, "b 0-12 fm", hs, lab, xpt, "(1/#sigma) d#sigma/dp_{T} [1/GeV]", "b / b 0-12 fm (same cells)", true, true, "w_{z} applied", &refs);
+            DrawWithRatio(c, ref, "all b", hs, lab, xpt, "(1/#sigma) d#sigma/dp_{T} [1/GeV]", "b / all b (same cells)", true, true, "w_{z} applied", &refs);
             Save(c, out(sub, "truth_pair_pt_per_b.png"));
         }
     }
@@ -730,9 +734,9 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
         f << "slice,beam,z_pinned_mm,b,n_events_chained,n_events_processed,w_vtxz\n";
         std::vector<TH2D*> h2(nBeam);
         for (int ibm = 0; ibm < nBeam; ++ibm) {
-            h2[ibm] = new TH2D(Form("h_zb_%d", ibm), ";vertex z config;HIJING b", nZ, -0.5, nZ - 0.5, nB, -0.5, nB - 0.5);
+            h2[ibm] = new TH2D(Form("h_zb_%d", ibm), ";vertex z config;HIJING b", nZ, -0.5, nZ - 0.5, (int)bShown.size(), -0.5, bShown.size() - 0.5);
             for (int iz = 0; iz < nZ; ++iz) h2[ibm]->GetXaxis()->SetBinLabel(iz + 1, Form("%.1f mm", OverlayPbPb24VtxZmm()[iz]));
-            for (int ib = 0; ib < nB; ++ib) h2[ibm]->GetYaxis()->SetBinLabel(ib + 1, BLabel(ib).c_str());
+            for (int ib : bShown) h2[ibm]->GetYaxis()->SetBinLabel(ib + 1, BLabel(ib).c_str());
         }
         if (!cfiles.empty()) {
             auto chC = Chain(cfiles, {"cfgset_counts"});
@@ -743,7 +747,7 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
                 chC->GetEntry(i);
                 f << "\"" << kSliceEdges.at(k) << "-" << kSliceEdges.at(k + 1) << "\"," << kBeams.at(b) << "," << OverlayPbPb24VtxZmm().at(z)
                   << ",\"" << OverlayPbPb24BTags().at(ib) << "\"," << n << "," << hproc->GetBinContent(CellIdx(k, b, z, ib) + 1) << "," << w << "\n";
-                h2[b]->Fill(z, ib, (double)n);
+                if (ib < (int)bShown.size()) h2[b]->Fill(z, ib, (double)n);   // all b
             }
         }
         auto* c = Grid("c_zb", nBeam, 620, 460);
@@ -775,7 +779,7 @@ void plot_overlay_full_qa_kinematics(const std::string& setA_files = ovqa::kSetA
         leg->AddEntry(hr, "r_{iso} = 4:6:6:9 / 25", "l");
         leg->AddEntry(hw, "#Sigma weight fraction", "p");
         leg->AddEntry(hn, "processed-event fraction", "p");
-        leg->Draw(); Header("b 0-12 fm");
+        leg->Draw(); Header("all b");
         Save(c, out("other", "per_beam_fractions.png"));
     }
     printf("[ovqa] pT-hat distribution NOT produced: pTHat is not filled on the fullsim NTP path.\n");

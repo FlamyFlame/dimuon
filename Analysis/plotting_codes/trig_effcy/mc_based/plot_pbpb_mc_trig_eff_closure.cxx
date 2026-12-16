@@ -81,7 +81,7 @@ std::vector<Series> CompareSeries(const std::string& v)
             {"optA_nom", cnom, lnom + ", #varepsilon_{mu4}^{MC} " + v, kAzure + 6, 24, false}};
 }
 // axis-bin version: one line, starred for 50-80 %; the caveat is the corner footnote kCtrFootnote (D3)
-std::string CtrAxisLabel(int lo, int hi) { return hi == 80 ? Form("%d-%d%%*", lo, hi) : Form("%d-%d%%", lo, hi); }
+std::string CtrAxisLabel(int lo, int hi) { return hi == 80 && DrCorrMCTopClassPartial() ? Form("%d-%d%%*", lo, hi) : Form("%d-%d%%", lo, hi); }
 const char* kCtrFootnote = DrCorrMCCtrFootnote();
 }  // namespace PbPbClosurePlot
 

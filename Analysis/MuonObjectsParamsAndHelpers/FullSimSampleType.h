@@ -27,7 +27,7 @@ inline std::string FullSimSampleSuffix(FullSimSampleType t) {
 
 // HIJING-OVERLAY SAMPLES. The PRODUCTION sample (user decision D39, 2026-11-11) is the Pb+Pb-2024
 // FULL production, pythia_fullsim_hijing_overlay_full_sample/ (is_test_sample = false; config set
-// A = "b0to12" ONLY, see FullSimOverlayProductionConfigSet below). Two overlay TEST productions
+// A = "b0to12p" since 2026-12-16 (was "b0to12"), see FullSimOverlayProductionConfigSet below). Two overlay TEST productions
 // stay reachable as LEGACY samples (is_test_sample = true), in two directories:
 //   24 (DEFAULT) -> pythia_fullsim_hijing_overlay_test_sample/         Pb+Pb 2024 conditions
 //                   (r17864; docs/tracking/hijing_overlay_pbpb24_test_sample_skim.md).
@@ -321,13 +321,13 @@ inline std::string FullSimSampleLabel(FullSimSampleType t, int pbpb_year = 24) {
 // HIJING-OVERLAY FULL PRODUCTION AS THE PRODUCTION SAMPLE (user decision D39, 2026-11-11;
 // docs/tracking/mu4_fine_q_eta_no_dr_scale.md D37/D39, hijing_overlay_pbpb24_full_sample_ntp_qa.md).
 //
-// CONFIG SET: every production chain reads ONE config set. Today "b0to12" (5 vertex z x b 0-5/5-9/9-12 fm; the
-// 2026-11-25 frozen-record pass, D23). USER 2026-11-25 (D25): from the next frozen-record rerun the production set is
-// "b0to12p" (+ b > 12 fm, uniform 1/4) -- switch HERE and in the shell twin pipelines/fullsim_sample_layout.sh
+// CONFIG SET: every production chain reads ONE config set. Since 2026-12-16 "b0to12p" (5 vertex z x b 0-5/5-9/9-12/>12 fm,
+// uniform 1/4; D25, first used on merging-record_frozen_20261215.txt -- hijing_overlay_full_rerun_20261215.md); was "b0to12"
+// (2026-11-25 frozen-record pass, D23). Change HERE and in the shell twin pipelines/fullsim_sample_layout.sh
 // (fullsim_overlay_ntp_set_suffix), together. Every product file name carries the set token, so the switch cannot
 // silently mix a 3-interval and a 4-interval product.
 inline const std::string& FullSimOverlayProductionConfigSet() {
-    static const std::string s = "b0to12";
+    static const std::string s = "b0to12p";
     return s;
 }
 inline void FullSimCheckOverlaySample(bool is_test_sample, int pbpb_year) {
@@ -338,7 +338,7 @@ inline void FullSimCheckOverlaySample(bool is_test_sample, int pbpb_year) {
                                  + "); the pbpb23 sample is a TEST sample (key overlay_test)");
 }
 // The NTuple-processing output token of the overlay sample = what PythiaAlgCoreT::FullsimAutoSuffix
-// inserts for the config-set input: "" for the TEST samples, "_cfgset_b0to12" for the FULL production.
+// inserts for the config-set input: "" for the TEST samples, "_cfgset_b0to12p" for the FULL production.
 inline std::string FullSimOverlayNtpSetSuffix(bool is_test_sample, int pbpb_year = 24) {
     FullSimCheckOverlaySample(is_test_sample, pbpb_year);
     if (is_test_sample) return "";

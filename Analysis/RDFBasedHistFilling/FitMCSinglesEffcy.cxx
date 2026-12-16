@@ -48,7 +48,7 @@
 // hists (mc_trig_eff_hists_<label><wp>_corrected.root) -> single_mu_effcy_pT_fit_mc_<label>_corrected<wp>.root.
 // Object names inside the file are unchanged, so MCEffEvaluator loads ε_corr unmodified.
 //
-// Sample keys: "overlay" = the HIJING-overlay FULL production (config set b0to12, Pb+Pb 2024, D39; Step 1 from
+// Sample keys: "overlay" = the HIJING-overlay FULL production (config set b0to12p, Pb+Pb 2024, D39; Step 1 from
 // 4 GeV, fit [4, 60], coarse q*eta, fermi_plus_log, D37); "overlay_test" = the LEGACY test samples, overlay_year
 // 24 or 23 (..._pbpb23/), 4.5 GeV; see dr_correction_sample_cfg.h.
 // ctr_bin (LAST argument, default 0 = 0-5 %): overlay centrality bin (GetDrCorrCtrBin); non-zero

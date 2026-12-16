@@ -9,7 +9,7 @@
 //   (OverlayEvGeo::ApplyPair, nominal), SF_i = SF_2024 of Utilities/MuonRecoSFMap.h at the muon's RECO (pT, eta, phi),
 //   no eta^pair reweighting; population = the overlay migration filler's, verified cell by cell (T, R, TR, M; both WPs).
 //
-//   input   <overlay sample>/muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12.root
+//   input   <overlay sample>/muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12p.root
 //           + <overlay sample>/reco_eff/pair_bin_migration_hijing_overlay_pbpb24_full_ctr<lo>_<hi>.root (identity check)
 //   output  <overlay sample>/reco_eff/pair_reco_sf_cells_hijing_overlay_pbpb24_full_ctr<lo>_<hi>.root
 //   next    build_overlay_fullsim_pair_reco_eff_reco_binned.C+(24, <ctr_bin>, "", "", false, true)

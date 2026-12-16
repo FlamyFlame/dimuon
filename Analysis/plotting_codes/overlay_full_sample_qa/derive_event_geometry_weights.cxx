@@ -76,8 +76,8 @@ namespace evw {
 const std::string kHistBase = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sample_qa/event_geometry/hists/";
 const std::string kOutDir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/hijing_overlay_event_geometry_weights/";
 const std::string kNTP = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/"
-                         "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12.root";
-const int kNB = 3;          // b components of set b0to12
+                         "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12p.root";
+const int kNB = 4;          // b components of set b0to12p (0-5, 5-9, 9-12, > 12 fm; 2026-12-16, was 3 for b0to12)
 const int kNG = 4000;       // N_trk grid 0 .. 3999 (= the 1-track histogram bins of fill_event_geometry.cxx)
 struct FCalEdges2024 : PairPbPbExtras<MuonPairPbPb> { static const std::vector<float>& Get() { return FCal_ET_Bins_PbPb2024; } };
 
@@ -230,11 +230,11 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
     // n_events / w_vtxz: read through the leaves (no dependence on the stored integer / float type)
     std::map<std::tuple<int, int, int>, std::vector<long long>> Nz;      // (kin, beam, b) -> N per z
     std::map<int, double> wz_ntp;                                         // key -> NTP w_vtxz
-    auto Key = [](int k, int bm, int z, int b) { return ((k * 4 + bm) * 5 + z) * 3 + b; };
+    auto Key = [](int k, int bm, int z, int b) { return ((k * 4 + bm) * 5 + z) * kNB + b; };   // = fill_event_geometry.cxx Key (base 4)
     for (Long64_t i = 0; i < tc->GetEntries(); ++i) {
         tc->GetEntry(i);
         cn = (Long64_t)tc->GetLeaf("n_events")->GetValue(); cwz = tc->GetLeaf("w_vtxz")->GetValue();
-        if (cb < 0 || cb >= kNB) throw std::runtime_error("cfgset_counts b index outside set b0to12");
+        if (cb < 0 || cb >= kNB) throw std::runtime_error("cfgset_counts b index outside set b0to12p");
         auto& v = Nz[{ck, cbm, cb}]; if (v.empty()) v.assign(nz, 0);
         v.at(cz) += cn;
         wz_ntp[Key(ck, cbm, cz, cb)] = cwz;
@@ -257,10 +257,10 @@ void derive_event_geometry_weights(std::string hist_dir = "frozen20261125", int 
     std::vector<int> hid_b;                               // component of each distinct HIJING event
     for (Long64_t i = 0; i < ev->GetEntries(); ++i) {
         ev->GetEntry(i);
-        const int ib = key % 3, iz = (key / 3) % 5;
+        const int ib = key % kNB, iz = (key / kNB) % 5;
         auto it = wz_ntp.find(key);
         if (it == wz_ntp.end() || std::fabs(it->second - wz) > 1e-6 * it->second) throw std::runtime_error("event w_vtxz != NTP cfgset_counts");
-        const unsigned long long hk = hj * 15ULL + (unsigned long long)(iz * 3 + ib);
+        const unsigned long long hk = hj * (5ULL * kNB) + (unsigned long long)(iz * kNB + ib);
         auto [hit, ins] = hid_of.emplace(hk, (int)hid_b.size());
         if (ins) hid_b.push_back(ib);
         if (ntrk < 0 || ntrk >= kNG) throw std::runtime_error("MC N_trk outside the grid");

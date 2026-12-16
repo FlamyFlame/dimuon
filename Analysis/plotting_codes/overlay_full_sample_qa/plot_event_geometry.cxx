@@ -4,7 +4,7 @@
 //
 // 2 PNGs (linear y, log y); left FCal Sum E_T, right N_trk^{HI Tight}; ratio pad data / MC.
 // Normalization: both samples divided by their (weighted) number of events with FCal Sum E_T above the 50 % centrality
-// edge, i.e. in 0-50 % -- the range the production (b < 12 fm) fully populates; the MC has no events beyond ~65 %.
+// edge, i.e. in 0-50 % (kept since 2026-11-16; with b > 12 fm in the MC since 2026-12-16 the MC now also covers 50-100 %).
 // The edge is taken at the FCal bin edge nearest FCal_ET_Bins_PbPb2024[49] (0.520 vs 0.5217 TeV), identically for both.
 // Dashed lines: the crossx centrality-class edges (ParamsSet::ctrbins) of the FCal calibration used by data 2024 and MC.
 // Usage: root -l -b -q 'plot_event_geometry.cxx+("<hist_dir>")'  -> event_geometry/<hist_dir>/fcal_ntrk_data_vs_overlay_{liny,logy}.png
@@ -97,7 +97,7 @@ void plot_event_geometry(std::string hist_dir = "frozen20261125")
                 lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextFont(43); lg->SetTextSize(19);
                 lg->AddEntry(d, "Pb+Pb 2024 data, event selection", "PE");
                 lg->AddEntry(m, "Pythia8 + HIJING overlay MC", "L");
-                lg->AddEntry((TObject*)nullptr, "(b 0-5, 5-9, 9-12 fm, weight 1/3 each)", "");
+                lg->AddEntry((TObject*)nullptr, "(b 0-5, 5-9, 9-12, > 12 fm, weight 1/4 each)", "");
                 lg->Draw();
             }
             bot->cd();

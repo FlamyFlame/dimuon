@@ -92,7 +92,7 @@
 //                                                                        // Step 1/2, 5-10 %
 //
 // HIJING overlay keys (D39, 2026-11-11; dr_correction_sample_cfg.h): "overlay" = the Pb+Pb-2024 FULL
-// production, config set b0to12 (overlay_year must be 24; label hijing_overlay_pbpb24_full);
+// production, config set b0to12p (overlay_year must be 24; label hijing_overlay_pbpb24_full);
 // "overlay_test" = the LEGACY test samples, overlay_year 24 (pythia_fullsim_hijing_overlay_test_sample/)
 // or 23 (..._pbpb23/). Directory and label derive from key + year (FullSimSampleType.h).
 // ctr_bin (LAST argument, default 0 = 0-5 %): overlay centrality bin -- see the header note above.
@@ -221,8 +221,8 @@ SampleConfig GetSampleConfig(const std::string& sample, bool use_tight_wp, int o
         cfg.is_overlay = false;
     } else if (DrCorrIsOverlay(sample)) {
         // NTuple-processing output names: FullSimOverlayNtpFile (the order of PythiaAlgCoreT's output hook).
-        //   "overlay" (FULL, config set b0to12): ..._no_data_resonance_cuts_mc_trig_cfgset_b0to12.root (pairs,
-        //   NTP mode mc_trig_pair) and ..._mc_trig_cfgset_b0to12_mupt4_single_muon.root (Step 1, 4 GeV); NO
+        //   "overlay" (FULL, config set b0to12p): ..._no_data_resonance_cuts_mc_trig_cfgset_b0to12p.root (pairs,
+        //   NTP mode mc_trig_pair) and ..._mc_trig_cfgset_b0to12p_mupt4_single_muon.root (Step 1, 4 GeV); NO
         //   4.5 GeV single-muon MC-trigger file is produced for the FULL sample (Step 1 starts at 4 GeV, D37).
         //   "overlay_test": the legacy ..._mc_trig.root / ..._mc_trig_single_muon.root (4.5 GeV).
         const bool is_test = DrCorrIsOverlayTest(sample);
@@ -795,7 +795,7 @@ void FillMCTrigEffHists(const std::string& sample = "pp", bool do_step3 = false,
     std::string singles_file = cfg.singles_file;   // the single-muon tree Step 1 / the sanity check read
     if (kStep1Pt4 && !do_step3 && !do_step4) {   // only Step 1 (+ the sanity check) reads the single-muon tree
         // pp_full: run_pythia_fullsim_single_muon_mc_trig_mupt4_full_sample.sh; overlay (FULL):
-        // run_pythia_fullsim_overlay_full_sample.sh mc_trig_single_muon_mupt4 b0to12 (+ hadd).
+        // run_pythia_fullsim_overlay_full_sample.sh mc_trig_single_muon_mupt4 b0to12p (+ hadd).
         if (cfg.singles_file_pt4.empty())
             throw std::logic_error("FillMCTrigEffHists: sample " + sample + " has no 4 GeV Step-1 input (Mu4FineQEta::MCStep1MinPt vs GetSampleConfig)");
         singles_file = cfg.singles_file_pt4;

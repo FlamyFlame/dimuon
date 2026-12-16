@@ -20,7 +20,7 @@
 // Normalization: pp -- MC weight [nb] x 1000 -> pb (data dsigma is 1/L_pp in pb^-1). Pb+Pb -- MC weight
 // [nb] x f_c sigma_PbPb <T_AA> (D2), derived from PbPbBaseClass crossx factor and PbPbMu4SampledLumiNb so
 // it can never drift from the R_AA normalization. Pb+Pb MC = the HIJING-overlay FULL production (D39,
-// 2026-11-11; config set b0to12 ONLY, 4 isospin beams 4:6:6:9); overlay_test_sample = true selects the
+// 2026-11-11; config set b0to12p (D25, since 2026-12-16), 4 isospin beams 4:6:6:9); overlay_test_sample = true selects the
 // LEGACY test sample (pp beam only, few-% isospin mismatch).
 //
 // Usage: root -l -b -q 'plot_template_fit_category_stacks.cxx+("pp24", true)'      (or "pbpb24")
@@ -153,7 +153,7 @@ void plot_template_fit_category_stacks(const std::string& system = "pp24", bool 
     const FullSimSampleType st = is_pp ? FullSimSampleType::pp : FullSimSampleType::hijing;
     if (is_pp && overlay_test_sample) throw std::runtime_error("overlay_test_sample applies to Pb+Pb only");
     // pp: the pp24 FULL sample; Pb+Pb: the HIJING-overlay FULL production (reco-seeded NTP mode
-    // run_pythia_fullsim_overlay_full_sample.sh reco_seeded b0to12 + hadd), or the legacy TEST sample.
+    // run_pythia_fullsim_overlay_full_sample.sh reco_seeded b0to12p + hadd), or the legacy TEST sample.
     const std::string mc_file = is_pp
         ? FullSimSampleInputDir(st, /*is_test_sample=*/false) + "muon_pairs_pythia_fullsim_"
               + FullSimSampleLabel(st) + "_no_data_resonance_cuts_reco_seeded_full.root"

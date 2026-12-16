@@ -59,8 +59,8 @@ const int kNF = 300; const double kF0 = -0.2, kF1 = 5.8;
 const int kNT = 200; const double kT0 = 0., kT1 = 4000.;
 const int kNZ = 5000; const double kZ0 = -250., kZ1 = 250.;   // 0.1 mm: lets the plot stage rebin to any cell edges; |z| < 250 mm = skim cut
 const std::string kNTP = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/"
-                         "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12.root";
-int Key(int k, int bm, int z, int b) { return ((k * 4 + bm) * 5 + z) * 3 + b; }
+                         "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12p.root";
+int Key(int k, int bm, int z, int b) { return ((k * 4 + bm) * 5 + z) * 4 + b; }   // base-4 b (set b0to12p: 0-5, 5-9, 9-12, > 12 fm; 2026-12-16)
 // the canonical FCal table is a protected static of PairPbPbExtras; read it through a derived accessor (no retyped values)
 struct FCalEdges2024 : PairPbPbExtras<MuonPairPbPb> { static const std::vector<float>& Get() { return FCal_ET_Bins_PbPb2024; } };
 const int kNTF = 4000;   // 1-track bins for the N_trk weight derivation

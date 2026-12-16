@@ -6,8 +6,8 @@
 // Tracking: docs/tracking/hijing_overlay_pbpb24_full_sample_ntp_qa.md (Physics Procedure §4-§7).
 //
 // INPUTS = ntuple-processing (NTP) OUTPUT ONLY (provenance rule): the single-muon `muon_tree` of
-//   (reco eff) ..._cfgset_b0to12_single_muon.root          (truth-seeded; gate truth pT>4.5, |truth eta|<2.4)
-//   (mu4 eff)  ..._mc_trig_cfgset_b0to12_mupt4_single_muon.root (store_mc_trigger mode, reco pT cut 4.0 GeV;
+//   (reco eff) ..._cfgset_b0to12p_single_muon.root          (truth-seeded; gate truth pT>4.5, |truth eta|<2.4)
+//   (mu4 eff)  ..._mc_trig_cfgset_b0to12p_mupt4_single_muon.root (store_mc_trigger mode, reco pT cut 4.0 GeV;
 //              gate = reco-matched Pythia muon, reco pT>3, |eta|<2.6; pass_tight already holds reco pT>=4.0,
 //              |eta|<2.4, dp/p, d0/z0)
 // All muons are Pythia muons (NTP truth-seeded on the generator block); no HIJING selection is added.
@@ -34,9 +34,9 @@
 //          reco -> the Run 2 Appendix F.1 classes (ATL-COM-PHYS-2021-1094 Figs. 86-92; user 2026-11-11):
 //          0-10, 10-20, 20-30, 30-40, 40-50, 50-60, 60-80 %. ev_centrality = 1% OCCUPANCY-matched class (D26: OverlayEvGeo::ApplySingle; was the 2023 FCal edges)
 //          (FCal_ET_Bins_PbPb2023, computed in the NTP; -1 beyond 85%). A class whose Run 3 cells all fail the
-//          N_eff mask (60-80 %: b 9-12 fm reaches only ~65 %) shows Run 2 alone in its own canvas.
-//   b    : ev_cfg_b index -> FullSimSampleType.h OverlayPbPb24BLabels() (0-5, 5-9, 9-12 fm). "12+" (index 3,
-//          b = 0 in truth) must never be mixed in: the macro THROWS if the input holds any ev_cfg_b == 3.
+//          N_eff mask shows Run 2 alone in its own canvas (before 2026-12-16 the MC reached only ~65 %, b <= 12 fm).
+//   b    : ev_cfg_b index -> FullSimSampleType.h OverlayPbPb24BLabels() (0-5, 5-9, 9-12, > 12 fm; config set b0to12p since
+//          2026-12-16 -- b > 12 fm = the re-merged regenerated 12+, the obsolete b = 0 production is refused by the NTP).
 //
 // ERRORS: weighted events, so plain binomial counting does not apply. Per bin, with W = Sum w (den),
 //   eps = Sum w_pass / W and Var(eps) = [ (1-eps)^2 Sum w_pass^2 + eps^2 Sum w_fail^2 ] / W^2
@@ -65,6 +65,7 @@
 //   root -l -b -q 'plot_overlay_full_qa_efficiencies.C+("<reco_file>","<mu4_file>","<outdir>",true,-1,"reco")'
 //   defaults = the FINAL full-sample files and the final output base.
 
+#include <algorithm>
 #include <TFile.h>
 #include <TF1.h>
 #include <TH1D.h>
@@ -160,7 +161,9 @@ std::vector<EvClass> Run2CentralityClasses() {
 std::vector<EvClass> BClasses() {
     const auto& tags = OverlayPbPb24BTags();
     const auto& labs = OverlayPbPb24BLabels();
-    const std::vector<int> idx = {0, 1, 2};   // config set b0to12 (OverlayPbPb24ConfigSet); "12+" never mixed
+    std::vector<int> idx;   // b intervals of the production config set (b0to12p since 2026-12-16: incl. b > 12 fm)
+    for (const auto& zb : OverlayPbPb24ConfigSet(FullSimOverlayProductionConfigSet())) if (std::find(idx.begin(), idx.end(), zb.second) == idx.end()) idx.push_back(zb.second);
+    std::sort(idx.begin(), idx.end());
     std::vector<EvClass> v;
     for (int ib : idx) {
         std::string lab = labs.at(ib);   // "b 0-5 fm" -> "b = 0-5 fm"
@@ -274,8 +277,8 @@ void RunOne(const EffSpec& s, const std::string& outdir, const std::string& wp, 
     // D26 (pbpb_overlay_full_efficiencies.md, user 2026-12-02): event-geometry weights + OCCUPANCY-matched centrality
     // (ev_weight, ev_centrality redefined; class labels say "occupancy")
     ROOT::RDF::RNode df0 = OverlayEvGeo::ApplySingle(df_raw, s.file);
-    // "12+" (b = 0 fm in truth) must never be combined with the other b intervals (Physics Procedure §1, §8)
-    auto n12 = df0.Filter("ev_cfg_b == 3").Count();
+    // b index 3 = b > 12 fm: VALID since the re-merged regenerated 12+ (b0to12p, 2026-12-16); the obsolete b = 0 production is
+    // refused upstream by the NTP (merge tid guard), so no b filter here
     auto nall = df0.Count();
     auto nbad = df0.Filter("ev_cfg_b < 0 || ev_cfg_b > 3").Count();
     auto df = df0.Define("qeta_v", s.qetaexpr).Define("ptv", s.ptvar);
@@ -301,7 +304,6 @@ void RunOne(const EffSpec& s, const std::string& outdir, const std::string& wp, 
         }
         cells.push_back(row);
     }
-    if (*n12 > 0) throw std::runtime_error(s.file + " holds " + std::to_string(*n12) + " \"12+\" muons (ev_cfg_b==3): never mix");
     if (*nbad > 0) throw std::runtime_error(s.file + ": ev_cfg_b outside 0-3");
     std::cout << "  muon_tree entries: " << *nall << "\n";
 
@@ -493,8 +495,8 @@ void RunOne(const EffSpec& s, const std::string& outdir, const std::string& wp, 
 }  // namespace ovqa
 
 void plot_overlay_full_qa_efficiencies(
-    std::string reco_file = ovqa::kDataDir + "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12_single_muon.root",
-    std::string mu4_file  = ovqa::kDataDir + "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_mc_trig_cfgset_b0to12_mupt4_single_muon.root",
+    std::string reco_file = ovqa::kDataDir + "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_cfgset_b0to12p_single_muon.root",
+    std::string mu4_file  = ovqa::kDataDir + "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_mc_trig_cfgset_b0to12p_mupt4_single_muon.root",
     std::string outdir    = ovqa::kPlotRoot + "hijing_overlay_full_sample_qa/",
     bool useTight = true,       // nominal WP = Tight; false -> Medium (pass_medium, Run 2 medium fits, medium_wp/ subdir)
     int show_ctr50_80 = -1,     // -1 auto (usability rule), 0 never, 1 always
@@ -536,7 +538,7 @@ void plot_overlay_full_qa_efficiencies(
     if (which != "reco" && tag != OverlayEvGeo::kTrigTag)
         throw std::runtime_error("mu4 part needs OVERLAY_EVGEO_WEIGHT=" + std::string(OverlayEvGeo::kTrigTag) + " (D29), got '" + tag + "'");
     if (which != "mu4" && tag != OverlayEvGeo::kDefaultTag)
-        throw std::runtime_error("reco part needs the default weight tag " + std::string(OverlayEvGeo::kDefaultTag) + " (D29), got '" + tag + "'");
+        throw std::runtime_error("reco part needs the default weight tag " + std::string(OverlayEvGeo::kDefaultTag) + ", got '" + tag + "'");
     if (which != "reco") RunOne(mu4, outdir, wp, show_ctr50_80, sample_label);
     if (which != "mu4") RunOne(reco, outdir, wp, show_ctr50_80, sample_label);
 }

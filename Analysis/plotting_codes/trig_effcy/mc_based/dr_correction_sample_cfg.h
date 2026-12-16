@@ -129,7 +129,7 @@ inline std::string DrCorrOutTag(bool use_tight_wp) {
 }
 
 // HIJING-OVERLAY KEYS (user decision D39, 2026-11-11; docs/tracking/mu4_fine_q_eta_no_dr_scale.md):
-//   "overlay"       = the Pb+Pb-2024 FULL production, config set b0to12 (the PRODUCTION sample;
+//   "overlay"       = the Pb+Pb-2024 FULL production, config set b0to12p (the PRODUCTION sample;
 //                     label hijing_overlay_pbpb24_full, plot leaf pbpb24_full<ctr>/). overlay_year
 //                     must be 24 (throws otherwise).
 //   "overlay_test"  = the LEGACY 10 000-event TEST samples: `overlay_year` (user, 2026-09-16) 24
@@ -910,12 +910,15 @@ inline std::vector<std::string> DrCorrD20CellText(double barrel_edge = -1.0)
     l1 += Form(";   nominal (temporary): no #DeltaR correction for p_{T}^{pair} > %.4g GeV", DrCorrD20OptionPtMin());
     return {l0, l1, "rejected fit (GoF p < 10^{-3} or failed): #varepsilon_{#DeltaR} = (f_{lower} + f_{higher centrality neighbour})/2 if both neighbours are accepted, else 1 in that step only"};
 }
-// The overlay MC's most peripheral default class is filled only by the b 9-12 fm tail (pbpb_overlay_full_efficiencies.md §2):
-// every figure of a centrality range that INCLUDES that class carries "*" and this footnote (one wording, here).
-inline const char* DrCorrMCCtrFootnote() { return "* MC: b < 12 fm only (#approx 50-65%)"; }
+// Config set b0to12 (until 2026-12-15): the overlay MC's most peripheral class was filled only by the b 9-12 fm tail
+// (pbpb_overlay_full_efficiencies.md §2) -> every figure of a centrality range INCLUDING that class carried "*" + this footnote.
+// Since b0to12p (2026-12-16, b > 12 fm included) the class is fully populated: no star, no footnote (empty string).
+inline bool DrCorrMCTopClassPartial() { const auto zb = OverlayPbPb24ConfigSet(FullSimOverlayProductionConfigSet());
+    return std::none_of(zb.begin(), zb.end(), [](const std::pair<int, int>& p) { return p.second == 3; }); }
+inline const char* DrCorrMCCtrFootnote() { return DrCorrMCTopClassPartial() ? "* MC: b < 12 fm only (#approx 50-65%)" : ""; }
 inline bool DrCorrCtrHasTopClass(const DrCorrSample& s, int overlay_year = 24)
 {
-    return s.ctr_hi == GetDrCorrCtrBin(DrCorrNCtrClasses(overlay_year) - 1, overlay_year).hi;
+    return DrCorrMCTopClassPartial() && s.ctr_hi == GetDrCorrCtrBin(DrCorrNCtrClasses(overlay_year) - 1, overlay_year).hi;
 }
 // D18 plot trees (user 2026-11-23): <plot root>/mc_based<WP/binning tag>/{opposite_sign,same_sign}/ -- NO sample leaf: the FULL
 // production is THE Pb+Pb sample (more statistics later overwrite these plots in place).

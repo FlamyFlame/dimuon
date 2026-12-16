@@ -37,6 +37,7 @@
 #include "../reco_effcy/pair_reco_eff_sample_cfg.h"
 #include "../../MuonObjectsParamsAndHelpers/OverlayEventGeometryRDF.h"
 #include "../../MuonObjectsParamsAndHelpers/FullSimSampleType.h"
+#include "../../MuonObjectsParamsAndHelpers/PbPbRecoEffNtrkBins.h"
 #include <TH3D.h>
 
 namespace {
@@ -53,7 +54,7 @@ void fill_overlay_reco_eff_ntrk_study(std::string out_file, bool split_vtxz = fa
     const PairRecoEffSample S = GetPairRecoEffSample("overlay", 24, 0);   // ctr_bin only for the label; NOT used as a cut
     if (!S.evgeo_weighted || S.pt_binning_name != "pair_pt_reco_effcy_bins") throw std::runtime_error("unexpected sample config");
     const std::string tag = OverlayEvGeo::Get().tag;
-    if (tag != "frozen20261125_sumkde_full") throw std::runtime_error("study requires OVERLAY_EVGEO_WEIGHT=frozen20261125_sumkde_full, got " + tag);
+    if (tag != PbPbRecoEffNtrk::kWeightsTag) throw std::runtime_error("study requires OVERLAY_EVGEO_WEIGHT=" + std::string(PbPbRecoEffNtrk::kWeightsTag) + ", got " + tag);
 
     static const CommonEffcyConfig cfg{};
     static const ParamsSet pms{};

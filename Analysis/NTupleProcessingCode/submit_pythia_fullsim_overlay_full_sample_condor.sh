@@ -8,12 +8,12 @@
 # Outputs: <sample dir>/muon_pairs_..._cfgset_<SET>_kin<k>[...].root; hadd them per (MODE, SET) afterwards.
 #
 # Usage: ./submit_pythia_fullsim_overlay_full_sample_condor.sh "MODE:SET MODE:SET ..." [TAG]
-#   default jobs = the PRODUCTION modes on config set b0to12 (D39: chains read b0to12 ONLY) + the b12p QA pair pass:
-#     pair:b0to12 single_muon:b0to12 mc_trig_single_muon_mupt4:b0to12 mc_trig_pair:b0to12 reco_seeded:b0to12 pair:b12p
+#   default jobs = the 5 PRODUCTION modes on config set b0to12p (since 2026-12-16, D25; was b0to12):
+#     pair:b0to12p single_muon:b0to12p mc_trig_single_muon_mupt4:b0to12p mc_trig_pair:b0to12p reco_seeded:b0to12p
 #   MODE list: run_pythia_fullsim_overlay_full_sample.sh. Env ALLOW_MISSING_SLICES (true|false, default FALSE = production; true only for QA of an incomplete production) is
 #   forwarded to every job. Afterwards: ./hadd_pythia_fullsim_overlay_full_sample.sh MODE SET per (MODE, SET).
 cd "$(dirname "$0")"
-JOBS="${1:-pair:b0to12 single_muon:b0to12 mc_trig_single_muon_mupt4:b0to12 mc_trig_pair:b0to12 reco_seeded:b0to12 pair:b12p}"
+JOBS="${1:-pair:b0to12p single_muon:b0to12p mc_trig_single_muon_mupt4:b0to12p mc_trig_pair:b0to12p reco_seeded:b0to12p}"
 ALLOW_MISSING_SLICES="${ALLOW_MISSING_SLICES:-false}"
 OVERLAY_FARM_RECORD="${OVERLAY_FARM_RECORD:-merging-record.txt}"
 case "$ALLOW_MISSING_SLICES" in true|false) ;; *) echo "ALLOW_MISSING_SLICES must be true or false"; exit 1 ;; esac

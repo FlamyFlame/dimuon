@@ -20,8 +20,8 @@
 //   R = eps(cent) / eps(10-20 %),  eps = Sum w[pass_tight && passmu4] / Sum w[pass_tight]  (reco pT, reco q*eta),
 // then the simple average over the q*eta bins (Run 2 is integrated over q*eta, not averaged),
 // error = sqrt(Sum sigma_R^2) / n_q (weighted-binomial sigma per eps, independent classes).
-// INPUT = NTP output only: ..._mc_trig_cfgset_b0to12_mupt4_single_muon.root (`muon_tree`; reco pT >= 4.0 GeV in
-// pass_tight). ev_centrality = 1 % class from the 2023 FCal edges. "12+" (b = 0) is not in this file (checked).
+// INPUT = NTP output only: ..._mc_trig_cfgset_b0to12p_mupt4_single_muon.root (`muon_tree`; reco pT >= 4.0 GeV in
+// pass_tight). ev_centrality = occupancy class (D26). Config set b0to12p incl. b > 12 fm (2026-12-16).
 //
 // Usage: root -l -b -q 'plot_overlay_full_qa_mu4_centrality_vs_run2.C+'
 
@@ -98,7 +98,7 @@ static Run2Pt ReadRun2CentDep(const std::string& path)
 
 void plot_overlay_full_qa_mu4_centrality_vs_run2(
     std::string mu4_file = "/usatlas/u/yuhanguo/usatlasdata/pythia_fullsim_hijing_overlay_full_sample/"
-                           "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_mc_trig_cfgset_b0to12_mupt4_single_muon.root",
+                           "muon_pairs_pythia_fullsim_hijing_overlay_pbpb24_no_data_resonance_cuts_mc_trig_cfgset_b0to12p_mupt4_single_muon.root",
     std::string outdir = "/usatlas/u/yuhanguo/usatlasdata/dimuon_data/plots/hijing_overlay_full_sample_qa/trig_eff/",
     std::string run2dir = "/usatlas/u/yuhanguo/workarea/dimuon_codes/Analysis/EfficiencyCorrs/EffFiles/PbPb_Mu4Effcy_Run2_CentrDep/")
 {
@@ -124,7 +124,7 @@ void plot_overlay_full_qa_mu4_centrality_vs_run2(
     ROOT::RDataFrame d_raw("muon_tree", mu4_file);
     // D26: event-geometry weights + OCCUPANCY-matched centrality (ev_weight, ev_centrality redefined)
     ROOT::RDF::RNode d0 = OverlayEvGeo::ApplySingle(d_raw, mu4_file);
-    if (*d0.Filter("ev_cfg_b == 3").Count() > 0) throw std::runtime_error("input holds \"12+\" muons");
+    // ev_cfg_b == 3 = b > 12 fm: valid since b0to12p (2026-12-16; the obsolete b = 0 production is refused by the NTP)
     auto d = d0.Filter("pass_tight").Define("qeta", "charge * eta").Define("w", "(double)ev_weight").Define("w2", "(double)ev_weight * (double)ev_weight");
     // book Sum w, Sum w^2 for den and num per (cent, q, pT interval)
     struct S { ROOT::RDF::RResultPtr<double> W, W2, P, P2; };

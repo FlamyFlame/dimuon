@@ -602,6 +602,20 @@ inline std::map<std::string, OverlayFarmRecord> ReadOverlayMergingRecord(const s
     return rec;
 }
 
+// Open a ROOT file with retries (2026-12-16, hijing_overlay_full_rerun_20261215.md): the BNL LGD xrootd door returns transient
+// "[3012] Internal timeout" errors on ~0.3 % of opens under load; a failed open would otherwise throw (record check) and kill the job.
+// Physics-neutral: the same file is read, or the caller throws after the last attempt.
+inline TFile* OpenRootFileWithRetry(const std::string& path, int attempts = 6) {
+    for (int i = 0; i < attempts; ++i) {
+        TFile* f = TFile::Open(path.c_str(), "READ");
+        if (f && !f->IsZombie()) return f;
+        delete f;
+        std::cout << "OpenRootFileWithRetry: attempt " << (i + 1) << "/" << attempts << " failed for " << path << std::endl;
+        if (i + 1 < attempts) gSystem->Sleep(15000 * (i + 1));
+    }
+    return nullptr;
+}
+
 // Entries of the chained files (chain order, `off` = TChain tree offsets) that repeat a Pythia event of an EARLIER entry.
 // All files belong to one (beam, pT-hat slice), where eventNumber identifies the EVNT event; a repeat is accepted only if
 // the two leading-in-list truth muons also agree in pT within 1e-3 (the copies differ by <~ 1e-4 in pT in a few events).
@@ -614,7 +628,7 @@ inline std::vector<std::pair<Long64_t, Long64_t>> FindPythiaDuplicates(const std
     auto tid_of = [](const std::string& p) { const size_t i = p.rfind(".tid"); return i == std::string::npos ? p : p.substr(i + 4, p.find('.', i + 4) - i - 4); };
     n_same_number_other_event = 0;
     for (size_t k = 0; k < files.size(); ++k) {
-        std::unique_ptr<TFile> f(TFile::Open(files[k].c_str(), "READ"));
+        std::unique_ptr<TFile> f(OpenRootFileWithRetry(files[k]));
         if (!f || f->IsZombie()) throw std::runtime_error("FindPythiaDuplicates: cannot open " + files[k]);
         TTree* t = dynamic_cast<TTree*>(f->Get("HeavyIonD3PD"));
         if (!t || t->GetEntries() != off[k + 1] - off[k]) throw std::runtime_error("FindPythiaDuplicates: entries differ from the chain: " + files[k]);
@@ -828,7 +842,15 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::InitInputFullsim_PythiaCo
                                 if (target.rfind("/pnfs/", 0) != 0 && target.rfind("//pnfs/", 0) != 0) { globfree(&g); throw std::runtime_error("fullsim_farm_via_xrootd: symlink target is not /pnfs: " + target); }
                                 path = "root://dcgftp.usatlas.bnl.gov:1096/" + target;
                             }
-                            const int nadd = ch->Add(path.c_str());
+                            // entries read once here, with retries, and handed to the chain (no second open by GetEntries)
+                            Long64_t nent_file = TTree::kMaxEntries;
+                            {
+                                std::unique_ptr<TFile> fe(OpenRootFileWithRetry(path));
+                                TTree* te = fe ? dynamic_cast<TTree*>(fe->Get("HeavyIonD3PD")) : nullptr;
+                                if (!te) { globfree(&g); throw std::runtime_error("InitInputFullsim: cannot open / no HeavyIonD3PD after retries: " + path); }
+                                nent_file = te->GetEntries();
+                            }
+                            const int nadd = ch->Add(path.c_str(), nent_file);
                             if (nadd != 1) { globfree(&g); throw std::runtime_error("InitInputFullsim: cannot add " + path); }
                             add_ret += nadd;
                             fullsim_file_cfg_kn_beam[ikin][ibeam].push_back(ic);
@@ -1568,6 +1590,11 @@ void PythiaAlgCoreT<PairT, MuonT, Derived, Extras...>::ProcessDataHook() {
                         std::cout << "  event " << jev << " / " << jend << std::endl;
                     // A file that cannot be (re)opened mid-loop makes LoadTree < 0 and GetEntry return 0 (not -1):
                     // just as fatal as a read error below (its events are in N_beam).
+                    // retried (transient xrootd door errors, OpenRootFileWithRetry note); still fatal after the last attempt
+                    for (int itry = 1; itry < 6 && ch->LoadTree(jev) < 0; ++itry) {
+                        std::cout << "loop: LoadTree(" << jev << ") failed, retry " << itry << std::endl;
+                        gSystem->Sleep(15000 * itry);
+                    }
                     if (ch->LoadTree(jev) < 0)
                         throw std::runtime_error("InitInputFullsim/loop: cannot load entry " + std::to_string(jev)
                             + " of pTH" + std::to_string(ikin) + " beam " + std::to_string(ibeam)

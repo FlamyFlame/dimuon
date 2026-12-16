@@ -691,7 +691,7 @@ protected:
     }
     std::string GetInputFilePath() const override {
         // = RDFBasedHistFillingPythiaFullsimOverlay's output name: the FULL production carries the
-        // config-set token "_cfgset_b0to12" (FullSimOverlayNtpSetSuffix); TEST samples unchanged.
+        // config-set token "_cfgset_b0to12p" (FullSimOverlayNtpSetSuffix); TEST samples unchanged.
         if (!is_test_sample && fullsim_sample_type != FullSimSampleType::hijing)
             throw std::runtime_error("PythiaFullsimRecoEffPlotterOverlay: only the HIJING overlay has a FULL production");
         const std::string set_suffix = (fullsim_sample_type == FullSimSampleType::hijing)

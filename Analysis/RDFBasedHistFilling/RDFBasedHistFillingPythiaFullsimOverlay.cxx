@@ -18,8 +18,8 @@ class RDFBasedHistFillingPythiaFullsimOverlay
 
 public:
     // Which fullsim production to read. FALSE (DEFAULT since 2026-11-11, user decision D39) = the
-    // HIJING-overlay FULL production, config set b0to12 ONLY (input/output names carry the
-    // "_cfgset_b0to12" token, FullSimOverlayNtpSetSuffix); TRUE = the LEGACY small TEST sample. The
+    // HIJING-overlay FULL production, config set b0to12p (D25, since 2026-12-16) (input/output names carry the
+    // "_cfgset_b0to12p" token, FullSimOverlayNtpSetSuffix); TRUE = the LEGACY small TEST sample. The
     // SAME switch fixes the isospin treatment upstream (FullSimSampleType.h) so the two cannot disagree.
     // (Only the HIJING overlay has a FULL production; zmumu / data overlays exist as TEST samples only.)
     bool is_test_sample = false;
@@ -42,7 +42,7 @@ protected:
         const std::string cut_suffix = with_data_resonance_cuts
             ? "_with_data_resonance_cuts"
             : "_no_data_resonance_cuts";
-        // FULL production: the config-set token of the NTuple-processing output ("_cfgset_b0to12", the
+        // FULL production: the config-set token of the NTuple-processing output ("_cfgset_b0to12p", the
         // hadded config set A; never the BAD_CONFIG set b12p). "" for every TEST sample (names unchanged).
         const std::string set_suffix = (fullsim_sample_type == FullSimSampleType::hijing)
             ? FullSimOverlayNtpSetSuffix(is_test_sample, overlay_pbpb_year) : "";

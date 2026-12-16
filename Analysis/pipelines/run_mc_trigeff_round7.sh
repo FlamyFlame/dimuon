@@ -32,7 +32,7 @@
 # and statistics-table macros are not centrality-aware, so they are SKIPPED for CTR_BIN != 0.
 #
 # OVERLAY SAMPLES (D39, 2026-11-11): "overlay" = the HIJING-overlay FULL production (config set
-# b0to12, Pb+Pb 2024; OVERLAY_YEAR must be 24; Step 1 from 4 GeV, D37); "overlay_test" = the
+# b0to12p, Pb+Pb 2024; OVERLAY_YEAR must be 24; Step 1 from 4 GeV, D37); "overlay_test" = the
 # LEGACY test samples (OVERLAY_YEAR 24 or 23). Inputs: hadded NTP outputs
 # (NTupleProcessingCode/hadd_pythia_fullsim_overlay_full_sample.sh, modes mc_trig_pair +
 # mc_trig_single_muon_mupt4).

@@ -63,7 +63,7 @@ In Load(TFile& f)
     in.dr = Vec(f, "dr_edges"); in.occ = Vec(f, "occ_ntrk_edges");
     auto* t = dynamic_cast<TNamed*>(f.Get("overlay_event_geometry_weight"));
     in.tag = t ? t->GetTitle() : "";
-    if (in.tag != "frozen20261125_sumkde_full") throw std::runtime_error("unexpected weight tag " + in.tag);
+    if (in.tag != PbPbRecoEffNtrk::kWeightsTag) throw std::runtime_error("unexpected weight tag " + in.tag);
     return in;
 }
 // N_trk edge (lower, inclusive) of occupancy centrality c % : OccupancyCentrality(n) < c  <=>  n >= occ[c-1]

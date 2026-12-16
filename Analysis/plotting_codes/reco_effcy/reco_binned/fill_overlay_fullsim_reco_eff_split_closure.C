@@ -3,7 +3,7 @@
 //
 // HIJING-overlay port of fill_pp24_fullsim_reco_eff_split_closure.C: the SPLIT-SAMPLE and STRICT same-sample
 // closures of the bin-by-bin reco efficiency on the Pythia8 + HIJING overlay FULL production (Pb+Pb 2024
-// conditions, config set b0to12), ONE EVENT CLASS per run: binning "" / "ntrk" (DEFAULT, docs/tracking/pbpb_reco_eff_ntrk_binning.md)
+// conditions, config set b0to12p), ONE EVENT CLASS per run: binning "" / "ntrk" (DEFAULT, docs/tracking/pbpb_reco_eff_ntrk_binning.md)
 // = N_trk^{HI Tight} class ctr_bin of PbPbRecoEffNtrkBins.h (key overlay_ntrk); "ctr" = the frozen occupancy-centrality class ctr_bin
 // of PbPbBaseClass's "default" binning (key overlay); sample = GetPairRecoEffSample(OverlayRecoEffKey(false, binning), 24, ctr_bin).
 //

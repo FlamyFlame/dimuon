@@ -20,7 +20,7 @@ namespace PbPbRecoEffNtrk {
 inline constexpr int kOpen = INT_MAX;   // upper edge of the last (open) bin
 // Event-geometry weights tag of the N_trk-binned reco chain (DD5; ntp_qa doc D18 full-range N_trk weight). Every overlay_ntrk
 // product must be built with OverlayEvGeo::Get().tag == kWeightsTag (env OVERLAY_EVGEO_WEIGHT) -- GetPairRecoEffSample throws otherwise.
-inline const char* kWeightsTag = "frozen20261125_sumkde_full";
+inline const char* kWeightsTag = "frozen20261215_sumkde_full";   // 2026-12-16: record 20261215, b0to12p (was frozen20261125_sumkde_full)
 
 inline const std::vector<int>& Edges()
 {
