@@ -19,7 +19,11 @@ Run a one-run test; if it looks good, run the full sample (no further permission
   branches, per-muon/per-leg matching branches, ≥2 muons in every event, every event passes ≥1 filter chain) and yield
   reported; (3) full-sample grid skim (all remaining pp24 runs) submitted, finished, downloaded, merged, validated, under
   `~/usatlasdata/dimuon_data/pp_2024_jettrig/` (never touching `pp_2024/`); (4) SkimCode README (run mode + provenance)
-  and this doc updated, committed.
+  and this doc updated, committed; (5) USER 2026-12-16: final 4 parts (part 3 incl. recovery) stored on
+  BNL-OSG2_LOCALGROUPDISK (rucio rule OK) with the local path served from it; (6) USER 2026-12-16: the jet-sample analysis
+  (`pipelines/pipeline_pp_jettrig_trig_eff.sh`, doc `pp24_jettrig_mu4_dr_data_check.md`) run in full on these files —
+  NTuple processing → mu4 efficiencies → ΔR corrections to 2mu4 — outputs validated, its placeholders P1–P4 handled
+  (/review-plot on the first real plot set).
 - Stop-and-ask = ANY physics-results-bending ambiguity (no fixed list; use judgment;
   when unsure whether an ambiguity is blocking, treat it as blocking → AskUserQuestion).
 
@@ -59,6 +63,12 @@ Run a one-run test; if it looks good, run the full sample (no further permission
   fired). Implementation: TrigRates property `StorePrescaleChains` (default "" → nominal unchanged); pp2024jet =
   [HLT_mu4_L1MU3V, HLT_2mu4_L12MU3V] → `f_<chain>_prescale`, `b_<chain>_isPrescaled` (2mu4 = PS 1 reference).
   The full sample is submitted as **v2 for all parts incl. part 1** (the v1 part-1 test lacks the branch; validation only).
+- D7 (agent, mirrors nominal `pp_2024/` → `user.yuhang:dimuon_rawskim_pp24`) LGD layout: rucio dataset
+  `user.yuhang:dimuon_rawskim_pp24_jettrig` with files `data_pp24jet_part{1..4}.root`; upload to BNL-OSG2_SCRATCHDISK, rule
+  to BNL-OSG2_LOCALGROUPDISK; then PER-FILE same-path swap inside `pp_2024_jettrig/` (each part → symlink to its
+  /pnfs/.../LOCALGROUPDISK path; PFN prefix stripped generically `root://[^/]*/`, door port changed before); originals
+  kept in `pp_2024_jettrig/backup_pre_lgd/` (deletion = USER). Whole-directory swap NOT used (the dir also holds the
+  downloads and, later, the analysis outputs). Pre-flight 2026-12-16 all OK (proxy 81 h, /atlas/usatlas, LGD 16.9 TB free).
 - D3 (agent) Output naming `pp2024jetdata` outDS → `pp_2024_jettrig/data_pp24jet_partN.root`; grid_monitor gets an explicit
   branch BEFORE the `*pp2024*` match (that glob would otherwise map to `pp_2024/` and clobber nominal parts).
 
@@ -66,7 +76,7 @@ Run a one-run test; if it looks good, run the full sample (no further permission
 1. C++ properties + run mode + grid_monitor mapping. [DONE]
 2. Local test on a few hundred events of one AOD. [DONE]
 3. Grid test, run 488589. Validate, yield. [task 54052019 DONE 2026-12-09 01:00 UTC (~6 h); 846 709 events, 1.24 GB; VALIDATED 2026-12-10 (R4)]
-4. Full sample. [DONE 2026-12-16 except part-3 recovery (task 54211899); SUBMITTED 2026-12-10, v2, code f15fb79: 54071972 (p1 488589), 54071976 (p2 488474+488573), 54071979 (p3 488584+488534), 54071983 (p4 488456+488239 f1529+488210); 980 TB input]
+4. Full sample. [DONE 2026-12-16 incl. part-3 recovery (task 54211899, merged); SUBMITTED 2026-12-10, v2, code f15fb79: 54071972 (p1 488589), 54071976 (p2 488474+488573), 54071979 (p3 488584+488534), 54071983 (p4 488456+488239 f1529+488210); 980 TB input]
 5. Docs + commit. [ ]
 
 ## Progress Log
@@ -99,6 +109,12 @@ Run a one-run test; if it looks good, run the full sample (no further permission
   hadd → `pp_2024_jettrig/data_pp24jet_part{1..4}.root` (1.24/6.89/4.85/2.07 GB), entries 846 709 / 5 187 571 / 4 015 451 /
   1 666 900 = rucio event counts exactly. Validation (R6). Orphan check found 201 unmerged AODs (R7) → recovery task
   54211899 (`run_24pp/grid_sub_jettrig_recov.sh`, no --mergeOutput), watcher `watch_recov.sh` (harness background).
+
+- 2026-12-16 recovery: task 54211899 done (201/201 AODs, 200 jobs, 200 outputs all in the dataset, input set = orphan list).
+  24 774 events, all run 488534, 0 overlap with part 3; LBs 172–175/199–202 now ~2450 events each (neighbours alike) + 5
+  partially lost LBs. Old part 3 → `pp_2024_jettrig/backup_pre_recov/`; new part 3 = hadd(old, recov) = 4 040 225 entries.
+  Re-validation (valfull.C): all checks 0, run 488534 932/932 GRL LBs. FINAL SAMPLE: 846 709 / 5 187 571 / 4 040 225 /
+  1 666 900 = 11 741 405 events. LGD upload started (`scratchpad/lgd_upload.sh`, dataset user.yuhang:dimuon_rawskim_pp24_jettrig).
 
 ## Results & Observations
 - R1 (2026-12-08, side finding, NOT this doc's scope → user) Run 488239 exists as two AOD datasets, f1529 and f1532, both
@@ -159,4 +175,4 @@ Run a one-run test; if it looks good, run the full sample (no further permission
 All steps.
 
 ## Latest Stage
-Recovery task 54211899 (201 orphaned 488534 AODs) running. On done: download, dedup vs part 3, back up part 3, hadd recovered events into part 3, re-validate (LBs 172–175/199–202 present), notify the analysis session, mark Done, close doc.
+Step 5: LGD upload + rule running. In parallel step 6: analysis pipeline (pipeline_pp_jettrig_trig_eff.sh) on the local files; per-file symlink swap to LGD only AFTER the pipeline's NTuple stage (the only reader of the raw parts) finished, and after the rule is OK + adler32 verified.
