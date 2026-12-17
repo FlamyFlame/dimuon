@@ -14,8 +14,8 @@
 //   PLAIN 2+1D ("plain2D") == ptfine2D_interp of the per-class filler: eps_k(i,e) = R/T; fallback inclusive eps_k; ln-pT
 //     interpolation between N[R]-weighted ln-pT nodes (replica 0); floor kMinEff.
 //   SMOOTHED 2+1D ("smooth2D", §9): (a) eta-integrated eps(i, N) in 100-track N_trk bins (all classes, T Kish N_eff >= kMinNeffFit),
-//     joint hinge fit eps_s(i, N) = a_i - b_i max(N - N0, 0), N0 SHARED (scan N0 on a 5-track grid, (a_i, b_i) weighted linear LS,
-//     minimum total chi^2; point errors from replica 0); (b) r(e | i, k) = eps_k(i, e) / eps_k(i) (eps_k(i) = sum_e R / sum_e T of
+//     joint SMOOTH-HINGE (softplus, DD12) fit eps_s(i, N) = a_i - b_i s ln(1 + exp((N - N0)/s)), N0 and s SHARED (scan (N0, s) on a
+//     5 x 25-track grid (s 25-2000), (a_i, b_i) weighted linear LS, minimum total chi^2; point errors from replica 0); (b) r(e | i, k) = eps_k(i, e) / eps_k(i) (eps_k(i) = sum_e R / sum_e T of
 //     class k); r := 1 if the (k, i, e) cell is empty; (c) node value eps_s(i, N_pair) * r(e | i, k); SAME nodes / interpolation
 //     as plain; floor kMinEff, cap 1.
 // Closure (on half B / full): truth = sum_T w (truth coords), corr_<proc> = sum_R w / eps_<proc> (reco coords), cells
@@ -60,7 +60,8 @@ const int kNRep = 51;              // == the per-class filler
 const double kNtrkFitStep = 100.;  // fit-point width in N_trk (DD8)
 const double kNtrkFitMax = 4000.;  // last fit bin collects everything above (MC support <= 3500)
 const double kMinNeffFit = 20.;    // fit point needs Kish N_eff(T) >= this
-const double kN0Lo = 100., kN0Hi = 2500., kN0Step = 5.;
+const double kN0Lo = 100., kN0Hi = 2500., kN0Step = 5.;      // shared break N0 grid (DD8)
+const double kSLo = 25., kSHi = 2000., kSStep = 25.;          // shared transition width s grid (DD12); s -> 0 = hard hinge
 
 uint64_t Mix(uint64_t x)   // == the per-class filler (splitmix64 finaliser)
 {
@@ -81,30 +82,37 @@ struct Pair {
     uint64_t h;
     bool inT, inR;
 };
-struct Hinge {   // eps_s(i, N) = a_i - b_i max(N - N0, 0)
-    double N0 = 0;
+// softplus g(N) = s ln(1 + exp((N - N0)/s)): -> 0 for N << N0, -> N - N0 for N >> N0 (overflow-safe form)
+double SoftPlus(double N, double N0, double s)
+{
+    const double z = (N - N0) / s;
+    return z > 0 ? (N - N0) + s * std::log1p(std::exp(-z)) : s * std::log1p(std::exp(z));
+}
+struct SoftHinge {   // eps_s(i, N) = a_i - b_i SoftPlus(N; N0, s)
+    double N0 = 0, s = 0;
     std::vector<double> a, b, chi2;
     std::vector<int> ndf;
-    double Eval(int i, double N) const { return a[i] - b[i] * std::max(N - N0, 0.); }
+    double Eval(int i, double N) const { return a[i] - b[i] * SoftPlus(N, N0, s); }
 };
 // joint fit: y[i][n] +- s[i][n] at x[i][n] (s <= 0: point unused)
-Hinge FitHinge(const std::vector<std::vector<double>>& x, const std::vector<std::vector<double>>& y,
+SoftHinge FitSoftHinge(const std::vector<std::vector<double>>& x, const std::vector<std::vector<double>>& y,
                const std::vector<std::vector<double>>& s)
 {
     const int ni = x.size();
-    Hinge best;
+    SoftHinge best;
     double best_chi2 = 1e300;
+    for (double sw = kSLo; sw <= kSHi + 1e-9; sw += kSStep)
     for (double N0 = kN0Lo; N0 <= kN0Hi + 1e-9; N0 += kN0Step) {
-        Hinge h;
-        h.N0 = N0; h.a.assign(ni, 0); h.b.assign(ni, 0); h.chi2.assign(ni, 0); h.ndf.assign(ni, 0);
+        SoftHinge h;
+        h.N0 = N0; h.s = sw; h.a.assign(ni, 0); h.b.assign(ni, 0); h.chi2.assign(ni, 0); h.ndf.assign(ni, 0);
         double tot = 0;
         bool ok = true;
         for (int i = 0; i < ni; ++i) {
-            double S = 0, Su = 0, Suu = 0, Sy = 0, Suy = 0;   // model y = a + c u, u = -max(x - N0, 0), c = b
+            double S = 0, Su = 0, Suu = 0, Sy = 0, Suy = 0;   // model y = a + c u, u = -SoftPlus(x; N0, s), c = b
             int np = 0;
             for (size_t n = 0; n < x[i].size(); ++n) {
                 if (s[i][n] <= 0) continue;
-                const double u = -std::max(x[i][n] - N0, 0.), wt = 1. / (s[i][n] * s[i][n]);
+                const double u = -SoftPlus(x[i][n], N0, sw), wt = 1. / (s[i][n] * s[i][n]);
                 S += wt; Su += wt * u; Suu += wt * u * u; Sy += wt * y[i][n]; Suy += wt * u * y[i][n]; ++np;
             }
             const double det = S * Suu - Su * Su;
@@ -121,7 +129,7 @@ Hinge FitHinge(const std::vector<std::vector<double>>& x, const std::vector<std:
         }
         if (ok && tot < best_chi2) { best_chi2 = tot; best = h; }
     }
-    if (best.a.empty()) throw std::runtime_error("hinge fit: no N0 with >= 3 points in every pT bin");
+    if (best.a.empty()) throw std::runtime_error("smooth-hinge fit: no (N0, s) with >= 3 points in every pT bin");
     return best;
 }
 }  // namespace ntrk_smooth
@@ -252,10 +260,10 @@ void fill_overlay_reco_eff_ntrk_smooth_closure(bool use_tight = true, bool stric
         node[c] = R0[c] > 0 ? Rln[c] / R0[c] : 0.5 * (std::log(eptF[i]) + std::log(eptF[i + 1]));
     }
 
-    // per replica: plain cells, class inclusive, eta-integrated class eps, hinge fit
+    // per replica: plain cells, class inclusive, eta-integrated class eps, smooth-hinge fit
     std::vector<std::vector<double>> epsP(kNRep, std::vector<double>(ncell, 0.)), rEta(epsP), epsI(kNRep, std::vector<double>(nk, 0.));
     std::vector<std::vector<double>> epsKI(kNRep, std::vector<double>(nk * nF, 0.));
-    std::vector<Hinge> fit(kNRep);
+    std::vector<SoftHinge> fit(kNRep);
     // fit-point x (T-weighted <N>) and errors from replica 0 (approximate reco-binned ratio error, == the ntrk plotters)
     std::vector<std::vector<double>> fx(nF, std::vector<double>(nN, 0.)), fs(fx);
     for (int i = 0; i < nF; ++i) for (int n = 0; n < nN; ++n) {
@@ -293,9 +301,9 @@ void fill_overlay_reco_eff_ntrk_smooth_closure(bool use_tight = true, bool stric
             const double t = TN[r][i * nN + n], x = RN[r][i * nN + n];
             if (t > 0 && x > 0) fy[i][n] = x / t; else fsr[i][n] = -1;
         }
-        fit[r] = FitHinge(fx, fy, fsr);
+        fit[r] = FitSoftHinge(fx, fy, fsr);
     }
-    std::cout << "[fit] replica 0: N0 = " << fit[0].N0 << "\n";
+    std::cout << "[fit] replica 0: N0 = " << fit[0].N0 << ", s = " << fit[0].s << "\n";
     for (int i = 0; i < nF; ++i)
         std::cout << Form("  pT %.4g-%.4g: a = %.4f, b = %.3e /track, chi2/ndf = %.1f/%d\n", eptF[i], eptF[i + 1], fit[0].a[i], fit[0].b[i], fit[0].chi2[i], fit[0].ndf[i]);
 
@@ -359,7 +367,7 @@ void fill_overlay_reco_eff_ntrk_smooth_closure(bool use_tight = true, bool stric
     // ---------------- eps at the class <N> (node level, no interpolation) per replica -> statistical uncertainty comparison
     TH2D hEP("h_eps_plain2D", ";replica;cell (k, pT fine, #eta^{pair})", kNRep, 0, kNRep, ncell, 0, ncell), hES("h_eps_smooth2D", "", kNRep, 0, kNRep, ncell, 0, ncell);
     TH2D hEK("h_eps_class_eta_integrated", ";replica;(k, pT fine)", kNRep, 0, kNRep, nk * nF, 0, nk * nF);
-    TH2D hFit("h_fit", ";replica;0 = N0, 1..nF = a_i, nF+1..2nF = b_i", kNRep, 0, kNRep, 1 + 2 * nF, 0, 1 + 2 * nF);
+    TH2D hFit("h_fit", ";replica;0 = N0, 1..nF = a_i, nF+1..2nF = b_i, 2nF+1 = s", kNRep, 0, kNRep, 2 + 2 * nF, 0, 2 + 2 * nF);
     for (int r = 0; r < kNRep; ++r) {
         for (int k = 0; k < nk; ++k) for (int i = 0; i < nF; ++i) {
             hEK.SetBinContent(r + 1, k * nF + i + 1, epsKI[r][k * nF + i]);
@@ -369,6 +377,7 @@ void fill_overlay_reco_eff_ntrk_smooth_closure(bool use_tight = true, bool stric
             }
         }
         hFit.SetBinContent(r + 1, 1, fit[r].N0);
+        hFit.SetBinContent(r + 1, 2 + 2 * nF, fit[r].s);
         for (int i = 0; i < nF; ++i) { hFit.SetBinContent(r + 1, 2 + i, fit[r].a[i]); hFit.SetBinContent(r + 1, 2 + nF + i, fit[r].b[i]); }
     }
     TH2D hFT("h_fitpts_T", ";pT fine;N_trk", nF, 0, nF, nN, eN.data()), hFR("h_fitpts_R", "", nF, 0, nF, nN, eN.data()), hFX("h_fitpts_x", "", nF, 0, nF, nN, eN.data());
@@ -391,13 +400,16 @@ void fill_overlay_reco_eff_ntrk_smooth_closure(bool use_tight = true, bool stric
     for (int k = 0; k <= nk; ++k) vK[k] = k < nk ? PbPbRecoEffNtrk::Lo(k) : -1;   // last = open
     vF.Write("edges_pt_fine"); vC.Write("edges_pt_coarse"); vE.Write("edges_eta"); vN.Write("edges_ntrk_fit"); vK.Write("ntrk_class_lo");
     vM.Write("ntrk_class_mean");
+    TVectorD vG(4);   // fit grid limits (N0 lo, N0 hi, s lo, s hi): replicas at an edge are counted in the summary
+    vG[0] = kN0Lo; vG[1] = kN0Hi; vG[2] = kSLo; vG[3] = kSHi;
+    vG.Write("fit_grid");
     TNamed("input", in_file.c_str()).Write();
     TNamed(OverlayEvGeo::kStampKey, OverlayEvGeo::Get().tag.c_str()).Write();
     if (test) TNamed("test_run", ("TEST RUN (no weights-tag guard), ntup_override " + ntup_override + " -- not a result").c_str()).Write();
     TNamed("working_point", wp.c_str()).Write();
     TNamed("mode", strict_same_sample ? "strict_same_sample: eps and closure on the SAME full sample" : "split: eps from half 0, closure on half 1").Write();
     TNamed("definition", "docs/tracking/pbpb_reco_eff_ntrk_binning.md §8-§9. plain2D = eps_k(pT fine, eta) m-integrated, ln-pT interp, "
-           "inclusive fallback, floor kMinEff (== ptfine2D_interp). smooth2D = hinge(N_pair; a_i, b_i, shared N0) x r(eta | pT fine, class), "
+           "inclusive fallback, floor kMinEff (== ptfine2D_interp). smooth2D = softplus hinge a_i - b_i s ln(1 + exp((N_pair - N0)/s)) (shared N0, s) x r(eta | pT fine, class), "
            "same nodes/interp, r = 1 for an empty cell, floor kMinEff, cap 1. Closure cells (k, coarse pT, eta): truth = sum_T w (truth coords), "
            "corr = sum_R w/eps (reco coords); x = replica (0 nominal, 1..50 Poisson(1) per event). h_eps_*: node values at the class <N> "
            "(T-weighted, half A). No trigger, no SF, nom prior.").Write();

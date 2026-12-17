@@ -10,8 +10,8 @@
 //   <mode>/closure_vs_ntrk_in_pt_bins.png        closure vs N_trk class, coarse pair-pT subplots (eta^pair integrated) + all
 //   <mode>/closure_vs_ntrk_in_eta_bins.png       closure vs N_trk class, eta^pair subplots (pT integrated) + all
 //   <mode>/pt<lo>_<hi>/closure_vs_ntrk_in_eta_bins.png, closure_vs_eta_in_ntrk_bins.png   per coarse pT bin
-//   smoothing_fit/eps_vs_ntrk_fit_in_pt_bins.png   eta-integrated eps vs N_trk (100-track points), hinge fit, class values (full sample)
-//   smoothing_fit/eps_vs_ntrk_class_raw_vs_smoothed_pt01_08.png, _pt09_15.png   raw class values vs hinge +- bootstrap band, 2 x 4
+//   smoothing_fit/eps_vs_ntrk_fit_in_pt_bins.png   eta-integrated eps vs N_trk (100-track points), smooth-hinge fit, class values (full sample)
+//   smoothing_fit/eps_vs_ntrk_class_raw_vs_smoothed_pt01_08.png, _pt09_15.png   raw class values vs smooth-hinge fit +- bootstrap band, 2 x 4
 //   summary_<wp>WP.txt   integrated closures, fit, relative bootstrap spread of eps (plain vs smooth)
 //   (mode = split_nominal | strict_same_sample)
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
@@ -111,7 +111,7 @@ void Panel(const std::vector<double>& x, const std::vector<double>& ex, const st
     double lo = 1, hi = 1;
     for (size_t i = 0; i < x.size(); ++i)
         for (const Val& v : {p[i], s[i]}) if (v.v > 0) { lo = std::min(lo, v.v - v.e); hi = std::max(hi, v.v + v.e); }
-    lo = std::max(lo, 0.5); hi = std::min(hi, 1.5);   // points beyond [0.5, 1.5] are clipped (none in the test run)
+    // no clamp: every point +- error inside the frame (low-statistics cells may need a tall frame)
     const double sp = std::max(hi - lo, 0.04);
     TH1F* fr = gPad->DrawFrame(xlo, lo - 0.08 * sp, xhi, hi + 0.25 * sp);
     fr->SetXTitle(xt); fr->SetYTitle("#Sigma_{reco} w/#varepsilon / #Sigma_{truth} w");
@@ -151,7 +151,7 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
     const std::string head0 = std::string("Pythia8+HIJING, Pb+Pb 2024 conditions, ") + (use_tight ? "Tight" : "Medium")
                             + ", opposite-sign pairs, reco-binned #varepsilon_{reco}^{pair}, m_{#mu#mu} integrated, no trigger, no scale factors";
     const std::string legP = "#bullet #varepsilon(p_{T}, #eta^{pair}) per N_{trk}^{HI Tight} class, interpolated in ln p_{T} (open black)";
-    const std::string legS = "#bullet N_{trk}^{HI Tight}-smoothed: hinge fit in N_{trk}^{HI Tight} per p_{T} #times #eta^{pair} shape per class, interpolated in ln p_{T} (red)";
+    const std::string legS = "#bullet N_{trk}^{HI Tight}-smoothed: smooth-hinge fit in N_{trk}^{HI Tight} per p_{T} #times #eta^{pair} shape per class, interpolated in ln p_{T} (red)";
     static const ParamsSet pms{};
     std::ofstream txt;
     gSystem->mkdir(plot_dir.c_str(), true);
@@ -178,7 +178,7 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
         auto* tag = (TNamed*)f->Get(OverlayEvGeo::kStampKey);
         const std::string mtxt = (mode == 0 ? "split sample: #varepsilon from one half, closure on the other half"
                                             : "strict: #varepsilon and closure on the same full sample")
-                               + std::string(", event-geometry weights ") + (tag ? tag->GetTitle() : "?")
+                               + std::string(", event-geometry reweighted")
                                + (f->Get("test_run") ? ", TEST RUN" : "");
         const std::vector<std::string> head = {head0, mtxt, legP, legS};
         const std::string od = plot_dir + mname + "/";
@@ -231,7 +231,8 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
             });
         }
         // summary: integrated per class and per coarse pT
-        txt << "\n[" << mname << "] input " << f_in << "\n  per N_trk class (all pT, all eta): plain2D | smooth2D\n";
+        txt << "\n[" << mname << "] input " << f_in << "\n  event-geometry weights " << (tag ? tag->GetTitle() : "?")
+            << (f->Get("test_run") ? " (TEST RUN)" : "") << "\n  per N_trk class (all pT, all eta): plain2D | smooth2D\n";
         for (int k = 0; k < nk; ++k) {
             const Val a = I.Clos(I.P, [&](int kk, int, int) { return kk == k; }), b = I.Clos(I.S, [&](int kk, int, int) { return kk == k; });
             txt << Form("    %-24s %.4f +- %.4f | %.4f +- %.4f\n", ClassTxt(k).c_str(), a.v, a.e, b.v, b.e);
@@ -256,9 +257,27 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
             return v0 > 0 ? std::sqrt(ss / n) / v0 : 0.;
         };
         auto median = [](std::vector<double> v) { std::sort(v.begin(), v.end()); return v.empty() ? 0. : v[v.size() / 2]; };
+        auto* FIT = (TH2D*)f->Get("h_fit");
+        // smooth hinge (DD12): eps_s(i, N) = a_i - b_i s ln(1 + exp((N - N0)/s)); h_fit bins: 1 = N0, 2.. = a_i, 2+nF.. = b_i, 2+2nF = s
+        if (!FIT || FIT->GetNbinsY() != 2 + 2 * nF) throw std::runtime_error("h_fit missing or not the smooth-hinge layout in " + f_in);
+        auto fitv = [&](int r, int i, double N) {
+            const double N0 = FIT->GetBinContent(r, 1), sw = FIT->GetBinContent(r, 2 + 2 * nF), z = (N - N0) / sw;
+            const double g = z > 0 ? (N - N0) + sw * std::log1p(std::exp(-z)) : sw * std::log1p(std::exp(z));
+            return FIT->GetBinContent(r, 2 + i) - FIT->GetBinContent(r, 2 + nF + i) * g;
+        };
+        {   // replicas whose (N0, s) sit at an edge of the fit grid (bootstrap spread truncated there)
+            auto* G = (TVectorD*)f->Get("fit_grid");
+            if (!G || G->GetNrows() != 4) throw std::runtime_error("fit_grid missing in " + f_in);
+            int e0 = 0, e1 = 0, s0 = 0, s1 = 0;
+            for (int r = 1; r <= FIT->GetNbinsX(); ++r) {
+                const double n0 = FIT->GetBinContent(r, 1), sw = FIT->GetBinContent(r, 2 + 2 * nF);
+                e0 += n0 <= (*G)[0]; e1 += n0 >= (*G)[1]; s0 += sw <= (*G)[2]; s1 += sw >= (*G)[3];
+            }
+            txt << Form("  fit (N0, s) replica 0: (%.0f, %.0f); replicas at grid edges of %d: N0 = %.0f: %d, N0 = %.0f: %d, s = %.0f: %d, s = %.0f: %d\n",
+                        FIT->GetBinContent(1, 1), FIT->GetBinContent(1, 2 + 2 * nF), FIT->GetNbinsX(), (*G)[0], e0, (*G)[1], e1, (*G)[2], s0, (*G)[3], s1);
+        }
         txt << "  eps relative bootstrap rms (" << (mode == 0 ? "half sample" : "full sample")
             << "), median over cells | eta-integrated per (class, pT fine): plain2D cell | smooth2D cell | plain eta-integrated | smooth eta-integrated (= fit)\n";
-        auto* FIT = (TH2D*)f->Get("h_fit");
         for (int k = 0; k < nk; ++k) {
             std::vector<double> a, b, c, d;
             for (int i = 0; i < nF; ++i) {
@@ -267,7 +286,7 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
                 // smoothed eta-integrated level at the class <N>
                 std::vector<double> sv;
                 for (int r = 1; r <= FIT->GetNbinsX(); ++r)
-                    sv.push_back(FIT->GetBinContent(r, 2 + i) - FIT->GetBinContent(r, 2 + nF + i) * std::max(kMean[k] - FIT->GetBinContent(r, 1), 0.));
+                    sv.push_back(fitv(r, i, kMean[k]));
                 double ss = 0;
                 for (size_t r = 1; r < sv.size(); ++r) ss += std::pow(sv[r] - sv[0], 2);
                 d.push_back(sv[0] > 0 ? std::sqrt(ss / (sv.size() - 1)) / sv[0] : 0.);
@@ -279,14 +298,14 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
             auto* FE = (TH2D*)f->Get("h_fitpts_eps"); auto* FX = (TH2D*)f->Get("h_fitpts_x");
             auto* CH = (TH1D*)f->Get("h_fit_chi2"); auto* ND = (TH1D*)f->Get("h_fit_ndf");
             if (!FE || !FX || !CH || !ND) throw std::runtime_error("missing fit histograms in " + f_in);
-            const double N0 = FIT->GetBinContent(1, 1);
+            const double N0 = FIT->GetBinContent(1, 1), SW = FIT->GetBinContent(1, 2 + 2 * nF);
             const std::string fd = plot_dir + "smoothing_fit/";
             gSystem->mkdir(fd.c_str(), true);
-            const std::vector<std::string> hf = {head0 + ", full sample, " + (tag ? tag->GetTitle() : "?") + (f->Get("test_run") ? ", TEST RUN" : ""),
-                "fit: #varepsilon(N) = a for N < N_{0};  #varepsilon(N) = a #minus b (N #minus N_{0}) for N #geq N_{0};  N = N_{trk}^{HI Tight}, N_{0} shared by all p_{T} bins: "
-                    + std::string(Form("N_{0} = %.0f", N0)),
+            const std::vector<std::string> hf = {head0 + ", full sample, event-geometry reweighted" + (f->Get("test_run") ? ", TEST RUN" : ""),
+                "fit: #varepsilon(N) = a #minus b s ln(1 + e^{(N #minus N_{0})/s});  N = N_{trk}^{HI Tight}, N_{0} and s shared by all p_{T} bins: "
+                    + std::string(Form("N_{0} = %.0f, s = %.0f", N0, SW)),
                 "#bullet black: #eta^{pair}-integrated #varepsilon in 100-track N bins (fit points);  red: fit;  blue open squares: #eta^{pair}-integrated #varepsilon of the N_{trk}^{HI Tight} classes"};
-            txt << "\n[fit, full sample] N0 = " << N0 << "\n";
+            txt << "\n[fit, full sample] eps = a - b s ln(1 + exp((N - N0)/s)): N0 = " << N0 << ", s = " << SW << "\n";
             Grid(fd + "eps_vs_ntrk_fit_in_pt_bins.png", nF, hf, [&](int i) {
                 auto* g = new TGraphErrors();
                 double lo = 1, hi = 0;
@@ -298,19 +317,20 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
                 auto* gk = new TGraphErrors();
                 for (int k = 0; k < nk; ++k) { gk->SetPoint(k, kMean[k], EK->GetBinContent(1, k * nF + i + 1)); }
                 const double a = FIT->GetBinContent(1, 2 + i), b = FIT->GetBinContent(1, 2 + nF + i);
-                // y range from the fit and the class values (a few edge points with large errors are clipped)
+                // y range: every fit point +- error, the class values and the fit; top headroom keeps the parameter text clear of the data
+                for (int m = 0; m < g->GetN(); ++m) { lo = std::min(lo, g->GetY()[m] - g->GetEY()[m]); hi = std::max(hi, g->GetY()[m] + g->GetEY()[m]); }
                 for (int k = 0; k < nk; ++k) { lo = std::min(lo, gk->GetY()[k]); hi = std::max(hi, gk->GetY()[k]); }
-                lo = std::min(lo, a - b * (3500 - N0)); hi = std::max(hi, a);
+                lo = std::min(lo, fitv(1, i, 3500.)); hi = std::max(hi, a);
                 const double sp = std::max(hi - lo, 0.05);
-                TH1F* fr = gPad->DrawFrame(0, lo - 0.25 * sp, 4000, hi + 0.45 * sp);
+                TH1F* fr = gPad->DrawFrame(0, lo - 0.05 * sp, 4000, hi + 0.42 * sp);
                 fr->SetXTitle("N_{trk}^{HI Tight}"); fr->SetYTitle("#varepsilon_{reco}^{pair}");
                 for (TAxis* ax : {fr->GetXaxis(), fr->GetYaxis()}) { ax->SetTitleSize(0.05); ax->SetLabelSize(0.045); }
                 fr->GetYaxis()->SetTitleOffset(1.45); fr->GetXaxis()->SetNdivisions(505);
                 g->SetMarkerStyle(20); g->SetMarkerSize(0.7); g->SetLineWidth(2); g->SetBit(TGraph::kClipFrame); g->Draw("P same");
                 double xmax = 0;   // fit drawn over the fit points' range only (MC support)
                 for (int m = 0; m < g->GetN(); ++m) xmax = std::max(xmax, g->GetX()[m]);
-                auto* tf = new TF1(Form("hinge%d", i), "[0] - [1] * TMath::Max(x - [2], 0.)", 0, xmax);
-                tf->SetParameters(a, b, N0); tf->SetLineColor(kRed + 1); tf->SetLineWidth(2); tf->SetNpx(400); tf->Draw("same");
+                auto* tf = new TF1(Form("smooth_hinge%d", i), "[0] - [1] * [3] * TMath::Log(1 + TMath::Exp((x - [2]) / [3]))", 0, xmax);
+                tf->SetParameters(a, b, N0, SW); tf->SetLineColor(kRed + 1); tf->SetLineWidth(2); tf->SetNpx(400); tf->Draw("same");
                 gk->SetMarkerStyle(25); gk->SetMarkerColor(kBlue + 1); gk->SetMarkerSize(1.2); gk->Draw("P same");
                 TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.052);
                 t.DrawLatex(0.17, 0.92, Form("%.4g < p_{T}^{pair} < %.4g GeV", eF[i], eF[i + 1]));
@@ -318,11 +338,11 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
                 t.DrawLatex(0.19, 0.83, Form("a = %.4f,  b = %.2f #times 10^{-5} per track", a, b * 1e5));
                 t.DrawLatex(0.19, 0.77, Form("#chi^{2}/ndf = %.1f/%.0f", CH->GetBinContent(i + 1), ND->GetBinContent(i + 1)));
             });
-            // presentation of the smoothing: raw eta-integrated eps of the 10 N_trk classes vs the hinge (+- bootstrap band),
+            // presentation of the smoothing: raw eta-integrated eps of the 10 N_trk classes vs the smooth-hinge fit (+- bootstrap band),
             // 8 fine pT bins per PNG in 2 rows x 4 columns (user 2026-12-16)
-            const std::vector<std::string> hc = {head0 + ", full sample, " + (tag ? tag->GetTitle() : "?") + (f->Get("test_run") ? ", TEST RUN" : ""),
-                "fit: #varepsilon(N) = a for N < N_{0};  #varepsilon(N) = a #minus b (N #minus N_{0}) for N #geq N_{0};  N = N_{trk}^{HI Tight};  fitted to 100-track N bins, N_{0} shared by all p_{T} bins: "
-                    + std::string(Form("N_{0} = %.0f", N0)),
+            const std::vector<std::string> hc = {head0 + ", full sample, event-geometry reweighted" + (f->Get("test_run") ? ", TEST RUN" : ""),
+                "fit: #varepsilon(N) = a #minus b s ln(1 + e^{(N #minus N_{0})/s});  N = N_{trk}^{HI Tight};  fitted to 100-track N bins, N_{0} and s shared by all p_{T} bins: "
+                    + std::string(Form("N_{0} = %.0f, s = %.0f", N0, SW)),
                 "#bullet black: #eta^{pair}-integrated #varepsilon of the N_{trk}^{HI Tight} classes (raw), at the class #LT N_{trk}^{HI Tight} #GT;  red: fit, band = bootstrap rms"};
             const int nrep = FIT->GetNbinsX();
             for (int first = 0; first < nF; first += 8) {
@@ -339,16 +359,16 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
                         gk->SetPoint(k, kMean[k], v0); gk->SetPointError(k, 0, ev);
                         lo = std::min(lo, v0 - ev); hi = std::max(hi, v0 + ev);
                     }
-                    auto hinge = [&](int r, double N) { return FIT->GetBinContent(r, 2 + i) - FIT->GetBinContent(r, 2 + nF + i) * std::max(N - FIT->GetBinContent(r, 1), 0.); };
+                    auto fitc = [&](int r, double N) { return fitv(r, i, N); };
                     auto* band = new TGraphErrors(); auto* line = new TGraph();
                     const double xmax = kMean.back() + 300.;   // curve over the classes' range (+ a few tracks)
                     for (int m = 0; m <= 100; ++m) {
                         const double N = xmax * m / 100.;
                         double ss = 0;
-                        for (int r = 2; r <= nrep; ++r) ss += std::pow(hinge(r, N) - hinge(1, N), 2);
-                        band->SetPoint(m, N, hinge(1, N)); band->SetPointError(m, 0, std::sqrt(ss / (nrep - 1)));
-                        line->SetPoint(m, N, hinge(1, N));
-                        lo = std::min(lo, hinge(1, N)); hi = std::max(hi, hinge(1, N));
+                        for (int r = 2; r <= nrep; ++r) ss += std::pow(fitc(r, N) - fitc(1, N), 2);
+                        band->SetPoint(m, N, fitc(1, N)); band->SetPointError(m, 0, std::sqrt(ss / (nrep - 1)));
+                        line->SetPoint(m, N, fitc(1, N));
+                        lo = std::min(lo, fitc(1, N)); hi = std::max(hi, fitc(1, N));
                     }
                     const double sp = std::max(hi - lo, 0.05);
                     TH1F* fr = gPad->DrawFrame(0, lo - 0.10 * sp, 3600, hi + 0.40 * sp);
@@ -368,11 +388,15 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
             for (int i = 0; i < nF; ++i)
                 txt << Form("  pT %6.4g-%-6.4g: a = %.4f, b = %.3e /track, chi2/ndf = %.1f/%.0f\n", eF[i], eF[i + 1], FIT->GetBinContent(1, 2 + i),
                             FIT->GetBinContent(1, 2 + nF + i), CH->GetBinContent(i + 1), ND->GetBinContent(i + 1));
-            std::vector<double> n0;
-            for (int r = 2; r <= FIT->GetNbinsX(); ++r) n0.push_back(FIT->GetBinContent(r, 1));
-            double ss = 0;   // rms about replica 0, as every other bootstrap rms here
-            for (double v : n0) ss += std::pow(v - N0, 2);
-            txt << Form("  N0 bootstrap rms about replica 0: %.0f\n", std::sqrt(ss / n0.size()));
+            double ss = 0, ssw = 0;   // rms about replica 0, as every other bootstrap rms here
+            const int nr = FIT->GetNbinsX() - 1;
+            for (int r = 2; r <= FIT->GetNbinsX(); ++r) {
+                ss += std::pow(FIT->GetBinContent(r, 1) - N0, 2); ssw += std::pow(FIT->GetBinContent(r, 2 + 2 * nF) - SW, 2);
+            }
+            txt << Form("  N0 bootstrap rms about replica 0: %.0f;  s bootstrap rms about replica 0: %.0f\n", std::sqrt(ss / nr), std::sqrt(ssw / nr));
+            double c2 = 0, nd = 0;
+            for (int i = 0; i < nF; ++i) { c2 += CH->GetBinContent(i + 1); nd += ND->GetBinContent(i + 1); }
+            txt << Form("  global chi2/ndf = %.1f/%.0f (ndf = sum of the per-pT-bin ndf - 2 for the shared N0, s)\n", c2, nd - 2);
         }
     }
     txt.close();

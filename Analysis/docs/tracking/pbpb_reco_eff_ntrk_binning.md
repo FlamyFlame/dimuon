@@ -51,8 +51,9 @@ the D18 full-range N_trk weight (data FCal 0–80 %, MC no centrality cut).
 9. **N_trk-SMOOTHED 2+1D (study, 2026-12-16, "smooth"; to be compared with plain 2+1D by closure).** Factorized because the
    (pT, η^pair, N_trk-class) cells lack the statistics for a smoothing in N_trk per (pT, η^pair) cell:
    (a) η^pair-integrated, per fine reco pT bin i (pair_pt_reco_effcy_bins): ε(i, N) = N[R]/N[T] in 100-track N_trk bins over the
-       full class range; HINGE fit ε_s(i, N) = a_i for N < N0, a_i − b_i (N − N0) above, N0 SHARED by all pT bins (one joint
-       weighted-LS fit: scan N0, (a_i, b_i) linear LS at each N0; USER 2026-12-16), GoF per pT bin.
+       full class range; SMOOTH HINGE (softplus, DD12) fit ε_s(i, N) = a_i − b_i · s · ln(1 + exp((N − N0)/s)) (→ a_i plateau for
+       N ≪ N0, linear a_i − b_i (N − N0) for N ≫ N0, transition width s; s → 0 = the former hard hinge), N0 AND s SHARED by all
+       pT bins (one joint weighted-LS fit: scan (N0, s), (a_i, b_i) linear LS at each grid point; USER 2026-12-16), GoF per pT bin.
    (b) η^pair shape per (pT bin i, N_trk class k), NOT smoothed: r(η | i, k) = ε_k(i, η)/ε_k(i), ε_k(i) = Σ_η N[R]/Σ_η N[T] of the
        SAME class → Σ_η N[T](i,η,k) ε_k(i,η)/Σ_η N[T](i,η,k) = ε_k(i): r is a pure shape, normalization from (a). (Exact up to cells with T > 0, R = 0 or T = 0, R > 0 (D11 migration-in), where r := 1;
        negligible at the current statistics.)
@@ -97,6 +98,10 @@ None (step 4 is gated on user approval).
 - DD10 (USER 2026-12-16): per-N_trk-class plot subdirectories move from `reco_eff_pair/<wp>/ntrk<lo>_<hi>/` to
   `reco_eff_pair/<wp>/ntrk_binned/ntrk<lo>_<hi>/` (PairRecoEffSample::PlotDir, class_kind ntrk); ntrk_dependence_pt_eta η^pair lines
   regrouped barrel |η^pair| < 1 / endcap 1–2.2 (signed coarse cells kept, from pair_eta_proj_ranges_coarse_incl_gap).
+- DD12 (USER 2026-12-16): the hard hinge (plateau + line, kink at N0) → SMOOTH HINGE (softplus) a_i − b_i s ln(1 + e^{(N−N0)/s}),
+  (N0, s) shared, grid N0 100–2500 step 5, s 25–1000 step 25 (refit per bootstrap replica). Old: hinge = s → 0 limit. Reason (user):
+  no sharp edge at N0; physics: the occupancy loss sets in gradually, and the test fit points prefer s ≈ 250–400 (Δχ² ≈ −5 vs the kink,
+  old inputs) — the kink forced ε flat up to N0 although ε already falls below it (the ±1 % class-level strict residual).
 - DD11 (USER 2026-12-16): ntrk_dependence_pt_eta NOMINAL = ε/⟨ε⟩ (⟨ε⟩ = inclusive ΣN[R]/ΣN[T] of the (pT, η^pair) bin over N_trk
   classes; errors σ_ε/⟨ε⟩), plain ε moved to `unnormalized/`; new `ntrk_dependence_pt/` (η^pair-integrated over the 9 cells, same
   normalization, 2×2 subplots of 4 pT bins).
@@ -233,8 +238,18 @@ None (step 4 is gated on user approval).
   (full), 815 (split half); integrated split plain 1.0046 / smooth 1.0107, strict 1.0001 / 1.0039.
 - 2026-12-16 (user request): smoothing presentation PNGs `smoothing_fit/eps_vs_ntrk_class_raw_vs_smoothed_pt01_08.png` / `_pt09_15.png`
   (2 × 4, fine pT bins; raw η-integrated ε of the 10 classes at the class ⟨N_trk⟩ ± bootstrap rms, hinge ± bootstrap band); test-rendered on old inputs.
+  The test set (39 PNGs + summary, headers "frozen20261125_sumkde_full, TEST RUN") is COPIED to `<overlay FULL>/plots/reco_eff_pair/tight/ntrk_smooth_closure/`
+  (user 2026-12-16); the production run on the new skim overwrites it.
 - → USER (reviewer it.1 #1, model not code): strict smooth per class 1.0076 ± 0.0038 [0,450), 0.9897 ± 0.0038 [450,900), 1.0133 [1550,1800),
   1.0118 [2250,2550) (plain ≤ 0.2 %): ±1 % class-level residual of the shared-N0 hinge (ε already falls below N0 ≈ 765; hard kink too rigid).
+- 2026-12-16 DD12 (user: no sharp edge at N0): softplus smooth hinge, shared (N0, s), grid N0 100–2500 / 5, s 25–2000 / 25. TEST (old inputs):
+  strict N0 = 795 ± 113, s = 250 ± 147 (bootstrap rms about replica 0); split N0 = 885, s = 400; global χ²/ndf strict 447.0/444 (hard hinge 452.3/445).
+  No replica at the N0 edges or at s = 2000 (s = 1000 was hit by 5/51 split replicas → grid widened); s = 25 (≈ hard hinge) 1 strict / 3 split.
+  Strict smooth closure per class (hinge → softplus): 1.0076 → 1.0039, 0.9897 → 0.9964, 1.0052 → 1.0071, 1.0034 → 1.0007, 1.0023 → 0.9979,
+  1.0133 → 1.0092, 0.9992 → 0.9966, 0.9988 → 0.9981, 1.0118 → 1.0139, 1.0049 → 1.0105 (rms dev 0.74 % → 0.70 %; the kink region fixed, the
+  top two classes +1.1–1.4 % ≈ 1σ remain); integrated strict 1.0040, split plain 1.0046 / smooth 1.0108 (unchanged). Cell-level ε rms unchanged.
+  Plot fixes from review: weights tag → summary only (header "event-geometry reweighted"); fit-plot y range covers every point ± error;
+  closure-panel y clamp removed (every point ± error in frame). Test set (plots + summary) re-copied over `<overlay FULL>/plots/reco_eff_pair/tight/ntrk_smooth_closure/`. Reviews (APPROVED it.4): `.claude/logs/review-{analysis-code,plot}-20261216-213003-ntrk-softplus-hinge.md`.
 
 ### 2026-12-16 DD11 normalized N_trk-dependence plots
 - `plot_reco_eff_ntrk_in_pt_eta_bins.cxx` rerun on the 2026-12-10 products (old skim); /review-plot PASS it.2, ε/⟨ε⟩ recomputed
@@ -424,6 +439,12 @@ inside the N_trk classes, fewer classes at high N_trk, or a minimum-N_eff cell r
 ## Remaining Work
 
 ## Latest Stage
+2026-12-16 DD12 DONE on old inputs (reviews APPROVED it.4); production on the new skim pending (waiter on the merged b0to12p NTP + frozen20261215 weights).
+→ USER: top two N_trk classes strict +1.1–1.4 % remain (linear tail, ≈ 1σ); option: curved high-N tail if they persist on the new skim.
+(was) SMOOTH the N_trk fit (DD12): softplus hinge, shared (N0, s). Plan: filler FitHinge → FitSoftHinge (2D grid, h_fit gets
+s as last bin), plotter curves/band/header/summary use the softplus; rerun test (old inputs) split + strict into the scratch, compare with the
+hinge numbers (closure per class), copy the test set over `ntrk_smooth_closure/`; /review-analysis-code (§9), /review-plot; commit.
+Prototype on the stored test fit points (scratch smooth/soft/scan.C): χ² min at s ≈ 300 (strict 447.1 vs hinge 452.3 / 444), split s ≈ 400.
 2026-12-16 (session "hijing overlay reco eff smoothing"): Implementation Plan 5 (DD7–DD10, §8–§9). Files: NEW
 `plotting_codes/reco_effcy/reco_binned/fill_overlay_reco_eff_ntrk_smooth_closure.C`, NEW `plot_overlay_reco_eff_ntrk_smooth_closure.cxx`;
 edit `plot_reco_eff_ntrk_in_pt_eta_bins.cxx`, `pair_reco_eff_sample_cfg.h` (PlotDir). Inputs: NTP pair tree + OverlayEvGeo (D18);
