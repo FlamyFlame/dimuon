@@ -23,7 +23,7 @@ Read these files before starting:
 - `Analysis/README.md` (class hierarchy and pipeline structure)
 
 Configuration:
-- MAX_ITERATIONS = 5
+- MAX_ITERATIONS = 3 (user rule 2026-12-17: after the 3rd review the main agent applies the remaining fixes itself and moves on — see **Exit: Final fixes**)
 
 ### Initialize log file
 
@@ -39,7 +39,7 @@ Configuration:
 **Started**: [timestamp]
 **Status**: IN PROGRESS
 **Iterations completed**: 0
-**Max iterations**: 5
+**Max iterations**: 3
 ```
 
 ### Emit tracking event
@@ -218,7 +218,7 @@ Run 2 inconsistency)?
 - **VERDICT: PASS** → go to **Exit: Approved**
 - **VERDICT: FAIL with a PHYSICS-RESULTS (C1/C2/C3) issue** → go to **Step 5b: Investigate**.
 - **VERDICT: FAIL, code/logic issues only** AND iteration count < MAX_ITERATIONS → go to **Step 5: Amend**
-- **VERDICT: FAIL** AND iteration count >= MAX_ITERATIONS → go to **Exit: Escalate**
+- **VERDICT: FAIL** AND iteration count >= MAX_ITERATIONS → go to **Exit: Final fixes** (apply the requested fixes, no further review round)
 
 ### Step 5: Amend
 
@@ -259,6 +259,29 @@ look right.
 ```
 
 3. Delete `.claude/logs/active-session.txt`, then present final output to user.
+
+## Exit: Final fixes
+
+Reached when the reviewer of iteration MAX_ITERATIONS (= 3) still returns FAIL (user rule 2026-12-17:
+a 4th/5th round is unnecessary).
+
+1. Apply every fix the last reviewer requested yourself, exactly as in **Step 5: Amend** (fix only
+   what was flagged; re-run any compile/test/plot regeneration the fix needs and confirm it works).
+   Do NOT spawn another reviewer.
+2. Go to **Exit: Escalate** instead ONLY for a request you cannot complete yourself: it needs a user
+   decision, or it is an unresolved physics-results (C1/C2/C3) finding whose investigation did not
+   resolve it — never force a fix that bends physics results.
+3. Update log:
+```
+**Status**: FINAL-FIXES-APPLIED at iteration [N] (max iterations reached; last fixes applied without re-review)
+**Fixes applied after last review**: [list]
+```
+4. **Emit end event** — append to `.claude/logs/tracking.jsonl`:
+```json
+{"event":"end","command":"review-analysis-code","status":"final_fixes_applied","iterations":<N>,"timestamp":"<ISO 8601>","fixed_after_last_review":<count>,"slug":"<slug>"}
+```
+5. Delete `.claude/logs/active-session.txt`, then present the final output to the user, listing the
+   fixes applied after the last review (they were not re-reviewed).
 
 ## Exit: Escalate
 

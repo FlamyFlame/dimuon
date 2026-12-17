@@ -52,7 +52,7 @@ Every `/review-*` command must satisfy all of the following:
 
 ### 3. Iteration Control & Breaking
 
-- `MAX_ITERATIONS = 5` (configurable per command)
+- `MAX_ITERATIONS = 3` (user rule 2026-12-17; all review loops). If the 3rd reviewer still returns FAIL, the main agent applies the requested fixes itself without another review round (**Exit: Final fixes**) and escalates only what needs a user decision.
 - Iteration count tracked on disk in the log file (`## Iteration N` headers)
 - Breaking logic:
   - `VERDICT: PASS` → exit approved

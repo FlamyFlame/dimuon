@@ -123,8 +123,9 @@ pre-flight/post-flight steps. A standalone support command can also be run alone
 ### G5 — Reviewer loop (anti-sycophancy)  (`/review-note` · `/review-paper`)
 - [ ] Reviewer subagent pre-commits its expected criteria/red-flags **before**
       reading the draft, then evaluates against them (generator-evaluator discipline).
-- [ ] Verdict PASS only with **zero CRITICAL and zero WARNING**; loop ≤ 5 iterations,
-      else ESCALATE to the user.
+- [ ] Verdict PASS only with **zero CRITICAL and zero WARNING**; loop ≤ 3 iterations (user rule
+      2026-12-17). If the 3rd reviewer still requests fixes, the main agent applies them without a
+      further review round and moves on; ESCALATE to the user only what needs a user decision.
 - [ ] Prose-quality deltas applied: vague/hedge language flagged, AI-typical phrasing
       (e.g. "delve/pivotal/robust"-as-filler, em-dash overuse, throat-clearing
       openers) flagged, `defs.sty`/`atlasphysics` macros used consistently,

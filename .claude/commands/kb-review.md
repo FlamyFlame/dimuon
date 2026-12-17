@@ -26,7 +26,7 @@ Task / target: $ARGUMENTS
 - Slug; `LOG_FILE = .claude/logs/kb-review-YYYYMMDD-HHMMSS-<slug>.md`; write path to
   `.claude/logs/active-session.txt`.
 - `tracking.jsonl` start event: `{"event":"start","command":"kb-review","mode":"SINGLE|FULL",...}`.
-- MAX_ITERATIONS = 4.
+- MAX_ITERATIONS = 3 (user rule 2026-12-17).
 
 ---
 
@@ -172,8 +172,10 @@ with the concrete fix list.
    (FULL) per-scenario diagnoses to the log.
 2. **PASS** → Exit: Approved. **FAIL** & iter < MAX → send ONLY the listed fixes
    back to `/kb-build` (or fix index/graph directly if orchestrator-owned), then
-   re-review with a fresh subagent. **FAIL** & iter ≥ MAX → Exit: Escalate.
+   re-review with a fresh subagent. **FAIL** & iter ≥ MAX → apply the listed fixes yourself
+   (or via `/kb-build`) WITHOUT another review round, log `final_fixes_applied`; escalate only what
+   needs a user decision.
 3. **Exit:** update log status; `tracking.jsonl` end event
-   `{"event":"end","command":"kb-review","mode":...,"status":"approved|escalated","iterations":<n>,...}`;
+   `{"event":"end","command":"kb-review","mode":...,"status":"approved|final_fixes_applied|escalated","iterations":<n>,...}`;
    delete `.claude/logs/active-session.txt`; report to the user.
 </content>
