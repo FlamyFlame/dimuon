@@ -231,6 +231,8 @@ None (step 4 is gated on user approval).
   fit-point σ ignored the D11 migration-in (R\T) term → σ² = Σ_{R∩T} w²(1−e)² + Σ_{T\R} w²e² + Σ_{R\T} w²: Σχ² 557/446 → 452/446,
   per pT bin 17.8/28 … 45.5/29 (the hinge describes ε(N) in 100-track bins); clipped endcap titles fixed. Rerun (old inputs): N0 = 765 ± 77
   (full), 815 (split half); integrated split plain 1.0046 / smooth 1.0107, strict 1.0001 / 1.0039.
+- 2026-12-16 (user request): smoothing presentation PNGs `smoothing_fit/eps_vs_ntrk_class_raw_vs_smoothed_pt01_08.png` / `_pt09_15.png`
+  (2 × 4, fine pT bins; raw η-integrated ε of the 10 classes at the class ⟨N_trk⟩ ± bootstrap rms, hinge ± bootstrap band); test-rendered on old inputs.
 - → USER (reviewer it.1 #1, model not code): strict smooth per class 1.0076 ± 0.0038 [0,450), 0.9897 ± 0.0038 [450,900), 1.0133 [1550,1800),
   1.0118 [2250,2550) (plain ≤ 0.2 %): ±1 % class-level residual of the shared-N0 hinge (ε already falls below N0 ≈ 765; hard kink too rigid).
 

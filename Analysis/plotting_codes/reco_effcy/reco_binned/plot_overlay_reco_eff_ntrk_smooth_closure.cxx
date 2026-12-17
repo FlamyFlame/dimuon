@@ -11,6 +11,7 @@
 //   <mode>/closure_vs_ntrk_in_eta_bins.png       closure vs N_trk class, eta^pair subplots (pT integrated) + all
 //   <mode>/pt<lo>_<hi>/closure_vs_ntrk_in_eta_bins.png, closure_vs_eta_in_ntrk_bins.png   per coarse pT bin
 //   smoothing_fit/eps_vs_ntrk_fit_in_pt_bins.png   eta-integrated eps vs N_trk (100-track points), hinge fit, class values (full sample)
+//   smoothing_fit/eps_vs_ntrk_class_raw_vs_smoothed_pt01_08.png, _pt09_15.png   raw class values vs hinge +- bootstrap band, 2 x 4
 //   summary_<wp>WP.txt   integrated closures, fit, relative bootstrap spread of eps (plain vs smooth)
 //   (mode = split_nominal | strict_same_sample)
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
@@ -84,9 +85,9 @@ void Same(const std::vector<double>& a, const std::vector<double>& b, const char
 }
 std::string ClassTxt(int k) { return PbPbRecoEffNtrk::Text(k); }
 // grid of panels (ncols = ceil(sqrt N)) under a header pad; draw(i) draws panel i into the current pad
-void Grid(const std::string& png, int N, const std::vector<std::string>& head, const std::function<void(int)>& draw)
+void Grid(const std::string& png, int N, const std::vector<std::string>& head, const std::function<void(int)>& draw, int ncols = -1)
 {
-    const int nc = (int)std::ceil(std::sqrt((double)N)), nr = (N + nc - 1) / nc;
+    const int nc = ncols > 0 ? ncols : (int)std::ceil(std::sqrt((double)N)), nr = (N + nc - 1) / nc;
     const int H = 430 * nr + 40 * (int)head.size() + 10;
     const double hh = (40. * head.size() + 10.) / H;
     TCanvas c("c", "", 520 * nc, H);
@@ -317,6 +318,53 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
                 t.DrawLatex(0.19, 0.83, Form("a = %.4f,  b = %.2f #times 10^{-5} per track", a, b * 1e5));
                 t.DrawLatex(0.19, 0.77, Form("#chi^{2}/ndf = %.1f/%.0f", CH->GetBinContent(i + 1), ND->GetBinContent(i + 1)));
             });
+            // presentation of the smoothing: raw eta-integrated eps of the 10 N_trk classes vs the hinge (+- bootstrap band),
+            // 8 fine pT bins per PNG in 2 rows x 4 columns (user 2026-12-16)
+            const std::vector<std::string> hc = {head0 + ", full sample, " + (tag ? tag->GetTitle() : "?") + (f->Get("test_run") ? ", TEST RUN" : ""),
+                "fit: #varepsilon(N) = a for N < N_{0};  #varepsilon(N) = a #minus b (N #minus N_{0}) for N #geq N_{0};  N = N_{trk}^{HI Tight};  fitted to 100-track N bins, N_{0} shared by all p_{T} bins: "
+                    + std::string(Form("N_{0} = %.0f", N0)),
+                "#bullet black: #eta^{pair}-integrated #varepsilon of the N_{trk}^{HI Tight} classes (raw), at the class #LT N_{trk}^{HI Tight} #GT;  red: fit, band = bootstrap rms"};
+            const int nrep = FIT->GetNbinsX();
+            for (int first = 0; first < nF; first += 8) {
+                const int last = std::min(first + 8, nF);
+                Grid(fd + Form("eps_vs_ntrk_class_raw_vs_smoothed_pt%02d_%02d.png", first + 1, last), last - first, hc, [&](int ip) {
+                    const int i = first + ip;
+                    auto* gk = new TGraphErrors();
+                    double lo = 1, hi = 0;
+                    for (int k = 0; k < nk; ++k) {
+                        const double v0 = EK->GetBinContent(1, k * nF + i + 1);
+                        double ss = 0;
+                        for (int r = 2; r <= EK->GetNbinsX(); ++r) ss += std::pow(EK->GetBinContent(r, k * nF + i + 1) - v0, 2);
+                        const double ev = std::sqrt(ss / (EK->GetNbinsX() - 1));
+                        gk->SetPoint(k, kMean[k], v0); gk->SetPointError(k, 0, ev);
+                        lo = std::min(lo, v0 - ev); hi = std::max(hi, v0 + ev);
+                    }
+                    auto hinge = [&](int r, double N) { return FIT->GetBinContent(r, 2 + i) - FIT->GetBinContent(r, 2 + nF + i) * std::max(N - FIT->GetBinContent(r, 1), 0.); };
+                    auto* band = new TGraphErrors(); auto* line = new TGraph();
+                    const double xmax = kMean.back() + 300.;   // curve over the classes' range (+ a few tracks)
+                    for (int m = 0; m <= 100; ++m) {
+                        const double N = xmax * m / 100.;
+                        double ss = 0;
+                        for (int r = 2; r <= nrep; ++r) ss += std::pow(hinge(r, N) - hinge(1, N), 2);
+                        band->SetPoint(m, N, hinge(1, N)); band->SetPointError(m, 0, std::sqrt(ss / (nrep - 1)));
+                        line->SetPoint(m, N, hinge(1, N));
+                        lo = std::min(lo, hinge(1, N)); hi = std::max(hi, hinge(1, N));
+                    }
+                    const double sp = std::max(hi - lo, 0.05);
+                    TH1F* fr = gPad->DrawFrame(0, lo - 0.10 * sp, 3600, hi + 0.40 * sp);
+                    fr->SetXTitle("N_{trk}^{HI Tight}"); fr->SetYTitle("#varepsilon_{reco}^{pair}");
+                    for (TAxis* ax : {fr->GetXaxis(), fr->GetYaxis()}) { ax->SetTitleSize(0.05); ax->SetLabelSize(0.045); }
+                    fr->GetYaxis()->SetTitleOffset(1.45); fr->GetXaxis()->SetNdivisions(505);
+                    band->SetFillColorAlpha(kRed + 1, 0.25); band->SetLineColor(kRed + 1); band->Draw("3 same");
+                    line->SetLineColor(kRed + 1); line->SetLineWidth(2); line->Draw("L same");
+                    gk->SetMarkerStyle(20); gk->SetMarkerSize(1.1); gk->SetLineWidth(2); gk->Draw("P same");
+                    TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.052);
+                    t.DrawLatex(0.17, 0.92, Form("%.4g < p_{T}^{pair} < %.4g GeV", eF[i], eF[i + 1]));
+                    t.SetTextSize(0.045);
+                    t.DrawLatex(0.19, 0.83, Form("a = %.4f,  b = %.2f #times 10^{-5} per track", FIT->GetBinContent(1, 2 + i), FIT->GetBinContent(1, 2 + nF + i) * 1e5));
+                    t.DrawLatex(0.19, 0.77, Form("#chi^{2}/ndf = %.1f/%.0f", CH->GetBinContent(i + 1), ND->GetBinContent(i + 1)));
+                }, 4);
+            }
             for (int i = 0; i < nF; ++i)
                 txt << Form("  pT %6.4g-%-6.4g: a = %.4f, b = %.3e /track, chi2/ndf = %.1f/%.0f\n", eF[i], eF[i + 1], FIT->GetBinContent(1, 2 + i),
                             FIT->GetBinContent(1, 2 + nF + i), CH->GetBinContent(i + 1), ND->GetBinContent(i + 1));
