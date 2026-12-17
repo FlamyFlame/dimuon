@@ -37,7 +37,7 @@ parallel sessions do not shorten those. The 8-week plan below is therefore built
   realistically takes **~13–16 weeks**. The thesis could still be drafted in 8 weeks, but its analysis
   chapters would then carry the provisional numbers.
 
-Choosing between the two is your decision; I have not assumed one beyond laying the weeks out for A.
+**DECIDED 2026-12-16 (user): Option A.** The week plan below is the operative plan.
 **Freeze rule for both options:** after week 2, no new alternative procedures, fit forms or binning variants.
 From then on, only the nominal procedure and its systematic variations get built.
 
@@ -235,7 +235,7 @@ they are the natural buffer: if analysis slips, swap one ZDC week with W8.
 
 ## 6. Questions for you (these change the plan)
 
-1. Option A (8-week draft, preliminary numbers) or Option B (~13–16 wk to full rigor)?
+1. ~~Option A or B?~~ **Option A chosen (user, 2026-12-16).**
 2. Does "introduction (3 wk)" include the theory-background chapter? Where should the ATLAS-detector chapter
    (~3 d) go?
 3. What does the ZDC work consist of (calibration, timing, monitoring, trigger)? Is any of it already written
