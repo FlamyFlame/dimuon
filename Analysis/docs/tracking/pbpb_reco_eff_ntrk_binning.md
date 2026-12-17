@@ -97,6 +97,9 @@ None (step 4 is gated on user approval).
 - DD10 (USER 2026-12-16): per-N_trk-class plot subdirectories move from `reco_eff_pair/<wp>/ntrk<lo>_<hi>/` to
   `reco_eff_pair/<wp>/ntrk_binned/ntrk<lo>_<hi>/` (PairRecoEffSample::PlotDir, class_kind ntrk); ntrk_dependence_pt_eta η^pair lines
   regrouped barrel |η^pair| < 1 / endcap 1–2.2 (signed coarse cells kept, from pair_eta_proj_ranges_coarse_incl_gap).
+- DD11 (USER 2026-12-16): ntrk_dependence_pt_eta NOMINAL = ε/⟨ε⟩ (⟨ε⟩ = inclusive ΣN[R]/ΣN[T] of the (pT, η^pair) bin over N_trk
+  classes; errors σ_ε/⟨ε⟩), plain ε moved to `unnormalized/`; new `ntrk_dependence_pt/` (η^pair-integrated over the 9 cells, same
+  normalization, 2×2 subplots of 4 pT bins).
 
 ## Implementation Plan
 1. Study filler + plotters (steps 1–2), D18 weight. — DONE 2026-12-07
@@ -230,6 +233,11 @@ None (step 4 is gated on user approval).
   (full), 815 (split half); integrated split plain 1.0046 / smooth 1.0107, strict 1.0001 / 1.0039.
 - → USER (reviewer it.1 #1, model not code): strict smooth per class 1.0076 ± 0.0038 [0,450), 0.9897 ± 0.0038 [450,900), 1.0133 [1550,1800),
   1.0118 [2250,2550) (plain ≤ 0.2 %): ±1 % class-level residual of the shared-N0 hinge (ε already falls below N0 ≈ 765; hard kink too rigid).
+
+### 2026-12-16 DD11 normalized N_trk-dependence plots
+- `plot_reco_eff_ntrk_in_pt_eta_bins.cxx` rerun on the 2026-12-10 products (old skim); /review-plot PASS it.2, ε/⟨ε⟩ recomputed
+  independently (match). OPEN: 9 < pT^pair < 9.83 GeV, N_trk 2250–2550: ε/⟨ε⟩ = 0.738±0.054 (neighbours 1.065, 0.903), barrel only,
+  numerator-side, present in the input products → re-check on the regenerated (frozen20261215) products.
 
 ## Results & Observations
 ### R9 — MERGED N_trk study classes [1800, 2250) and [2250, ∞), 3+1D and 2+1D, vs the current classes (2026-12-15 (b)) → USER

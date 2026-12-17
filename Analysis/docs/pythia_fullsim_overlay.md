@@ -85,7 +85,9 @@ QA plots: `plotting_codes/overlay_full_sample_qa/`, tracking `hijing_overlay_pbp
   written by the migration filler. The occupancy-centrality key `overlay` (`_ctr<lo>_<hi>`) is FROZEN (the current Pb+Pb crossx reads
   its `_sf_` products) — entry-point argument `binning = "ctr"`. Trigger efficiencies stay centrality-binned.
   - ε vs N_trk class differential in pair pT (columns, reco-eff axis) × η^pair (lines), 4 pT bins per PNG, reco-binned m-integrated SF_2024:
-    `plotting_codes/reco_effcy_ntrk_binning/plot_reco_eff_ntrk_in_pt_eta_bins.cxx` → `plots/reco_eff_pair/tight/ntrk_dependence_pt_eta/`.
+    `plotting_codes/reco_effcy_ntrk_binning/plot_reco_eff_ntrk_in_pt_eta_bins.cxx` → `plots/reco_eff_pair/tight/ntrk_dependence_pt_eta/`: NOMINAL = ε/⟨ε⟩, ⟨ε⟩ = ΣN[R]/ΣN[T] of the same (pT, η^pair) bin over all
+    N_trk classes (user 2026-12-16); plain ε in `unnormalized/`. Same macro: `ntrk_dependence_pt/eps_vs_ntrk.png` = η^pair-integrated
+    ε/⟨ε⟩ on the reco-eff pT bins, 4 bins per subplot.
 - Pair reco eff: 3D (pT, η^pair, m) cells per event class on the pp FINE low-pT pair-pT axis `ParamsSet::pair_pt_reco_effcy_bins` +
   the pp ln-pT interpolation (DEFAULT since D17, user 2026-11-23: the coarse cells miss the strong low-pT dependence and the pT-dependent
   η^pair shape); coarse axis = opt-in env `PAIR_RECO_EFF_OVERLAY_PTCOARSE=1` (`_ptcoarse` products, `reco_eff_pair_ptcoarse/` plots; used
