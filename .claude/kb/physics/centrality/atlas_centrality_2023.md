@@ -165,5 +165,3 @@ N_part 107.75; 50–80%: N_coll 45.73, N_part 32.09 (same averaging).
 - [[glauber_modeling]] — Glauber-model fundamentals (N_part/N_coll/T_AA, Woods-Saxon, optical vs MC) underlying this calibration
 - [[run2_hf_muon_raa]] — uses the analogous FCal-Glauber centrality + ⟨T_AA⟩ R_AA normalization we adopt
 - [[hi_big_picture]] — Glauber/centrality big-picture framing (its "⟨T_AA⟩, σ_PbPb at 5.36 TeV come from elsewhere" pointer resolves to THIS doc)
-</content>
-</invoke>

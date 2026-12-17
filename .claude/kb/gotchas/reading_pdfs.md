@@ -24,4 +24,3 @@ For a remote PDF with no local copy: `curl -sSL <url> -o /tmp/p.pdf` then `gs`.
   self-sufficient, and PRIMARY references must commit the PDF in-repo.
 - Capture key tables/numbers **as text in the summary** — `gs` is weakest exactly
   on tables, which is where the numbers are.
-</content>

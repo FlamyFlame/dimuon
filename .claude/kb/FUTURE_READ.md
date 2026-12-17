@@ -40,4 +40,3 @@ When an item is summarized into the KB, move it to "Done" with a link.
 |---|---|---|
 | ATLAS γγ→μμ non-UPC Pb+Pb (arXiv:2206.12594) | [[atlas_gammagamma_mumu_pbpb]] | 2026-06-15 |
 | ATLAS g→bb̄ small opening angle (arXiv:1812.09283) | [[atlas_g_to_bb_small_angle]] | 2026-06-15 |
-</content>

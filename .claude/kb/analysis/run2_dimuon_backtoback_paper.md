@@ -158,5 +158,3 @@ deflection — a **model-independent constraint** on stochastic b-quark deflecti
 - [[../../../Analysis/docs/analysis_overview.md]] — our Run 3 single-b signal,
   pair reco-eff (pair pT, pair η, ΔR), and trigger-eff (with ΔR factor) methods
   that adapt this Letter's machinery.
-</content>
-</invoke>

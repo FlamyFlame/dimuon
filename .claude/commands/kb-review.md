@@ -133,9 +133,14 @@ current roadmap. Baseline set (update/extend as the analysis and KB grow):
    the PbPb R_AA normalization and the Glauber method behind them." (Should find
    `physics/centrality/` — hub `glauber_modeling` + `atlas_centrality_2023`, which
    is the source of our hardcoded T_AA.)
+8. **Plan / structure the PhD thesis** — e.g. "propose the chapter outline and
+   page budget for the PI's thesis, incl. where the ZDC detector work goes and how
+   the pp-QCD vs HI background chapters are split." (Should find both Columbia
+   thesis templates `analysis/yun_tian_thesis` + `analysis/hanpu_jiang_thesis`,
+   and route physics intro to `hi_big_picture` / `open_hf_production`.)
 (Add scenarios when new steps appear — unfolding, template fitting, systematics —
 or when new sources are added; a scenario must exercise them. Scenarios 5–6 added
-2026-06-15 (HI-field + background); scenario 7 added 2026-06-15 (centrality area).)
+2026-06-15 (HI-field + background); scenario 7 added 2026-06-15 (centrality area); scenario 8 added 2026-12-16 (thesis templates).)
 
 **B2. Run each scenario with a FRESH, BLIND test agent.** Spawn a
 `general-purpose` agent given ONLY the realistic task — **no hint it is a test**,

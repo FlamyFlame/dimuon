@@ -147,5 +147,4 @@ b-energy-loss motivation — ref 69 above is the closest entry it offers.
 - [[hf_hot_qcd_matter]], [[hf_theory_overview]], [[rhic_open_hf_review]] — the HF reviews that build on this big-picture framing.
 - [[analysis/overview]] — our physics goal, signal, R_AA observable (this source supplies the field background for that overview's Intro)
 - [[analysis/run2_dimuon_note]] — the Run 2 dimuon measurement whose Intro/motivation this background supports
-</content>
-</invoke>
+- [[hanpu_jiang_thesis]] — Columbia 2026 thesis whose Ch.2 covers only pp QCD; this doc supplies the HI/QGP intro it lacks when used as a thesis template

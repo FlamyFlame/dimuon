@@ -167,5 +167,3 @@ low-relevance, and the modern transport refs are already covered elsewhere.)
   this field background motivates.
 - [[analysis/run2_dimuon_note]] — the prior Run-2 single-b dimuon measurement whose
   Intro/motivation this review supports.
-</content>
-</invoke>

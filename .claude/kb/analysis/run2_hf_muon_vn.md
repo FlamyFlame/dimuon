@@ -185,5 +185,3 @@ quadrature. Typical **absolute** sizes for v_2 (v_3) [Table 1]:
 - [[physics/detector/ATLAS_Run2_muon_reconstruction.md]] — ATLAS muon
   reco/ID/trigger tag-and-probe efficiency methodology (newer than ref 40 here).
 - [[analysis/overview.md]] — physics goal, where v_2 sits as an open observable.
-</content>
-</invoke>

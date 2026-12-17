@@ -162,3 +162,5 @@ detector-TDR, and luminosity papers not specific to this analysis.
   trigger numbers would feed); trigger-efficiency section there.
 - [[atlas_gammagamma_mumu_pbpb]] — builds the per-pair dimuon trigger efficiency
   from these single-muon trigger efficiencies (the method our dimuon analysis cites).
+- [[hanpu_jiang_thesis]] — non-ATLAS contrast (sPHENIX per-jet reference-trigger
+  turn-on weight, ε floored at 0.01); thesis-writing phrasing only, method not adopted.

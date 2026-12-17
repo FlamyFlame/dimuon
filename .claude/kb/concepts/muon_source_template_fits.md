@@ -74,4 +74,3 @@ specificity and links here. Per `KB_BUILDING_GUIDE.md` §8 (dedup) and §5
 - [[yun_tian_thesis]] — Run-1 (2.76 TeV) origin of the Δp/p "Eloss" momentum-balance template fit, with full method depth.
 - [[../physics/detector/ATLAS_Run2_muon_reconstruction]] — d0/z0 resolution and the ID/MS momentum measurements these fits exploit.
 - `Analysis/docs/analysis_overview.md` §6 — our fake-muon purity program (ground truth).
-</content>

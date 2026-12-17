@@ -237,5 +237,3 @@ variation. Some sources cancel partially in R_AA (pp↔Pb+Pb correlated).
 - [[overview]] — our analysis goal, signal, R_AA, sample roles.
 - [[physics/detector/ATLAS_Run2_muon_reconstruction]] — the tag-and-probe
   muon reco/trigger efficiency methodology this paper applies.
-</content>
-</invoke>

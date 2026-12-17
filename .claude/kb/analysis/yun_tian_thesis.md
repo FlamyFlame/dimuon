@@ -192,3 +192,5 @@ worth a separate summary. The remaining bibliography is Run-1-era HF/QGP materia
 - [[open_hf_production]] — field-background hub (energy loss, dead-cone, R_AA/v_n).
 - [[hi_big_picture]] — QGP/HIC big-picture; thesis Ch2 (QCD/QGP/HF) intro context.
 - [[atlas_centrality_2023]] — OUR 5.36-TeV ⟨T_AA⟩ (thesis Table 6 is 2.76 TeV; do not reuse).
+- [[hanpu_jiang_thesis]] — the other Columbia thesis template (2026, single pp
+  measurement + detector-calibration chapter); use both for the PI's thesis outline.

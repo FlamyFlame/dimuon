@@ -18,6 +18,7 @@ Physics ground truth lives in `Analysis/docs/analysis_overview.md`.
 - [run2_hf_muon_vn.md](analysis/run2_hf_muon_vn.md) — **PRIMARY.** ATLAS Run 2 HF-muon azimuthal anisotropy **v_n** (PLB 807 (2020) 135595, arXiv:2003.03565): event-plane flow method, ρ/d0 template fits; charm v_n > bottom v_n (PDF + internal note in dir)
 - [atlas_gammagamma_mumu_pbpb.md](analysis/atlas_gammagamma_mumu_pbpb.md) — **PRIMARY.** ATLAS γγ→μμ in non-UPC Pb+Pb 5.02 TeV (PRC 107 (2023) 054907, arXiv:2206.12594) — Ref [60] of the back-to-back Letter: the **actual per-pair trigger+reco efficiency method** (single-μ ε(pT,qη) product, valid for back-to-back; CONTRAST our pair ε_reco(pair pT,η,ΔR)) + γγ α/A/k⊥ removal (also our OS background). **+ companion internal note ANA-HION-2020-10** (full per-pair eff implementation) (PDFs in dir)
 - [yun_tian_thesis.md](analysis/yun_tian_thesis.md) — **PRIMARY.** Yun Tian Columbia PhD thesis (CERN-THESIS-2018-078, 2018): in-depth companion to the **2.76 TeV HF-muon R_AA+v_n** analysis (arXiv:1805.05220 — Δp/p "Eloss" template fit Run-1 origin, MC-truth efficiencies, EP+scalar-product v_n); also **Ch7 HF dimuon correlations 5.02 TeV (Run-1 predecessor of OUR analysis)** and Ch8 γγ→μμ (arXiv:1806.08708, first observation, superseded by 2206.12594); **a writing template for the PI's own thesis** (PDF in dir)
+- [hanpu_jiang_thesis.md](analysis/hanpu_jiang_thesis.md) — **PRIMARY (thesis template).** Hanpu Jiang Columbia PhD thesis (2026): sPHENIX inclusive jet σ, p+p 200 GeV — **chapter structure/page budget of a 2026 Columbia thesis**, standalone detector-calibration chapter (model for the **ZDC chapter**), pp-QCD theory chapter, pp σ exposition (lumi + pileup, per-object trigger turn-on weight, bootstrap, unfolding). No HF/muons; nothing numerical transfers (PDF in dir)
 
 ## Concepts (cross-paper method hubs)
 - [concepts/muon_source_template_fits.md](concepts/muon_source_template_fits.md) — Δp/p momentum-imbalance (real vs π/K fake) and d0 (charm vs bottom) template fits; how they differ across the 3 analysis sources; **our Δp/p purity framework**
@@ -56,4 +57,3 @@ Physics ground truth lives in `Analysis/docs/analysis_overview.md`.
 
 ## Gotchas
 - [gotchas/reading_pdfs.md](gotchas/reading_pdfs.md) — read PDFs with `gs -sDEVICE=txtwrite`; WebFetch/Read can't
-</content>

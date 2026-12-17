@@ -121,5 +121,3 @@ No further references worth adding.
 - [[glauber_modeling]] — Glauber MC / Woods-Saxon / N_part-N_coll-T_AA concept hub; this note
   is the ATLAS application of that model to FCal ΣE_T.
 - [[hi_big_picture]] — Glauber centrality in the broader QGP/HIC picture (Intro/thesis framing).
-</content>
-</invoke>

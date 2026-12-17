@@ -232,5 +232,3 @@ systematics) or (b) new sources are added to the KB, then:
 **must be updated to include them.** A source added without updating the relevant
 test scenario, or an analysis step added without a covering scenario, is an
 incomplete change and should be flagged by the reviewer.
-</content>
-</invoke>

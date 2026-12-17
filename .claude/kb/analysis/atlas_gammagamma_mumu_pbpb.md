@@ -302,5 +302,3 @@ Not added (already covered or superseded):
 - [[yun_tian_thesis]] — its Ch8 is the **earlier** ATLAS γγ→μμ analysis
   (arXiv:1806.08708, first observation of centrality-dependent acoplanarity
   broadening) that **this measurement supersedes** (~4× lumi + differential xsec).
-</content>
-</invoke>

@@ -180,5 +180,3 @@ is the fallback for figure-level model details.
 - [[../background/gluon_splitting_flavour_excitation]] — the g→QQ̄ / DD̄ correlated-background mechanism.
 - [[analysis/overview]] / `Analysis/docs/analysis_overview.md` — our R_AA / single-b dimuon goal (this doc is its field background).
 - [[analysis/run2_dimuon_note]], [[analysis/run2_hf_muon_raa]], [[analysis/run2_hf_muon_vn]] — the prior measurements this physics motivates.
-</content>
-</invoke>

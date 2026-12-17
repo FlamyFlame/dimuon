@@ -138,4 +138,4 @@ combinatorial but leaves `(1−k)·G_OS`.
 - [[hf_hot_qcd_matter]] — the DD̄ IMR dimuon continuum (same two-heavy-quark source in HI).
 - [[open_hf_production]] — HF energy-loss/production field hub.
 - [[decisions]] — analysis decisions; `Analysis/docs/powheg.md` has the Powheg-truth NLO template role & the stitch with a Pythia g→QQ̄ template.
-</content>
+- [[hanpu_jiang_thesis]] — pedagogical pp-QCD background (factorization, shower, Pythia; Ch.2.2–2.3) for thesis writing.
