@@ -11,7 +11,7 @@
 //   <mode>/closure_vs_ntrk_in_eta_bins.png       closure vs N_trk class, eta^pair subplots (pT integrated) + all
 //   <mode>/pt<lo>_<hi>/closure_vs_ntrk_in_eta_bins.png, closure_vs_eta_in_ntrk_bins.png   per coarse pT bin
 //   smoothing_fit/eps_vs_ntrk_fit_in_pt_bins.png   eta-integrated eps vs N_trk (100-track points), smooth-hinge fit, class values (full sample)
-//   smoothing_fit/eps_vs_ntrk_class_raw_vs_smoothed_pt01_08.png, _pt09_15.png   raw class values vs smooth-hinge fit +- bootstrap band, 2 x 4
+//   smoothing_fit/eps_vs_ntrk_class_raw_vs_smoothed_pt01_08.png, _pt09_15.png   raw 100-track fit points vs smooth-hinge fit +- bootstrap band, 2 x 4
 //   summary_<wp>WP.txt   integrated closures, fit, relative bootstrap spread of eps (plain vs smooth)
 //   (mode = split_nominal | strict_same_sample)
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
@@ -338,30 +338,29 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
                 t.DrawLatex(0.19, 0.83, Form("a = %.4f,  b = %.2f #times 10^{-5} per track", a, b * 1e5));
                 t.DrawLatex(0.19, 0.77, Form("#chi^{2}/ndf = %.1f/%.0f", CH->GetBinContent(i + 1), ND->GetBinContent(i + 1)));
             });
-            // presentation of the smoothing: raw eta-integrated eps of the 10 N_trk classes vs the smooth-hinge fit (+- bootstrap band),
+            // presentation of the smoothing: raw eta-integrated eps in the 100-track fit points vs the smooth-hinge fit (+- bootstrap band),
             // 8 fine pT bins per PNG in 2 rows x 4 columns (user 2026-12-16)
             const std::vector<std::string> hc = {head0 + ", full sample, event-geometry reweighted" + (f->Get("test_run") ? ", TEST RUN" : ""),
-                "fit: #varepsilon(N) = a #minus b s ln(1 + e^{(N #minus N_{0})/s});  N = N_{trk}^{HI Tight};  fitted to 100-track N bins, N_{0} and s shared by all p_{T} bins: "
+                "fit: #varepsilon(N) = a #minus b s ln(1 + e^{(N #minus N_{0})/s});  N = N_{trk}^{HI Tight};  N_{0} and s shared by all p_{T} bins: "
                     + std::string(Form("N_{0} = %.0f, s = %.0f", N0, SW)),
-                "#bullet black: #eta^{pair}-integrated #varepsilon of the N_{trk}^{HI Tight} classes (raw), at the class #LT N_{trk}^{HI Tight} #GT;  red: fit, band = bootstrap rms"};
+                "#bullet black: #eta^{pair}-integrated #varepsilon in 100-track N bins (raw fit points);  red: fit, band = bootstrap rms"};
             const int nrep = FIT->GetNbinsX();
             for (int first = 0; first < nF; first += 8) {
                 const int last = std::min(first + 8, nF);
                 Grid(fd + Form("eps_vs_ntrk_class_raw_vs_smoothed_pt%02d_%02d.png", first + 1, last), last - first, hc, [&](int ip) {
                     const int i = first + ip;
-                    auto* gk = new TGraphErrors();
-                    double lo = 1, hi = 0;
-                    for (int k = 0; k < nk; ++k) {
-                        const double v0 = EK->GetBinContent(1, k * nF + i + 1);
-                        double ss = 0;
-                        for (int r = 2; r <= EK->GetNbinsX(); ++r) ss += std::pow(EK->GetBinContent(r, k * nF + i + 1) - v0, 2);
-                        const double ev = std::sqrt(ss / (EK->GetNbinsX() - 1));
-                        gk->SetPoint(k, kMean[k], v0); gk->SetPointError(k, 0, ev);
-                        lo = std::min(lo, v0 - ev); hi = std::max(hi, v0 + ev);
+                    auto* g = new TGraphErrors();
+                    double lo = 1, hi = 0, xlast = 0;
+                    for (int n = 1; n <= FE->GetNbinsY(); ++n) {
+                        const double v = FE->GetBinContent(i + 1, n), ev = FE->GetBinError(i + 1, n);
+                        if (v <= 0 || ev <= 0) continue;   // not a fit point
+                        const int m = g->GetN();
+                        g->SetPoint(m, FX->GetBinContent(i + 1, n), v); g->SetPointError(m, 0, ev);
+                        lo = std::min(lo, v - ev); hi = std::max(hi, v + ev); xlast = std::max(xlast, FX->GetBinContent(i + 1, n));
                     }
                     auto fitc = [&](int r, double N) { return fitv(r, i, N); };
                     auto* band = new TGraphErrors(); auto* line = new TGraph();
-                    const double xmax = kMean.back() + 300.;   // curve over the classes' range (+ a few tracks)
+                    const double xmax = xlast;   // curve over the fit points' range only (MC support)
                     for (int m = 0; m <= 100; ++m) {
                         const double N = xmax * m / 100.;
                         double ss = 0;
@@ -377,7 +376,7 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
                     fr->GetYaxis()->SetTitleOffset(1.45); fr->GetXaxis()->SetNdivisions(505);
                     band->SetFillColorAlpha(kRed + 1, 0.25); band->SetLineColor(kRed + 1); band->Draw("3 same");
                     line->SetLineColor(kRed + 1); line->SetLineWidth(2); line->Draw("L same");
-                    gk->SetMarkerStyle(20); gk->SetMarkerSize(1.1); gk->SetLineWidth(2); gk->Draw("P same");
+                    g->SetMarkerStyle(20); g->SetMarkerSize(0.7); g->SetLineWidth(2); g->Draw("P same");
                     TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.052);
                     t.DrawLatex(0.17, 0.92, Form("%.4g < p_{T}^{pair} < %.4g GeV", eF[i], eF[i + 1]));
                     t.SetTextSize(0.045);

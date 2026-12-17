@@ -240,6 +240,9 @@ None (step 4 is gated on user approval).
   (2 × 4, fine pT bins; raw η-integrated ε of the 10 classes at the class ⟨N_trk⟩ ± bootstrap rms, hinge ± bootstrap band); test-rendered on old inputs.
   The test set (39 PNGs + summary, headers "frozen20261125_sumkde_full, TEST RUN") is COPIED to `<overlay FULL>/plots/reco_eff_pair/tight/ntrk_smooth_closure/`
   (user 2026-12-16); the production run on the new skim overwrites it.
+- 2026-12-17 (user): `eps_vs_ntrk_class_raw_vs_smoothed_pt*` now draw the raw fit points (η-integrated ε in 100-track N_trk bins, `h_fitpts_eps`/`h_fitpts_x`),
+  NOT the 10 class values (supersedes the description above); curve + band over the fit points' range. Plotter change only; re-rendered from the
+  same test inputs (summary identical) and overwritten in the data area.
 - → USER (reviewer it.1 #1, model not code): strict smooth per class 1.0076 ± 0.0038 [0,450), 0.9897 ± 0.0038 [450,900), 1.0133 [1550,1800),
   1.0118 [2250,2550) (plain ≤ 0.2 %): ±1 % class-level residual of the shared-N0 hinge (ε already falls below N0 ≈ 765; hard kink too rigid).
 - 2026-12-16 DD12 (user: no sharp edge at N0): softplus smooth hinge, shared (N0, s), grid N0 100–2500 / 5, s 25–2000 / 25. TEST (old inputs):
