@@ -11,7 +11,7 @@ for 2mu4 studies), so skim pp24 `physics_Main` (there is no HardProbes stream in
 and **≥ 2 reconstructed muons**, storing the 2mu4 decision and the per-muon / per-leg matching exactly as in the nominal skim.
 Run a one-run test; if it looks good, run the full sample (no further permission needed).
 
-## Autonomy Contract (ACTIVE — re-read on every compaction)
+## Autonomy Contract (DONE 2026-12-16 — items 1–6 met; further reviews skipped by USER for quota)
 - Mandate: run autonomously to DONE; do NOT pause to confirm progress. Finishing a
   plan, a passing small test, or one pipeline stage is NOT a stopping point.
 - Done = (1) `TrigRates` supports a jet-only event filter + min-muon cut, new run mode `pp2024jet`, local test passes;
@@ -116,6 +116,14 @@ Run a one-run test; if it looks good, run the full sample (no further permission
   Re-validation (valfull.C): all checks 0, run 488534 932/932 GRL LBs. FINAL SAMPLE: 846 709 / 5 187 571 / 4 040 225 /
   1 666 900 = 11 741 405 events. LGD upload started (`scratchpad/lgd_upload.sh`, dataset user.yuhang:dimuon_rawskim_pp24_jettrig).
 
+- 2026-12-16 step 5 LGD: upload 4 parts → BNL-OSG2_SCRATCHDISK, dataset `user.yuhang:dimuon_rawskim_pp24_jettrig`, rule
+  eaf62c6b3e124759bcd16aafb1703c68 → BNL-OSG2_LOCALGROUPDISK: REPLICATING 04:17 → OK 04:22. Local adler32 = rucio
+  (597159ee / 73b2a939 / 8faf6629 / 73d368d2). Per-file swap (after the pipeline's NTuple stage finished): parts are now
+  symlinks → /pnfs/usatlas.bnl.gov/LOCALGROUPDISK/rucio/user/yuhang/{3f/e6,00/47,0d/94,c4/2a}/data_pp24jet_partN.root;
+  entries farm = backup (846 709 / 5 187 571 / 4 040 225 / 1 666 900). Originals in `pp_2024_jettrig/backup_pre_lgd/`
+  (15 GB; deletion = USER); old part 3 in `backup_pre_recov/`; download dirs `dl_part*_v{1,2}/`, `dl_part3recov/`.
+- 2026-12-16 step 6: analysis pipeline run (see `pp24_jettrig_mu4_dr_data_check.md` Progress Log 2026-12-16).
+
 ## Results & Observations
 - R1 (2026-12-08, side finding, NOT this doc's scope → user) Run 488239 exists as two AOD datasets, f1529 and f1532, both
   LB 77–282 (145 LBs each); the nominal pp24 skim input lists contain BOTH. This would duplicate every 488239 event and is a
@@ -175,4 +183,4 @@ Run a one-run test; if it looks good, run the full sample (no further permission
 All steps.
 
 ## Latest Stage
-Step 5: LGD upload + rule running. In parallel step 6: analysis pipeline (pipeline_pp_jettrig_trig_eff.sh) on the local files; per-file symlink swap to LGD only AFTER the pipeline's NTuple stage (the only reader of the raw parts) finished, and after the rule is OK + adler32 verified.
+DONE 2026-12-16: skim (11 741 405 events, validated), LGD storage (rule OK, symlinks), analysis pipeline run (results in pp24_jettrig_mu4_dr_data_check.md R4/R5). Open USER items: delete local backups `pp_2024_jettrig/backup_pre_lgd/` (15 GB) + `backup_pre_recov/` + `dl_*` dirs; nominal pp24 run-488239 duplication is fixed by another session (memory).

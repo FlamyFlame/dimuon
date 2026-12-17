@@ -59,9 +59,11 @@ because no muon trigger selected the events.
 - Known approximation (review it.1): the prescale coin is per EVENT. Two muons of one event in the same (q·η, pT) cell
   therefore have correlated numerator terms, and the error below is slightly too small for such cells. The point
   estimate is unbiased.
-- Error: conditional binomial with per-muon weights a_i = PS_i and p_i = ε/PS_i:
-  Var = A − R·B, with A = Σ_matched PS², B = Σ_matched PS. This is the same SetConditionalRatioErrors formula as ε_ΔR
-  (dr_correction_ratio.h), including its k = 0 / k = n boundary fallback.
+- Error (D12, USER 2026-12-16): binomial with per-muon weights a_i = PS_i and p_i = min(R,1)/PS_i, its variance evaluated
+  as the EXPECTATION over ALL denominator muons (not over the matched ones): Var(N) = Σ_all a_i² p_i(1 − p_i) = R_p·C − R_p²·Dq,
+  R_p = min(R, 1), C = Σ_all PS_i, Dq = n (SetExpectedRatioErrors, dr_correction_ratio.h; = the D16 form of
+  pp24_dr_fit_plateau_reach_highpt.md). The former fired-only plug-in A − R·B (A = Σ_matched PS², B = Σ_matched PS) is
+  REPLACED: it under-covers downward fluctuations and its k = 0 fallback 1/n ignores PS (review-plot it.1, 2026-12-16).
 - x position = the denominator's mean pT in the pT group, as Mu4FineQEta::MakeGraph.
 
 **(b) mu4 efficiency, method 2: tag-and-probe.** P(2mu4 | mu4, ΔR > 0.8), IDENTICAL to the nominal pp24 procedure:
@@ -94,7 +96,9 @@ nominal fit may be used in (d).
 - Histograms = the MC Step-3 set: ΔR (zoom 20 × [0,1], full 23 × [0,5.75]) × pair_pt_coarse (MCTrigEffPairPt::Edges =
   ParamsSet::pair_pt_coarse_bins) × pair_eta_coarse (CommonEffcyConfig::pair_eta_proj_ranges_coarse_incl_gap). Booked
   for denom / num (1/(ε1ε2)) / numraw (unweighted) / errA / errB, per sign (ss = sign1, os = sign2).
-  Ratios and errors via the SAME dr_correction_ratio.h / dr_correction_cell_groups.h code as MC.
+  Ratios and errors via the SAME dr_correction_ratio.h / dr_correction_cell_groups.h code as MC. Errors (D12): the
+  expected-variance form for BOTH the data and the MC raw points (errC = Σ_all a²·ε1ε2, errD = Σ_all a²·(ε1ε2)², a = w/(ε1ε2);
+  data w = 1), booked on the denominator node; the MC Step-3 file has carried errC/errD since 2026-12-10 (D16).
 - NO fit.
 
 **(e) ε_ΔR plots.** Per sign, per coarse pair-pT bin:
@@ -147,6 +151,18 @@ nominal fit may be used in (d).
   token is written to the data hist file (`Mu4FineQEta::WriteExclusion`), and the ΔR plot THROWS unless it equals the
   MC Step-3 file's token. For Medium, the nominal points in the mu4 figure are the nominal num/den REGROUPED on
   PtEdges(true) (the fitter used the RDF's finer pT graphs); the header says so.
+- D12 (USER 2026-12-16, after /review-plot it.1) ERROR MODEL for method 1 and for the data and MC raw ε_ΔR points of the
+  plots = expected variance (§3a, §3d). Reason: a real flaw of the fired-only plug-in, not a fit-driven tuning — its variance
+  is built from the entries that happened to fire, so it is correlated with the fluctuation it should describe (downward
+  fluctuations get small errors; k = 0 → 1/n ignoring the weights; k = n → ≈ 0). Seen: all 22 method-1 points with |pull| > 3
+  vs the nominal fit are negative; μ⁺ −2.4 ≤ qη < −2.3 at 46.9 GeV: 0 ± 0.067 from n = 15 muons, ⟨PS⟩ ≈ 6 (honest ≈ ±0.5).
+  Unaffected: method 2 and the nominal T&P / mu4 fit (unweighted BayesDivide). The MC crossx ε_ΔR fits still use the fired
+  form (D16 adoption pending in pp24_dr_fit_plateau_reach_highpt.md); the plots here use the expected form for data AND MC.
+- D13 (USER 2026-12-16) Ratio pads on both figure types: point / nominal fit (mu4) and data / MC applied fit (ε_ΔR), line
+  at 1; χ² stays in the legend (computed with the D12 errors).
+- D14 (USER 2026-12-16) Data ε_ΔR below the MC fit in the turn-on (pair pT 9–37 GeV, central |η^pair|, both signs; review
+  it.1 item 3): re-quote with D12 errors, then INVESTIGATE before any data/MC correction factor — the aim is to rule out a
+  bias of the jet-sample measurement (it may simply be MC mismodelling, which a data/MC factor would then correct).
 - D8 (agent) Resonance convention = trig-eff mode (`_res_cut_v2`), as the nominal T&P input. MC Step 3 has no data
   resonance veto. v1 = v2 after the signal selection, and the cells are not signal-region cells, so this is an
   explicit, documented difference. It is visible only if J/ψ-like pairs matter in a cell.
@@ -221,6 +237,21 @@ nominal fit may be used in (d).
   - Stand-in final state: WP=tight full chain rc 0 (583 SS / 1711 OS Step-3 pairs, 11284 method-1 muons, tripwires 0,
     12 + 32 PNGs). WP=medium: Stages 3–4 OK (646 / 1911 pairs, round-7 veto); Stage 5 refuses the ΔR plot (R3).
 
+- 2026-12-16 PRODUCTION RUN (skimming agent; USER 2026-12-16: run the full chain after LGD storage). Input = final skim
+  (11 741 405 events, part 3 incl. the orphan recovery; skim doc R6–R8). `pipeline_pp_jettrig_trig_eff.sh`, WP=tight,
+  JETTRIG_DIR unset, git 039f3e7, 04:15:55 → 04:22:22, rc 0. Run log
+  `.claude/logs/pipeline-runs/pp-jettrig-trig-eff-20261216-041548.log`.
+  - P1: 4 parts OK. P2: prescale branch in every part, = DB total per (run, LB) in every event (skim doc R6).
+  - NTuple part 1: 6069 SS / 10929 OS pairs (mode 0), 485 / 837 (mode 1), 32 896 single muons.
+  - Stage 4: method-1 single muons 463 052; Step-3 selected pairs 42 586 SS / 87 925 OS. P3 tripwires all 0.
+  - P2b: matched muons 40 830, none with PS > 100 (max 50: the PS-2588 LBs of 488456 contribute no matched muon);
+    N_eff/k < 0.5 in 7 / 5 of 1301 / 1266 fine cells with ≥ 5 matched muons (worst 0.43 / 0.44) → no PS domination,
+    no LB exclusion needed.
+  - Plots: 12 mu4 + 32 dR PNGs in `plots/pp_trigger_efficiency/jettrig_check/`. P4 /review-plot running.
+  - First reading: OS, |η^pair| < 1, smallest ΔR bin: data ≈ 0.30 / 0.25 / 0.2 at pair pT 52–74 / 74–106 / 106–150 GeV,
+    each close to the MC applied fit (≈ 0.28 / 0.22 / 0.2) → the MC small-ΔR suppression is CONFIRMED by data where the
+    correction is large (to be quantified after review).
+
 ## Results & Observations
 - R1 (stand-in) With few pairs per cell, the conditional-binomial error of a data eps_dR point can come out SMALL by
   accident. Example: 2 passing pairs with different 1/(eps1 eps2) give Var = A - R B ≈ 0, but above the fallback
@@ -245,11 +276,26 @@ nominal fit may be used in (d).
     scope unless the user asks, which contradicts the original assignment that the skimming agent runs it. Who runs
     it is OPEN, for the user to decide.
 
+- R4 (2026-12-16, D12 errors) mu4: Σ over the 24 0.1-q·η panels × charges, χ² vs the NOMINAL fit: nominal points 452/968,
+  jet method 1 443/968 (was 1490/968 with the fired-only errors), jet method 2 977/956 → both jet methods agree with the
+  nominal fit: NO sample bias and NO procedure bias (§3c goal met); the nominal fit may be used in (d). Worst m1 panels
+  χ² 15–20/11. Method-1 k = 0 cells: error = C/n² = ⟨PS⟩/n (zero-observation scale, `plot_jettrig_mu4_compare.cxx`).
+- R5 (2026-12-16, D12 errors) data ε_ΔR vs the MC applied fit (3-|η^pair| view; full table
+  `plots/pp_trigger_efficiency/jettrig_check/dr/data_vs_mc_fit_pulls_tight.txt`, lines `PULLS`):
+  - pair pT > 37 GeV (the large-correction region, ε_ΔR down to ≈ 0.2): AGREEMENT in every cell, χ²/ndf ≈ 1, mean pulls
+    within ±0.6 (e.g. OS |η| < 1: 52–74 GeV 12.4/10, 74–106 GeV 16.4/10, 106–150 GeV 11.4/9 for ΔR < 0.5). The huge χ² of
+    review it.1 (5023/10, 1927/10, 1443/8) were the fired-only error artefact.
+  - DEVIATION: |η^pair| < 1, pair pT 9–37 GeV, ΔR < 0.5, data BELOW MC, both signs: OS χ² 24.1/9, 65.8/9, 19.7/10,
+    23.0/10 (mean pull −1.35, −2.06, −1.21, −1.10); SS 51.4/10, 33.9/10, 19.2/10, 16.8/10 (−1.96, −1.52, −1.10, −0.98);
+    weaker at 1 ≤ |η| < 2 (25.85–36.74 OS −0.99, SS −0.84; SS 18–26 −0.77). ΔR 0.5–1 plateau agrees (mean pulls ±0.6).
+    Data/MC-fit ratio ≈ 0.85–0.9 in ΔR 0.15–0.45 (e.g. OS 12.8–18.2 GeV |η| < 1). → D14 investigation.
+- D12 implementation: FillPPJetTrigEffHists books errC/errD (method 1: ΣPS, n; Step 3: Σ1/(ε1ε2), n on ALL pairs);
+  plots use SetExpectedRatioErrors (data AND MC raw points); ratio pads (D13); legend headroom (frame 2.4); header-spacing
+  fix. Reviews after it.1 SKIPPED by USER (2026-12-16, quota).
+
 ## Remaining Work
 - At skim completion: P1, P2 (branch present in every v2 part), P2b, P3, P4 (skimming agent).
 - Optional (only if the Medium ε_ΔR view is wanted): regenerate the pp MC Medium ε_ΔR fits (R3).
 
 ## Latest Stage
-Code complete and reviewed: /review-analysis-code and /review-pipeline both APPROVED at iteration 3; committed
-2026-12-10. WAITING for the skim (v2, 4 parts in `pp_2024_jettrig/`). The skimming agent then resolves P1–P4 and runs
-`pipelines/pipeline_pp_jettrig_trig_eff.sh`.
+Production run + D12/D13 DONE 2026-12-16 (plots regenerated). OPEN: D14 investigation of the data < MC turn-on deficit (R5) — not started; plan proposed to the user.
