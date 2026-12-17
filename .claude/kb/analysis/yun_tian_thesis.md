@@ -3,7 +3,7 @@
 **Source:** Yun Tian, *Open Heavy Flavor Production in Relativistic Heavy Ion
 Collisions at LHC*, PhD thesis, Columbia University (2018).
 **Report no. / DOI:** CERN-THESIS-2018-078 (defended/dated 27-04-2018).
-**PDF:** `./Yun_Tian_thesis-open-HF.pdf` (PRIMARY, committed)
+**PDF:** `./Yun_Tian_thesis-open-HF.pdf` (PRIMARY; symlink → private repo FlamyFlame/thesis, `~/workarea/thesis/references/`)
 **Classification:** PRIMARY
 **Added:** 2026-06-15
 

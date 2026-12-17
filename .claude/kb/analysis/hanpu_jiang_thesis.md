@@ -4,7 +4,7 @@
 Proton-Proton Collisions at a Center-of-Mass Energy of 200 GeV with the sPHENIX
 Detector*, PhD thesis, Columbia University (2026); advisor W. Zajc.
 **Report no. / DOI:** none recorded in the PDF (CDS/sPHENIX not searched; add if one appears).
-**PDF:** `./Hanpu_thesis.pdf` (PRIMARY, committed; 201 pp; gs-extracted text; pages 30, 193 fail in gs, conclusion pp. 153–155 extract almost empty)
+**PDF:** `./Hanpu_thesis.pdf` (PRIMARY; symlink → private repo FlamyFlame/thesis, `~/workarea/thesis/references/`; 201 pp; gs-extracted text; pages 30, 193 fail in gs, conclusion pp. 153–155 extract almost empty)
 **Classification:** PRIMARY (for **thesis writing**; physics content is a different experiment/observable)
 **Added:** 2026-12-16
 
