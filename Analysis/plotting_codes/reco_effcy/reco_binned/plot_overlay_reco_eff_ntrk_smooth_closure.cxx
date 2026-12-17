@@ -12,6 +12,7 @@
 //   <mode>/pt<lo>_<hi>/closure_vs_ntrk_in_eta_bins.png, closure_vs_eta_in_ntrk_bins.png   per coarse pT bin
 //   smoothing_fit/eps_vs_ntrk_fit_in_pt_bins.png   eta-integrated eps vs N_trk (100-track points), smooth-hinge fit, class values (full sample)
 //   smoothing_fit/eps_vs_ntrk_class_raw_vs_smoothed_pt01_08.png, _pt09_15.png   raw 100-track fit points vs smooth-hinge fit +- bootstrap band, 2 x 4
+//   eta_shape_factor/shape_vs_pair_eta<class tag>.png   eta^pair shape factor r(eta | pT fine, class) per N_trk class, fine-pT subplots
 //   summary_<wp>WP.txt   integrated closures, fit, relative bootstrap spread of eps (plain vs smooth)
 //   (mode = split_nominal | strict_same_sample)
 // Usage (from Analysis/plotting_codes/reco_effcy/reco_binned/):
@@ -383,6 +384,38 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
                     t.DrawLatex(0.19, 0.83, Form("a = %.4f,  b = %.2f #times 10^{-5} per track", FIT->GetBinContent(1, 2 + i), FIT->GetBinContent(1, 2 + nF + i) * 1e5));
                     t.DrawLatex(0.19, 0.77, Form("#chi^{2}/ndf = %.1f/%.0f", CH->GetBinContent(i + 1), ND->GetBinContent(i + 1)));
                 }, 4);
+            }
+            // eta^pair shape factor of the smoothed procedure: eps(i, eta, N, k) = eps_s(i, N) * r(eta | i, k), so r = h_eps_smooth2D
+            // (stored at N = class <N>) / fit at the same N: the applied value, including r = 1 for an empty cell
+            const std::string rd = plot_dir + "eta_shape_factor/";
+            gSystem->mkdir(rd.c_str(), true);
+            for (int k = 0; k < nk; ++k) {
+                const std::vector<std::string> hr = {head0 + ", full sample, event-geometry reweighted" + (f->Get("test_run") ? ", TEST RUN" : ""),
+                    ClassTxt(k) + ": #eta^{pair} shape factor r = #varepsilon(p_{T}, #eta^{pair}) / #varepsilon(p_{T}, #eta^{pair}-integrated), not smoothed",
+                    "#bullet black: r, error = bootstrap rms;  dashed: r = 1"};
+                Grid(rd + "shape_vs_pair_eta" + PbPbRecoEffNtrk::Tag(k) + ".png", nF, hr, [&](int i) {
+                    auto* g = new TGraphErrors();
+                    double lo = 1, hi = 1;
+                    for (int e = 0; e < ne; ++e) {
+                        const int b = (k * nF + i) * ne + e + 1;
+                        auto rv = [&](int r) { return ES->GetBinContent(r, b) / fitv(r, i, kMean[k]); };
+                        const double v0 = rv(1);
+                        double ss = 0;
+                        for (int r = 2; r <= ES->GetNbinsX(); ++r) ss += std::pow(rv(r) - v0, 2);
+                        const double ev = std::sqrt(ss / (ES->GetNbinsX() - 1));
+                        g->SetPoint(e, xe[e], v0); g->SetPointError(e, exe[e], ev);
+                        lo = std::min(lo, v0 - ev); hi = std::max(hi, v0 + ev);
+                    }
+                    const double sp = std::max(hi - lo, 0.2);
+                    TH1F* fr = gPad->DrawFrame(eE.front(), lo - 0.08 * sp, eE.back(), hi + 0.15 * sp);
+                    fr->SetXTitle("#eta^{pair}"); fr->SetYTitle("r(#eta^{pair})");
+                    for (TAxis* ax : {fr->GetXaxis(), fr->GetYaxis()}) { ax->SetTitleSize(0.05); ax->SetLabelSize(0.045); }
+                    fr->GetYaxis()->SetTitleOffset(1.45); fr->GetXaxis()->SetNdivisions(505);
+                    TLine l; l.SetLineStyle(2); l.SetLineColor(kGray + 1); l.DrawLine(eE.front(), 1, eE.back(), 1);
+                    g->SetMarkerStyle(20); g->SetMarkerSize(0.9); g->SetLineWidth(2); g->Draw("P same");
+                    TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.052);
+                    t.DrawLatex(0.17, 0.92, Form("%.4g < p_{T}^{pair} < %.4g GeV", eF[i], eF[i + 1]));
+                });
             }
             for (int i = 0; i < nF; ++i)
                 txt << Form("  pT %6.4g-%-6.4g: a = %.4f, b = %.3e /track, chi2/ndf = %.1f/%.0f\n", eF[i], eF[i + 1], FIT->GetBinContent(1, 2 + i),
