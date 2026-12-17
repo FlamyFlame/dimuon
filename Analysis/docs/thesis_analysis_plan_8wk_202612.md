@@ -33,9 +33,17 @@ parallel sessions do not shorten those. The 8-week plan below is therefore built
     estimates;
   - the Δp/p fake-muon yield program (`tf_dpop_fake_muon_program.md`) is **descoped to a systematic**;
   - the Medium-WP full chain (D2) is not run, and a quoted sensitivity stands in for it.
-- **Option B.** Full rigor on every systematic and the Δp/p program, with ATLAS-review-ready results. This
-  realistically takes **~13–16 weeks**. The thesis could still be drafted in 8 weeks, but its analysis
-  chapters would then carry the provisional numbers.
+- **Option B (§7).** Full rigor on every systematic, the full Δp/p program and the Medium-WP chain, with
+  results ready for ATLAS review. Realistically **16 weeks (to 2027-04-11), plus a 2-week contingency (to
+  2027-04-25)**. The thesis non-analysis chapters keep your 8-week schedule.
+
+**How to read "d" against capacity.** The task estimates are effort-days of agent-assisted work. With ~2
+parallel agent streams (reruns, coding and fits running while you write or decide), they cost roughly
+**0.55–0.6×** of your own attention. On that basis:
+- **Option A** needs ≈ 37–56 effective days against ≈ 26 available. It is feasible only with the descopes
+  above and with flat estimates taken early wherever a systematic resists.
+- **Option B** needs ≈ 49–72 effective days against ≈ 66 available over 16 weeks.
+- The external inputs (§5) are outside both counts.
 
 **DECIDED 2026-12-16 (user): Option A.** The week plan below is the operative plan.
 **Freeze rule for both options:** after week 2, no new alternative procedures, fit forms or binning variants.
@@ -241,3 +249,58 @@ they are the natural buffer: if analysis slips, swap one ZDC week with W8.
 3. What does the ZDC work consist of (calibration, timing, monitoring, trigger)? Is any of it already written
    (qualification-task note, talks)? That decides whether 2 weeks is generous or tight.
 4. Is there a hard external deadline (defense date, committee submission) that fixes W8?
+
+---
+
+## 7. Option B — full-rigor plan (16 weeks, 2026-12-21 → 2027-04-11; contingency to 2027-04-25)
+
+**What B adds on top of A:**
+
+| Addition | Est. nominal → realistic |
+|---|---|
+| A6' full Δp/p fake-muon program D0–D5: muon-level Δp/p templates (fullsim real μ + a π/K-enriched MC to be identified), reco-level yield fit, propagation to the pair fit, double-subtraction check | 8 → 12 d (instead of 2 → 3) |
+| A8 every systematic source individually: A1–A4, B1–B6, C1–C8, D1, E1–E6, F1–F3, G1–G4, with correlations through to R_AA | 15 → 22 d (instead of 10 → 15) |
+| D2 Medium-WP full chain (trigger ε, reco ε, SF, template fit, crossx) | 5 → 8 d |
+| Note: full fake-muon section, a longer systematics chapter, a round of group comments | +4 → +6 d |
+
+**Totals for B:**
+- analysis ≈ 57 → 92 d;
+- note ≈ 30 → 38 d;
+- ≈ 49–72 effective days at the 0.55–0.6× agent factor.
+
+**Hours assumed:**
+- W1–W2 (holidays): analysis 18 h/wk, thesis 15 h/wk;
+- W3–W8: analysis 30 h/wk, thesis 25 h/wk;
+- W9–W16: analysis 40 h/wk, thesis 15 h/wk.
+
+**Freeze rule:** after W2, as in A. External-input requests (§5) are sent in W0 (Dec 17–20), as in A.
+
+| Wk | Dates | Analysis: code | Analysis: note | Thesis |
+|---|---|---|---|---|
+| W1 | 21–27 Dec | A0 decision sweep; A1 overlay rerun checks; A7 grid chain check/restart; start A2 | muon & pair selection (new) | **prep**: GSAS format, LaTeX template, merged bib, outline + page budget; read Tian Ch.1–3, Jiang Ch.1–2 |
+| W2 | 28 Dec–3 Jan | A2 pp trigger freeze → pp crossx refill + closure; A5 pileup survival. **Freeze** | Datasets update; trig-eff pp part (start) | **Intro 1/3**: Ch.1; Ch.2 QCD, factorization, (n)PDFs, HQ production |
+| W3 | 4–10 Jan | A3 Pb+Pb trigger (data mu4 + overlay ε_ΔR); A4 Pb+Pb reco (N_trk) | trig-eff pp + Pb+Pb | **Intro 2/3**: QGP, Glauber/centrality, R_AA; HF energy loss, dead cone |
+| W4 | 11–17 Jan | A3/A4 second pass (closures) → Pb+Pb crossx refill | reco-eff update | **Intro 3/3**: HF-decay leptons, single-b dimuon idea, prior measurements; **Ch.3 LHC & ATLAS** |
+| W5 | 18–24 Jan | A6 pp template fit production + resonance templates; A6' D0–D1: muon-level Δp/p templates, π/K-enriched MC choice | reco-eff finish | **ZDC 1/2**: ATLAS ZDC + its HI role; your work part 1 |
+| W6 | 25–31 Jan | A6 Pb+Pb fit with mixed-event combinatoric; A6' D2–D3: reco-level muon Δp/p yield fit | signal extraction (start) | **ZDC 2/2**: your work part 2, performance, summary |
+| W7 | 1–7 Feb | A6 validation + wire N_sig into crossx/R_AA; A6' D4–D5: propagation to the pair fit, double-subtraction test | signal extraction (cont.) | Ch.3 finish + reconstruction/centrality pedagogy; Ch.5 data & simulation (MC-generator pedagogy) |
+| W8 | 8–14 Feb | A7 A_sig finalize; A6/A6' review loops | signal extraction incl. fake-muon (finish); acceptance; crossx/R_AA definition | Ch.6 selection & centrality; Ch.7 truth studies (both stable) |
+| W9 | 15–21 Feb | A8 variation framework; normalization A1–A4; trigger B1–B3 | (light) appendix: closures | Ch.8 trigger efficiency (port) |
+| W10 | 22–28 Feb | A8 trigger B4–B6; reco C1–C4 | systematics (start) | Ch.8 reconstruction efficiency (port) |
+| W11 | 1–7 Mar | A8 reco C5–C8; momentum D1; **launch the D2 Medium-WP chain** (agent reruns in parallel) | systematics (cont.) | Ch.9 signal extraction (port from the note draft) |
+| W12 | 8–14 Mar | A8 template E1–E6; acceptance F1–F3; selection G1–G4; D2 Medium chain complete + compared | systematics (cont.) | Ch.9 acceptance + fake-muon |
+| W13 | 15–21 Mar | A8 combination, correlations, summary tables/plots; /review-plot | systematics (finish) | buffer: revise Ch.1–4 with advisor/committee feedback |
+| W14 | 22–28 Mar | A9 final crossx + R_AA (23–26 combined), year consistency, model + Run 2 comparison; take in any external inputs that have arrived | Results; appendices | Ch.10 cross section, R_AA & systematics |
+| W15 | 29 Mar–4 Apr | A10 freeze + tagged full-chain rerun; backups | Intro + conclusion; gates G1–G7; **circulate note v1 to the group** | Ch.11 results & discussion (new) |
+| W16 | 5–11 Apr | buffer: regressions, group comments | note v1.1 from comments | Ch.12 conclusion, abstract, acknowledgments; full read-through → advisor |
+| (W17–18) | 12–25 Apr | contingency: the template fit or Pb+Pb efficiencies slip (most likely), or external inputs arrive late and force a refill | | |
+
+**Critical path (B):** A0 (W1) → A3/A4 (W3–4) → A6 + A6' (W5–8) → A8 (W9–13) → A9 (W14) → thesis Ch.10–11
+(W14–15). The longest chain is A6' → A6 → A8-E: the fake-muon result feeds the template-fit systematics. If
+no usable π/K-enriched MC is identified by the end of W5, fall back to A's "systematic only" treatment for
+A6'; that saves ~1.5 weeks.
+
+**What B still cannot guarantee:** the external inputs (§5). If the 2024/25 centrality and ⟨T_AA⟩ or the
+Run 3 lumi uncertainties have not arrived by W14, B ends with the same disclosed placeholders as A for those
+items. Every other part of the result is then final.
+
