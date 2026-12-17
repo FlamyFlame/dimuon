@@ -37,6 +37,7 @@
 #include <TLatex.h>
 #include <TLegend.h>
 #include <TLine.h>
+#include <TMarker.h>
 #include <TF1.h>
 #include <TROOT.h>
 #include <TStyle.h>
@@ -96,7 +97,15 @@ void Grid(const std::string& png, int N, const std::vector<std::string>& head, c
     top.Draw(); body.Draw();
     top.cd();
     TLatex t; t.SetNDC(); t.SetTextFont(43); t.SetTextSize(22);   // pixel size: independent of the header-pad height
-    for (size_t i = 0; i < head.size(); ++i) t.DrawLatex(0.01, 1 - (i + 0.8) / head.size(), head[i].c_str());
+    for (size_t i = 0; i < head.size(); ++i) {   // a line "@<style>,<color> text" is a legend entry: drawn with that marker
+        const double y = 1 - (i + 0.65) / head.size();   // leaves room for the last line's subscripts
+        int style = 0, color = 0, n = 0;
+        if (std::sscanf(head[i].c_str(), "@%d,%d %n", &style, &color, &n) == 2) {
+            auto* m = new TMarker(0.015, y + 0.25 / head.size(), style);
+            m->SetNDC(); m->SetMarkerColor(color); m->SetMarkerSize(1.4); m->Draw();
+            t.DrawLatex(0.025, y, head[i].c_str() + n);
+        } else t.DrawLatex(0.01, y, head[i].c_str());
+    }
     body.cd(); body.Divide(nc, nr, 0.001, 0.001);
     for (int i = 0; i < N; ++i) {
         body.cd(i + 1);
@@ -151,8 +160,9 @@ void plot_overlay_reco_eff_ntrk_smooth_closure(std::string in_dir = "", std::str
     } else if (plot_dir.rfind("/usatlas/u/yuhanguo/workarea/", 0) == 0 || plot_dir.rfind("/gpfs/mnt/atlasgpfs01/usatlas/workarea/", 0) == 0) throw std::runtime_error("plot dir in the workarea: " + plot_dir);
     const std::string head0 = std::string("Pythia8+HIJING, Pb+Pb 2024 conditions, ") + (use_tight ? "Tight" : "Medium")
                             + ", opposite-sign pairs, reco-binned #varepsilon_{reco}^{pair}, m_{#mu#mu} integrated, no trigger, no scale factors";
-    const std::string legP = "#bullet #varepsilon(p_{T}, #eta^{pair}) per N_{trk}^{HI Tight} class, interpolated in ln p_{T} (open black)";
-    const std::string legS = "#bullet N_{trk}^{HI Tight}-smoothed: smooth-hinge fit in N_{trk}^{HI Tight} per p_{T} #times #eta^{pair} shape per class, interpolated in ln p_{T} (red)";
+    // "@<marker style>,<color> " = the marker of the graph in Panel() (plain: 24, black; smoothed: 21, kRed + 1)
+    const std::string legP = Form("@24,%d #varepsilon(p_{T}, #eta^{pair}) per N_{trk}^{HI Tight} class, interpolated in ln p_{T}", (int)kBlack);
+    const std::string legS = Form("@21,%d N_{trk}^{HI Tight}-smoothed: smooth-hinge fit in N_{trk}^{HI Tight} per p_{T} #times #eta^{pair} shape per class, interpolated in ln p_{T}", (int)kRed + 1);
     static const ParamsSet pms{};
     std::ofstream txt;
     gSystem->mkdir(plot_dir.c_str(), true);
