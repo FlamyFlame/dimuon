@@ -69,18 +69,20 @@ void SameAxis(const TAxis* a, const TAxis* b, const std::string& what)
 }
 
 // the four Step-3 hists of one sample and sign
-struct S3 { TH3D *n, *d, *a, *b; };
+// + errC/errD (denominator node) = the expected-variance error terms (doc D12), for data AND MC
+struct S3 { TH3D *n, *d, *a, *b, *c, *q; };
 S3 Load(TFile* f, const std::string& prefix)
 {
     return {Need3(f, prefix + "zoom_vs_pt_eta_num"), Need3(f, prefix + "zoom_vs_pt_eta_denom"),
-            Need3(f, prefix + "zoom_vs_pt_eta_errA"), Need3(f, prefix + "zoom_vs_pt_eta_errB")};
+            Need3(f, prefix + "zoom_vs_pt_eta_errA"), Need3(f, prefix + "zoom_vs_pt_eta_errB"),
+            Need3(f, prefix + "zoom_vs_pt_eta_errC"), Need3(f, prefix + "zoom_vs_pt_eta_errD")};
 }
 
 // raw points of one grouped cell; also returns the number of denominator entries in [kXlo, kXhi]
 TGraphErrors* CellPoints(const S3& s, const DrAxisGroups& Gpt, const DrAxisGroups& Geta, int iy, int iz,
                          const std::string& nm, double& n_den, double& ylo, double& yhi)
 {
-    std::unique_ptr<TH1D> r(DrGroupCellRatio(s.n, s.d, s.a, s.b, nullptr, nullptr, Gpt, Geta, iy, iz, nm.c_str()));
+    std::unique_ptr<TH1D> r(DrGroupCellRatio(s.n, s.d, s.a, s.b, nullptr, nullptr, Gpt, Geta, iy, iz, nm.c_str(), s.c, s.q));   // expected-variance errors (D12)
     // denominator entries in the cell (= pairs for data, weight 1; the MC value is a sum of weights and is not printed)
     n_den = 0;
     for (const auto& yr : Gpt.ranges[iy - 1]) for (const auto& zr : Geta.ranges[iz - 1])
@@ -143,13 +145,13 @@ void plot_jettrig_dr_data_vs_mc(bool use_tight_wp = true)
             for (int iy = 1; iy <= Gpt.n; ++iy) {
                 const double ptlo = Gpt.edges[iy - 1], pthi = Gpt.edges[iy], ptc = std::sqrt(ptlo * pthi);
                 const double head = nrow == 1 ? 0.20 : 0.07;
-                TCanvas cv("cv", "", 600 * ncol, (int)(560 * nrow / (1.0 - head)));
+                TCanvas cv("cv", "", 600 * ncol, (int)(760 * nrow / (1.0 - head)));
                 std::vector<TObject*> keep;
                 cv.cd();
                 TLegend* lg = new TLegend(0.01, 1.0 - 0.97 * head, 0.99, 1.0 - 0.45 * head); keep.push_back(lg);
                 {
                     TLatex h; h.SetNDC(); h.SetTextFont(42); h.SetTextSize(0.30 * head / (nrow == 1 ? 1.6 : 1.0));
-                    h.DrawLatex(0.01, 1.0 - 0.30 * head, Form("pp 2024, %s muons, %s,  %.1f < #it{p}_{T}^{ pair} < %.1f GeV,  %s",
+                    h.DrawLatex(0.01, 1.0 - 0.30 * head, Form("pp 2024, %s muons, %s,  %.1f < #it{p}_{T}^{pair} < %.1f GeV,  %s",
                                                                tight ? "Tight" : "Medium", ss ? "same sign" : "opposite sign", ptlo, pthi,
                                                                cfg.eps_dr_text.c_str()));
                     lg->SetNColumns(3); lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextFont(42);
@@ -160,7 +162,12 @@ void plot_jettrig_dr_data_vs_mc(bool use_tight_wp = true)
                 grid->Divide(ncol, nrow, 0.002, 0.002);
                 for (int iz = 1; iz <= Geta.n; ++iz) {
                     grid->cd(iz);
-                    gPad->SetLeftMargin(0.15); gPad->SetRightMargin(0.04); gPad->SetTopMargin(0.17); gPad->SetBottomMargin(0.14);
+                    // main pad + ratio pad (data / MC applied fit, doc D13)
+                    auto* pu = new TPad(Form("pu%d", iz), "", 0., 0.30, 1., 1.);   // owned by the grid cell (deleted with it)
+                    auto* pr = new TPad(Form("pr%d", iz), "", 0., 0.00, 1., 0.30);   // owned by the grid cell
+                    pu->Draw(); pr->Draw();
+                    pr->cd(); gPad->SetLeftMargin(0.15); gPad->SetRightMargin(0.04); gPad->SetTopMargin(0.02); gPad->SetBottomMargin(0.32);
+                    pu->cd(); gPad->SetLeftMargin(0.15); gPad->SetRightMargin(0.04); gPad->SetTopMargin(0.20); gPad->SetBottomMargin(0.02);
                     const double elo = Geta.edges[iz - 1], ehi = Geta.edges[iz], ec = 0.5 * (elo + ehi);
                     double ylo = 1e9, yhi = -1e9, nd = 0, nm = 0;
                     auto* gd = CellPoints(D, Gpt, Geta, iy, iz, Form("d_%s_%d_%d_%d", sign.c_str(), fold, iy, iz), nd, ylo, yhi);
@@ -182,9 +189,9 @@ void plot_jettrig_dr_data_vs_mc(bool use_tight_wp = true)
                     ylo = std::max(0.0, std::min(ylo, 0.9)); yhi = std::max(yhi, 1.05);
                     const double pad = 0.08 * (yhi - ylo);
                     TH1* fr = gPad->DrawFrame(kXlo, ylo - pad, kXhi, yhi + pad);
-                    fr->GetXaxis()->SetTitle("#DeltaR(#mu_{1}, #mu_{2})");
+                    fr->GetXaxis()->SetLabelSize(0.);
                     fr->GetYaxis()->SetTitle(cfg.eps_dr_text.c_str());
-                    for (auto* a : {fr->GetXaxis(), fr->GetYaxis()}) { a->SetTitleSize(0.055); a->SetLabelSize(0.050); }
+                    fr->GetYaxis()->SetTitleSize(0.070); fr->GetYaxis()->SetLabelSize(0.062); fr->GetYaxis()->SetTitleOffset(1.0);
                     TLine one; one.SetLineStyle(3); one.SetLineColor(kGray + 1); one.DrawLine(kXlo, 1., kXhi, 1.);
                     if (app) { cur->SetLineColor(kApp); cur->SetLineWidth(3); cur->Draw("L SAME"); }
                     gm->SetMarkerStyle(24); gm->SetMarkerColor(kMC); gm->SetLineColor(kMC); gm->SetMarkerSize(1.0);
@@ -192,11 +199,43 @@ void plot_jettrig_dr_data_vs_mc(bool use_tight_wp = true)
                     gd->SetMarkerStyle(20); gd->SetMarkerColor(kData); gd->SetLineColor(kData); gd->SetMarkerSize(1.1);
                     if (gm->GetN()) gm->Draw("P SAME");
                     if (gd->GetN()) gd->Draw("P SAME");
-                    TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.050);
-                    t.DrawLatex(0.15, 0.935, fold ? Form("%.1f #leq |#eta^{pair}| < %.1f", elo, ehi)
+                    TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.064);
+                    t.DrawLatex(0.15, 0.925, fold ? Form("%.1f #leq |#eta^{pair}| < %.1f", elo, ehi)
                                                   : Form("%.1f #leq #eta^{pair} < %.1f", elo, ehi));
-                    t.SetTextSize(0.042);
-                    t.DrawLatex(0.15, 0.875, Form("data: %.0f pair%s (#DeltaR < %.0f);  MC fit: %s", nd, nd == 1 ? "" : "s", kXhi, form.c_str()));
+                    t.SetTextSize(0.046);
+                    t.DrawLatex(0.15, 0.85, Form("data: %.0f pair%s (#DeltaR < %.0f);  MC fit: %s", nd, nd == 1 ? "" : "s", kXhi, form.c_str()));
+                    // ratio pad: data and MC raw points / the MC applied fit (only where a fit serves the cell)
+                    pr->cd();
+                    TH1* frr = gPad->DrawFrame(kXlo, 0.5, kXhi, 1.5);
+                    frr->GetXaxis()->SetTitle("#DeltaR(#mu_{1}, #mu_{2})"); frr->GetYaxis()->SetTitle("ratio to MC fit");
+                    frr->GetYaxis()->SetNdivisions(504);
+                    frr->GetXaxis()->SetTitleSize(0.15); frr->GetXaxis()->SetLabelSize(0.14); frr->GetXaxis()->SetTitleOffset(0.95);
+                    frr->GetYaxis()->SetTitleSize(0.12); frr->GetYaxis()->SetLabelSize(0.13); frr->GetYaxis()->SetTitleOffset(0.55);
+                    TLine l1; l1.SetLineStyle(2); l1.SetLineColor(kApp); l1.DrawLine(kXlo, 1., kXhi, 1.);
+                    if (app) {
+                        for (auto* g : {gm, gd}) {
+                            if (!g->GetN()) continue;
+                            auto* gr = static_cast<TGraphErrors*>(g->Clone()); keep.push_back(gr);
+                            for (int j = 0; j < gr->GetN(); ++j) {
+                                const double f = app->Eval(gr->GetX()[j], ptc, ec);
+                                gr->SetPoint(j, gr->GetX()[j], gr->GetY()[j] / f);
+                                gr->SetPointError(j, 0., gr->GetEY()[j] / f);
+                            }
+                            gr->Draw("P SAME");
+                        }
+                        // data vs MC applied fit, per dR range (stdout summary for the tracking doc, D14)
+                        double c2[2] = {0, 0}, sp[2] = {0, 0}; int np[2] = {0, 0};
+                        for (int j = 0; j < gd->GetN(); ++j) {
+                            const double x = gd->GetX()[j], e = gd->GetEY()[j]; if (e <= 0.) continue;
+                            const double pl = (gd->GetY()[j] - app->Eval(x, ptc, ec)) / e; const int r = x < 0.5 ? 0 : 1;
+                            c2[r] += pl * pl; sp[r] += pl; ++np[r];
+                        }
+                        std::cout << Form("PULLS %s %s pt[%.2f,%.2f] eta[%.1f,%.1f] npairs %.0f | dR<0.5 chi2 %.1f/%d mean %+.2f | dR 0.5-1 chi2 %.1f/%d mean %+.2f",
+                                          fold ? "3eta" : "9eta", sign.c_str(), ptlo, pthi, elo, ehi, nd, c2[0], np[0], np[0] ? sp[0] / np[0] : 0.,
+                                          c2[1], np[1], np[1] ? sp[1] / np[1] : 0.) << std::endl;
+                    } else {
+                        TLatex nf; nf.SetNDC(); nf.SetTextFont(42); nf.SetTextSize(0.12); nf.DrawLatex(0.35, 0.6, "no applied fit");
+                    }
                     if (iz == 1) {
                         lg->AddEntry(gd, "data, jet-triggered (raw)", "pe");
                         lg->AddEntry(gm, "Pythia8 MC (raw)", "pe");

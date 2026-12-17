@@ -86,9 +86,19 @@ TGraphAsymmErrors* Method1Graph(TFile* f, const std::string& sg, const std::pair
     auto* hn = Mu4FineQEta::detail::Group(Need<TH2D>(f, "h_m1_pt_vs_q_eta_num_" + sg), r, edges, nm + "_n", nullptr);
     auto* ha = Mu4FineQEta::detail::Group(Need<TH2D>(f, "h_m1_pt_vs_q_eta_errA_" + sg), r, edges, nm + "_a", nullptr);
     auto* hb = Mu4FineQEta::detail::Group(Need<TH2D>(f, "h_m1_pt_vs_q_eta_errB_" + sg), r, edges, nm + "_b", nullptr);
+    auto* hc = Mu4FineQEta::detail::Group(Need<TH2D>(f, "h_m1_pt_vs_q_eta_errC_" + sg), r, edges, nm + "_c", nullptr);
+    auto* hq = Mu4FineQEta::detail::Group(Need<TH2D>(f, "h_m1_pt_vs_q_eta_errD_" + sg), r, edges, nm + "_q", nullptr);
+    (void)ha; (void)hb;   // the fired-only terms are kept in the file for reference; NOT used (doc D12)
     auto* hr = static_cast<TH1D*>(hn->Clone((nm + "_r").c_str()));
     hr->Divide(hd);
-    SetConditionalRatioErrors(hr, hd, ha, hb);
+    // expected-variance binomial errors over ALL denominator muons (doc D12): a_i = PS_i, p_i = min(R,1)/PS_i
+    SetExpectedRatioErrors(hr, hd, hc, hq);
+    // k = 0 (R = 0): the expected variance at p = 0 vanishes and the helper's fallback 1/n ignores the prescale. The
+    // zero-observation scale of a PS-weighted count is the eps at which ~1 match is expected, ~ <PS>/n = C/n^2 (doc D12).
+    for (int b = 1; b <= hr->GetNbinsX(); ++b) {
+        const double n = hd->GetBinContent(b);
+        if (n > 0. && hr->GetBinContent(b) == 0.) hr->SetBinError(b, std::min(1.0, hc->GetBinContent(b) / (n * n)));
+    }
     auto* g = new TGraphAsymmErrors();
     g->SetName(nm.c_str());
     for (int b = 1; b <= hr->GetNbinsX(); ++b) {
@@ -175,7 +185,7 @@ void plot_jettrig_mu4_compare(bool use_tight_wp = true)
         for (const auto& grp : Mu4FineQEta::SplitGroups(R)) {
             const int ncol = Mu4FineQEta::kSplitCols, nrow = (int)std::ceil((double)grp.idx.size() / ncol);
             const double head = 0.06;   // header strip: sample, selection, the three procedures
-            TCanvas cv("cv", "", 700 * ncol, (int)(600 * nrow / (1.0 - head)));
+            TCanvas cv("cv", "", 700 * ncol, (int)(820 * nrow / (1.0 - head)));
             std::vector<TObject*> keep;
             cv.cd();
             {
@@ -192,8 +202,14 @@ void plot_jettrig_mu4_compare(bool use_tight_wp = true)
             int ip = 0;
             for (int k : grp.idx) {
                 grid->cd(++ip);
-                gPad->SetLogx(); gPad->SetGrid();
-                gPad->SetLeftMargin(0.13); gPad->SetRightMargin(0.03); gPad->SetTopMargin(0.05); gPad->SetBottomMargin(0.13);
+                // main pad (top 70 %) + ratio pad (point / nominal fit as applied, doc D13)
+                auto* pu = new TPad(Form("pu%d", ip), "", 0., 0.30, 1., 1.);   // owned by the grid cell (deleted with it)
+                auto* pr = new TPad(Form("pr%d", ip), "", 0., 0.00, 1., 0.30);   // owned by the grid cell
+                pu->Draw(); pr->Draw();
+                pr->cd(); gPad->SetLogx(); gPad->SetGrid();
+                gPad->SetLeftMargin(0.13); gPad->SetRightMargin(0.03); gPad->SetTopMargin(0.02); gPad->SetBottomMargin(0.32);
+                pu->cd(); gPad->SetLogx(); gPad->SetGrid();
+                gPad->SetLeftMargin(0.13); gPad->SetRightMargin(0.03); gPad->SetTopMargin(0.05); gPad->SetBottomMargin(0.02);
                 const std::string qs = pairToSuffix(R[k]);
                 const std::string rest = "pt2nd_vs_q_eta2nd_" + sg + "_2mu4_sepr_py_" + qs + "_divided";
                 auto* fnomf = Need<TF1>(ffit.get(), "f_" + rest);
@@ -208,10 +224,10 @@ void plot_jettrig_mu4_compare(bool use_tight_wp = true)
                 keep.push_back(g1); keep.push_back(g2);
                 const Chi2 c0 = Chi2VsFit(gnom, app), c1 = Chi2VsFit(g1, app), c2 = Chi2VsFit(g2, app);
 
-                TH1* fr = gPad->DrawFrame(kXlo, 0.0, kXhi, 1.75);   // headroom for the legend above the plateau
-                fr->GetXaxis()->SetTitle("p_{T} [GeV]"); fr->GetYaxis()->SetTitle("#varepsilon_{mu4}");
+                TH1* fr = gPad->DrawFrame(kXlo, 0.0, kXhi, 2.4);   // headroom: the legend sits above every point (max ~1.6)
+                fr->GetXaxis()->SetLabelSize(0.); fr->GetYaxis()->SetTitle("#varepsilon_{mu4}");
                 fr->GetXaxis()->SetMoreLogLabels(); fr->GetXaxis()->SetNoExponent();
-                for (auto* a : {fr->GetXaxis(), fr->GetYaxis()}) { a->SetTitleSize(0.05); a->SetLabelSize(0.045); }
+                fr->GetYaxis()->SetTitleSize(0.065); fr->GetYaxis()->SetLabelSize(0.058); fr->GetYaxis()->SetTitleOffset(0.95);
                 TLine one; one.SetLineStyle(3); one.SetLineColor(kGray + 1); one.DrawLine(kXlo, 1., kXhi, 1.);
                 auto* curve = new TGraph(); keep.push_back(curve);
                 for (int j = 0; j <= 300; ++j) {
@@ -224,16 +240,34 @@ void plot_jettrig_mu4_compare(bool use_tight_wp = true)
                 g2->SetMarkerStyle(26); g2->SetMarkerColor(cM2); g2->SetLineColor(cM2); g2->SetMarkerSize(1.2);
                 gnom->Draw("P SAME"); if (g1->GetN()) g1->Draw("P SAME"); if (g2->GetN()) g2->Draw("P SAME");
 
-                TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.050);
+                TLatex t; t.SetNDC(); t.SetTextFont(42); t.SetTextSize(0.062);
                 t.DrawLatex(0.16, 0.89, Form("%s, %.1f #leq q#eta < %.1f", kChargeTex[ic].c_str(), R[k].first, R[k].second));
-                auto* lg = new TLegend(0.15, 0.64, 0.97, 0.87); keep.push_back(lg);
-                lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextFont(42); lg->SetTextSize(0.042);
+                auto* lg = new TLegend(0.15, 0.62, 0.97, 0.86); keep.push_back(lg);
+                lg->SetBorderSize(0); lg->SetFillStyle(0); lg->SetTextFont(42); lg->SetTextSize(0.054);
                 auto ctext = [](const Chi2& c) { return c.n ? std::string(Form("#chi^{2}/N = %.1f/%d", c.chi2, c.n)) : std::string("no points"); };
                 lg->AddEntry(gnom, ("nominal: " + ctext(c0)).c_str(), "pe");
                 lg->AddEntry(curve, "nominal fit", "l");
                 lg->AddEntry(g1, ("jet m1: " + ctext(c1)).c_str(), "pe");
                 lg->AddEntry(g2, ("jet m2: " + ctext(c2)).c_str(), "pe");
                 lg->Draw();
+                // ratio pad: each point set / the nominal fit as applied, at the point's x
+                pr->cd();
+                TH1* frr = gPad->DrawFrame(kXlo, 0.3, kXhi, 1.7);
+                frr->GetXaxis()->SetTitle("p_{T} [GeV]"); frr->GetYaxis()->SetTitle("#varepsilon / f_{nom}");
+                frr->GetXaxis()->SetMoreLogLabels(); frr->GetXaxis()->SetNoExponent(); frr->GetYaxis()->SetNdivisions(504);
+                frr->GetXaxis()->SetTitleSize(0.14); frr->GetXaxis()->SetLabelSize(0.13); frr->GetXaxis()->SetTitleOffset(1.0);
+                frr->GetYaxis()->SetTitleSize(0.12); frr->GetYaxis()->SetLabelSize(0.12); frr->GetYaxis()->SetTitleOffset(0.5);
+                TLine l1; l1.SetLineStyle(2); l1.SetLineColor(cNom); l1.DrawLine(kXlo, 1., kXhi, 1.);
+                for (auto* g : {gnom, g1, g2}) {
+                    if (!g->GetN()) continue;
+                    auto* gr = static_cast<TGraphAsymmErrors*>(g->Clone()); keep.push_back(gr);
+                    for (int j = 0; j < gr->GetN(); ++j) {
+                        const double f = app(gr->GetX()[j]);
+                        gr->SetPoint(j, gr->GetX()[j], gr->GetY()[j] / f);
+                        gr->SetPointError(j, gr->GetErrorXlow(j), gr->GetErrorXhigh(j), gr->GetErrorYlow(j) / f, gr->GetErrorYhigh(j) / f);
+                    }
+                    gr->Draw("P SAME");
+                }
                 std::cout << kCharge[ic] << " " << qs << "  chi2/N vs nominal fit: nominal " << c0.chi2 << "/" << c0.n
                           << ", jet m1 " << c1.chi2 << "/" << c1.n << ", jet m2 " << c2.chi2 << "/" << c2.n << std::endl;
             }

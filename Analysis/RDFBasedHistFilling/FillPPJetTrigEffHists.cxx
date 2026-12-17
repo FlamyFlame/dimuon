@@ -13,12 +13,14 @@
 //       in pp24, total L1xHLT PS per LB ~1-50, up to 2588 (skim doc R2); the prescale decision is random and muon-independent, so E[PS * 1_matched] = eps). NEVER a
 //       "not prescaled" cut (the HLT prescale is only decided when the L1 seed fired -> muon-dependent -> biased).
 //       Booked: den (1), num (PS), numraw (1), errA (PS^2), errB (PS) on the nominal (q*eta, pT) axes, per charge;
+//       + errC (PS) / errD (1) on the DENOMINATOR = the expected-variance error terms (doc D12, SetExpectedRatioErrors);
 //       error = conditional binomial Var = A - R B (the dr_correction_ratio.h formula with a_i = PS_i, p_i = eps/PS_i).
 //
 //   (B) DATA eps_dR inputs = MC Step 3 (FillMCTrigEffHists.cxx (C)) with weight 1 and the NOMINAL DATA mu4 fits (§3d):
 //       selection MCTrigEffPairSel::Step3PairSelection(gap cut, MC's q*eta rule at this WP) VERBATIM -- incl. the MC
 //       forward low-pT exclusion (user 2026-12-09, D5; Tight = D28 0.1-bin exclusion, Medium = round-7 veto, as MC) -- on the jet pair tree (trigger_mode 0); denom = all selected pairs,
-//       num = pass2mu4 weighted 1/(eps1 eps2), numraw, errA, errB; dR x pair_pt_coarse x pair_eta_coarse 3D, per sign.
+//       num = pass2mu4 weighted 1/(eps1 eps2), numraw, errA, errB; + errC/errD on ALL pairs (expected variance, doc D12);
+//       dR x pair_pt_coarse x pair_eta_coarse 3D, per sign.
 //       No fit (§3d).
 //
 // Single-threaded on purpose: TF1::Eval is not thread-safe.
@@ -139,9 +141,12 @@ void FillPPJetTrigEffHists(bool use_tight_wp = true)
         for (const std::string sg : {"sign1", "sign2"}) {            // sign1 = mu+, sign2 = mu- (data convention)
             auto s = sel.Filter(sg == "sign1" ? "mu_charge > 0" : "mu_charge < 0", sg);
             auto m = s.Filter("mu_passmu4", "mu4 matched");
+            // errC / errD on the DENOMINATOR node = the expected-variance terms (doc D12): a_i = PS_i, p_i = min(R,1)/PS_i
+            //   => C = sum_all a^2 (1/PS) = sum_all PS,  Dq = sum_all a^2 (1/PS)^2 = n  (SetExpectedRatioErrors)
             for (const auto& b : std::vector<Bk>{{sg, "den", "w_one", false}, {sg, "num", "w_ps", true},
                                                  {sg, "numraw", "w_one", true}, {sg, "errA", "w_ps2", true},
-                                                 {sg, "errB", "w_ps", true}}) {
+                                                 {sg, "errB", "w_ps", true}, {sg, "errC", "w_ps", false},
+                                                 {sg, "errD", "w_one", false}}) {
                 const std::string nm = "h_m1_pt_vs_q_eta_" + b.nd + "_" + b.sign;
                 auto& node = b.num ? m : s;
                 res.push_back(node.Histo2D({nm.c_str(), ";q#eta;p_{T} [GeV]", (int)qeta_ax.size() - 1, qeta_ax.data(),
@@ -213,11 +218,18 @@ void FillPPJetTrigEffHists(bool use_tight_wp = true)
             res2.push_back({"h_data_paircount_vs_pt_eta_" + sp.substr(0, 2),
                             dp.Histo2D({("h_data_paircount_vs_pt_eta_" + sp.substr(0, 2)).c_str(), ";p_{T}^{pair} [GeV];#eta^{pair};muon pairs",
                                         (int)ppt.size() - 1, ppt.data(), (int)peta.size() - 1, peta.data()}, "b_pair_pt", "b_pair_eta")});
-            // numerator: pass2mu4, weight 1/(eps1 eps2) with the NOMINAL data fits at each leg's (pT, eta, charge)
-            auto dn = dp.Filter("pass2mu4", tree + " step3 trigger")
-                        .Define("eps1", [eps](float pt, float eta, int q) { return eps->Eval(pt, eta, q); }, {"b1_pt", "b1_eta", "b1_charge"})
+            // eps1/eps2 (NOMINAL data fits at each leg's (pT, eta, charge)) on ALL selected pairs: the numerator weight needs
+            // them on the fired pairs, the expected-variance terms errC/errD (doc D12; = MC FillMCTrigEffHists D16 with SF = 1)
+            // on every pair of the denominator: errC = sum_all w^2/(eps1 eps2), errD = sum_all w^2 (data w = 1).
+            auto de = dp.Define("eps1", [eps](float pt, float eta, int q) { return eps->Eval(pt, eta, q); }, {"b1_pt", "b1_eta", "b1_charge"})
                         .Define("eps2", [eps](float pt, float eta, int q) { return eps->Eval(pt, eta, q); }, {"b2_pt", "b2_eta", "b2_charge"})
                         .Define("w_inv", "w_pair / (eps1 * eps2)")
+                        .Define("w_errC", "w_inv * w_inv * eps1 * eps2")
+                        .Define("w_errD", "w_pair * w_pair");
+            book(de, "errC", "w_errC");
+            book(de, "errD", "w_errD");
+            // numerator: pass2mu4, weight 1/(eps1 eps2)
+            auto dn = de.Filter("pass2mu4", tree + " step3 trigger")
                         .Define("w_errA", "w_inv * w_inv")
                         .Define("w_errB", "w_inv * w_inv * eps1 * eps2");
             book(dn, "num", "w_inv");
